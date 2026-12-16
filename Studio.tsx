@@ -62,6 +62,8 @@ function Joint({
   commit: (n: number) => void;
 }) {
   const scale = control.type === "prismatic" ? 1000 : 180 / Math.PI;
+  const unit = control.type === "prismatic" ? "mm" : "°";
+  const format = (v: number) => Number((v * scale).toFixed(3));
   const [current, set] = useState(value);
   useEffect(() => set(value), [value]);
   function release() {
@@ -69,15 +71,21 @@ function Joint({
   }
   return (
     <label>
-      {control.name} · {(current * scale).toFixed(1)}{" "}
-      {scale === 1000 ? "mm" : "°"}
+      {control.name} · {format(current)} {unit}
+      <small style={{ display: "block", color: "#5e6b7a" }}>
+        {control.type === "continuous" ? "连续旋转 · 单圈" : "范围"}{" "}
+        {format(control.lower)} 至 {format(control.upper)} {unit}
+      </small>
       <input
         type="range"
+        aria-label={control.name}
+        aria-valuetext={format(current) + " " + unit}
         min={control.lower}
         max={control.upper}
         step="any"
         value={current}
         onChange={(e) => set(+e.target.value)}
+        onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerUp={release}
         onKeyUp={release}
         onPointerCancel={() => set(value)}
@@ -171,6 +179,7 @@ export function Studio({
     sources.find((a) => a.id === n.assetId && a.version === n.assetVersion)!;
   const asset = selectedNode && source(selectedNode);
   const dimensions = selectedNode?.dimensionsMm || asset?.dimensions;
+  const pickedFrame = useRef<Frame | null>(null);
   const seq = useRef(0),
     pending = useRef<(() => Promise<void>) | null>(null),
     running = useRef(false);
@@ -251,7 +260,10 @@ export function Studio({
           mark([]);
         } else {
           display(result);
-          if (hits.length === 1 && !single) select(result.selected);
+          if (hits.length === 1 && !single && result.selected !== selected) {
+            pickedFrame.current = result;
+            select(result.selected);
+          }
         }
         fail("");
       } catch (e) {
@@ -287,6 +299,9 @@ export function Studio({
     }
     mark([]);
     read(undefined);
+    const picked = pickedFrame.current;
+    pickedFrame.current = null;
+    if (picked && picked === frame && picked.selected === selected) return;
     draw();
   }, [camera, nodes, selected, revision]);
   function change(next: Part[]) {
@@ -306,6 +321,16 @@ export function Studio({
         const parent: string = cursor.parentId;
         cursor = next.find((p) => p.id === parent);
       }
+    }
+    // Freeze automatic fit before edits so a single moving part cannot recenter the camera.
+    if (frame && !camera.span) {
+      view({
+        view: frame.view,
+        span: frame.span,
+        center: frame.center,
+        azimuth: frame.azimuth,
+        elevation: frame.elevation,
+      });
     }
     undo([...past.slice(-29), nodes]);
     redo([]);
@@ -547,6 +572,8 @@ export function Studio({
         {frame && (
           <div
             className="surface"
+            aria-busy={loading}
+            data-frame={frame.frameSeq}
             onContextMenu={(e) => e.preventDefault()}
             onAuxClick={(e) => e.preventDefault()}
             onPointerDown={(e) => {
