@@ -77,7 +77,7 @@ const views: Record<string, string> = {
 const png = (s: string) => "data:image/png;base64," + s;
 const home = (view = "iso") => ({ view, span: 0, center: [0, 0, 0] });
 const round = (v: number) => Math.round(v * 1000) / 1000;
-async function request(path: string, body?: unknown) {
+export async function request(path: string, body?: unknown) {
   const form = body instanceof FormData;
   const res = await fetch("/api/" + path, {
     method: body ? "POST" : "GET",
@@ -949,4 +949,7 @@ function App() {
     </main>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+import { Workshop } from "./Workshop";
+createRoot(document.getElementById("root")!).render(
+  location.search === "?legacy" ? <App /> : <Workshop request={request} />
+);

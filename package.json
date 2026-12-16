@@ -8,16 +8,16 @@
     "test": "node smoke.mjs"
   },
   "dependencies": {
-    "react": "19.2.4",
-    "react-dom": "19.2.4",
-    "lucide-react": "0.577.0"
+    "lucide-react": "0.577.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
   },
   "devDependencies": {
-    "vite": "7.3.2",
-    "typescript": "5.9.3",
-    "@types/react": "19.2.14",
-    "@types/react-dom": "19.2.3",
+    "@types/react": "18.3.33",
+    "@types/react-dom": "18.3.7",
     "playwright-core": "1.58.2",
-    "prettier": "3.8.1"
+    "prettier": "3.8.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.2"
   }
 }

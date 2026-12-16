@@ -3,15 +3,19 @@ import { X } from "lucide-react";
 type Point = { x: number; y: number; positive: boolean };
 type Job = { id: string; name: string; status: string };
 export function Generate({
+  initial,
   close,
   request,
   refresh,
 }: {
+  initial?: string;
   close: () => void;
   request: (path: string, body?: unknown) => Promise<any>;
   refresh: () => Promise<void>;
 }) {
-  const [mode, set] = useState("image"),
+  const [unit, setUnit] = useState("mm");
+  const [constraints, setConstraints] = useState("");
+  const [mode, set] = useState(initial || "image"),
     [name, label] = useState(""),
     [text, write] = useState(""),
     [error, fail] = useState(""),
@@ -43,7 +47,7 @@ export function Generate({
   }
   const update = async () => list(await request("jobs"));
   useEffect(() => {
-    run(update);
+    if (!initial) run(update);
   }, []);
   function capture(el: HTMLVideoElement | HTMLImageElement) {
     const [w, h] =
@@ -65,35 +69,39 @@ export function Generate({
     result(undefined);
   }
   return (
-    <div className="overlay">
-      <div className="modal generate">
-        <div className="title">
-          生成模型
-          <div className="spacer" />
-          <button disabled={busy} onClick={close}>
-            <X />
-          </button>
-        </div>
-        <div>
-          {Object.entries({
-            image: "图片 / 视频",
-            text: "文字描述",
-            jobs: "生成任务",
-          }).map(([k, v]) => (
-            <button
-              disabled={busy}
-              className={mode === k ? "active" : ""}
-              key={k}
-              onClick={() => {
-                set(k);
-                fail("");
-                if (k === "jobs") run(update);
-              }}
-            >
-              {v}
-            </button>
-          ))}
-        </div>
+    <div className={initial ? "generator" : "overlay"}>
+      <div className={initial ? "generate" : "modal generate"}>
+        {!initial && (
+          <>
+            <div className="title">
+              生成模型
+              <div className="spacer" />
+              <button disabled={busy} onClick={close}>
+                <X />
+              </button>
+            </div>
+            <div>
+              {Object.entries({
+                image: "图片 / 视频",
+                text: "文字描述",
+                jobs: "生成任务",
+              }).map(([k, v]) => (
+                <button
+                  disabled={busy}
+                  className={mode === k ? "active" : ""}
+                  key={k}
+                  onClick={() => {
+                    set(k);
+                    fail("");
+                    if (k === "jobs") run(update);
+                  }}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         <fieldset disabled={busy}>
           {mode !== "jobs" && (
             <input
@@ -111,6 +119,18 @@ export function Generate({
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (!f) return;
+                  if (
+                    ![
+                      "image/png",
+                      "image/jpeg",
+                      "video/mp4",
+                      "video/webm",
+                    ].includes(f.type) ||
+                    !f.size
+                  ) {
+                    fail("请输入有效的 PNG、JPEG、MP4 或 WebM 文件");
+                    return;
+                  }
                   save("");
                   setPoints([]);
                   isVideo(f.type.startsWith("video"));
@@ -120,7 +140,15 @@ export function Generate({
               {src &&
                 (video ? (
                   <>
-                    <video ref={player} src={src} controls />
+                    <video
+                      onSeeking={() => {
+                        save("");
+                        setPoints([]);
+                      }}
+                      ref={player}
+                      src={src}
+                      controls
+                    />
                     <button
                       onClick={() => {
                         player.current!.pause();
@@ -208,12 +236,28 @@ export function Generate({
             </>
           )}
           {mode === "text" && (
-            <textarea
-              value={text}
-              onChange={(e) => write(e.target.value)}
-              maxLength={4000}
-              placeholder="描述机械臂、夹爪或设备的形状与目标尺寸"
-            />
+            <>
+              <label>
+                单位{" "}
+                <select value={unit} onChange={(e) => setUnit(e.target.value)}>
+                  {["mm", "cm", "m"].map((u) => (
+                    <option key={u}>{u}</option>
+                  ))}
+                </select>
+              </label>
+              <input
+                placeholder="结构约束、安装方式与公差"
+                maxLength={500}
+                value={constraints}
+                onChange={(e) => setConstraints(e.target.value)}
+              />
+              <textarea
+                value={text}
+                onChange={(e) => write(e.target.value)}
+                maxLength={3400}
+                placeholder="描述机械臂、夹爪或设备的形状与目标尺寸"
+              />
+            </>
           )}
           {mode === "jobs" ? (
             <>
@@ -226,12 +270,12 @@ export function Generate({
                       onClick={() =>
                         run(async () => {
                           await request("jobs/" + j.id + "/sync", {});
-                          await update();
+                          if (!initial) await update();
                           await refresh();
                         })
                       }
                     >
-                      查询并入库
+                      查询进度
                     </button>
                   )}
                 </div>
@@ -250,11 +294,16 @@ export function Generate({
                     kind: mode,
                     ...(mode === "image"
                       ? { mask: mask!.mask }
-                      : { prompt: text }),
+                      : {
+                          prompt: [text, "单位 " + unit, constraints]
+                            .filter(Boolean)
+                            .join("\n"),
+                        }),
                   });
-                  await update();
+                  if (!initial) await update();
                   await refresh();
-                  set("jobs");
+                  if (initial) close();
+                  else set("jobs");
                 })
               }
             >

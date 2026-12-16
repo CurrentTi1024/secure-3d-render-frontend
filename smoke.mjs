@@ -23,7 +23,7 @@ try {
         errors.push(r.url());
     }
   });
-  await p.goto("http://127.0.0.1:5178");
+  await p.goto("http://127.0.0.1:5178/?legacy");
   const idle = () =>
     p.locator("main[aria-busy=false]").waitFor({ timeout: 12000 });
   await idle();
