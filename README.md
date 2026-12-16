@@ -11,8 +11,12 @@ npm test 针对独立空白本机演示环境，要求已安装 Chrome，测试�
 
 ## 离线交互原型
 
-双击 [prototype.html](prototype.html) 即可试用，无需安装依赖或启动服务。提供四种合成模型。单击卡片添加实例，V 选择，G 移动，R 旋转，M 两点量测，F 适应画布。选中后拖动彩色轴可沿单轴移动。机械臂的标准尺寸锁定。修改其他模型尺寸会同步更新其所有实例。
+用 Chrome 打开 [prototype.html](prototype.html)。这是用户流程和交互基线，React 运行入口仍为 src.tsx。开发前读取 [Render main 的 AGENTS.md](https://github.com/CurrentTi1024/secure-3d-render/blob/main/AGENTS.md) 与五份共享文档，按 [进度表](https://github.com/CurrentTi1024/secure-3d-render/blob/main/docs/progress.md) 划分任务。
 
-草稿和最近一次可见实例快照只保存在当前浏览器，受本地文件存储设置影响。顶部历史按钮可恢复快照或重载示例。此页面使用内置合成几何和本地 Canvas 计算，不加载真实 GLB，不请求远程 API，不适用于保护企业模型。正式编辑器仍走服务端渲染。
+1. 工作台进入 Image/Video to CAD 或 Text to CAD。提交后在任务中心推进模拟队列，查看、保存或废弃结果。三个列表均按每页 9 条分页，“我的模型”按单体与组装分开。
+2. 选择单体尺寸校准，或打开组装模型。在编辑器搜索、预览、添加实例。V 选择、G 移动、R 旋转、M 量测、F 适应。左拖空白环视，左拖物件旋转。右拖移动已选物件，无选择时平移画布。浏览器截获手势时改用 Shift 加左拖。
+3. 选中机器人后释放滑杆更新姿态。非标准件可独立校准。最终保存更新当前单体或当前组装，另存为新建组合。放弃修改不写档。
 
-装好开发依赖和 Chrome 后，运行 node prototype.test.cjs 复测交互。测试使用独立临时浏览器上下文。
+样例来自合成几何与预解析运动树。导入、分割、AI、排队、预览图和存储均为本地模拟，不能用于厂商保密模型或工程验收。文件内嵌图像，不代表网络下载量。不要将内嵌页面、全量几何或 localStorage 持久化直接迁至生产。
+
+已安装 Chrome 后在本仓库执行 npm ci 和 node prototype.test.cjs。测试使用独立上下文与临时样例，覆盖导航、三类分页、弹窗、画布、实例、关节、量测和保存。
