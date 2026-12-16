@@ -504,6 +504,7 @@ function App() {
     previewing.current = true;
     request("frame", {
       ...cam,
+      interactive: true,
       revision: s!.revision,
       ...(rotation
         ? { selected: selected!.id, previewRotation: rotation }
