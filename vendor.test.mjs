@@ -41,14 +41,14 @@ const tree = page.locator(".tree");
 const surface = page.locator(".surface");
 const slider = page.locator("input[type=range]");
 const active = page.locator(".properties");
-const scene = () => page.request.get(url + "api/state").then((r) => r.json());
+const scene = () => page.request.get(url + "api/state").then((r) => r.json().then(unwrap));
 async function frame(fn) {
   const wait = page.waitForResponse((r) => r.url().endsWith("/drafts/frame"));
   const started = performance.now();
   await fn();
   const r = await wait;
   assert.ok(r.ok(), r.status().toString());
-  const data = await r.json();
+  const data = unwrap(await r.json());
   assert.ok(data.image?.startsWith("iVBOR"));
   await page
     .locator('.surface[data-frame="' + data.frameSeq + '"][aria-busy=false]')
@@ -188,7 +188,7 @@ async function testModel(name, count) {
   await page.mouse.click(...point);
   const hit = page.waitForResponse((r) => r.url().endsWith("/drafts/frame"));
   await page.mouse.click(point[0] + 2, point[1]);
-  const measurement = await (await hit).json();
+  const measurement = unwrap(await (await hit).json());
   assert.ok(measurement.distance > 0);
   console.log(
     "PASS",
@@ -244,7 +244,7 @@ async function assembly() {
   assert.ok(asset);
   const draft = await (
     await page.request.get(url + "api/drafts/" + asset.id)
-  ).json();
+  ).json().then(unwrap);
   assert.deepEqual(draft.scene, saved.body.scene);
   assert.ok(draft.scene.instances[2].joints.drive_joint > 0);
   assert.equal(draft.scene.instances[2].linkId, "link6");
@@ -276,4 +276,10 @@ try {
 } finally {
   await browser.close();
   await server.close();
+}
+
+
+function unwrap(result) {
+  assert.equal(result.code, 0, result.message)
+  return result.data
 }

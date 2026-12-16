@@ -269,8 +269,7 @@ export function Studio({
       } catch (e) {
         if (frameSeq !== seq.current) return;
         if (hits.length === 1 && !single) select("");
-        if (hits.length !== 1 || !(e as Error).message.includes("表面"))
-          fail((e as Error).message);
+        fail((e as Error).message);
         if (hits.length === 2) mark([]);
         if (!hits.length) display(undefined);
       } finally {

@@ -87,11 +87,11 @@ export async function request(path: string, body?: unknown) {
     },
     body: form ? body : body ? JSON.stringify(body) : undefined,
   });
-  if (!res.ok)
-    throw Error(
-      (await res.json().catch(() => null))?.detail || "服务暂时不可用",
-    );
-  return res.json();
+  const result = await res.json().catch(() => null);
+  if (!res.ok || result?.code !== 0 || !("data" in result)) {
+    throw Error(result?.message || (res.ok ? "Invalid API response." : "Request failed (HTTP " + res.status + ")."));
+  }
+  return result.data;
 }
 function vector(
   data: number[],

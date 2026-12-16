@@ -463,6 +463,7 @@ export function Workshop({ request }: { request: RequestFn }) {
                 }}
               />
               {tab === "single" && (
+                <div>
                 <label className="upload">
                   导入模型
                   <input
@@ -491,6 +492,8 @@ export function Workshop({ request }: { request: RequestFn }) {
                     }}
                   />
                 </label>
+                <small>GLB 或独立 URDF 可直接上传。含外部网格时，请将一个 URDF 和依赖按原目录打包为 ZIP（≤32 MiB）。</small>
+                </div>
               )}
             </div>
             <div className="cards">
