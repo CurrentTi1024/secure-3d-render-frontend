@@ -1,0 +1,25 @@
+{
+  "name": "workshop-3d",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --experimental-strip-types --test tests/unit/*.test.mjs",
+    "test:smoke": "node tests/e2e/smoke.mjs",
+    "test:prototype": "node tests/e2e/prototype.test.cjs"
+  },
+  "dependencies": {
+    "lucide-react": "0.577.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.33",
+    "@types/react-dom": "18.3.7",
+    "playwright-core": "1.58.2",
+    "prettier": "3.8.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.2"
+  }
+}
