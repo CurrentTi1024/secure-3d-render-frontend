@@ -1,5 +1,7 @@
 import {
   Box,
+  CirclePlay,
+  ArrowUpRight,
   Images,
   Bot,
   Move3d,
@@ -57,6 +59,20 @@ export function Workbench(p: Props) {
     <>
       <div className="workbench-title">
         <h1>搭建你的 3D 工作站</h1>
+        <a
+          className="workbench-demo-link"
+          href="./workshop-demo.html?demo=1"
+          target="_blank"
+          rel="noopener"
+          aria-describedby="workbench-demo-example"
+        >
+          <CirclePlay aria-hidden="true" />
+          播放操作演示
+          <ArrowUpRight aria-hidden="true" />
+        </a>
+        <span id="workbench-demo-example" hidden>
+          12 吋晶圆上料工位示例，在新标签页打开。打开后不会自动播放。
+        </span>
       </div>
       {p.recent && (
         <div className="workbench-status">
@@ -172,12 +188,6 @@ export function Workbench(p: Props) {
           </ul>
         </details>
       )}
-      <div className="sample-starter">
-        <strong>示例 · 12 吋晶圆上料工位</strong>
-        <a href="./workshop-demo.html?demo=1" target="_blank" rel="noopener">
-          查看操作演示 ↗
-        </a>
-      </div>
     </>
   );
 }

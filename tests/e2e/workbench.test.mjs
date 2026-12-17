@@ -12,6 +12,7 @@ const browser = await chromium.launch({
 let revision = 1;
 let removed = false;
 let retried = false;
+const calibrationWrites = [];
 const mutations = [];
 const previewed = [],
   requested = [],
@@ -33,6 +34,14 @@ const owned = {
   name: "Imported base",
   source: "upload",
   locked: false,
+};
+const articulated = {
+  ...owned,
+  id: "calibration",
+  name: "Generated URDF",
+  source: "text",
+  links: ["base", "tool"],
+  controls: [{ name: "J2", type: "revolute", lower: -1, upper: 1, default: 0 }],
 };
 const failure = { id: "same-failed-job", name: "Failed fixture", kind: "text" };
 const job = {
@@ -87,9 +96,41 @@ await page.route("**/api/**", async (route) => {
       url.searchParams.get("scope") === "library"
         ? [asset]
         : url.searchParams.get("scope") === "single" && !removed
-          ? [owned]
-          : [];
+          ? [owned, articulated]
+          : url.searchParams.get("scope") === "single"
+            ? [articulated]
+            : [];
     return ok({ items, total: items.length, revision });
+  }
+  if (path === "drafts/calibration")
+    return ok({
+      asset: articulated,
+      revision,
+      sources: [articulated],
+      scene: {
+        schemaVersion: 1,
+        instances: [
+          {
+            id: "cal",
+            assetId: articulated.id,
+            assetVersion: 1,
+            name: articulated.name,
+            positionMm: [0, 0, 0],
+            rotationDeg: [0, 0, 0],
+            dimensionsMm: [30, 20, 10],
+            parentId: "",
+            linkId: "",
+            joints: {
+              J2: calibrationWrites.at(-1)?.scene.instances[0].joints.J2 ?? 0.4,
+            },
+          },
+        ],
+      },
+    });
+  if (path === "drafts/save") {
+    const save = route.request().postDataJSON();
+    calibrationWrites.push(save);
+    return ok({ id: articulated.id, revision: ++revision });
   }
   if (path === "drafts/a")
     return ok({
@@ -301,6 +342,35 @@ try {
   await card.waitFor({ state: "detached" });
   assert.equal(mutations[1].expectedRevision, 1);
   assert.ok(mutations[1].requestId);
+  const native = page.locator("article.card").filter({
+    has: page.getByRole("heading", { name: articulated.name, exact: true }),
+  });
+  await button("尺寸校准", native).click();
+  const joint = page.getByRole("slider", { name: "J2" });
+  assert.equal(
+    Number(await joint.inputValue()),
+    0.4,
+    "stored pose seeds single calibration",
+  );
+  await joint.focus();
+  await page.keyboard.press("End");
+  await button("保存").click();
+  await native.waitFor();
+  assert.equal(calibrationWrites.length, 1);
+  assert.equal(calibrationWrites[0].kind, "single");
+  assert.equal(calibrationWrites[0].scene.instances[0].joints.J2, 1);
+  assert.equal(
+    "dimensionsMm" in calibrationWrites[0].scene.instances[0],
+    false,
+    "joint-only save does not mutate calibration",
+  );
+  await button("尺寸校准", native).click();
+  assert.equal(
+    Number(await joint.inputValue()),
+    1,
+    "reopening uses the new pose",
+  );
+  await button("返回").click();
   assert.deepEqual(pageErrors, []);
   await page.setViewportSize({ width: 390, height: 780 });
   await button("工作台", nav).click();
@@ -310,10 +380,19 @@ try {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
-  const demoLink = page.getByRole("link", { name: "查看操作演示 ↗" });
+  const demoLink = page.getByRole("link", { name: "播放操作演示" });
   await demoLink.waitFor();
+  assert.equal(
+    await page.getByRole("link", { name: "播放操作演示" }).count(),
+    1,
+  );
+  assert.ok(
+    (await demoLink.boundingBox()).y < 200,
+    "demo entry above workbench cards",
+  );
   const popupWait = page.waitForEvent("popup");
-  await demoLink.click();
+  await demoLink.focus();
+  await page.keyboard.press("Enter");
   const demo = await popupWait;
   await demo.getByRole("region", { name: "完整流程演示" }).waitFor();
   assert.equal(

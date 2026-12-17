@@ -137,7 +137,12 @@ async function seekWorkshop(to,playAfter=false){
  const focus=document.activeElement?.getAttribute('aria-label');playback.seeking=true;if(playback.active)stopWorkshopPlayback();if(playbackRun)await playbackRun;
  releaseDemoPointer();const frame=workshopStates[to];try{await restoreDemoHost(frame.host);playback.completed=to;playback.index=to;playback.chapter=frame.chapter;playback.caption=frame.title;playback.subtitle='';playback.done=false;playback.error=false;playback.stopped=false;playback.paused=false;}
  catch(err){console.error(err);playback.error=true;playback.caption='该步未能恢复';}finally{playback.seeking=false;syncWorkshopDemo()}
- if(!playback.error&&playAfter)beginWorkshopPlayback(to);else if(focus){[...$('#workshopDemo').querySelectorAll('button[aria-label]')].find(b=>b.getAttribute('aria-label')===focus&&!b.disabled)?.focus({preventScroll:true})}
+ if(!playback.error&&playAfter)beginWorkshopPlayback(to);else if(focus){
+  const available=[...$('#workshopDemo').querySelectorAll('button[aria-label]:not(:disabled)')];
+  const alternate=focus==='下一步'?'上一步':focus==='上一步'?'下一步':'';
+  const control=available.find(b=>b.getAttribute('aria-label')===focus)||available.find(b=>b.getAttribute('aria-label')===alternate);
+  control?.focus({preventScroll:true})
+ }
 }
 function beginWorkshopPlayback(from){playback.stopped=false;playback.paused=false;playback.done=false;playback.error=false;playbackRun=playWorkshopDemo(from)}
 function startPlayback(){if(!demoMode||playback.active||playback.seeking)return;const from=playback.completed>=workshopStates.length-1?0:playback.completed;if(workshopStates[from])void seekWorkshop(from,true);else beginWorkshopPlayback(0)}
