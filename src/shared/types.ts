@@ -47,6 +47,8 @@ export type Task = {
   error?: string;
   stage: string;
 };
+export type TaskPage = Page<Task> & { counts?: Record<string, number> };
+
 export type Page<T> = {
   items: T[];
   total: number;

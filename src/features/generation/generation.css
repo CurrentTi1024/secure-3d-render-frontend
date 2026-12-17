@@ -1,0 +1,287 @@
+/* Generation layouts follow the frozen two-panel V2 screens. Scope to avoid legacy shell collisions. */
+.workshop .generation-page .workshop-page-head {
+  margin: 0 0 17px;
+}
+.workshop .generation-page .workshop-page-head h1 {
+  color: #16283d;
+  font-size: 29px;
+  line-height: 38px;
+  letter-spacing: -1.1px;
+  margin: 0 0 7px;
+}
+.workshop .generation-page .workshop-page-head p {
+  font-size: 13px;
+  color: #52647a;
+  margin: 0;
+  line-height: 24px;
+}
+.generation-page .generation-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 18px;
+  min-inline-size: 0;
+  margin: 0 0 17px;
+  padding: 0;
+  border: 0;
+}
+.generation-page .generation-panel {
+  padding: 26px;
+  min-width: 0;
+  border-radius: 20px;
+  border: 1px solid #e9ebef;
+  background: #fff;
+  box-shadow: 0 2px 6px #1d304206;
+}
+.generation-page .generation-panel h2 {
+  color: #16283d;
+  font-size: 18px;
+  letter-spacing: -0.5px;
+  line-height: 24px;
+  margin: 0;
+}
+.generation-page .generation-panel h3 {
+  color: #263e56;
+  font-size: 15px;
+  line-height: 21px;
+  margin: 14px 0 0;
+}
+.generation-page .generation-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 19px;
+}
+.generation-page .generation-field,
+.generation-page .generation-source dt,
+.generation-page .generation-panel .generation-mask-label {
+  display: block;
+  margin: 17px 0 0;
+  color: #263e56;
+  font-size: 13px;
+  line-height: 17px;
+  font-weight: 600;
+}
+.generation-page .generation-field input:not([type="range"]),
+.generation-page .generation-field textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 43px;
+  padding: 11px;
+  margin: 8px 0 0;
+  border: 1px solid #e0e5ec;
+  border-radius: 12px;
+  background: #f7f8fa;
+  color: #16283d;
+  line-height: 20px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+}
+.generation-page .generation-field textarea {
+  height: 160px;
+  resize: vertical;
+}
+.generation-page .generation-source {
+  margin: 0;
+}
+.generation-page .generation-source dd {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+  color: #536779;
+}
+.generation-page .generation-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at center, #fbfcfe, #f0f3f7);
+  text-align: center;
+}
+.generation-page .photo-stage {
+  height: 325px;
+  margin-top: 12px;
+  container-type: size;
+}
+.generation-page .generation-empty {
+  padding: 20px;
+  color: #263e56;
+}
+.generation-page .generation-empty p {
+  margin: 6px 0 14px;
+}
+.generation-page .generation-photo {
+  position: relative;
+  width: min(100cqw, calc(100cqh * var(--frame-aspect)));
+  aspect-ratio: var(--frame-aspect);
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+.generation-page .generation-photo:focus-visible {
+  outline: 3px solid #89baff;
+  outline-offset: -3px;
+}
+.generation-page .generation-photo img,
+.generation-page .photo-stage video,
+.generation-page .example-stage img,
+.generation-page .generation-mask img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.generation-page .generation-photo img,
+.generation-page .generation-photo i {
+  pointer-events: none;
+  user-select: none;
+}
+.generation-page .generation-photo i {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  transform: translate(-50%, -50%);
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #1c334e59;
+}
+.generation-page .generation-photo .keep {
+  background: #15b47c;
+}
+.generation-page .generation-photo .exclude {
+  background: #d92f45;
+}
+.generation-page .mask-stage {
+  height: 115px;
+  margin-top: 12px;
+}
+.generation-page .generation-mask {
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+.generation-page .generation-mask img {
+  position: absolute;
+  inset: 0;
+}
+.generation-page .example-stage {
+  margin-top: 12px;
+  height: 210px;
+}
+.generation-page .generation-panel p {
+  margin: 10px 0 12px;
+  color: #52647a;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.generation-page .generation-panel [role="alert"] {
+  color: #8e2430;
+  border-left: 3px solid #a62b39;
+  padding: 7px 9px;
+  background: #fff2f3;
+}
+.generation-page .generation-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.generation-page .generation-video-controls {
+  margin-top: 10px;
+  align-items: flex-end;
+}
+.generation-page .generation-timeline {
+  margin: 0;
+  flex: 1 1 140px;
+}
+.generation-page input[type="range"] {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  accent-color: #1259ba;
+}
+.generation-page button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  color: #22334c;
+  background: #fff;
+  border: 1px solid #dce2eb;
+  border-radius: 11px;
+  padding: 10px 15px;
+  min-height: 41px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: normal;
+}
+.generation-page button:hover:not(:disabled) {
+  color: #1259ba;
+  background: #f3f7ff;
+  border-color: #83a6ff;
+}
+.generation-page button.primary {
+  color: white;
+  background: #1259ba;
+  border-color: #1259ba;
+}
+.generation-page button.primary:hover:not(:disabled) {
+  color: white;
+  background: #0f4eaa;
+  border-color: #0f4eaa;
+}
+.generation-page button svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.generation-page .generation-controls button {
+  min-height: 35px;
+  padding: 7px 10px;
+  background: #f5f8fb;
+  font-size: 13px;
+  border-color: transparent;
+}
+.generation-page button[aria-pressed="true"] {
+  background: #e7f0ff;
+  color: #124b94;
+}
+.generation-page button.generation-link {
+  color: #2157db;
+  background: transparent;
+  border-color: transparent;
+  padding: 6px 0;
+  min-height: 34px;
+  font-size: 13px;
+}
+.generation-page .generation-panel .generation-fill {
+  margin: 9px 0 17px;
+}
+.generation-page .generation-tag {
+  display: inline-block;
+  color: #1259ba;
+  line-height: 1.4;
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 12px;
+  background: #e7f0ff;
+}
+@media (min-width: 901px) {
+  .generation-page .generation-media .generation-panel {
+    min-height: 531px;
+  }
+}
+@media (max-width: 900px) {
+  .workshop .generation-page .workshop-page-head {
+    margin-bottom: 27px;
+  }
+  .generation-page .generation-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}

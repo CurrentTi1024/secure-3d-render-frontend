@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import type { Asset, Task, Page, RequestFn } from "../../shared/types";
+import type { Asset, Page, RequestFn, TaskPage } from "../../shared/types";
 interface Options {
   role?: string;
   category?: "arm" | "gripper";
@@ -32,7 +32,7 @@ export function useWorkshopCatalog({
       total: 0,
       revision: 0,
     }),
-    [tasks, queue] = useState<Page<Task>>({ items: [], total: 0, revision: 0 });
+    [tasks, queue] = useState<TaskPage>({ items: [], total: 0, revision: 0 });
   useEffect(() => {
     if (!role || editing || ["image", "text"].includes(tab)) return;
     let active = true;
@@ -47,7 +47,7 @@ export function useWorkshopCatalog({
           return;
         }
         if (tab === "home" || tab === "tasks") {
-          const jobs = await request<Page<Task>>(
+          const jobs = await request<TaskPage>(
             "tasks?page=" + page + "&status=" + filter,
           );
           if (active) {

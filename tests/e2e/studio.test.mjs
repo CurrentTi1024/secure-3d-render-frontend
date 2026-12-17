@@ -79,6 +79,7 @@ try {
     ),
   });
   await page.getByRole("heading", { name: robot }).waitFor();
+  await click("组装模型");
   await click("新建组装");
   await click(robot);
   await nextFrame(() => click("添加到组装"));

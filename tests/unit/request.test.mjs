@@ -18,3 +18,23 @@ test("API client checks the HTTP and business status before returning data", asy
   reply.mock.mockImplementation(async () => new Response("not JSON"));
   await assert.rejects(request("access"), /Invalid API response/);
 });
+
+test("frame deadline releases a stalled response and does not retry mutations", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const reply = t.mock.method(globalThis, "fetch", async (_url, options) => ({
+    json: () =>
+      new Promise((_resolve, reject) => {
+        options.signal.addEventListener(
+          "abort",
+          () => reject(options.signal.reason),
+          { once: true },
+        );
+      }),
+  }));
+  const promise = request("drafts/frame", {});
+  const check = assert.rejects(promise, /超时/);
+  await Promise.resolve();
+  t.mock.timers.tick(15_000);
+  await check;
+  assert.equal(reply.mock.callCount(), 1);
+});

@@ -44,8 +44,8 @@ header,
 .title,
 .asset,
 h4,
-nav,
-footer,
+.legacy-editor nav,
+.legacy-editor footer,
 .views,
 section,
 .brand,
@@ -189,10 +189,10 @@ canvas {
   touch-action: none;
   display: block;
 }
-nav,
+.legacy-editor nav,
 .views,
 .zoom,
-footer {
+.legacy-editor footer {
   position: absolute;
   border: 1px solid #dae2ec;
   background: white;
@@ -202,7 +202,7 @@ footer {
   gap: 2px;
   font-size: 13px;
 }
-nav {
+.legacy-editor nav {
   top: 18px;
   z-index: 2;
 }
@@ -401,10 +401,10 @@ main[aria-busy="true"] footer {
 canvas {
   max-height: 100%;
 }
-nav button {
+.legacy-editor nav button {
   white-space: nowrap;
 }
-nav {
+.legacy-editor nav {
   max-width: 99%;
   flex-wrap: wrap;
   justify-content: center;

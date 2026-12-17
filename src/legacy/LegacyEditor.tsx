@@ -619,7 +619,7 @@ export function LegacyEditor() {
   }
   const judge = s?.role === "judge";
   return (
-    <main aria-busy={busy}>
+    <main className="legacy-editor" aria-busy={busy}>
       <header>
         <div className="brand">
           <span>

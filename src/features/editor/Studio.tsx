@@ -1,6 +1,6 @@
 import { AxisInputs } from "./AxisInputs";
 import { JointControl } from "./JointControl";
-import { useModelCatalog } from "./useModelCatalog";
+import { sceneCatalogScopes, useModelCatalog } from "./useModelCatalog";
 import { useEffect, useRef, useState } from "react";
 import { Modal, Pager, Preview } from "../../shared/components";
 import {
@@ -18,12 +18,30 @@ import {
 import { rotatePart, translate, isDrag } from "./handles";
 import {
   ArrowLeft,
+  Boxes,
+  Upload,
+  Plus,
+  LayoutGrid,
+  Images,
+  TextCursorInput,
+  ListChecks,
+  Bot,
+  Box,
+  Layers3,
+  SlidersHorizontal,
+  Eye,
   PanelLeft,
   PanelRight,
   Maximize2,
   Undo2,
   Redo2,
   Ruler,
+  MousePointer2,
+  Move3d,
+  RotateCw,
+  ChevronLeft,
+  ChevronRight,
+  Minus,
   Focus,
   Copy,
   Trash2,
@@ -59,19 +77,44 @@ type Frame = Camera & {
   background?: string;
   frameSeq: number;
 };
+export type StudioDestination =
+  | "home"
+  | "image"
+  | "text"
+  | "tasks"
+  | "library"
+  | "single";
+const studioNavigation = [
+  [["home", "工作台", LayoutGrid]],
+  [
+    ["image", "Image/Video to CAD", Images],
+    ["text", "Text to CAD", TextCursorInput],
+  ],
+  [["tasks", "任务中心", ListChecks]],
+  [
+    ["library", "Robot Library", Bot],
+    ["single", "我的模型", Box],
+  ],
+] as const;
 const uid = () => crypto.randomUUID().replaceAll("-", "");
 const png = (v: string) => "data:image/png;base64," + v;
 export function Studio({
   draft,
   request,
   close,
+  navigate,
 }: {
   draft: Draft;
   request: RequestFn;
   close: (saved?: boolean) => void;
+  navigate: (destination: StudioDestination) => void;
 }) {
-  const [hideTree, foldTree] = useState(false),
-    [hideProperties, foldProperties] = useState(false),
+  const [hideTree, foldTree] = useState(
+      () => window.matchMedia("(max-width: 780px)").matches,
+    ),
+    [hideProperties, foldProperties] = useState(
+      () => window.matchMedia("(max-width: 780px)").matches,
+    ),
     [didSave, noteSave] = useState(false);
   const [saveAs, setSaveAs] = useState<"assembly" | "publish">(),
     [saveName, nameAs] = useState("");
@@ -89,10 +132,12 @@ export function Studio({
   const [detail, show] = useState<Asset>(),
     [error, fail] = useState(""),
     [busy, wait] = useState(false),
-    [full, expand] = useState(false);
+    [full, expand] = useState(false),
+    [preview, setPreview] = useState(false);
   const [opened, toggle] = useState(false),
     [ratio, link] = useState(true),
     [measure, ruler] = useState(false),
+    [toolMode, setToolMode] = useState<"select" | "move" | "rotate">("select"),
     [unit, units] = useState("mm");
   const [points, mark] = useState<number[][]>([]),
     [distance, read] = useState<number>();
@@ -111,6 +156,9 @@ export function Studio({
     for (let pass = 0; pass < nodes.length; pass++)
       for (const n of nodes)
         if (n.parentId && subtree.has(n.parentId)) subtree.add(n.id);
+  const uploadInput = useRef<HTMLInputElement>(null);
+  const fitSpan = useRef(0);
+  const saveRequest = useRef<{ signature: string; requestId: string }>();
   const pickedFrame = useRef<Frame | null>(null);
   const seq = useRef(0),
     pending = useRef<(() => Promise<void>) | null>(null),
@@ -123,7 +171,7 @@ export function Studio({
   } | null>(null);
   const [offset, move] = useState([0, 0]);
   const [loading, loadingFrame] = useState(false);
-  const { query, search, page, turn, catalog } = useModelCatalog(
+  const { query, search, pages, turn, catalog } = useModelCatalog(
     request,
     id,
     revision,
@@ -138,8 +186,14 @@ export function Studio({
       }
     }
     function escape(e: KeyboardEvent) {
-      if (e.key === "Escape" && !detail) {
-        if (full) expand(false);
+      if (
+        e.key === "Escape" &&
+        !detail &&
+        !saveAs &&
+        instanceName === undefined
+      ) {
+        if (preview) setPreview(false);
+        else if (full) expand(false);
         else if (!single) select("");
       }
     }
@@ -149,7 +203,7 @@ export function Studio({
       window.removeEventListener("beforeunload", warn);
       window.removeEventListener("keydown", escape);
     };
-  }, [dirty, detail, full]);
+  }, [dirty, detail, full, preview, saveAs, instanceName]);
   function draw(hits: number[][] = []) {
     const frameSeq = ++seq.current;
     if (!nodes.length) {
@@ -162,7 +216,7 @@ export function Studio({
     pending.current = async () => {
       try {
         const result: Frame = await request<Frame>("drafts/frame", {
-          ...(draft.asset?.editable ? { draftId: draft.asset.id } : {}),
+          ...(!single && id ? { draftId: id } : {}),
           ...camera,
           selected,
           revision,
@@ -171,6 +225,7 @@ export function Studio({
           scene: { schemaVersion: 1, instances: nodes },
         });
         if (result.frameSeq !== seq.current) return;
+        if (!camera.span && result.span > 0) fitSpan.current = result.span;
         if (hits.length === 2) {
           read(result.distance);
           mark([]);
@@ -292,18 +347,21 @@ export function Studio({
       return;
     }
     run(async () => {
-      const target = id;
+      const payload = {
+        kind,
+        id,
+        name: name ?? "",
+        expectedRevision: revision,
+        scene: { schemaVersion: 1, instances: nodes },
+      };
+      const signature = JSON.stringify(payload);
+      if (saveRequest.current?.signature !== signature)
+        saveRequest.current = { signature, requestId: uid() };
       const res = await request<{ id: string; revision: number }>(
         "drafts/save",
-        {
-          kind,
-          id: target,
-          name: name ?? "",
-          expectedRevision: revision,
-          requestId: uid(),
-          scene: { schemaVersion: 1, instances: nodes },
-        },
+        { ...payload, requestId: saveRequest.current.requestId },
       );
+      saveRequest.current = undefined;
       if (single) {
         close();
         return;
@@ -348,7 +406,7 @@ export function Studio({
     const part = !single && !measure && selectedNode;
     const right = (part && frame.localRight) || frame.right;
     const up = (part && frame.localUp) || frame.up;
-    if (start.button === 2) {
+    if (start.button === 2 || (toolMode === "move" && !measure)) {
       const delta = right.map(
         (x, i) => ((x * dx - up[i] * dy) * frame.span) / rect.height,
       );
@@ -370,94 +428,202 @@ export function Studio({
   const zoom = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
     wheel = useRef(0);
   useEffect(() => () => clearTimeout(zoom.current), [frame]);
-  function leave() {
-    if (!dirty || confirm("放弃未保存的修改？")) close(didSave);
+  function selectTool(tool: "select" | "move" | "rotate" | "measure") {
+    mark([]);
+    read(undefined);
+    ruler(tool === "measure");
+    if (tool !== "measure") setToolMode(tool);
+  }
+  function resizeCamera(multiplier: number) {
+    if (!frame) return;
+    view({
+      view: frame.view,
+      center: frame.center,
+      azimuth: frame.azimuth,
+      elevation: frame.elevation,
+      span: Math.max(0.1, Math.min(1000000, frame.span * multiplier)),
+    });
+  }
+  function undoPose() {
+    if (!past.length || busy) return;
+    redo([nodes, ...future]);
+    set(past.at(-1)!);
+    undo(past.slice(0, -1));
+  }
+  function redoPose() {
+    if (!future.length || busy) return;
+    undo([...past, nodes]);
+    set(future[0]);
+    redo(future.slice(1));
+  }
+  useEffect(() => {
+    function shortcuts(e: KeyboardEvent) {
+      if (
+        e.defaultPrevented ||
+        detail ||
+        saveAs ||
+        instanceName !== undefined ||
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      )
+        return;
+      const key = e.key.toLowerCase();
+      if (e.ctrlKey || e.metaKey) {
+        if (key === "z" || key === "y") {
+          e.preventDefault();
+          if (key === "y" || e.shiftKey) redoPose();
+          else undoPose();
+        }
+        return;
+      }
+      if (key === "v") selectTool("select");
+      if (key === "g") selectTool("move");
+      if (key === "r") selectTool("rotate");
+      if (key === "m") selectTool(measure ? "select" : "measure");
+      if (key === "f") view(home());
+    }
+    window.addEventListener("keydown", shortcuts);
+    return () => window.removeEventListener("keydown", shortcuts);
+  }, [past, future, nodes, busy, detail, saveAs, instanceName, measure]);
+  function uploadIntoScene(file: File) {
+    void run(async () => {
+      if (
+        !file.size ||
+        file.size > 32 * 1024 ** 2 ||
+        !/\.(glb|urdf|zip)$/i.test(file.name)
+      )
+        throw new Error("请选择 32 MiB 以内的 GLB、URDF 或 ZIP。");
+      if (nodes.length >= 24) throw new Error("最多 24 个实例");
+      const payload = new FormData();
+      payload.set("file", file);
+      payload.set("name", file.name.replace(/\.[^.]+$/, ""));
+      payload.set("revision", String(revision));
+      const receipt = await request<{ id: string }>("upload", payload);
+      try {
+        const imported = await request<Draft>(
+          "drafts/" + assetPath(receipt.id),
+        );
+        const batch = copyInstances(imported.scene.instances, nodes);
+        if (!batch.length || nodes.length + batch.length > 24)
+          throw new Error("所选模型无法加入当前场景。");
+        rev(imported.revision);
+        register(mergeSources(sources, imported.sources));
+        change([...nodes, ...batch]);
+        select(batch[0].id);
+        view(home());
+      } catch (e) {
+        throw new Error(
+          "模型已导入我的模型；暂时无法添加到场景：" + (e as Error).message,
+        );
+      }
+    });
+  }
+  function leave(destination?: StudioDestination) {
+    if (busy || (dirty && !confirm("放弃未保存的修改？"))) return;
+    if (destination) navigate(destination);
+    else close(didSave);
   }
   return (
     <div
       className={
         "studio" +
-        (full ? " expanded fold-tree fold-properties" : "") +
-        (hideTree ? " fold-tree" : "") +
-        (hideProperties ? " fold-properties" : "")
+        (full ? " expanded" : "") +
+        (preview || hideTree ? " fold-tree" : "") +
+        (preview || hideProperties ? " fold-properties" : "")
       }
     >
       {!full && (
-        <div className="narrow">
-          <button title="返回工作台" onClick={leave}>
-            <ArrowLeft />
-          </button>
+        <div className="narrow studio-rail">
+          <span className="rail-logo">
+            <Boxes aria-hidden="true" />
+          </span>
+          <nav aria-label="编辑器主菜单" className="studio-nav">
+            {studioNavigation.map((group, index) => (
+              <div key={index}>
+                {group.map(([route, label, Icon]) => (
+                  <button
+                    key={route}
+                    type="button"
+                    aria-label={label}
+                    title={label}
+                    disabled={busy}
+                    onClick={() => leave(route)}
+                  >
+                    <Icon aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            ))}
+            <div>
+              <span
+                className="studio-nav-active"
+                aria-current="page"
+                title="3D 编辑器"
+              >
+                <Move3d aria-hidden="true" />
+                <span className="studio-sr-only">3D 编辑器</span>
+              </span>
+            </div>
+          </nav>
+          <span className="studio-nav-footer" aria-hidden="true">
+            <Boxes />
+          </span>
         </div>
       )}
       <div className="tools">
-        <button onClick={leave}>返回</button>
+        <button onClick={() => leave()} disabled={busy}>
+          <ArrowLeft />
+          返回
+        </button>
         <b>{single ? "尺寸校准" : "3D 编辑器"}</b>
+        <span className="studio-draft-name">
+          {draft.asset?.name || "assembly-新组合"}
+        </span>
+        {(!id || dirty) && <span className="studio-save-state">未保存</span>}
         <button
-          title="撤销"
-          disabled={!past.length || busy}
-          onClick={() => {
-            redo([nodes, ...future]);
-            set(past.at(-1)!);
-            undo(past.slice(0, -1));
-          }}
-        >
-          <Undo2 />
-        </button>
-        <button
-          title="重做"
-          disabled={!future.length || busy}
-          onClick={() => {
-            undo([...past, nodes]);
-            set(future[0]);
-            redo(future.slice(1));
-          }}
-        >
-          <Redo2 />
-        </button>
-        <button
-          className={measure ? "active" : ""}
-          onClick={() => {
-            ruler(!measure);
-            mark([]);
-            read(undefined);
-          }}
-        >
-          <Ruler />
-          量测
-        </button>
-        <button title="适应画布" onClick={() => view(home())}>
-          <Focus />
-        </button>
-        <button
+          className="studio-toolbar-drawer"
           title="场景与模型库"
           aria-label="场景与模型库"
           aria-controls="studio-tree"
-          aria-expanded={!full && !hideTree}
-          disabled={full}
+          aria-expanded={!preview && !hideTree}
+          disabled={preview}
           onClick={() => foldTree(!hideTree)}
         >
           <PanelLeft />
         </button>
         <button
+          className="studio-toolbar-drawer"
           title="属性"
           aria-label="属性"
           aria-controls="studio-properties"
-          aria-expanded={!full && !hideProperties}
-          disabled={full}
+          aria-expanded={!preview && !hideProperties}
+          disabled={preview}
           onClick={() => foldProperties(!hideProperties)}
         >
           <PanelRight />
         </button>
+        <span className="spacer" />
+        <span className="studio-draft-status" role="status">
+          {notice || (dirty ? "有待保存修改" : "无待保存修改")}
+        </span>
         <button
+          aria-pressed={preview}
+          title={preview ? "退出预览" : "预览"}
+          onClick={() => setPreview(!preview)}
+        >
+          <Eye />
+          {preview ? "退出预览" : "预览"}
+        </button>
+        <button
+          title={full ? "退出全屏" : "全屏"}
+          aria-label={full ? "退出全屏" : "全屏"}
           aria-pressed={full}
-          title={full ? "退出预览" : "预览"}
           onClick={() => expand(!full)}
         >
           <Maximize2 />
-          {full ? "退出预览" : "预览"}
+          {full ? "退出全屏" : "全屏"}
         </button>
-        <span className="spacer" />
-        {dirty ? "未保存" : notice}
         {!single && id && (
           <>
             <button disabled={busy || dirty} onClick={() => save("publish")}>
@@ -469,8 +635,9 @@ export function Studio({
           disabled={busy || !nodes.length || (!dirty && !!id)}
           className="primary"
           onClick={() => save(single ? "single" : "assembly")}
+          aria-label="保存"
         >
-          保存
+          {single ? "保存尺寸" : "保存组装"}
         </button>
       </div>
       {saveAs && (
@@ -514,39 +681,13 @@ export function Studio({
         disabled={busy}
         className="tree"
         id="studio-tree"
-        hidden={full || hideTree}
+        hidden={preview || hideTree}
         aria-label="场景与模型库"
       >
-        {!single && (
-          <>
-            <input
-              placeholder="搜索单体、组装或机器人"
-              value={query}
-              onChange={(e) => {
-                search(e.target.value);
-                turn(1);
-              }}
-            />
-            {catalog.items
-              .filter((a) => a.id !== id)
-              .map((a) => (
-                <button
-                  key={a.id}
-                  onClick={() =>
-                    run(async () =>
-                      show(await request<Asset>("catalog/" + a.id)),
-                    )
-                  }
-                >
-                  {a.name}
-                </button>
-              ))}
-            {catalog.total > 9 && (
-              <Pager page={page} total={catalog.total} turn={turn} />
-            )}
-          </>
-        )}
-        <h3>场景 · {nodes.length}</h3>
+        <h3>
+          <Layers3 aria-hidden="true" /> 场景实例 <small>{nodes.length}</small>
+        </h3>
+        {!nodes.length && <p className="studio-scene-empty">场景为空</p>}
         {nodes.map((n) => (
           <button
             key={n.id}
@@ -557,10 +698,110 @@ export function Studio({
             {n.name}
           </button>
         ))}
+        {!single && (
+          <>
+            <div className="studio-library-head">
+              <h3>
+                <Boxes aria-hidden="true" /> 模型库{" "}
+                <small>
+                  {Object.values(catalog).reduce(
+                    (count, group) => count + group.total,
+                    0,
+                  )}
+                </small>
+              </h3>
+              <button
+                type="button"
+                onClick={() => uploadInput.current?.click()}
+              >
+                <Upload />
+                导入并添加
+              </button>
+            </div>
+            <input
+              aria-label="导入场景模型"
+              hidden
+              ref={uploadInput}
+              type="file"
+              accept=".glb,.urdf,.zip"
+              onChange={(e) => {
+                const file = e.currentTarget.files?.[0];
+                e.currentTarget.value = "";
+                if (file) uploadIntoScene(file);
+              }}
+            />
+            <input
+              aria-label="搜索单体、组装或机器人"
+              placeholder="搜索单体、组装或机器人"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+            {sceneCatalogScopes.map(([scope, label]) => (
+              <details key={scope} className="studio-catalog-group" open>
+                <summary>
+                  {label} <small>{catalog[scope].total}</small>
+                </summary>
+                {catalog[scope].items
+                  .filter((a) => a.id !== id)
+                  .map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() =>
+                        run(async () =>
+                          show(
+                            await request<Asset>("catalog/" + assetPath(a.id)),
+                          ),
+                        )
+                      }
+                    >
+                      {a.name}
+                    </button>
+                  ))}
+                {!catalog[scope].total && (
+                  <p>{query ? "没有匹配的模型" : "暂无已保存模型"}</p>
+                )}
+                {catalog[scope].total > 9 && (
+                  <Pager
+                    page={pages[scope]}
+                    total={catalog[scope].total}
+                    turn={(page) => turn(scope, page)}
+                  />
+                )}
+              </details>
+            ))}
+          </>
+        )}
       </fieldset>
       <div className="viewport">
         {error && <p role="alert">{error}</p>}
-        {!nodes.length && <p>从左侧选择模型，预览后添加到组装</p>}
+        <div className="studio-canvas-label">
+          {selectedNode ? "已选中 · " + selectedNode.name : "正在查看场景"}
+        </div>
+        {!nodes.length && (
+          <div className="studio-empty">
+            <strong>添加第一个模型</strong>
+            <p>从已有模型选择，或导入一个新模型。</p>
+            <button
+              onClick={() => {
+                setPreview(false);
+                foldTree(false);
+              }}
+              className="primary"
+            >
+              从模型库添加
+            </button>
+            <button
+              onClick={() => {
+                setPreview(false);
+                foldTree(false);
+                uploadInput.current?.click();
+              }}
+            >
+              导入模型
+            </button>
+          </div>
+        )}
         {frame && (
           <div
             className="surface"
@@ -581,7 +822,8 @@ export function Studio({
             }}
             onPointerMove={(e) => {
               const d = drag.current;
-              if (d?.button === 2) move([e.clientX - d.x, e.clientY - d.y]);
+              if (d && (d.button === 2 || (toolMode === "move" && !measure)))
+                move([e.clientX - d.x, e.clientY - d.y]);
             }}
             onPointerUp={release}
             onPointerCancel={() => {
@@ -638,6 +880,105 @@ export function Studio({
             ))}
           </div>
         )}
+        {!preview && (
+          <div className="stage-toolbar" role="toolbar" aria-label="画布工具">
+            <button
+              title="选择 / 环视 (V)"
+              aria-label="选择 / 环视"
+              aria-pressed={!measure && toolMode === "select"}
+              onClick={() => selectTool("select")}
+            >
+              <MousePointer2 />
+            </button>
+            <button
+              title="移动 (G)"
+              aria-label="移动"
+              aria-pressed={!measure && toolMode === "move"}
+              onClick={() => selectTool("move")}
+            >
+              <Move3d />
+            </button>
+            <button
+              title="旋转 (R)"
+              aria-label="旋转"
+              aria-pressed={!measure && toolMode === "rotate"}
+              onClick={() => selectTool("rotate")}
+            >
+              <RotateCw />
+            </button>
+            <span className="stage-tool-rule" />
+            <button
+              title="两点量测 (M)"
+              aria-label="量测"
+              aria-pressed={measure}
+              onClick={() => selectTool(measure ? "select" : "measure")}
+            >
+              <Ruler />
+            </button>
+            <span className="stage-tool-rule" />
+            <button
+              title="撤销 (Ctrl+Z)"
+              aria-label="撤销"
+              disabled={!past.length || busy}
+              onClick={undoPose}
+            >
+              <Undo2 />
+            </button>
+            <button
+              title="重做 (Ctrl+Y)"
+              aria-label="重做"
+              disabled={!future.length || busy}
+              onClick={redoPose}
+            >
+              <Redo2 />
+            </button>
+          </div>
+        )}
+        <div className="stage-cube" role="group" aria-label="视角立方体">
+          <button
+            title="俯视"
+            aria-label="立方体 · 俯视"
+            onClick={() => view(home("top"))}
+          >
+            上
+          </button>
+          <button
+            title="正视"
+            aria-label="立方体 · 正视"
+            onClick={() => view(home("front"))}
+          >
+            前
+          </button>
+          <button
+            title="右视"
+            aria-label="立方体 · 右视"
+            onClick={() => view(home("right"))}
+          >
+            右
+          </button>
+        </div>
+        {!preview && (
+          <>
+            <button
+              className="stage-fold stage-fold-left"
+              aria-label={hideTree ? "展开场景与模型库" : "收起场景与模型库"}
+              aria-expanded={!hideTree}
+              aria-controls="studio-tree"
+              onClick={() => foldTree(!hideTree)}
+            >
+              {hideTree ? <ChevronRight /> : <ChevronLeft />}
+            </button>
+            <button
+              className="stage-fold stage-fold-right"
+              aria-label={hideProperties ? "展开属性栏" : "收起属性栏"}
+              aria-expanded={!hideProperties}
+              aria-controls="studio-properties"
+              onClick={() => foldProperties(!hideProperties)}
+            >
+              {hideProperties ? <ChevronLeft /> : <ChevronRight />}
+            </button>
+          </>
+        )}
         {measure && (
           <div className="reading">
             {distance === undefined
@@ -654,7 +995,14 @@ export function Studio({
           </div>
         )}
         <div className="views">
-          <button onClick={() => toggle(!opened)}>视角</button>
+          <button
+            aria-label="视角"
+            aria-expanded={opened}
+            onClick={() => toggle(!opened)}
+          >
+            {views[frame?.view ?? camera.view] ?? "自由视角"}{" "}
+            <ChevronRight aria-hidden="true" />
+          </button>
           {opened &&
             Object.entries(views).map(([k, v]) => (
               <button key={k} onClick={() => view(home(k))}>
@@ -662,14 +1010,53 @@ export function Studio({
               </button>
             ))}
         </div>
+        <div className="stage-zoom" role="group" aria-label="画布缩放">
+          <button
+            title="缩小"
+            aria-label="缩小"
+            disabled={!frame}
+            onClick={() => resizeCamera(1.13)}
+          >
+            <Minus />
+          </button>
+          <button
+            title="恢复 100%"
+            aria-label="恢复 100%"
+            onClick={() => view(home(frame?.view ?? camera.view))}
+          >
+            {frame && fitSpan.current
+              ? Math.round((fitSpan.current / frame.span) * 100)
+              : 100}
+            %
+          </button>
+          <button
+            title="放大"
+            aria-label="放大"
+            disabled={!frame}
+            onClick={() => resizeCamera(1 / 1.13)}
+          >
+            <Plus />
+          </button>
+          <span className="stage-tool-rule" />
+          <button
+            title="适应画布 (F)"
+            aria-label="适应画布"
+            onClick={() => view(home())}
+          >
+            <Focus />
+          </button>
+        </div>
       </div>
       <fieldset
         disabled={busy}
         className="properties"
         id="studio-properties"
-        hidden={full || hideProperties}
+        hidden={preview || hideProperties}
         aria-label="属性"
       >
+        <h3 className="studio-properties-title">
+          <SlidersHorizontal aria-hidden="true" /> 模型属性
+        </h3>
         {selectedNode && asset && dimensions ? (
           <div key={selectedNode.id}>
             <h3>{selectedNode.name}</h3>
@@ -795,9 +1182,23 @@ export function Studio({
             )}
           </div>
         ) : (
-          <p>选择场景中的模型查看属性</p>
+          <div className="studio-properties-empty">
+            <MousePointer2 aria-hidden="true" />
+            <strong>选择场景中的模型</strong>
+            <p>查看并调整属性</p>
+          </div>
         )}
       </fieldset>
+      <div className="studio-statusbar">
+        <span>受保护的服务器渲染</span>
+        <span>
+          可见 {nodes.length} / {nodes.length} 个实例
+        </span>
+        <span>左键选择／旋转</span>
+        <span>右键／Shift + 左键平移</span>
+        <span>滚轮缩放</span>
+        <span>Esc 取消选择</span>
+      </div>
       {instanceName !== undefined && (
         <Modal title="重命名实例" close={() => rename(undefined)}>
           <form

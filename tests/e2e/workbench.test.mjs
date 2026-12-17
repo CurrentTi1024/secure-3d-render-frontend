@@ -10,6 +10,9 @@ const browser = await chromium.launch({
   args: ["--disable-webgl"],
 });
 let revision = 1;
+let removed = false;
+let retried = false;
+const mutations = [];
 const previewed = [],
   requested = [],
   pageErrors = [],
@@ -24,6 +27,14 @@ const asset = {
   locked: true,
   editable: false,
 };
+const owned = {
+  ...asset,
+  id: "owned",
+  name: "Imported base",
+  source: "upload",
+  locked: false,
+};
+const failure = { id: "same-failed-job", name: "Failed fixture", kind: "text" };
 const job = {
   id: "job",
   name: "Fab gripper",
@@ -44,13 +55,42 @@ await page.route("**/api/**", async (route) => {
   requested.push(path);
   const ok = (data) => route.fulfill({ json: { code: 0, message: "", data } });
   if (path === "access") return ok({ role: "owner" });
-  if (path === "tasks") return ok({ items: [job], total: 1, revision });
-  if (path === "catalog")
-    return ok({
-      items: url.searchParams.get("scope") === "library" ? [asset] : [],
-      total: url.searchParams.get("scope") === "library" ? 1 : 0,
-      revision,
-    });
+  if (path === "tasks") {
+    const items = [
+      job,
+      {
+        ...failure,
+        status: retried ? "pending" : "failed",
+        stage: retried ? "queued" : "failed",
+      },
+    ].filter(
+      (j) =>
+        !url.searchParams.get("status") ||
+        j.status === url.searchParams.get("status") ||
+        j.stage === url.searchParams.get("status"),
+    );
+    return ok({ items, total: items.length, revision });
+  }
+  if (path === "jobs/same-failed-job/retry") {
+    retried = true;
+    mutations.push(path);
+    return ok({ id: failure.id, status: "pending" });
+  }
+  if (path === "catalog/owned/delete") {
+    removed = true;
+    mutations.push(route.request().postDataJSON());
+    revision++;
+    return ok({ id: owned.id, revision });
+  }
+  if (path === "catalog") {
+    const items =
+      url.searchParams.get("scope") === "library"
+        ? [asset]
+        : url.searchParams.get("scope") === "single" && !removed
+          ? [owned]
+          : [];
+    return ok({ items, total: items.length, revision });
+  }
   if (path === "drafts/a")
     return ok({
       asset,
@@ -89,7 +129,11 @@ await page.route("**/api/**", async (route) => {
     });
   if (path.startsWith("jobs/job/preview/"))
     previewed.push(path.split("/").at(-1));
-  if (path.startsWith("jobs/job/preview/") || path.startsWith("thumb/"))
+  if (
+    path.startsWith("jobs/job/preview/") ||
+    path.startsWith("thumb/") ||
+    path === "preview/a/iso"
+  )
     return route.fulfill({
       contentType: "image/png",
       body: Buffer.from(png, "base64"),
@@ -120,8 +164,13 @@ try {
     "Robot Library",
     page.getByRole("group", { name: "机械臂工具" }),
   ).click();
-  await button("加到清单").click();
-  await button("加到清单").click();
+  for (let i = 0; i < 2; i++) {
+    await button("查看 Demo arm 规格").click();
+    await button(
+      "加入本次组装",
+      page.getByRole("dialog", { name: "Demo arm" }),
+    ).click();
+  }
   await button("工作台", nav).click();
   assert.match(
     await page.locator(".prepared-summary summary").innerText(),
@@ -129,8 +178,39 @@ try {
   );
   await button("3D 编辑器", nav).click();
   await page.locator(".surface img").first().waitFor();
+  const toolbar = page.getByRole("toolbar", { name: "画布工具" });
+  await toolbar.getByRole("button", { name: "移动", exact: true }).click();
+  assert.equal(
+    await toolbar
+      .getByRole("button", { name: "移动", exact: true })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  await page.keyboard.press("r");
+  assert.equal(
+    await toolbar
+      .getByRole("button", { name: "旋转", exact: true })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  await page.keyboard.press("m");
+  await page.locator(".reading").waitFor();
+  assert.match(await page.locator(".reading").innerText(), /选择第一点/);
+  await page.keyboard.press("v");
+  assert.equal(
+    await toolbar
+      .getByRole("button", { name: "选择 / 环视", exact: true })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  await page.getByRole("button", { name: "立方体 · 俯视" }).focus();
+  await page.keyboard.press("Enter");
+  await page
+    .getByRole("group", { name: "画布缩放" })
+    .getByRole("button", { name: "放大", exact: true })
+    .click();
   assert.equal(requested.filter((path) => path === "drafts/a").length, 1);
-  await button("场景与模型库").click();
+  await button("收起场景与模型库").click();
   assert.equal(await page.locator("#studio-tree").isVisible(), false);
   assert.equal(await page.locator("#studio-properties").isVisible(), true);
   await button("预览").click();
@@ -138,11 +218,29 @@ try {
   await button("退出预览").click();
   assert.equal(await page.locator("#studio-tree").isVisible(), false);
   assert.equal(await page.locator("#studio-properties").isVisible(), true);
+  await button("展开场景与模型库").click();
+  await page
+    .locator("#studio-tree")
+    .getByRole("button", { name: "Demo arm", exact: true })
+    .first()
+    .click();
+  await button("复制").click();
+  const editorNav = page.getByRole("navigation", { name: "编辑器主菜单" });
+  assert.equal(await editorNav.getByRole("button").count(), 6);
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await button("任务中心", editorNav).click();
+  assert.equal(await page.locator(".studio").count(), 1);
   page.once("dialog", (dialog) => dialog.accept());
-  await button("返回").click();
-  await button("任务中心", nav).click();
+  await button("任务中心", editorNav).click();
+  await button("重试").click();
+  await page
+    .getByRole("row")
+    .filter({ hasText: "Failed fixture" })
+    .getByText("排队中", { exact: true })
+    .waitFor();
+  assert.deepEqual(mutations, ["jobs/same-failed-job/retry"]);
   await button("查看结果").click();
-  const result = page.getByRole("dialog", { name: "Fab gripper" });
+  const result = page.getByRole("region", { name: "六向预览" });
   for (const [view, label] of [
     ["front", "正面"],
     ["back", "背面"],
@@ -151,25 +249,35 @@ try {
     ["top", "顶部"],
     ["bottom", "底部"],
   ]) {
-    await button(label, result).click();
-    await result
+    await button("放大" + label, result).click();
+    await page
+      .getByRole("dialog", { name: label + "预览" })
       .locator("img")
       .and(page.locator('[src$="/' + view + '"]'))
       .waitFor();
+    await button("返回六向预览").click();
   }
-  await button("仅保存", result).click();
+  await button("仅保存").click();
   await page.getByRole("heading", { name: "我的模型" }).waitFor();
-  assert.deepEqual(previewed, [
-    "front",
-    "back",
-    "left",
-    "right",
-    "top",
-    "bottom",
-  ]);
+  assert.deepEqual(
+    [...new Set(previewed)],
+    ["front", "back", "left", "right", "top", "bottom"],
+  );
   assert.equal(decisions.length, 1);
   assert.equal(decisions[0].name, "Fab gripper");
   assert.equal(decisions[0].expectedRevision, revision);
+  const card = page.locator("article.card").filter({
+    has: page.getByRole("heading", { name: owned.name, exact: true }),
+  });
+  await button("删除 " + owned.name, card).click();
+  const confirm = page.getByRole("dialog", { name: "删除", exact: true });
+  await button("取消", confirm).click();
+  assert.equal(mutations.length, 1, "cancelling must not write");
+  await button("删除 " + owned.name, card).click();
+  await button("确认删除", confirm).click();
+  await card.waitFor({ state: "detached" });
+  assert.equal(mutations[1].expectedRevision, 1);
+  assert.ok(mutations[1].requestId);
   assert.deepEqual(pageErrors, []);
   await page.setViewportSize({ width: 390, height: 780 });
   await button("工作台", nav).click();
@@ -179,6 +287,34 @@ try {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
+  const demoLink = page.getByRole("link", { name: "查看操作演示 ↗" });
+  await demoLink.waitFor();
+  const popupWait = page.waitForEvent("popup");
+  await demoLink.click();
+  const demo = await popupWait;
+  await demo.getByRole("region", { name: "完整流程演示" }).waitFor();
+  assert.equal(
+    await demo.locator("body").getAttribute("data-demo-playing"),
+    null,
+  );
+  await demo.close();
+  await button("3D 编辑器", nav).click();
+  const viewport = page.locator(".viewport");
+  await viewport.locator(".surface").waitFor();
+  assert.equal(await page.locator("#studio-tree").isVisible(), false);
+  assert.equal(await page.locator("#studio-properties").isVisible(), false);
+  const phoneBefore = await viewport.boundingBox();
+  assert.ok(phoneBefore.width >= 300 && phoneBefore.height >= 600);
+  await button("展开场景与模型库").click();
+  assert.equal(await page.locator("#studio-tree").isVisible(), true);
+  assert.deepEqual(
+    await viewport.boundingBox(),
+    phoneBefore,
+    "phone side panel must not shrink canvas",
+  );
+  await button("展开属性栏").click();
+  assert.equal(await page.locator("#studio-properties").isVisible(), true);
+  assert.deepEqual(await viewport.boundingBox(), phoneBefore);
   console.log(
     "PASS: React workflow (fixture contract): repeat assets, folding, image-only six views, save and mobile",
   );

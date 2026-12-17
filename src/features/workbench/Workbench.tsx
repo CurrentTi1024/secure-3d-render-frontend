@@ -1,13 +1,11 @@
 import {
   Box,
-  Camera,
-  CircuitBoard,
-  FolderOpen,
+  Images,
+  Bot,
+  Move3d,
   Layers3,
-  Plus,
-  ScanLine,
   Trash2,
-  Type,
+  TextCursorInput,
   Upload,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -18,6 +16,7 @@ export type PreparedModel = { key: string; asset: Asset };
 type Props = {
   entries: PreparedModel[];
   waiting: number;
+  recent?: string;
   busy: boolean;
   onImage: () => void;
   onText: (intent: ToolIntent) => void;
@@ -56,7 +55,27 @@ function Step({
 export function Workbench(p: Props) {
   return (
     <>
-      <h1>搭建你的 3D 工作站</h1>
+      <div className="workbench-title">
+        <h1>搭建你的 3D 工作站</h1>
+      </div>
+      {p.recent && (
+        <div className="workbench-status">
+          <div>
+            <small>最近保存的组装</small>
+            <h2>{p.recent}</h2>
+          </div>
+          <button onClick={p.onHistory}>查看组装历史</button>
+        </div>
+      )}
+      {p.waiting > 0 && (
+        <div className="workbench-status">
+          <div>
+            <strong>{p.waiting} 个生成结果等你确认</strong>
+            <small>先核对图片，再决定是否入库。</small>
+          </div>
+          <button onClick={p.onTasks}>查看结果</button>
+        </div>
+      )}
       <ol className="workbench-steps" aria-label="推荐流程">
         <Step
           index="01"
@@ -64,7 +83,7 @@ export function Workbench(p: Props) {
           summary="从照片或视频还原现场，也可直接导入已有模型。"
         >
           <button className="primary" onClick={p.onImage}>
-            <Camera />
+            <Images />
             Image/Video to CAD
           </button>
           <button disabled={p.busy} onClick={p.onImport}>
@@ -83,14 +102,16 @@ export function Workbench(p: Props) {
             aria-label="机械臂工具"
           >
             <small aria-hidden="true">机械臂</small>
-            <button onClick={() => p.onLibrary("arm")}>
-              <CircuitBoard />
-              Robot Library
-            </button>
-            <button onClick={() => p.onText("arm")}>
-              <Type />
-              Text to CAD
-            </button>
+            <div>
+              <button onClick={() => p.onLibrary("arm")}>
+                <Bot />
+                Robot Library
+              </button>
+              <button onClick={() => p.onText("arm")}>
+                <TextCursorInput />
+                Text to CAD
+              </button>
+            </div>
           </div>
           <div
             className="workbench-tool-group"
@@ -98,14 +119,16 @@ export function Workbench(p: Props) {
             aria-label="夹爪／治具工具"
           >
             <small aria-hidden="true">夹爪／治具</small>
-            <button onClick={() => p.onLibrary("tool")}>
-              <CircuitBoard />
-              Robot Library
-            </button>
-            <button onClick={() => p.onText("tool")}>
-              <Type />
-              Text to CAD
-            </button>
+            <div>
+              <button onClick={() => p.onLibrary("tool")}>
+                <Bot />
+                Robot Library
+              </button>
+              <button onClick={() => p.onText("tool")}>
+                <TextCursorInput />
+                Text to CAD
+              </button>
+            </div>
           </div>
         </Step>
         <Step
@@ -114,14 +137,14 @@ export function Workbench(p: Props) {
           summary="摆放模型，调整关节与安装关系，保存组装。"
         >
           <button disabled={p.busy} onClick={p.onAssembly}>
-            <ScanLine />
+            <Move3d />
             3D 编辑器
             {p.entries.length > 0 && (
               <span className="tool-count">{p.entries.length}</span>
             )}
           </button>
           <button onClick={p.onHistory}>
-            <FolderOpen />
+            <Box />
             我的模型
           </button>
         </Step>
@@ -149,12 +172,12 @@ export function Workbench(p: Props) {
           </ul>
         </details>
       )}
-      {p.waiting > 0 && (
-        <button className="waiting-review" onClick={p.onTasks}>
-          <Plus />
-          查看待确认任务
-        </button>
-      )}
+      <div className="sample-starter">
+        <strong>示例 · 12 吋晶圆上料工位</strong>
+        <a href="./workshop-demo.html?demo=1" target="_blank" rel="noopener">
+          查看操作演示 ↗
+        </a>
+      </div>
     </>
   );
 }
