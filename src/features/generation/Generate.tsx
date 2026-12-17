@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import type { RequestFn } from "../../shared/types";
+import { uid } from "../../shared/workshop-flow";
 type Point = { x: number; y: number; positive: boolean };
 type Job = { id: string; name: string; status: string };
 export function Generate({
@@ -31,6 +32,7 @@ export function Generate({
     [mask, result] = useState<{ mask: string; preview: string }>(),
     [jobs, list] = useState<Job[]>([]);
   const player = useRef<HTMLVideoElement>(null);
+  const submission = useRef<{ signature: string; requestId: string }>();
   useEffect(
     () => () => {
       if (src) URL.revokeObjectURL(src);
@@ -324,7 +326,7 @@ export function Generate({
               }
               onClick={() =>
                 run(async () => {
-                  await request("generate", {
+                  const payload = {
                     name,
                     kind: mode,
                     ...(mode === "image"
@@ -334,6 +336,13 @@ export function Generate({
                             .filter(Boolean)
                             .join("\n"),
                         }),
+                  };
+                  const signature = JSON.stringify(payload);
+                  if (submission.current?.signature !== signature)
+                    submission.current = { signature, requestId: uid() };
+                  await request("generate", {
+                    ...payload,
+                    requestId: submission.current.requestId,
                   });
                   if (!initial) await update();
                   await refresh();
