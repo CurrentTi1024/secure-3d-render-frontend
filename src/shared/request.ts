@@ -1,4 +1,7 @@
-export async function request(path: string, body?: unknown) {
+export async function request<T = unknown>(
+  path: string,
+  body?: unknown,
+): Promise<T> {
   const form = body instanceof FormData;
   const res = await fetch("/api/" + path, {
     method: body ? "POST" : "GET",
@@ -8,9 +11,18 @@ export async function request(path: string, body?: unknown) {
     },
     body: form ? body : body ? JSON.stringify(body) : undefined,
   });
-  const result = await res.json().catch(() => null);
+  const result: unknown = await res.json().catch(() => null);
+  if (!result || typeof result !== "object" || !("code" in result))
+    throw Error("Invalid API response (HTTP " + res.status + ").");
   if (!res.ok || result?.code !== 0 || !("data" in result)) {
-    throw Error(result?.message || (res.ok ? "Invalid API response." : "Request failed (HTTP " + res.status + ")."));
+    throw Error(
+      ("message" in result &&
+        typeof result.message === "string" &&
+        result.message) ||
+        (res.ok
+          ? "Invalid API response."
+          : "Request failed (HTTP " + res.status + ")."),
+    );
   }
-  return result.data;
+  return result.data as T;
 }

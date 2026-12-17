@@ -41,7 +41,8 @@ const tree = page.locator(".tree");
 const surface = page.locator(".surface");
 const slider = page.locator("input[type=range]");
 const active = page.locator(".properties");
-const scene = () => page.request.get(url + "api/state").then((r) => r.json().then(unwrap));
+const scene = () =>
+  page.request.get(url + "api/state").then((r) => r.json().then(unwrap));
 async function frame(fn) {
   const wait = page.waitForResponse((r) => r.url().endsWith("/drafts/frame"));
   const started = performance.now();
@@ -242,9 +243,9 @@ async function assembly() {
   const state = await scene();
   const asset = state.assets.find((a) => a.name === "Mixed assembly");
   assert.ok(asset);
-  const draft = await (
-    await page.request.get(url + "api/drafts/" + asset.id)
-  ).json().then(unwrap);
+  const draft = await (await page.request.get(url + "api/drafts/" + asset.id))
+    .json()
+    .then(unwrap);
   assert.deepEqual(draft.scene, saved.body.scene);
   assert.ok(draft.scene.instances[2].joints.drive_joint > 0);
   assert.equal(draft.scene.instances[2].linkId, "link6");
@@ -278,8 +279,7 @@ try {
   await server.close();
 }
 
-
 function unwrap(result) {
-  assert.equal(result.code, 0, result.message)
-  return result.data
+  assert.equal(result.code, 0, result.message);
+  return result.data;
 }

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { X } from "lucide-react";
+import type { RequestFn } from "../../shared/types";
 type Point = { x: number; y: number; positive: boolean };
 type Job = { id: string; name: string; status: string };
 export function Generate({
@@ -10,7 +11,7 @@ export function Generate({
 }: {
   initial?: string;
   close: () => void;
-  request: (path: string, body?: unknown) => Promise<any>;
+  request: RequestFn;
   refresh: () => Promise<void>;
 }) {
   const [unit, setUnit] = useState("mm");
@@ -45,7 +46,7 @@ export function Generate({
       wait(false);
     }
   }
-  const update = async () => list(await request("jobs"));
+  const update = async () => list(await request<Job[]>("jobs"));
   useEffect(() => {
     if (!initial) run(update);
   }, []);
@@ -221,10 +222,13 @@ export function Generate({
                     onClick={() =>
                       run(async () =>
                         result(
-                          await request("segment", {
-                            frame: frame.split(",")[1],
-                            points,
-                          }),
+                          await request<{ mask: string; preview: string }>(
+                            "segment",
+                            {
+                              frame: frame.split(",")[1],
+                              points,
+                            },
+                          ),
                         ),
                       )
                     }

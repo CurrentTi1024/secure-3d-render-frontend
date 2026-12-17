@@ -4,5 +4,9 @@ import { Workshop } from "./Workshop";
 import { request } from "./shared/request";
 
 createRoot(document.getElementById("root")!).render(
-  location.search === "?legacy" ? <LegacyEditor /> : <Workshop request={request} />
+  location.search === "?legacy" ? (
+    <LegacyEditor />
+  ) : (
+    <Workshop request={request} />
+  ),
 );

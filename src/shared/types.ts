@@ -1,4 +1,7 @@
-export type RequestFn = (path: string, body?: unknown) => Promise<any>;
+export type RequestFn = <T = unknown>(
+  path: string,
+  body?: unknown,
+) => Promise<T>;
 export type Control = {
   name: string;
   type: string;
@@ -43,4 +46,9 @@ export type Task = {
   error?: string;
   stage: string;
 };
-export type Page<T> = { items: T[]; total: number; revision: number; demo?: boolean };
+export type Page<T> = {
+  items: T[];
+  total: number;
+  revision: number;
+  demo?: boolean;
+};

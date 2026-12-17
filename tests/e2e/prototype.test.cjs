@@ -119,13 +119,11 @@ async function checkWorkspace() {
     await click("尺寸校准");
     await l("#view").waitFor();
     await nav("我的模型");
-    await p
-      .locator("input[type=file]")
-      .setInputFiles({
-        name: "sample.glb",
-        mimeType: "model/gltf-binary",
-        buffer: Buffer.from("sample"),
-      });
+    await p.locator("input[type=file]").setInputFiles({
+      name: "sample.glb",
+      mimeType: "model/gltf-binary",
+      buffer: Buffer.from("sample"),
+    });
     await p
       .locator("article")
       .filter({ hasText: "sample.glb" })

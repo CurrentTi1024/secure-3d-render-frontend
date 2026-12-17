@@ -1,3 +1,6 @@
+import { AxisInputs } from "./AxisInputs";
+import { JointControl } from "./JointControl";
+import { useModelCatalog } from "./useModelCatalog";
 import { useEffect, useRef, useState } from "react";
 import { Pager, Preview } from "../../shared/components";
 import {
@@ -5,7 +8,6 @@ import {
   type Draft,
   type Part,
   type RequestFn,
-  type Control,
 } from "../../shared/types";
 import { rotatePart, translate, isDrag } from "./handles";
 import {
@@ -51,87 +53,6 @@ type Frame = Camera & {
 };
 const uid = () => crypto.randomUUID().replaceAll("-", "");
 const png = (v: string) => "data:image/png;base64," + v;
-function Joint({
-  control,
-  value,
-  commit,
-}: {
-  control: Control;
-  value: number;
-  commit: (n: number) => void;
-}) {
-  const scale = control.type === "prismatic" ? 1000 : 180 / Math.PI;
-  const unit = control.type === "prismatic" ? "mm" : "°";
-  const format = (v: number) => Number((v * scale).toFixed(3));
-  const [current, set] = useState(value);
-  useEffect(() => set(value), [value]);
-  function release() {
-    if (current !== value) commit(current);
-  }
-  return (
-    <label>
-      {control.name} · {format(current)} {unit}
-      <small style={{ display: "block", color: "#5e6b7a" }}>
-        {control.type === "continuous" ? "连续旋转 · 单圈" : "范围"}{" "}
-        {format(control.lower)} 至 {format(control.upper)} {unit}
-      </small>
-      <input
-        type="range"
-        aria-label={control.name}
-        aria-valuetext={format(current) + " " + unit}
-        min={control.lower}
-        max={control.upper}
-        step="any"
-        value={current}
-        onChange={(e) => set(+e.target.value)}
-        onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
-        onPointerUp={release}
-        onKeyUp={release}
-        onPointerCancel={() => set(value)}
-      />
-    </label>
-  );
-}
-function XYZ({
-  title,
-  values,
-  change,
-}: {
-  title: string;
-  values: number[];
-  change: (next: number[], i: number) => void;
-}) {
-  return (
-    <div>
-      <h4>{title}</h4>
-      <div className="axes">
-        {values.map((v, i) => (
-          <label key={i}>
-            {"XYZ"[i]}
-            <input
-              type="number"
-              step="any"
-              key={v}
-              defaultValue={+v.toFixed(4)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") e.currentTarget.blur();
-              }}
-              onBlur={(e) => {
-                const n = e.target.valueAsNumber;
-                if (Number.isFinite(n) && n !== +v.toFixed(4))
-                  change(
-                    values.map((x, j) => (j === i ? n : x)),
-                    i,
-                  );
-                e.target.value = String(+v.toFixed(4));
-              }}
-            />
-          </label>
-        ))}
-      </div>
-    </div>
-  );
-}
 export function Studio({
   draft,
   request,
@@ -151,15 +72,6 @@ export function Studio({
   const [selected, select] = useState(single ? nodes[0].id : ""),
     [camera, view] = useState(home()),
     [frame, display] = useState<Frame>();
-  const [query, search] = useState(""),
-    [page, turn] = useState(1),
-    [catalog, list] = useState<{
-      items: Pick<Asset, "id" | "name">[];
-      total: number;
-    }>({
-      items: [],
-      total: 0,
-    });
   const [detail, show] = useState<Asset>(),
     [error, fail] = useState(""),
     [busy, wait] = useState(false),
@@ -190,30 +102,13 @@ export function Studio({
   } | null>(null);
   const [offset, move] = useState([0, 0]);
   const [loading, loadingFrame] = useState(false);
-  useEffect(() => {
-    if (single) return;
-    let active = true;
-    const timer = setTimeout(
-      () =>
-        request(
-          "catalog?scope=all&exclude=" +
-            id +
-            "&page=" +
-            page +
-            "&query=" +
-            encodeURIComponent(query),
-        )
-          .then((data) => {
-            if (active) list(data);
-          })
-          .catch((e) => fail(e.message)),
-      140,
-    );
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [query, page, revision, id]);
+  const { query, search, page, turn, catalog } = useModelCatalog(
+    request,
+    id,
+    revision,
+    single,
+    fail,
+  );
   useEffect(() => {
     function warn(e: BeforeUnloadEvent) {
       if (dirty) {
@@ -377,14 +272,17 @@ export function Studio({
           ? prompt(kind === "publish" ? "提交作品名称" : "组装名称")
           : "";
       if (name === null) return;
-      const res = await request("drafts/save", {
-        kind,
-        id: target,
-        name,
-        expectedRevision: revision,
-        requestId: uid(),
-        scene: { schemaVersion: 1, instances: nodes },
-      });
+      const res = await request<{ id: string; revision: number }>(
+        "drafts/save",
+        {
+          kind,
+          id: target,
+          name,
+          expectedRevision: revision,
+          requestId: uid(),
+          scene: { schemaVersion: 1, instances: nodes },
+        },
+      );
       if (single) {
         close();
         return;
@@ -541,7 +439,9 @@ export function Studio({
                 <button
                   key={a.id}
                   onClick={() =>
-                    run(async () => show(await request("catalog/" + a.id)))
+                    run(async () =>
+                      show(await request<Asset>("catalog/" + a.id)),
+                    )
                   }
                 >
                   {a.name}
@@ -685,7 +585,7 @@ export function Studio({
                   />
                   等比缩放
                 </label>
-                <XYZ
+                <AxisInputs
                   title="尺寸 · mm"
                   values={dimensions}
                   change={(next, i) => {
@@ -703,12 +603,12 @@ export function Studio({
             )}
             {!single && (
               <>
-                <XYZ
+                <AxisInputs
                   title="位置 · mm"
                   values={selectedNode.positionMm}
                   change={(positionMm) => patch({ positionMm })}
                 />
-                <XYZ
+                <AxisInputs
                   title="旋转 · °"
                   values={selectedNode.rotationDeg}
                   change={(rotationDeg) => patch({ rotationDeg })}
@@ -744,7 +644,7 @@ export function Studio({
                     )}
                 </select>
                 {asset.controls?.map((c) => (
-                  <Joint
+                  <JointControl
                     key={c.name}
                     control={c}
                     value={selectedNode.joints[c.name] ?? c.default}

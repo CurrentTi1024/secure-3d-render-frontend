@@ -24,3 +24,9 @@ npm run test:smoke 针对独立空白本机演示环境，要求已安装 Chrome
 样例来自合成几何与预解析运动树。导入、分割、AI、排队、预览图和存储均为本地模拟，不能用于厂商保密模型或工程验收。文件内嵌图像，不代表网络下载量。不要将内嵌页面、全量几何或 localStorage 持久化直接迁至生产。
 
 已安装 Chrome 后在本仓库执行 npm ci 和 npm run test:prototype。测试使用独立上下文与临时样例，覆盖导航、三类分页、弹窗、画布、实例、关节、量测和保存。
+
+## 模块边界与提交前检查
+
+业务组件与 Hook 就近放在 src/features/ 下。useWorkshopCatalog 加载工作台任务和资产，useModelCatalog 处理编辑器搜索。跨功能复用的请求和契约放 src/shared/。新功能不得依赖 legacy/，禁止将原型模型打包进生产页面。
+
+安装依赖后执行 npm run check 和 npm run build。check 依次检查 Prettier、TypeScript 严格类型及未使用变量、Node 单测。npm run format 可修复排版。运行 npm run test:prototype 需要 Chrome。

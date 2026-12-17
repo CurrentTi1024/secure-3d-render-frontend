@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dragTarget, rotatePart, isDrag, translate } from "../../src/features/editor/handles.ts";
+import {
+  dragTarget,
+  rotatePart,
+  isDrag,
+  translate,
+} from "../../src/features/editor/handles.ts";
 test("left rotates, right translates, middle is ignored", () => {
   assert.equal(dragTarget(false, 0), "orbit");
   assert.equal(dragTarget(true, 0), "rotate");

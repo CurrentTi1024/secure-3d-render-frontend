@@ -1,4 +1,9 @@
-import { dragTarget, rotatePart, translate, isDrag } from "../features/editor/handles";
+import {
+  dragTarget,
+  rotatePart,
+  translate,
+  isDrag,
+} from "../features/editor/handles";
 import { Generate } from "../features/generation/Generate";
 import React, { useState, useEffect, useRef } from "react";
 import { request } from "../shared/request";
@@ -279,7 +284,7 @@ export function LegacyEditor() {
       frame(undefined);
       return;
     }
-    const data: Frame = await request("frame", {
+    const data: Frame = await request<Frame>("frame", {
       ...cam,
       revision: state.revision,
       selected: sel,
@@ -312,7 +317,10 @@ export function LegacyEditor() {
   }, []);
   function edit(body: Record<string, unknown>) {
     guard(async () => {
-      const result = await request("edit", { revision: s!.revision, ...body });
+      const result = await request<{ selected: string }>("edit", {
+        revision: s!.revision,
+        ...body,
+      });
       await refresh(
         result.selected ||
           (["resize", "rename", "submit"].includes(String(body.action))
@@ -486,7 +494,7 @@ export function LegacyEditor() {
     if (performance.now() - g.last < 350 || previewing.current) return;
     g.last = performance.now();
     previewing.current = true;
-    request("frame", {
+    request<Frame>("frame", {
       ...cam,
       interactive: true,
       revision: s!.revision,
@@ -579,11 +587,14 @@ export function LegacyEditor() {
       const pair = [points[0], p];
       mark([]);
       guard(async () => {
-        const m = await request("frame", {
-          revision: s!.revision,
-          ...camera(),
-          points: pair,
-        });
+        const m = await request<{ distance: number; calibrated: boolean }>(
+          "frame",
+          {
+            revision: s!.revision,
+            ...camera(),
+            points: pair,
+          },
+        );
         mark(pair);
         msg(m.distance + " mm" + (m.calibrated ? "" : " · 未校准，仅供参考"));
       });
@@ -591,7 +602,10 @@ export function LegacyEditor() {
     }
   }
   function upload(file: File) {
-    const name = prompt("项目内唯一名称", file.name.replace(/\.(glb|urdf|zip)$/i, ""));
+    const name = prompt(
+      "项目内唯一名称",
+      file.name.replace(/\.(glb|urdf|zip)$/i, ""),
+    );
     if (!name) return;
     guard(async () => {
       const form = new FormData();
@@ -650,7 +664,10 @@ export function LegacyEditor() {
             资产库 <em>{s?.assets.length || 0}</em>
             <div className="spacer" />
             {!judge && (
-              <label title="上传 GLB、URDF 或包含网格的 URDF ZIP" className="upload">
+              <label
+                title="上传 GLB、URDF 或包含网格的 URDF ZIP"
+                className="upload"
+              >
                 <Upload />
                 <input
                   type="file"

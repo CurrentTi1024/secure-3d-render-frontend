@@ -1,3 +1,4 @@
+import { useWorkshopCatalog } from "./features/catalog/useWorkshopCatalog";
 import { useEffect, useState } from "react";
 import {
   Box,
@@ -14,7 +15,7 @@ import { Studio } from "./features/editor/Studio";
 import "./styles/workshop.css";
 
 import { Pager, Preview } from "./shared/components";
-import type { Asset, Task, Draft, Page, RequestFn } from "./shared/types";
+import type { Asset, Task, Draft, RequestFn } from "./shared/types";
 const statuses: Record<string, string> = {
   pending: "处理中",
   queued: "排队中",
@@ -35,7 +36,7 @@ const pages = [
 export function Workshop({ request }: { request: RequestFn }) {
   const [role, setRole] = useState("");
   useEffect(() => {
-    request("access")
+    request<{ role: string }>("access")
       .then((data) => setRole(data.role))
       .catch((e) => fail(e.message));
   }, []);
@@ -43,17 +44,10 @@ export function Workshop({ request }: { request: RequestFn }) {
     [page, turn] = useState(1),
     [query, search] = useState(""),
     [filter, filterBy] = useState("");
-  const [assets, list] = useState<Page<Asset>>({
-      items: [],
-      total: 0,
-      revision: 0,
-    }),
-    [tasks, queue] = useState<Page<Task>>({ items: [], total: 0, revision: 0 });
   const [detail, show] = useState<Asset | Task>(),
     [draft, edit] = useState<Draft>(),
     [error, fail] = useState(""),
     [tick, reload] = useState(0);
-  const [catalogTab, setCatalogTab] = useState("");
   const [busy, setBusy] = useState(false);
   const refresh = async () => reload((x) => x + 1);
   const go = (next: string) => {
@@ -76,55 +70,25 @@ export function Workshop({ request }: { request: RequestFn }) {
       setBusy(false);
     }
   }
-  useEffect(() => {
-    if (!role || draft || ["image", "text"].includes(tab)) return;
-    let active = true;
-    const timer = setTimeout(async () => {
-      try {
-        if (role === "judge") {
-          const data = await request("catalog?scope=published&page=" + page);
-          if (active) list(data);
-          return;
-        }
-        if (tab === "home" || tab === "tasks") {
-          const jobs = await request(
-            "tasks?page=" + page + "&status=" + filter,
-          );
-          if (active) {
-            queue(jobs);
-            if (tab === "tasks" && page > 1 && !jobs.items.length)
-              turn(page - 1);
-          }
-        }
-        if (tab !== "tasks") {
-          const result = await request(
-            "catalog?scope=" +
-              (tab === "home" ? "assembly" : tab) +
-              "&page=" +
-              page +
-              "&query=" +
-              encodeURIComponent(query),
-          );
-          if (active) {
-            list(result);
-            setCatalogTab(tab);
-          }
-        }
-      } catch (e) {
-        if (active) fail((e as Error).message);
-      }
-    }, 100);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [tab, page, query, filter, tick, draft, role]);
+  const { assets, tasks, catalogTab, invalidate } = useWorkshopCatalog({
+    role,
+    editing: !!draft,
+    tab,
+    page,
+    query,
+    filter,
+    tick,
+    request,
+    turn,
+    fail,
+  });
   function open(a?: Asset) {
     run(async () => {
-      const data = a
-        ? await request("drafts/" + a.id)
+      const data: Draft = a
+        ? await request<Draft>("drafts/" + a.id)
         : {
-            revision: (await request("catalog?scope=all")).revision,
+            revision: (await request<{ revision: number }>("catalog?scope=all"))
+              .revision,
             scene: { schemaVersion: 1, instances: [] },
             sources: [],
           };
@@ -350,36 +314,41 @@ export function Workshop({ request }: { request: RequestFn }) {
               />
               {tab === "single" && catalogTab === tab && (
                 <div>
-                <label className="upload">
-                  导入模型
-                  <input
-                    hidden
-                    type="file"
-                    accept=".glb,.urdf,.zip"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = "";
-                      if (!f) return;
-                      run(async () => {
-                        if (
-                          !f.size ||
-                          f.size > 32 * 1024 ** 2 ||
-                          !/[.](glb|urdf|zip)$/i.test(f.name)
-                        )
-                          throw Error("请选择 32 MiB 以内的 GLB、URDF 或 ZIP");
-                        const body = new FormData();
-                        body.set("file", f);
-                        body.set("name", f.name.replace(/[.][^.]+$/, ""));
-                        body.set("revision", String(assets.revision));
-                        await request("upload", body);
-                        setCatalogTab("");
-                        go("single");
-                        await refresh();
-                      });
-                    }}
-                  />
-                </label>
-                <small>GLB 或独立 URDF 可直接上传。含外部网格时，请将一个 URDF 和依赖按原目录打包为 ZIP（≤32 MiB）。</small>
+                  <label className="upload">
+                    导入模型
+                    <input
+                      hidden
+                      type="file"
+                      accept=".glb,.urdf,.zip"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!f) return;
+                        run(async () => {
+                          if (
+                            !f.size ||
+                            f.size > 32 * 1024 ** 2 ||
+                            !/[.](glb|urdf|zip)$/i.test(f.name)
+                          )
+                            throw Error(
+                              "请选择 32 MiB 以内的 GLB、URDF 或 ZIP",
+                            );
+                          const body = new FormData();
+                          body.set("file", f);
+                          body.set("name", f.name.replace(/[.][^.]+$/, ""));
+                          body.set("revision", String(assets.revision));
+                          await request("upload", body);
+                          invalidate();
+                          go("single");
+                          await refresh();
+                        });
+                      }}
+                    />
+                  </label>
+                  <small>
+                    GLB 或独立 URDF 可直接上传。含外部网格时，请将一个 URDF
+                    和依赖按原目录打包为 ZIP（≤32 MiB）。
+                  </small>
                 </div>
               )}
             </div>

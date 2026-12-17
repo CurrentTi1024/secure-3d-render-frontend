@@ -41,7 +41,9 @@ const nextFrame = async (fn) => {
 };
 try {
   await page.goto(endpoint);
-  const state = await (await page.request.get(endpoint + "/api/state")).json().then(unwrap);
+  const state = await (await page.request.get(endpoint + "/api/state"))
+    .json()
+    .then(unwrap);
   assert.ok(state.demo);
   if (!state.assets.length) {
     await click("加载本机演示模型");
@@ -50,27 +52,30 @@ try {
   const suffix = Date.now();
   const robot = "TestArm" + suffix;
   await click("我的模型");
-  const failedUpload = page.waitForResponse(r => r.url().endsWith("/api/upload"))
+  const failedUpload = page.waitForResponse((r) =>
+    r.url().endsWith("/api/upload"),
+  );
   await page.locator("input[type=file]").setInputFiles({
-    name: "missing.urdf", mimeType: "application/xml",
-    buffer: Buffer.from('<robot name="test"><link name="base"><visual><geometry><mesh filename="missing.stl"/></geometry></visual></link></robot>')
-  })
-  const rejected = await failedUpload
-  assert.equal(rejected.status(),200)
-  const problem = await rejected.json()
-  assert.equal(problem.code,422)
-  assert.match(problem.message,/ZIP/)
-  await page.getByText(problem.message,{exact:true}).waitFor()
+    name: "missing.urdf",
+    mimeType: "application/xml",
+    buffer: Buffer.from(
+      '<robot name="test"><link name="base"><visual><geometry><mesh filename="missing.stl"/></geometry></visual></link></robot>',
+    ),
+  });
+  const rejected = await failedUpload;
+  assert.equal(rejected.status(), 200);
+  const problem = await rejected.json();
+  assert.equal(problem.code, 422);
+  assert.match(problem.message, /ZIP/);
+  await page.getByText(problem.message, { exact: true }).waitFor();
 
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: robot + ".urdf",
-      mimeType: "application/xml",
-      buffer: Buffer.from(
-        '<robot name="test"><link name="base"><visual><geometry><box size=".1 .04 .06"/></geometry></visual></link><link name="tip"><visual><origin xyz=".08 0 0"/><geometry><box size=".1 .02 .04"/></geometry></visual></link><joint name="J2" type="revolute"><parent link="base"/><child link="tip"/><axis xyz="0 0 1"/><limit lower="-2" upper="2"/></joint></robot>',
-      ),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: robot + ".urdf",
+    mimeType: "application/xml",
+    buffer: Buffer.from(
+      '<robot name="test"><link name="base"><visual><geometry><box size=".1 .04 .06"/></geometry></visual></link><link name="tip"><visual><origin xyz=".08 0 0"/><geometry><box size=".1 .02 .04"/></geometry></visual></link><joint name="J2" type="revolute"><parent link="base"/><child link="tip"/><axis xyz="0 0 1"/><limit lower="-2" upper="2"/></joint></robot>',
+    ),
+  });
   await page.getByRole("heading", { name: robot }).waitFor();
   await click("新建组装");
   await click(robot);
@@ -95,9 +100,9 @@ try {
   await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.6);
   await nextFrame(() => page.mouse.up({ button: "right" }));
   assert.notEqual(await page.locator(".axes input").nth(3).inputValue(), "0");
-  const current = await (
-    await page.request.get(endpoint + "/api/state")
-  ).json().then(unwrap);
+  const current = await (await page.request.get(endpoint + "/api/state"))
+    .json()
+    .then(unwrap);
   assert.equal(
     current.revision,
     state.revision + (state.assets.length ? 1 : 2),
@@ -122,8 +127,7 @@ try {
   await server.close();
 }
 
-
 function unwrap(result) {
-  assert.equal(result.code, 0, result.message)
-  return result.data
+  assert.equal(result.code, 0, result.message);
+  return result.data;
 }
