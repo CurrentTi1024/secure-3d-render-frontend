@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import type { Asset, Task, Page, RequestFn } from "../../shared/types";
 interface Options {
   role?: string;
+  category?: "arm" | "gripper";
   editing: boolean;
   tab: string;
   page: number;
@@ -14,6 +15,7 @@ interface Options {
 }
 export function useWorkshopCatalog({
   role,
+  category,
   editing,
   tab,
   page,
@@ -24,7 +26,7 @@ export function useWorkshopCatalog({
   turn,
   fail,
 }: Options) {
-  const [catalogTab, setCatalogTab] = useState("");
+  const [loading, setLoading] = useState(false);
   const [assets, list] = useState<Page<Asset>>({
       items: [],
       total: 0,
@@ -34,6 +36,7 @@ export function useWorkshopCatalog({
   useEffect(() => {
     if (!role || editing || ["image", "text"].includes(tab)) return;
     let active = true;
+    setLoading(true);
     const timer = setTimeout(async () => {
       try {
         if (role === "judge") {
@@ -60,22 +63,38 @@ export function useWorkshopCatalog({
               "&page=" +
               page +
               "&query=" +
-              encodeURIComponent(query),
+              encodeURIComponent(query) +
+              (tab === "library" && category ? "&category=" + category : ""),
           );
           if (active) {
             list(result);
-            setCatalogTab(tab);
+            if (tab !== "home" && page > 1 && !result.items.length)
+              turn(page - 1);
           }
         }
       } catch (e) {
         if (active) fail((e as Error).message);
+      } finally {
+        if (active) setLoading(false);
       }
     }, 100);
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [tab, page, query, filter, tick, editing, role, request, turn, fail]);
+  }, [
+    tab,
+    page,
+    query,
+    filter,
+    tick,
+    editing,
+    role,
+    request,
+    turn,
+    fail,
+    category,
+  ]);
 
-  return { assets, tasks, catalogTab, invalidate: () => setCatalogTab("") };
+  return { assets, tasks, loading };
 }

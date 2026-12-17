@@ -2,16 +2,24 @@ import { AxisInputs } from "./AxisInputs";
 import { JointControl } from "./JointControl";
 import { useModelCatalog } from "./useModelCatalog";
 import { useEffect, useRef, useState } from "react";
-import { Pager, Preview } from "../../shared/components";
+import { Modal, Pager, Preview } from "../../shared/components";
 import {
   type Asset,
   type Draft,
   type Part,
   type RequestFn,
 } from "../../shared/types";
+import {
+  assetPath,
+  copyInstances,
+  mergeSources,
+  uniqueInstanceName,
+} from "../../shared/workshop-flow";
 import { rotatePart, translate, isDrag } from "./handles";
 import {
   ArrowLeft,
+  PanelLeft,
+  PanelRight,
   Maximize2,
   Undo2,
   Redo2,
@@ -60,8 +68,14 @@ export function Studio({
 }: {
   draft: Draft;
   request: RequestFn;
-  close: () => void;
+  close: (saved?: boolean) => void;
 }) {
+  const [hideTree, foldTree] = useState(false),
+    [hideProperties, foldProperties] = useState(false),
+    [didSave, noteSave] = useState(false);
+  const [saveAs, setSaveAs] = useState<"assembly" | "publish">(),
+    [saveName, nameAs] = useState("");
+  const [instanceName, rename] = useState<string>();
   const single = !!draft.asset && !draft.asset.editable;
   const [revision, rev] = useState(draft.revision),
     [id, identify] = useState(draft.asset?.id || "");
@@ -69,7 +83,7 @@ export function Studio({
     [nodes, set] = useState(draft.scene.instances);
   const [past, undo] = useState<Part[][]>([]),
     [future, redo] = useState<Part[][]>([]);
-  const [selected, select] = useState(single ? nodes[0].id : ""),
+  const [selected, select] = useState(single ? (nodes[0]?.id ?? "") : ""),
     [camera, view] = useState(home()),
     [frame, display] = useState<Frame>();
   const [detail, show] = useState<Asset>(),
@@ -90,6 +104,13 @@ export function Studio({
     sources.find((a) => a.id === n.assetId && a.version === n.assetVersion)!;
   const asset = selectedNode && source(selectedNode);
   const dimensions = selectedNode?.dimensionsMm || asset?.dimensions;
+  const uniformOnly = asset?.links !== undefined;
+  const axesLinked = ratio || uniformOnly;
+  const subtree = new Set([selected]);
+  if (selected)
+    for (let pass = 0; pass < nodes.length; pass++)
+      for (const n of nodes)
+        if (n.parentId && subtree.has(n.parentId)) subtree.add(n.id);
   const pickedFrame = useRef<Frame | null>(null);
   const seq = useRef(0),
     pending = useRef<(() => Promise<void>) | null>(null),
@@ -140,7 +161,8 @@ export function Studio({
     loadingFrame(true);
     pending.current = async () => {
       try {
-        const result: Frame = await request("drafts/frame", {
+        const result: Frame = await request<Frame>("drafts/frame", {
+          ...(draft.asset?.editable ? { draftId: draft.asset.id } : {}),
           ...camera,
           selected,
           revision,
@@ -247,37 +269,36 @@ export function Studio({
   }
   function add(a: Asset) {
     run(async () => {
-      const other: Draft = await request("drafts/" + a.id);
+      const other: Draft = await request("drafts/" + assetPath(a.id));
       if (other.revision !== revision)
         throw Error("项目版本已变化，请重新打开");
-      const ids = new Map(other.scene.instances.map((n) => [n.id, uid()]));
-      const batch = other.scene.instances.map((n) => ({
-        ...n,
-        id: ids.get(n.id)!,
-        parentId: n.parentId ? ids.get(n.parentId)! : "",
-      }));
+      const batch = copyInstances(other.scene.instances, nodes);
       if (nodes.length + batch.length > 24) throw Error("最多 24 个实例");
-      register([...sources, ...other.sources]);
+      register(mergeSources(sources, other.sources));
       change([...nodes, ...batch]);
       select(batch[0].id);
       show(undefined);
       view(home());
     });
   }
-  function save(kind: "single" | "assembly" | "publish", asNew = false) {
+  function save(kind: "single" | "assembly" | "publish", name?: string) {
+    if (
+      kind !== "single" &&
+      (!id || kind === "publish") &&
+      name === undefined
+    ) {
+      setSaveAs(kind);
+      nameAs("");
+      return;
+    }
     run(async () => {
-      const target = asNew ? "" : id;
-      const name =
-        !target || kind === "publish"
-          ? prompt(kind === "publish" ? "提交作品名称" : "组装名称")
-          : "";
-      if (name === null) return;
+      const target = id;
       const res = await request<{ id: string; revision: number }>(
         "drafts/save",
         {
           kind,
           id: target,
-          name,
+          name: name ?? "",
           expectedRevision: revision,
           requestId: uid(),
           scene: { schemaVersion: 1, instances: nodes },
@@ -287,7 +308,11 @@ export function Studio({
         close();
         return;
       }
-      if (kind !== "publish") identify(res.id);
+      setSaveAs(undefined);
+      if (kind !== "publish") {
+        identify(res.id);
+        noteSave(true);
+      }
       rev(res.revision);
       remember(JSON.stringify(nodes));
       notify(kind === "publish" ? "已提交独立快照" : "已保存");
@@ -346,10 +371,17 @@ export function Studio({
     wheel = useRef(0);
   useEffect(() => () => clearTimeout(zoom.current), [frame]);
   function leave() {
-    if (!dirty || confirm("放弃未保存的修改？")) close();
+    if (!dirty || confirm("放弃未保存的修改？")) close(didSave);
   }
   return (
-    <div className={"studio" + (full ? " expanded" : "")}>
+    <div
+      className={
+        "studio" +
+        (full ? " expanded fold-tree fold-properties" : "") +
+        (hideTree ? " fold-tree" : "") +
+        (hideProperties ? " fold-properties" : "")
+      }
+    >
       {!full && (
         <div className="narrow">
           <button title="返回工作台" onClick={leave}>
@@ -396,8 +428,33 @@ export function Studio({
         <button title="适应画布" onClick={() => view(home())}>
           <Focus />
         </button>
-        <button title="全屏" onClick={() => expand(!full)}>
+        <button
+          title="场景与模型库"
+          aria-label="场景与模型库"
+          aria-controls="studio-tree"
+          aria-expanded={!full && !hideTree}
+          disabled={full}
+          onClick={() => foldTree(!hideTree)}
+        >
+          <PanelLeft />
+        </button>
+        <button
+          title="属性"
+          aria-label="属性"
+          aria-controls="studio-properties"
+          aria-expanded={!full && !hideProperties}
+          disabled={full}
+          onClick={() => foldProperties(!hideProperties)}
+        >
+          <PanelRight />
+        </button>
+        <button
+          aria-pressed={full}
+          title={full ? "退出预览" : "预览"}
+          onClick={() => expand(!full)}
+        >
           <Maximize2 />
+          {full ? "退出预览" : "预览"}
         </button>
         <span className="spacer" />
         {dirty ? "未保存" : notice}
@@ -405,12 +462,6 @@ export function Studio({
           <>
             <button disabled={busy || dirty} onClick={() => save("publish")}>
               提交作品
-            </button>
-            <button
-              disabled={busy || !nodes.length}
-              onClick={() => save("assembly", true)}
-            >
-              另存为
             </button>
           </>
         )}
@@ -422,7 +473,50 @@ export function Studio({
           保存
         </button>
       </div>
-      <fieldset disabled={busy} className="tree">
+      {saveAs && (
+        <Modal
+          title={saveAs === "publish" ? "提交作品" : "保存组装"}
+          close={() => setSaveAs(undefined)}
+        >
+          <form
+            className="model-decision"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (saveName.trim()) save(saveAs, saveName.trim());
+            }}
+          >
+            <label>
+              名称
+              <input
+                maxLength={64}
+                required
+                value={saveName}
+                onChange={(e) => nameAs(e.target.value)}
+              />
+            </label>
+            {error && <p role="alert">{error}</p>}
+            <footer className="dialog-actions">
+              <button type="button" onClick={() => setSaveAs(undefined)}>
+                取消
+              </button>
+              <button
+                type="submit"
+                className="primary"
+                disabled={busy || !saveName.trim()}
+              >
+                {saveAs === "publish" ? "提交作品" : "保存组装"}
+              </button>
+            </footer>
+          </form>
+        </Modal>
+      )}
+      <fieldset
+        disabled={busy}
+        className="tree"
+        id="studio-tree"
+        hidden={full || hideTree}
+        aria-label="场景与模型库"
+      >
         {!single && (
           <>
             <input
@@ -569,7 +663,13 @@ export function Studio({
             ))}
         </div>
       </div>
-      <fieldset disabled={busy} className="properties">
+      <fieldset
+        disabled={busy}
+        className="properties"
+        id="studio-properties"
+        hidden={full || hideProperties}
+        aria-label="属性"
+      >
         {selectedNode && asset && dimensions ? (
           <div key={selectedNode.id}>
             <h3>{selectedNode.name}</h3>
@@ -580,19 +680,24 @@ export function Studio({
                 <label>
                   <input
                     type="checkbox"
-                    checked={ratio}
+                    checked={axesLinked}
+                    disabled={uniformOnly}
                     onChange={(e) => link(e.target.checked)}
                   />
-                  等比缩放
+                  {uniformOnly ? "等比缩放（保留关节比例）" : "等比缩放"}
                 </label>
                 <AxisInputs
                   title="尺寸 · mm"
                   values={dimensions}
                   change={(next, i) => {
-                    const values = ratio
+                    const values = axesLinked
                       ? dimensions.map((x) => (x * next[i]) / dimensions[i])
                       : next;
-                    if (values.some((v) => v < 0.01 || v > 100000)) {
+                    if (
+                      values.some(
+                        (v) => !Number.isFinite(v) || v < 0.01 || v > 100000,
+                      )
+                    ) {
                       fail("尺寸范围 0.01 至 100000 mm");
                       return;
                     }
@@ -631,7 +736,7 @@ export function Studio({
                 >
                   <option value='["",""]'>无挂接</option>
                   {nodes
-                    .filter((n) => n.id !== selected)
+                    .filter((n) => !subtree.has(n.id))
                     .flatMap((n) =>
                       (source(n).links || []).map((l) => (
                         <option
@@ -654,21 +759,23 @@ export function Studio({
                   />
                 ))}
                 <p>
-                  <button
-                    onClick={() => {
-                      const name = prompt(
-                        "实例名称",
-                        selectedNode.name,
-                      )?.trim();
-                      if (name) patch({ name });
-                    }}
-                  >
+                  <button onClick={() => rename(selectedNode.name)}>
                     重命名
                   </button>
                   <button
-                    onClick={() =>
-                      change([...nodes, { ...selectedNode, id: uid() }])
-                    }
+                    disabled={nodes.length >= 24}
+                    onClick={() => {
+                      const cloned = {
+                        ...selectedNode,
+                        id: uid(),
+                        name: uniqueInstanceName(
+                          selectedNode.name,
+                          new Set(nodes.map((n) => n.name)),
+                        ),
+                      };
+                      change([...nodes, cloned]);
+                      select(cloned.id);
+                    }}
                   >
                     <Copy />
                     复制
@@ -691,6 +798,46 @@ export function Studio({
           <p>选择场景中的模型查看属性</p>
         )}
       </fieldset>
+      {instanceName !== undefined && (
+        <Modal title="重命名实例" close={() => rename(undefined)}>
+          <form
+            className="model-decision"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (
+                instanceName.trim() &&
+                !nodes.some(
+                  (n) => n.id !== selected && n.name === instanceName.trim(),
+                )
+              ) {
+                patch({ name: instanceName.trim() });
+                rename(undefined);
+              }
+            }}
+          >
+            <label>
+              名称
+              <input
+                maxLength={64}
+                required
+                value={instanceName}
+                onChange={(e) => rename(e.target.value)}
+              />
+            </label>
+            {nodes.some(
+              (n) => n.id !== selected && n.name === instanceName.trim(),
+            ) && <p role="alert">已有同名实例。请选择不同名称。</p>}
+            <footer className="dialog-actions">
+              <button type="button" onClick={() => rename(undefined)}>
+                取消
+              </button>
+              <button type="submit" className="primary">
+                保存名称
+              </button>
+            </footer>
+          </form>
+        </Modal>
+      )}
       {detail && (
         <Preview item={detail} close={() => show(undefined)}>
           <button

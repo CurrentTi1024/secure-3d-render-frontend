@@ -13,6 +13,7 @@ export type Asset = {
   id: string;
   name: string;
   source: string;
+  category?: "arm" | "gripper" | "part";
   version: number;
   locked: boolean;
   dimensions: number[];

@@ -5,11 +5,13 @@ type Point = { x: number; y: number; positive: boolean };
 type Job = { id: string; name: string; status: string };
 export function Generate({
   initial,
+  intent,
   close,
   request,
   refresh,
 }: {
   initial?: string;
+  intent?: "arm" | "tool";
   close: () => void;
   request: RequestFn;
   refresh: () => Promise<void>;
@@ -106,6 +108,7 @@ export function Generate({
         <fieldset disabled={busy}>
           {mode !== "jobs" && (
             <input
+              aria-label="模型名称"
               placeholder="模型名称 · 项目内唯一"
               value={name}
               maxLength={64}
@@ -116,6 +119,7 @@ export function Generate({
             <>
               <input
                 type="file"
+                aria-label="现场照片或视频"
                 accept="image/png,image/jpeg,video/mp4,video/webm"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
@@ -171,6 +175,20 @@ export function Generate({
                 <>
                   <div
                     className="picture"
+                    tabIndex={busy ? -1 : 0}
+                    role="button"
+                    aria-label="标注取景画面（按回车标记中心）"
+                    aria-disabled={busy || points.length >= 64}
+                    onKeyDown={(e) => {
+                      if (
+                        !busy &&
+                        points.length < 64 &&
+                        (e.key === "Enter" || e.key === " ")
+                      ) {
+                        e.preventDefault();
+                        setPoints([...points, { x: 0.5, y: 0.5, positive }]);
+                      }
+                    }}
                     onClick={(e) => {
                       const b = e.currentTarget.getBoundingClientRect();
                       if (!busy && points.length < 64)
@@ -184,10 +202,11 @@ export function Generate({
                         ]);
                     }}
                   >
-                    <img src={frame} />
+                    <img src={frame} alt="" />
                     {mask && (
                       <img
                         className="mask"
+                        alt=""
                         src={"data:image/png;base64," + mask.preview}
                       />
                     )}
@@ -203,18 +222,23 @@ export function Generate({
                     ))}
                   </div>
                   <button
+                    aria-pressed={positive}
                     className={positive ? "active" : ""}
                     onClick={() => toggle(true)}
                   >
                     + 保留
                   </button>
                   <button
+                    aria-pressed={!positive}
                     className={!positive ? "active" : ""}
                     onClick={() => toggle(false)}
                   >
                     − 排除
                   </button>
-                  <button onClick={() => setPoints(points.slice(0, -1))}>
+                  <button
+                    disabled={!points.length}
+                    onClick={() => setPoints(points.slice(0, -1))}
+                  >
                     撤销点
                   </button>
                   <button
@@ -259,7 +283,14 @@ export function Generate({
                 value={text}
                 onChange={(e) => write(e.target.value)}
                 maxLength={3400}
-                placeholder="描述机械臂、夹爪或设备的形状与目标尺寸"
+                aria-label="模型描述"
+                placeholder={
+                  intent === "arm"
+                    ? "描述机械臂的轴数、行程与安装尺寸"
+                    : intent === "tool"
+                      ? "描述夹爪或治具的开口、尺寸与安装方式"
+                      : "描述机械臂、夹爪或设备的形状与目标尺寸"
+                }
               />
             </>
           )}

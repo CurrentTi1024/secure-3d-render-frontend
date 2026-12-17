@@ -2,10 +2,12 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { createServer } from "vite";
 assert.equal(process.env.LOCAL_DEMO, "1");
-assert.ok(Number(process.env.WORKSHOP_API_PORT) > 1024);
-const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
-await server.listen();
-const endpoint = server.resolvedUrls.local[0].replace(/\/$/, "");
+const origin = process.env.WORKSHOP_TEST_ORIGIN;
+const server = origin
+  ? undefined
+  : await createServer({ server: { host: "127.0.0.1", port: 0 } });
+await server?.listen();
+const endpoint = (origin ?? server?.resolvedUrls.local[0])?.replace(/\/$/, "");
 assert.ok(
   endpoint?.startsWith("http://127.0.0.1:"),
   "Use isolated local demo only",
@@ -107,8 +109,12 @@ try {
     current.revision,
     state.revision + (state.assets.length ? 1 : 2),
   );
-  page.once("dialog", (d) => d.accept("Assembly" + suffix));
-  await nextFrame(() => click("保存"));
+  await click("保存");
+  const naming = page.getByRole("dialog", { name: "保存组装" });
+  await naming.getByLabel("名称").fill("Assembly" + suffix);
+  await nextFrame(() =>
+    naming.getByRole("button", { name: "保存组装", exact: true }).click(),
+  );
   await click("返回");
   await click("编辑组装");
   await page.locator(".surface img").waitFor();
@@ -124,7 +130,7 @@ try {
   throw e;
 } finally {
   await browser.close();
-  await server.close();
+  await server?.close();
 }
 
 function unwrap(result) {

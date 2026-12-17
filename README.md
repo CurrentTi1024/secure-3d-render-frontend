@@ -19,7 +19,7 @@ npm run test:smoke 针对独立空白本机演示环境，要求已安装 Chrome
 
 1. 工作台进入 Image/Video to CAD 或 Text to CAD。提交后在任务中心推进模拟队列，查看、保存或废弃结果。三个列表均按每页 9 条分页，“我的模型”按单体与组装分开。
 2. 选择单体尺寸校准，或打开组装模型。在编辑器搜索、预览、添加实例。V 选择、G 移动、R 旋转、M 量测、F 适应。左拖空白环视，左拖物件旋转。右拖移动已选物件，无选择时平移画布。浏览器截获手势时改用 Shift 加左拖。
-3. 选中机器人后释放滑杆更新姿态。非标准件可独立校准。最终保存更新当前单体或当前组装，另存为新建组合。放弃修改不写档。
+3. 选中机器人后释放滑杆更新姿态。非标准件可独立校准。最终保存更新当前单体或当前组装。放弃修改不写档。
 
 样例来自合成几何与预解析运动树。导入、分割、AI、排队、预览图和存储均为本地模拟，不能用于厂商保密模型或工程验收。文件内嵌图像，不代表网络下载量。不要将内嵌页面、全量几何或 localStorage 持久化直接迁至生产。
 
@@ -30,3 +30,11 @@ npm run test:smoke 针对独立空白本机演示环境，要求已安装 Chrome
 业务组件与 Hook 就近放在 src/features/ 下。useWorkshopCatalog 加载工作台任务和资产，useModelCatalog 处理编辑器搜索。跨功能复用的请求和契约放 src/shared/。新功能不得依赖 legacy/，禁止将原型模型打包进生产页面。
 
 安装依赖后执行 npm run check 和 npm run build。check 依次检查 Prettier、TypeScript 严格类型及未使用变量、Node 单测。npm run format 可修复排版。运行 npm run test:prototype 需要 Chrome。
+
+## V2 定版与实际页面
+
+[V2 离线原型](prototypes/prototype-v2.html)仅用于评审，[设计与验收说明](prototypes/prototype-v2-design-review.md)记录已批准的流程。生产页面不加载其中的演示数据或几何模型。
+
+实际页面按现场模型、机器人与工具、场景组装三个步骤引导。每一步都是工具入口，支持重复加入模型。生成任务的六面预览只接收服务器渲染图；保存后可在我的模型中校准、删除和再次使用。已知厂商零件的分类来自服务端元数据。
+
+UI 契约测试：`node tests/e2e/workbench.test.mjs`（Chrome 与隔离 API fixtures）。真实联调：设置 `LOCAL_DEMO=1` 及 `WORKSHOP_TEST_ORIGIN` 为独立回环网关后运行 `node tests/e2e/studio.test.mjs`；会新建测试资产，不可指向生产。
