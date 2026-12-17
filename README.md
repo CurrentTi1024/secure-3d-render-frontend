@@ -16,3 +16,9 @@ npm test 针对独立空白本机演示环境，要求已安装 Chrome，测试�
 草稿和最近一次可见实例快照只保存在当前浏览器，受本地文件存储设置影响。顶部历史按钮可恢复快照或重载示例。此页面使用内置合成几何和本地 Canvas 计算，不加载真实 GLB，不请求远程 API，不适用于保护企业模型。正式编辑器仍走服务端渲染。
 
 装好开发依赖和 Chrome 后，运行 node prototype.test.cjs 复测交互。测试使用独立临时浏览器上下文。
+
+## V2 定版基线
+
+打开 [prototype-v2.html](prototype-v2.html) 查看 V2 离线原型；[设计与验收说明](prototype-v2-design-review.md)。V2 不替换上面的 V1 原型或正式前端。
+
+安装项目开发依赖及 Chrome、Edge 后，运行 node prototype-v2-polish-100.cjs 复跑 100 个独立模拟会话。
