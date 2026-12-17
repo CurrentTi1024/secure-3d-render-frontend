@@ -352,7 +352,20 @@ export function Studio({
         id,
         name: name ?? "",
         expectedRevision: revision,
-        scene: { schemaVersion: 1, instances: nodes },
+        scene: {
+          schemaVersion: 1,
+          instances:
+            kind === "single"
+              ? nodes.map(({ dimensionsMm, ...instance }, index) =>
+                  JSON.stringify(dimensionsMm) ===
+                    JSON.stringify(
+                      draft.scene.instances[index]?.dimensionsMm,
+                    ) || dimensionsMm == null
+                    ? instance
+                    : { ...instance, dimensionsMm },
+                )
+              : nodes,
+        },
       };
       const signature = JSON.stringify(payload);
       if (saveRequest.current?.signature !== signature)
@@ -637,7 +650,7 @@ export function Studio({
           onClick={() => save(single ? "single" : "assembly")}
           aria-label="保存"
         >
-          {single ? "保存尺寸" : "保存组装"}
+          {single ? "保存校准结果" : "保存组装"}
         </button>
       </div>
       {saveAs && (
@@ -1059,7 +1072,20 @@ export function Studio({
         </h3>
         {selectedNode && asset && dimensions ? (
           <div key={selectedNode.id}>
-            <h3>{selectedNode.name}</h3>
+            <div className="studio-property-identity">
+              <img
+                src={
+                  "/api/thumb/" + assetPath(asset.id) + "?v=" + asset.version
+                }
+                alt=""
+              />
+              <div>
+                <h3>{selectedNode.name}</h3>
+                <small>
+                  {single ? "单体模型" : "场景实例"} · {asset.version}
+                </small>
+              </div>
+            </div>
             {asset.locked ? (
               <p>尺寸锁定 · {dimensions.join(" × ")} mm</p>
             ) : (
@@ -1135,7 +1161,12 @@ export function Studio({
                       )),
                     )}
                 </select>
-                {asset.controls?.map((c) => (
+              </>
+            )}
+            {!!asset.controls?.length && (
+              <div className="studio-joints">
+                <h4>关节控制</h4>
+                {asset.controls.map((c) => (
                   <JointControl
                     key={c.name}
                     control={c}
@@ -1145,6 +1176,10 @@ export function Studio({
                     }
                   />
                 ))}
+              </div>
+            )}
+            {!single && (
+              <>
                 <p>
                   <button onClick={() => rename(selectedNode.name)}>
                     重命名

@@ -32,18 +32,20 @@ export function TaskPreview({ task }: { task: Task }) {
               aria-label={"放大" + label}
               onClick={() => setZoom(view)}
             >
-              {failed.includes(id) ? (
-                <small role="status">此视角的图片暂不可用</small>
-              ) : index <= progress ? (
-                <img
-                  src={src(id)}
-                  alt=""
-                  onLoad={() => settle(index)}
-                  onError={() => settle(index, id)}
-                />
-              ) : (
-                <small>等待预览</small>
-              )}
+              <div className="task-preview-media">
+                {failed.includes(id) ? (
+                  <small role="status">此视角的图片暂不可用</small>
+                ) : index <= progress ? (
+                  <img
+                    src={src(id)}
+                    alt=""
+                    onLoad={() => settle(index)}
+                    onError={() => settle(index, id)}
+                  />
+                ) : (
+                  <small>等待预览</small>
+                )}
+              </div>
               <span>
                 {label}
                 <Maximize2 aria-hidden="true" />

@@ -432,7 +432,7 @@ export function Workshop({ request }: { request: RequestFn }) {
             Robotic Workshop 3D 建模工作站
           </strong>
           <ChevronRight aria-hidden="true" />
-          <span>{title}</span>
+          <span>{detail && "status" in detail ? "生成结果" : title}</span>
         </header>
         <main className="content" aria-busy={loading || busy}>
           <input
@@ -838,12 +838,17 @@ export function Workshop({ request }: { request: RequestFn }) {
           )}
           {detail && "status" in detail && (
             <>
-              <div className="workshop-page-head model-page-head">
+              <div className="workshop-page-head model-page-head task-result-heading">
                 <div>
                   <h1>{detail.name}</h1>
                   <p>
-                    任务 #{detail.id} ／{" "}
-                    {detail.kind === "image" ? "图片／视频" : "文字"}生成
+                    <span title={detail.id}>
+                      任务 #
+                      {detail.id.length > 12
+                        ? detail.id.slice(0, 8) + "…"
+                        : detail.id}
+                    </span>{" "}
+                    ／ {detail.kind === "image" ? "图片／视频" : "文字"}生成
                   </p>
                 </div>
                 <button onClick={closeDetail} disabled={busy}>
@@ -858,6 +863,21 @@ export function Workshop({ request }: { request: RequestFn }) {
                   <p>
                     核对六张图。外观没问题就保存；需要设尺寸，可直接保存并校准。
                   </p>
+                  <details className="task-result-details">
+                    <summary>任务详情</summary>
+                    <dl>
+                      <dt>任务编号</dt>
+                      <dd>{detail.id}</dd>
+                      <dt>生成方式</dt>
+                      <dd>
+                        {detail.kind === "image"
+                          ? "图片／视频生成"
+                          : "文字生成"}
+                      </dd>
+                      <dt>状态</dt>
+                      <dd>{statuses[detail.status] ?? detail.status}</dd>
+                    </dl>
+                  </details>
                   <label className="result-name">
                     模型名称{" "}
                     <input

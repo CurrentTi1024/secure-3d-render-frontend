@@ -241,6 +241,29 @@ try {
   assert.deepEqual(mutations, ["jobs/same-failed-job/retry"]);
   await button("查看结果").click();
   const result = page.getByRole("region", { name: "六向预览" });
+  await page
+    .locator(".workspace-crumb")
+    .getByText("生成结果", { exact: true })
+    .waitFor();
+  const details = page.locator(".task-result-details");
+  assert.equal(await details.getAttribute("open"), null);
+  await details.getByText("任务详情", { exact: true }).click();
+  assert.equal(await details.locator("dd").first().innerText(), job.id);
+  await details.getByText("任务详情", { exact: true }).click();
+  const leftPanel = await result.boundingBox();
+  const rightPanel = await page.locator(".result-decision").boundingBox();
+  assert.ok(
+    Math.abs(leftPanel.height - rightPanel.height) <= 1 &&
+      leftPanel.width > rightPanel.width,
+  );
+  const tile = await result
+    .locator(".task-preview-media")
+    .first()
+    .boundingBox();
+  assert.ok(
+    Math.abs(tile.width - tile.height) <= 1,
+    "result tile remains square before and after images load",
+  );
   for (const [view, label] of [
     ["front", "正面"],
     ["back", "背面"],
