@@ -1,0 +1,131 @@
+.workshop .model-import-modal,
+.studio .model-import-modal {
+  width: min(510px, calc(100vw - 28px));
+  max-width: none;
+}
+.model-import-modal .detail {
+  padding: 22px;
+}
+.model-import-form {
+  display: grid;
+  gap: 16px;
+  margin-top: 17px;
+}
+.model-import-zone {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 13px;
+  border: 1px dashed #b7cbe2;
+  border-radius: 11px;
+  background: #f5f8fc;
+}
+.model-import-zone[data-drag-over] {
+  border-color: #2463ab;
+  background: #e5effd;
+}
+.model-import-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  background: #e5edf9;
+  color: #285c96;
+}
+.model-import-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.model-import-zone-copy {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.model-import-zone-copy strong {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-import-zone-copy small,
+.model-import-help {
+  color: #465e78;
+  font-size: 12px;
+}
+.model-import-zone button,
+.model-import-actions button {
+  min-height: 38px;
+  white-space: nowrap;
+}
+.model-import-help summary {
+  cursor: pointer;
+}
+.model-import-help p {
+  margin: 7px 0 0;
+  line-height: 1.55;
+}
+.model-import-error {
+  margin: 0;
+  color: #942522;
+  font-size: 13px;
+}
+.model-import-form .model-import-actions {
+  justify-content: flex-end;
+  border-top: 1px solid #e2e9f3;
+  padding-top: 13px;
+  margin-top: 0;
+  gap: 8px;
+}
+
+.model-import-kinds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.model-import-kinds legend {
+  margin-bottom: 7px;
+  padding: 0;
+}
+.model-import-kinds label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 39px;
+  padding: 0 9px;
+  border: 1px solid #dbe5f1;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.model-import-kinds input[type="radio"] {
+  width: auto;
+  margin: 0;
+  accent-color: #1f62b9;
+}
+.model-import-kinds label:has(input:checked) {
+  background: #eef5ff;
+  border-color: #91b6e7;
+  color: #144b91;
+}
+.model-import-kind-tip {
+  grid-column: 1 / -1;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: #f0f5fc;
+  color: #27486d;
+}
+.model-import-kind-tip p {
+  margin: 0 0 3px;
+  font-size: 13px;
+  font-weight: 620;
+  line-height: 1.45;
+}
+.model-import-kinds small {
+  line-height: 1.45;
+  color: #3d5672;
+}

@@ -1,0 +1,89 @@
+.workshop .library-admin-form {
+  box-sizing: border-box;
+  width: min(680px, 100%);
+}
+.workshop .library-admin-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.workshop .library-admin-fields label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: #263951;
+  font-size: 13px;
+  font-weight: 600;
+}
+.workshop .library-admin-fields input,
+.workshop .library-admin-fields select {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 40px;
+  background: #fff;
+}
+.workshop .library-admin-fields input[type="file"] {
+  font: inherit;
+}
+.workshop .library-admin-fields .library-admin-file {
+  grid-column: 1 / -1;
+}
+.workshop .library-admin-file small {
+  font-weight: 400;
+}
+.workshop .library-admin-offline {
+  display: block;
+  margin: 0 0 14px;
+  padding: 10px;
+  border: 1px solid #dce5ef;
+  border-radius: 8px;
+  background: #f4f7fc;
+}
+.workshop .library-admin-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.workshop .library-admin-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 7px 12px;
+  border: 1px solid #dce5ef;
+  border-radius: 8px;
+  background: #fff;
+  color: #263951;
+  font: inherit;
+}
+.workshop .library-admin-actions button.primary {
+  border-color: #1259ba;
+  background: #1259ba;
+  color: #fff;
+}
+.workshop .library-admin-actions button.primary:hover:not(:disabled) {
+  background: #0e4c9f;
+}
+.workshop .library-admin-actions button:focus-visible {
+  outline: 2px solid #1259ba;
+  outline-offset: 2px;
+}
+.workshop .library-admin-actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (max-width: 620px) {
+  .workshop .library-admin-fields {
+    grid-template-columns: 1fr;
+  }
+}
+@media (pointer: coarse) {
+  .workshop .library-admin-actions button,
+  .workshop .library-admin-fields :is(input, select) {
+    min-height: 44px;
+  }
+}

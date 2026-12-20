@@ -27,6 +27,8 @@ async function read(page, url, selectors, label, width) {
     };
     return {
       body: document.documentElement.scrollWidth,
+      lang: document.documentElement.lang,
+      title: document.querySelector("h1")?.textContent?.trim(),
       side: get(document.querySelector(side)),
       header: get(document.querySelector(header)),
       heading: get(document.querySelector("h1")),
@@ -85,8 +87,12 @@ async function read(page, url, selectors, label, width) {
         width,
       );
       console.log(JSON.stringify({ width, reference: a, live: b }));
-      assert.equal(b.rows.length, 3);
-      assert.equal(a.rows.length, 3);
+      assert.equal(a.lang, "zh-TW");
+      assert.equal(b.lang, "zh-TW");
+      assert.equal(a.title, "建立你的 3D 工作站");
+      assert.equal(b.title, a.title);
+      assert.equal(b.rows.length, 4);
+      assert.equal(a.rows.length, 4);
       assert.ok(b.body <= width + 1, "page overflows horizontally");
       assert.ok(
         b.side.w <= 235 && b.side.h > 800,
@@ -107,7 +113,7 @@ async function read(page, url, selectors, label, width) {
         delta(b.heading.h, a.heading.h) <= 4,
         "workbench heading height",
       );
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 4; i++) {
         const live = b.rows[i];
         const original = a.rows[i];
         for (const axis of ["x", "y", "w", "h"])

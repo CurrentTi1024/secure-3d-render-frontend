@@ -17,15 +17,15 @@ const origin = (process.argv[2] || process.env.WORKSHOP_TEST_URL || "").replace(
 const output = fs.mkdtempSync(path.join(os.tmpdir(), "workshop-v2-ui-audit-"));
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw Error("localhost only");
 const matrix = [
-  [0, "workbench", "工作台"],
+  [0, "workbench", "工作臺"],
   [1, "image-video", "Image/Video to CAD"],
   [2, "text", "Text to CAD"],
-  [3, "jobs", "任务中心"],
+  [3, "jobs", "任務中心"],
   [4, "robot-library", "Robot Library"],
   [5, "models-single", "我的模型"],
   [5, "models-assembly", "我的模型"],
-  [7, "editor-entry", "3D 编辑器"],
-  [7, "editor", "3D 编辑器"],
+  [7, "editor-entry", "3D 編輯器"],
+  [7, "editor", "3D 編輯器"],
 ];
 async function go(page, idx, label, kind, proto) {
   await page.goto(proto ? reference : origin, {
@@ -35,7 +35,7 @@ async function go(page, idx, label, kind, proto) {
     if (proto) await page.locator('#appNav [data-nav="' + idx + '"]').click();
     else
       await page
-        .getByRole("navigation", { name: "主菜单" })
+        .getByRole("navigation", { name: "主選單" })
         .getByRole("button", { name: label, exact: true })
         .click();
   }
@@ -44,7 +44,7 @@ async function go(page, idx, label, kind, proto) {
     await button.click();
   }
   if (kind === "editor" || kind === "editor-entry") {
-    const action = page.getByRole("button", { name: "新建场景", exact: true });
+    const action = page.getByRole("button", { name: "新建場景", exact: true });
     await action.waitFor();
     if (kind === "editor-entry")
       return { entryAction: await action.innerText() };

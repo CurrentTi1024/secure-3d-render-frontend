@@ -1,0 +1,31 @@
+.studio .axis-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block: 12px 6px;
+}
+.studio .axis-heading h4 {
+  margin: 0;
+  line-height: 1.4;
+}
+.studio .studio-length-unit {
+  min-width: 64px;
+  min-height: 32px;
+  width: auto;
+  margin: 0;
+  padding: 3px 6px;
+  border: 1px solid #d0deee;
+  border-radius: 7px;
+  background: #fff;
+  color: #263e59;
+  direction: ltr;
+}
+.studio .studio-length-unit:focus-visible {
+  outline: 2px solid #2c69b4;
+  outline-offset: 2px;
+}
+.studio .axis-locked-size {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}

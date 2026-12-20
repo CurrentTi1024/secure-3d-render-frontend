@@ -55,7 +55,6 @@
   margin-bottom: 19px;
 }
 .generation-page .generation-field,
-.generation-page .generation-source dt,
 .generation-page .generation-panel .generation-mask-label {
   display: block;
   margin: 17px 0 0;
@@ -85,14 +84,6 @@
 .generation-page .generation-field textarea {
   height: 160px;
   resize: vertical;
-}
-.generation-page .generation-source {
-  margin: 0;
-}
-.generation-page .generation-source dd {
-  margin: 6px 0 0;
-  overflow-wrap: anywhere;
-  color: #536779;
 }
 .generation-page .generation-stage {
   position: relative;
@@ -158,6 +149,12 @@
 .generation-page .mask-stage {
   height: 115px;
   margin-top: 12px;
+}
+.generation-page .mask-stage[data-has-frame="true"] {
+  height: auto;
+  min-height: 115px;
+  max-height: min(290px, 52vh);
+  aspect-ratio: var(--mask-aspect);
 }
 .generation-page .generation-mask {
   width: 100%;
@@ -284,4 +281,18 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
+}
+
+.generation-page .generation-panel .generation-field.model-name-field {
+  display: grid;
+  gap: 8px;
+  margin-block-start: 20px;
+}
+.generation-page .generation-panel .generation-mask-label {
+  margin-block-start: 22px;
+  padding-block-start: 16px;
+  border-block-start: 1px solid #e8edf4;
+}
+.generation-page .generation-panel h2 + .model-name-field {
+  margin-block-start: 20px;
 }

@@ -4,9 +4,9 @@ export const ASSEMBLY_INSTANCE_LIMIT = 24;
 export const orthographicViews = [
   ["front", "正面"],
   ["back", "背面"],
-  ["left", "左侧"],
-  ["right", "右侧"],
-  ["top", "顶部"],
+  ["left", "左側"],
+  ["right", "右側"],
+  ["top", "頂部"],
   ["bottom", "底部"],
 ] as const;
 
@@ -23,7 +23,7 @@ export function copyInstances(
     ids.size !== parts.length ||
     parts.some((part) => part.parentId && !ids.has(part.parentId))
   ) {
-    throw new Error("组装来源包含失效的安装关系。");
+    throw new Error("組裝來源包含失效的安裝關係。");
   }
   const used = new Set(occupied.map((part) => part.name));
   return parts.map((part) => {
@@ -63,7 +63,7 @@ export async function draftFromModels(
   models: Pick<Asset, "id">[],
 ): Promise<Draft> {
   if (models.length > ASSEMBLY_INSTANCE_LIMIT)
-    throw new Error("最多 24 个实例。");
+    throw new Error("最多 24 個物件。");
   if (models.length === 0) {
     const catalog = await request<{ revision: number }>("catalog?scope=all");
     return {
@@ -84,19 +84,19 @@ export async function draftFromModels(
   }
   const revision = drafts.get(models[0].id)!.revision;
   if ([...drafts.values()].some((d) => d.revision !== revision)) {
-    throw new Error("读取模型时项目已更新。组装清单已保留，请重试。");
+    throw new Error("讀取模型時專案已更新，請重試。");
   }
   const instances: Part[] = [];
   let sources: Asset[] = [];
   for (const item of models) {
     const draft = drafts.get(item.id)!;
     if (!draft.scene.instances.length)
-      throw new Error("所选模型没有可用实例。");
+      throw new Error("所選模型沒有可用物件。");
     if (
       instances.length + draft.scene.instances.length >
       ASSEMBLY_INSTANCE_LIMIT
     ) {
-      throw new Error("展开组装后超过 24 个实例，请移除部分模型。");
+      throw new Error("展開組裝後超過 24 個物件，請移除部分模型。");
     }
     instances.push(...copyInstances(draft.scene.instances, instances));
     sources = mergeSources(sources, draft.sources);

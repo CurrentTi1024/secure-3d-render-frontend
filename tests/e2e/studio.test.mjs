@@ -48,12 +48,23 @@ try {
     .then(unwrap);
   assert.ok(state.demo);
   if (!state.assets.length) {
-    await click("加载本机演示模型");
+    await click("載入本機示範模型");
     await page.locator(".card img").first().waitFor();
   }
   const suffix = Date.now();
-  const robot = "TestArm" + suffix;
+  const robot = "SINGLE-TestArm" + suffix;
   await click("我的模型");
+  await click("匯入模型");
+  const upload = page.getByRole("dialog", { name: "匯入模型" });
+  await upload.getByLabel("模型檔案").setInputFiles({
+    name: "model.rar",
+    mimeType: "application/vnd.rar",
+    buffer: Buffer.from("synthetic"),
+  });
+  await upload
+    .getByRole("alert")
+    .filter({ hasText: /32 MiB.*7z/ })
+    .waitFor();
   const failedUpload = page.waitForResponse((r) =>
     r.url().endsWith("/api/upload"),
   );
@@ -64,6 +75,8 @@ try {
       '<robot name="test"><link name="base"><visual><geometry><mesh filename="missing.stl"/></geometry></visual></link></robot>',
     ),
   });
+  await upload.getByLabel("模型名稱").fill("缺失依赖");
+  await upload.getByRole("button", { name: "匯入", exact: true }).click();
   const rejected = await failedUpload;
   assert.equal(rejected.status(), 200);
   const problem = await rejected.json();
@@ -78,11 +91,13 @@ try {
       '<robot name="test"><link name="base"><visual><geometry><box size=".1 .04 .06"/></geometry></visual></link><link name="tip"><visual><origin xyz=".08 0 0"/><geometry><box size=".1 .02 .04"/></geometry></visual></link><joint name="J2" type="revolute"><parent link="base"/><child link="tip"/><axis xyz="0 0 1"/><limit lower="-2" upper="2"/></joint></robot>',
     ),
   });
-  await page.getByRole("heading", { name: robot }).waitFor();
-  await click("组装模型");
-  await click("新建组装");
+  await upload.getByLabel("模型名稱").fill(robot + ".zip");
+  await upload.getByRole("button", { name: "匯入", exact: true }).click();
+  await page.getByRole("heading", { name: robot, exact: true }).waitFor();
+  await page.getByRole("radio", { name: "組裝模型", exact: true }).click();
+  await click("新建組裝");
   await click(robot);
-  await nextFrame(() => click("添加到组装"));
+  await nextFrame(() => click("加入組裝"));
   const slider = page.locator("input[type=range]");
   const r = await slider.boundingBox();
   await page.mouse.move(r.x + r.width / 2, r.y + 5);
@@ -94,8 +109,8 @@ try {
   assert.equal(frames, initial + 1);
   const value = await slider.inputValue();
   assert.notEqual(Number(value), 0);
-  await click("视角");
-  for (const v of ["正视", "后视", "左视", "右视", "俯视", "仰视", "等轴测"])
+  await click("視角");
+  for (const v of ["正視", "後視", "左視", "右視", "俯視", "仰視", "等角視圖"])
     await nextFrame(() => click(v));
   const box = await page.locator(".surface").boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -110,14 +125,19 @@ try {
     current.revision,
     state.revision + (state.assets.length ? 1 : 2),
   );
-  await click("保存");
-  const naming = page.getByRole("dialog", { name: "保存组装" });
-  await naming.getByLabel("名称").fill("Assembly" + suffix);
+  await click("儲存");
+  const naming = page.getByRole("dialog", { name: "儲存組裝" });
+  assert.equal(await naming.getByLabel("組裝名稱").inputValue(), "新組裝");
+  assert.equal(
+    await naming.locator(".model-name-prefix").innerText(),
+    "ASSEMBLY-",
+  );
+  await naming.getByLabel("組裝名稱").fill("Assembly" + suffix);
   await nextFrame(() =>
-    naming.getByRole("button", { name: "保存组装", exact: true }).click(),
+    naming.getByRole("button", { name: "儲存組裝", exact: true }).click(),
   );
   await click("返回");
-  await click("编辑组装");
+  await click("編輯組裝");
   await page.locator(".surface img").waitFor();
   await page.locator(".tree h3 ~ button").first().click();
   assert.equal(await slider.inputValue(), value);

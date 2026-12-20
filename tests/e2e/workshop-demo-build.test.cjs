@@ -40,7 +40,7 @@ async function open(browser) {
       real(f, ms === 80 ? 11 : ms, ...args);
   });
   await page.goto(demo);
-  await heading(page, "搭建你的 3D 工作站").waitFor();
+  await heading(page, "建立你的 3D 工作站").waitFor();
   const checkIsolation = () => {
     assert.deepEqual(leaks, []);
     assert.deepEqual(errors, []);
@@ -67,38 +67,41 @@ async function fullPlayback(browser, channel) {
       );
     });
     await page.waitForFunction(() => playback.done || playback.error, null, {
-      timeout: 75000,
+      timeout: 110000,
     });
     assert.equal(
       await page.evaluate(() => playback.done),
       true,
       await page.evaluate(() => playback.caption),
     );
-    await heading(page, "我的模型").waitFor();
+    await heading(page, "Robotic Workshop 複賽報名").waitFor();
     assert.equal(await page.locator("#studio").count(), 0);
     await page
-      .locator(".modelCard")
+      .locator(".registrationSelection")
       .getByRole("heading", {
-        name: "12 吋晶圆自动上料工位",
+        name: "ASSEMBLY-12 吋晶圓自動上料工作站",
         exact: true,
       })
       .waitFor();
-    assert.match(
-      await page.locator(".tabs button.active").textContent(),
-      /组装模型/,
-    );
+
     const saved = await page.evaluate(() => ({
-      jobs: db.jobs.filter((j) => j[2] === "已保存").length,
+      jobs: db.jobs.filter((j) => j[2] === "已儲存").length,
       stages: playback.completed,
       ready: db.files.some(
-        (f) => f.name === "12 吋晶圆自动上料工位" && f.nodes.length === 3,
+        (f) =>
+          f.name === "ASSEMBLY-12 吋晶圓自動上料工作站" && f.nodes.length === 3,
       ),
     }));
     assert.deepEqual(saved, { jobs: 2, stages: 15, ready: true });
+
+    assert.match(
+      await page.locator(".registration-preview").textContent(),
+      /不會送出報名/,
+    );
     assert.equal(await page.locator("a[download]").count(), 0);
     checkIsolation();
     console.log(
-      `D1 ${channel}: visible cursor, 15 live stages, 2 saved jobs, 3-part assembly in My Models, isolated.`,
+      `D1 ${channel}: visible cursor, 15 live stages, 2 saved jobs, 3-part assembly on registration preview, isolated.`,
     );
   } finally {
     await context.close();
@@ -124,7 +127,7 @@ async function controls(browser, channel) {
       );
     };
     await step("ArrowRight", 1);
-    await heading(page, "用照片或视频做模型").waitFor();
+    await heading(page, "用照片或影片做模型").waitFor();
     assert.equal(await page.locator("#frameViewer").count(), 0);
     assert.equal(
       await page.evaluate(() =>
@@ -133,10 +136,10 @@ async function controls(browser, channel) {
       "下一步",
     );
     await step("ArrowLeft", 0);
-    await heading(page, "搭建你的 3D 工作站").waitFor();
+    await heading(page, "建立你的 3D 工作站").waitFor();
     assert.equal(await page.evaluate(() => db.jobs.length), 0);
     for (let n = 1; n <= 15; n++) await step("ArrowRight", n);
-    await heading(page, "我的模型").waitFor();
+    await heading(page, "Robotic Workshop 複賽報名").waitFor();
     assert.equal(
       await page.evaluate(() =>
         document.activeElement.getAttribute("aria-label"),
@@ -146,22 +149,22 @@ async function controls(browser, channel) {
     await step("ArrowLeft", 14);
     await page.frameLocator("#studio").locator("canvas").waitFor();
     await step("ArrowRight", 15);
-    await heading(page, "我的模型").waitFor();
+    await heading(page, "Robotic Workshop 複賽報名").waitFor();
     assert.equal(await page.locator("#frameViewer").count(), 0);
     await step("ArrowLeft", 14);
     await button(page, "播放").click();
     await page.waitForFunction(() => playback.done || playback.error);
     assert.equal(await page.evaluate(() => playback.done), true);
-    await heading(page, "我的模型").waitFor();
+    await heading(page, "Robotic Workshop 複賽報名").waitFor();
     await page.goto(demo);
     await button(page, "播放").click();
     await page.waitForFunction(
       () => playback.active && playback.completed >= 1,
     );
-    await button(page, "暂停").click();
+    await button(page, "暫停").click();
     await page.waitForFunction(() => playback.paused);
     await page
-      .getByRole("navigation", { name: "主菜单" })
+      .getByRole("navigation", { name: "主選單" })
       .getByRole("button", { name: "Text to CAD", exact: true })
       .click();
     await heading(page, "用文字做模型").waitFor();

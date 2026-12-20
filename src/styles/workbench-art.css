@@ -1,0 +1,189 @@
+/* A quiet workspace: one accent, one surface, movement at the point of interaction. */
+.workshop .workbench-steps .workbench-step[data-step] {
+  background: #fff;
+  border-color: #e0e6ee;
+  box-shadow:
+    0 1px 2px #15253806,
+    0 4px 14px #15253804;
+  transition:
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+.workshop .workbench-steps .workbench-step[data-step="01"] {
+  border-color: #ccdcef;
+}
+.workshop .workbench-steps .workbench-step[data-step] .step-index {
+  display: grid;
+  grid-template-rows: 10px 13px;
+  place-content: center;
+  place-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  align-self: start;
+  border: 1px solid #e9edf2;
+  border-radius: 10px;
+  background: #f3f5f8;
+  color: #536781;
+}
+.workshop .workbench-steps .workbench-step[data-step="01"] .step-index {
+  background: #eef5ff;
+  border-color: #deeaff;
+  color: #235d9f;
+}
+.workbench .step-number {
+  font-size: 10px;
+  line-height: 10px;
+  font-weight: 650;
+  letter-spacing: 0.025em;
+  font-variant-numeric: tabular-nums;
+}
+.workbench-steps .step-art {
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  opacity: 0.87;
+  transform: none;
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+.workbench-steps .step-art svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 1.6;
+}
+.workshop .workbench-steps .workbench-step[data-step]:focus-within {
+  border-color: #c8d8eb;
+}
+.workbench-step:focus-within .step-art {
+  transform: translateY(-1px);
+  opacity: 1;
+}
+.workshop .workbench-step[data-step="03"] .step-actions button.primary {
+  background: #edf1f6;
+  border-color: #e1e8f1;
+  color: #214063;
+}
+.workshop .workbench-step[data-step="03"] .step-actions button.primary:hover {
+  background: #e8eef6;
+  border-color: #ccdbed;
+}
+.workshop .workbench-steps .step-actions :is(button, a) {
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.workshop .workbench-steps .step-actions :is(button, a):active {
+  transform: scale(0.985);
+}
+@media (hover: hover) and (pointer: fine) {
+  .workshop .workbench-steps .workbench-step[data-step]:hover {
+    border-color: #c8d8eb;
+    box-shadow:
+      0 1px 3px #1525380a,
+      0 7px 20px #15253807;
+  }
+  .workbench-step:hover .step-art {
+    transform: translateY(-1px);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workshop .workbench-steps .workbench-step[data-step],
+  .workbench-steps .step-art,
+  .workshop .workbench-steps .step-actions :is(button, a) {
+    transition: none;
+  }
+  .workbench-step:is(:hover, :focus-within) .step-art,
+  .workshop .workbench-steps .step-actions :is(button, a):active {
+    transform: none;
+  }
+}
+
+.workbench-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 7px 14px;
+}
+.workbench-title .workbench-heading h1 {
+  width: auto;
+}
+.workbench-step-count {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 3px 11px;
+  border-radius: 20px;
+  background: #eaf2fd;
+  color: #244a74;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+/* Give each step a recognizable symbol, without coloring the entire row. */
+.workshop .workbench-steps .workbench-step[data-step] {
+  grid-template-columns: 64px minmax(200px, 0.9fr) minmax(370px, 1.1fr);
+}
+.workshop .workbench-steps .workbench-step[data-step] .step-index {
+  width: 60px;
+  height: 64px;
+  align-self: center;
+  grid-template-rows: 25px 21px;
+  gap: 3px;
+  border-radius: 13px;
+  background: #f3f6fa;
+  border-color: #e7edf4;
+  color: #294665;
+}
+.workshop .workbench .step-number,
+.workshop .workbench-step .step-number {
+  font-size: 25px;
+  line-height: 25px;
+  font-weight: 730;
+  letter-spacing: -0.045em;
+}
+.workshop .workbench-steps .step-art svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.55;
+}
+.workbench-step[data-step="01"] {
+  --step-glyph-fill: #cfe3fc;
+}
+.workbench-step[data-step="02"] {
+  --step-glyph-fill: #d8e9e8;
+}
+.workbench-step[data-step="03"] {
+  --step-glyph-fill: #e3e0f0;
+}
+.workbench-step[data-step="04"] {
+  --step-glyph-fill: #ebe4d5;
+}
+.workshop .workbench-steps .workbench-step[data-step="01"] .step-index {
+  background: #eef5ff;
+  border-color: #dce8f7;
+  color: #285689;
+}
+@media (max-width: 780px) {
+  .workshop .workbench-steps .workbench-step[data-step] {
+    grid-template-columns: 52px minmax(0, 1fr);
+  }
+  .workshop .workbench-steps .workbench-step[data-step] .step-index {
+    align-self: start;
+    width: 48px;
+    height: 56px;
+    grid-template-rows: 23px 18px;
+    gap: 2px;
+    border-radius: 11px;
+  }
+  .workshop .workbench-steps .step-art svg {
+    width: 18px;
+    height: 18px;
+  }
+  .workshop .workbench-step .step-number {
+    font-size: 23px;
+    line-height: 23px;
+  }
+}

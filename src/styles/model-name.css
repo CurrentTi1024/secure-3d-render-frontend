@@ -1,0 +1,90 @@
+.model-name-field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.model-name-control {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+.model-name-control.has-name-prefix {
+  align-items: stretch;
+  border: 1px solid #cbd8e8;
+  border-radius: 9px;
+  background: #fff;
+  overflow: hidden;
+}
+.model-name-control.has-name-prefix:focus-within {
+  outline: 2px solid #3074c7;
+  outline-offset: 1px;
+}
+.model-name-prefix {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-right: 1px solid #dbe4f0;
+  color: #55657a;
+  background: #eef2f6;
+  font:
+    500 12px ui-monospace,
+    Consolas,
+    monospace;
+  user-select: none;
+  white-space: nowrap;
+}
+.model-name-control.has-name-prefix > input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  margin: 0;
+}
+
+:is(.workshop, .studio) .model-name-field .model-name-control.has-name-prefix {
+  min-height: 42px;
+  box-sizing: border-box;
+}
+:is(.workshop, .studio)
+  .model-name-field
+  .model-name-control.has-name-prefix
+  > input:not([type="range"]) {
+  display: block;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+  min-height: 40px;
+  padding: 0 12px;
+  line-height: normal;
+  box-sizing: border-box;
+}
+.model-name-prefix {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.025em;
+}
+
+:is(.workshop, .studio) .model-name-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+:is(.workshop, .studio) .model-name-control.has-name-prefix {
+  align-items: stretch;
+}
+:is(.workshop, .studio)
+  .model-name-field
+  .model-name-control.has-name-prefix
+  > input:not([type="range"]) {
+  height: 42px;
+  min-height: 42px;
+  margin: 0;
+}
+:is(.workshop, .studio) dialog .detail > .line + .model-decision {
+  margin-block-start: 18px;
+}

@@ -64,11 +64,13 @@ async function frame(fn) {
     body: r.request().postDataJSON(),
   };
 }
+
 async function add(name) {
   await tree.locator("input").first().fill(name);
   await click(name, tree);
-  await page.locator("dialog img").evaluate((img) => img.decode());
-  return frame(() => click("添加到组装"));
+  const preview = page.locator(".studio-catalog-preview");
+  await preview.locator("img").evaluate((img) => img.decode());
+  return frame(() => click("加入組裝", preview));
 }
 async function drag(button, dx, dy) {
   const box = await surface.boundingBox();
@@ -99,12 +101,17 @@ async function testModel(name, count) {
   await click("我的模型");
   await page.locator(".card").first().waitFor();
   const start = performance.now();
-  await page
-    .locator("input[type=file]")
+  await click("匯入模型");
+  const importDialog = page.getByRole("dialog", { name: "匯入模型" });
+  await importDialog
+    .getByLabel("模型檔案")
     .setInputFiles(path.join(folder, name + ".zip"));
+  await importDialog.getByLabel("模型名稱").fill(name);
+  await importDialog.getByRole("button", { name: "匯入", exact: true }).click();
+  const model = "SINGLE-" + name;
   const card = page
     .locator(".card")
-    .filter({ has: page.getByRole("heading", { name, exact: true }) });
+    .filter({ has: page.getByRole("heading", { name: model, exact: true }) });
   await card.waitFor();
   const thumb = await card.locator("img").evaluate(async (img) => {
     await img.decode();
@@ -112,22 +119,22 @@ async function testModel(name, count) {
   });
   assert.ok(thumb > 0 && thumb <= 320);
   const upload = Math.round(performance.now() - start);
-  await click("新建组装");
+  await click("新建組裝");
   console.log("uploaded", name);
-  const first = await add(name);
+  const first = await add(model);
   assert.equal(await slider.count(), count);
   const times = [];
-  await click("视角");
+  await click("視角");
   let finalView;
   const images = new Set();
   for (const label of [
-    "正视",
-    "后视",
-    "左视",
-    "右视",
-    "俯视",
-    "仰视",
-    "等轴测",
+    "正視",
+    "後視",
+    "左視",
+    "右視",
+    "俯視",
+    "仰視",
+    "等角視圖",
   ]) {
     const { data, ms } = await frame(() => click(label));
     times.push(ms);
@@ -135,7 +142,7 @@ async function testModel(name, count) {
     images.add(data.image);
   }
   assert.equal(images.size, 7);
-  await click("视角");
+  await click("視角");
   const moved = await drag("right", 23, -12);
   assert.ok(moved.body.scene.instances[0].positionMm.some(Boolean));
   assert.deepEqual(moved.data.center, finalView.center);
@@ -185,7 +192,7 @@ async function testModel(name, count) {
   const picked = await frame(() => page.mouse.click(...point));
   assert.equal(picked.data.selected, picked.body.scene.instances[0].id);
   assert.ok(picked.data.linkId);
-  await click("量测");
+  await click("量測");
   await page.mouse.click(...point);
   const hit = page.waitForResponse((r) => r.url().endsWith("/drafts/frame"));
   await page.mouse.click(point[0] + 2, point[1]);
@@ -209,23 +216,31 @@ async function testModel(name, count) {
 async function assembly() {
   await page.goto(url);
   await click("Text to CAD");
-  await page.getByPlaceholder("模型名称 · 项目内唯一").fill("TextTool");
+  await page.getByPlaceholder("模型名稱 · 项目内唯一").fill("TextTool");
   await page.locator("textarea").fill("带双指联动的平行夹爪");
-  await click("确认生成");
-  await click("更新进度");
-  await click("查看结果");
+  await click("确认產生");
+  await page
+    .getByRole("button", { name: "檢視結果", exact: true })
+    .waitFor({ timeout: 150_000 });
+  await click("檢視結果");
   await page.locator("dialog img").evaluate((img) => img.decode());
-  await click("确认保存");
-  await page.locator("tbody").getByText("已保存", { exact: true }).waitFor();
-  await click("新建组装");
+  await click("确认儲存");
+  await page.locator("tbody").getByText("已儲存", { exact: true }).waitFor();
+  await click("新建組裝");
   await add("Station");
   await drag("right", -180, 0);
+  await tree.locator('details[data-category="arm"] > summary').click();
   await add("Library OMY");
   await active.getByText(/尺寸锁定/).waitFor();
   await add("TextTool");
-  const mounted = await frame(() =>
-    active.locator("select").selectOption({ label: "Library OMY · link6" }),
-  );
+
+  await click("安裝到模型", active);
+  const mountDialog = page.getByRole("dialog", { name: "安裝到模型" });
+  await mountDialog
+    .getByLabel("目標模型")
+    .selectOption({ label: "Library OMY" });
+  await mountDialog.getByLabel("安裝位置").selectOption("link6");
+  const mounted = await frame(() => click("確認安裝", mountDialog));
   const parts = mounted.body.scene.instances;
   assert.equal(parts[2].parentId, parts[1].id);
   const grip = await setJoint(0);
@@ -236,9 +251,9 @@ async function assembly() {
   await frame(() => page.locator(".tree h3 ~ button").nth(1).click());
   const posed = await setJoint(1);
   assert.ok(posed.data.image !== grip.data.image);
-  const saved = await frame(() => click("保存"));
+  const saved = await frame(() => click("儲存"));
   await click("返回");
-  await frame(() => click("编辑组装"));
+  await frame(() => click("編輯組裝"));
   await page.locator(".tree h3 ~ button").nth(1).click();
   const state = await scene();
   const asset = state.assets.find((a) => a.name === "Mixed assembly");

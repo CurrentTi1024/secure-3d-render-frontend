@@ -1,13 +1,30 @@
+import type { LibraryFilterCategory } from "../../shared/library-taxonomy";
+import { unsupportedLibraryCategory } from "./library-preview-version";
 import { useState, useEffect } from "react";
-import type { Asset, Page, RequestFn, TaskPage } from "../../shared/types";
+import type {
+  Asset,
+  CatalogVendor,
+  Page,
+  RequestFn,
+  TaskPage,
+  TaskSource,
+} from "../../shared/types";
+import {
+  hasActiveTasks,
+  syncActiveTasks,
+  TASK_POLL_MS,
+} from "../generation/task-polling";
 interface Options {
   role?: string;
-  category?: "arm" | "gripper";
+  category?: LibraryFilterCategory;
+  vendorIds: readonly string[];
   editing: boolean;
+  reviewingTask: boolean;
   tab: string;
   page: number;
   query: string;
   filter: string;
+  taskSource?: TaskSource;
   tick: number;
   request: RequestFn;
   turn: (n: number) => void;
@@ -16,17 +33,21 @@ interface Options {
 export function useWorkshopCatalog({
   role,
   category,
+  vendorIds,
   editing,
+  reviewingTask,
   tab,
   page,
   query,
   filter,
+  taskSource,
   tick,
   request,
   turn,
   fail,
 }: Options) {
   const [loading, setLoading] = useState(false);
+  const [vendors, setVendors] = useState<CatalogVendor[]>([]);
   const [assets, list] = useState<Page<Asset>>({
       items: [],
       total: 0,
@@ -36,6 +57,57 @@ export function useWorkshopCatalog({
   useEffect(() => {
     if (!role || editing || ["image", "text"].includes(tab)) return;
     let active = true;
+    let pending = false;
+    let polling = false;
+    let pollTimer: ReturnType<typeof setTimeout> | undefined;
+    const pollEnabled = tab === "tasks" && !reviewingTask && role !== "judge";
+    const canPoll = () => active && pollEnabled && !document.hidden;
+    const loadTasks = () => {
+      const params = new URLSearchParams({
+        page: String(page),
+        status: filter,
+      });
+      if (tab === "tasks") {
+        if (taskSource) params.set("source", taskSource);
+        if (query.trim()) params.set("query", query.trim());
+      }
+      return request<TaskPage>("tasks?" + params);
+    };
+    const applyTasks = (jobs: TaskPage) => {
+      if (!active) return;
+      pending = hasActiveTasks(jobs);
+      queue(jobs);
+      if (tab === "tasks" && page > 1 && !jobs.items.length) {
+        turn(Math.max(1, Math.ceil(jobs.total / 9)));
+      }
+    };
+    function schedule() {
+      clearTimeout(pollTimer);
+      if (canPoll() && pending && !polling)
+        pollTimer = setTimeout(poll, TASK_POLL_MS);
+    }
+    async function poll() {
+      if (!canPoll() || !pending || polling) return;
+      polling = true;
+      try {
+        try {
+          await syncActiveTasks(request, canPoll);
+        } finally {
+          if (canPoll()) applyTasks(await loadTasks());
+        }
+      } catch {
+        // Preserve existing rows and retry in the background on the next tick.
+      } finally {
+        polling = false;
+        schedule();
+      }
+    }
+    function visibilityChanged() {
+      clearTimeout(pollTimer);
+      if (canPoll()) void poll();
+    }
+    if (pollEnabled)
+      document.addEventListener("visibilitychange", visibilityChanged);
     setLoading(true);
     const timer = setTimeout(async () => {
       try {
@@ -47,14 +119,8 @@ export function useWorkshopCatalog({
           return;
         }
         if (tab === "home" || tab === "tasks") {
-          const jobs = await request<TaskPage>(
-            "tasks?page=" + page + "&status=" + filter,
-          );
-          if (active) {
-            queue(jobs);
-            if (tab === "tasks" && page > 1 && !jobs.items.length)
-              turn(page - 1);
-          }
+          applyTasks(await loadTasks());
+          schedule();
         }
         if (tab !== "tasks") {
           const result = await request<Page<Asset>>(
@@ -64,16 +130,28 @@ export function useWorkshopCatalog({
               page +
               "&query=" +
               encodeURIComponent(query) +
-              (tab === "library" && category ? "&category=" + category : ""),
+              (tab === "library"
+                ? (category ? "&category=" + category : "") +
+                  vendorIds
+                    .map((id) => "&vendor=" + encodeURIComponent(id))
+                    .join("")
+                : ""),
           );
           if (active) {
             list(result);
+            if (tab === "library") setVendors(result.vendors ?? []);
             if (tab !== "home" && page > 1 && !result.items.length)
               turn(page - 1);
           }
         }
       } catch (e) {
-        if (active) fail((e as Error).message);
+        if (active)
+          fail(
+            unsupportedLibraryCategory(
+              tab === "library" ? category : undefined,
+              e,
+            ) || (e as Error).message,
+          );
       } finally {
         if (active) setLoading(false);
       }
@@ -81,20 +159,26 @@ export function useWorkshopCatalog({
     return () => {
       active = false;
       clearTimeout(timer);
+      clearTimeout(pollTimer);
+      if (pollEnabled)
+        document.removeEventListener("visibilitychange", visibilityChanged);
     };
   }, [
     tab,
     page,
     query,
     filter,
+    taskSource,
     tick,
     editing,
+    reviewingTask,
     role,
     request,
     turn,
     fail,
     category,
+    vendorIds,
   ]);
 
-  return { assets, tasks, loading };
+  return { assets, tasks, loading, vendors };
 }

@@ -1,0 +1,49 @@
+.workshop-locale {
+  position: relative;
+  margin-inline-start: auto;
+  z-index: 5;
+}
+.workshop-locale-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 0 9px;
+  min-height: 32px;
+  font-size: 12px;
+}
+.workshop-locale-button svg {
+  width: 15px;
+  height: 15px;
+}
+.workshop-locale-popover {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 6px);
+  padding: 7px;
+  z-index: 10;
+  background: #fff;
+  box-shadow: 0 7px 28px rgba(28, 58, 88, 0.16);
+  border: 1px solid #d8e2ee;
+  border-radius: 9px;
+}
+.workshop-locale-popover select {
+  width: max-content;
+  max-width: 75vw;
+  min-height: 38px;
+}
+@media (max-width: 680px) {
+  .workshop-locale-button span {
+    display: none;
+  }
+  .workshop-locale-button {
+    padding-inline: 7px;
+  }
+}
+[dir="rtl"] .model-name-control.has-name-prefix,
+[dir="rtl"] .studio .surface {
+  direction: ltr;
+}
+[dir="rtl"] .workshop .workspace-crumb > svg:nth-of-type(2) {
+  transform: scaleX(-1);
+}

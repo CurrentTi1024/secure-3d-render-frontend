@@ -77,13 +77,13 @@ test("revision mismatch and expanded capacity do not produce a partial draft", a
       async (url) => asDraft(url.endsWith("a") ? 1 : 2, [node("r", "Robot")]),
       [{ id: "a" }, { id: "b" }],
     ),
-    /项目已更新/,
+    /專案已更新/,
   );
   const batch = Array.from({ length: 13 }, (_, index) =>
     node("i" + index, "Robot " + index),
   );
   await assert.rejects(
     draftFromModels(async () => asDraft(2, batch), [{ id: "a" }, { id: "a" }]),
-    /超过 24/,
+    /超過 24/,
   );
 });

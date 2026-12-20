@@ -1,22 +1,24 @@
+import { t } from "../../i18n/locale";
 import {
   Box,
   CirclePlay,
+  ChevronRight,
   ArrowUpRight,
   Images,
   Bot,
   Move3d,
-  Layers3,
-  Trash2,
+  ClipboardCheck,
   TextCursorInput,
   Upload,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Asset } from "../../shared/types";
+import { registrationDestination } from "../../shared/registration";
+import "../../styles/workbench-registration.css";
+import "../../styles/workbench-art.css";
 
 export type ToolIntent = "arm" | "tool";
-export type PreparedModel = { key: string; asset: Asset };
 type Props = {
-  entries: PreparedModel[];
+  registrationHref?: string;
   waiting: number;
   recent?: string;
   busy: boolean;
@@ -27,23 +29,87 @@ type Props = {
   onAssembly: () => void;
   onHistory: () => void;
   onTasks: () => void;
-  onRemove: (key: string) => void;
 };
+type StepIndex = "01" | "02" | "03" | "04";
+function StepGlyph({ index }: { index: StepIndex }) {
+  return (
+    <svg
+      viewBox="0 0 28 28"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.55"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      focusable="false"
+    >
+      {index === "01" && (
+        <>
+          <rect
+            x="3.5"
+            y="6"
+            width="21"
+            height="16"
+            rx="4"
+            fill="var(--step-glyph-fill)"
+          />
+          <circle cx="16" cy="12" r="1.6" fill="currentColor" stroke="none" />
+          <path d="M4 18.3l5.4-4.9 4.4 3.6 3.3-2.7 7.2 5.2" />
+          <path d="M8 4.5h4.1" opacity=".6" />
+        </>
+      )}
+      {index === "02" && (
+        <>
+          <path
+            d="M5 23h18M8 23v-2.5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2V23"
+            fill="var(--step-glyph-fill)"
+          />
+          <path d="M11 18.5l.8-5.4m3.7 5.4-1-5.8m-1.6-3.2 6.3-4.3 2.4 2.9-5.5 4.2" />
+          <circle cx="13" cy="11.5" r="3" fill="var(--step-glyph-fill)" />
+          <path d="M21.4 7.9l2.7 1.4-.4 3m-1.3-.4 1.3.4 1.5-1.1" />
+        </>
+      )}
+      {index === "03" && (
+        <>
+          <path
+            d="M14 3.5l9 5.1-9 5.1-9-5.1 9-5.1z"
+            fill="var(--step-glyph-fill)"
+          />
+          <path d="M5 8.6v9.8l9 5.1 9-5.1V8.6M14 13.7v9.8M5 13.5l9 5.1 9-5.1" />
+          <path d="M9.5 6.1l9 5.1" opacity=".64" />
+        </>
+      )}
+      {index === "04" && (
+        <>
+          <path
+            d="M17.5 5.7h2.3a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H8.2a3 3 0 0 1-3-3v-12a3 3 0 0 1 3-3h2.3"
+            fill="var(--step-glyph-fill)"
+          />
+          <rect x="10.4" y="4" width="7.2" height="3.6" rx="1" fill="#fff" />
+          <path d="m10.3 15.3 2.4 2.4 5-5.1" strokeWidth="1.85" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 function Step({
   index,
   title,
   summary,
   children,
 }: {
-  index: string;
+  index: StepIndex;
   title: string;
   summary: string;
   children: ReactNode;
 }) {
   return (
-    <li className="workbench-step">
+    <li className="workbench-step" data-step={index}>
       <span className="step-index" aria-hidden="true">
-        {index}
+        <span className="step-number">{index}</span>
+        <span className="step-art" aria-hidden="true">
+          <StepGlyph index={index} />
+        </span>
       </span>
       <div className="step-copy">
         <h2>{title}</h2>
@@ -58,45 +124,45 @@ export function Workbench(p: Props) {
   return (
     <>
       <div className="workbench-title">
-        <h1>搭建你的 3D 工作站</h1>
+        <div className="workbench-heading">
+          <h1>{t("建立你的 3D 工作站")}</h1>
+          <span className="workbench-step-count">{t("4 個步驟")}</span>
+        </div>
         <a
           className="workbench-demo-link"
-          href="./workshop-demo.html?demo=1"
-          target="_blank"
-          rel="noopener"
-          aria-describedby="workbench-demo-example"
+          href="./workshop-demo.html?demo=1&from=workbench"
         >
           <CirclePlay aria-hidden="true" />
-          播放操作演示
-          <ArrowUpRight aria-hidden="true" />
+          {t("播放操作示範")}
+          <ChevronRight aria-hidden="true" />
         </a>
-        <span id="workbench-demo-example" hidden>
-          12 吋晶圆上料工位示例，在新标签页打开。打开后不会自动播放。
-        </span>
       </div>
       {p.recent && (
         <div className="workbench-status">
           <div>
-            <small>最近保存的组装</small>
+            <small>{t("最近儲存的組裝")}</small>
             <h2>{p.recent}</h2>
           </div>
-          <button onClick={p.onHistory}>查看组装历史</button>
+          <button onClick={p.onHistory}>{t("檢視組裝歷史")}</button>
         </div>
       )}
       {p.waiting > 0 && (
         <div className="workbench-status">
           <div>
-            <strong>{p.waiting} 个生成结果等你确认</strong>
-            <small>先核对图片，再决定是否入库。</small>
+            <strong>
+              {p.waiting}
+              {t("個產生結果等你確認")}
+            </strong>
+            <small>{t("先核對圖片，再決定是否入庫。")}</small>
           </div>
-          <button onClick={p.onTasks}>查看结果</button>
+          <button onClick={p.onTasks}>{t("檢視結果")}</button>
         </div>
       )}
-      <ol className="workbench-steps" aria-label="推荐流程">
+      <ol className="workbench-steps" aria-label={t("推薦流程")}>
         <Step
           index="01"
-          title="先建立现场"
-          summary="从照片或视频还原现场，也可直接导入已有模型。"
+          title={t("先建立現場場景")}
+          summary={t("從照片或影片還原現場，也可直接匯入已有模型。")}
         >
           <button className="primary" onClick={p.onImage}>
             <Images />
@@ -104,26 +170,32 @@ export function Workbench(p: Props) {
           </button>
           <button disabled={p.busy} onClick={p.onImport}>
             <Upload />
-            导入现场模型
+            {t("匯入現場模型")}
           </button>
         </Step>
         <Step
           index="02"
-          title="再配机器人和工具"
-          summary="标准件和自制件可以一起用，同类模型可重复添加。"
+          title={t("加入機械手臂及工具")}
+          summary={t("標準件和自製件可以一起用，同類模型可重複加入。")}
         >
           <div
             className="workbench-tool-group"
             role="group"
-            aria-label="机械臂工具"
+            aria-label={t("機械手臂工具")}
           >
-            <small aria-hidden="true">机械臂</small>
+            <small aria-hidden="true">{t("機械手臂")}</small>
             <div>
-              <button onClick={() => p.onLibrary("arm")}>
+              <button
+                data-tool-tone="library"
+                onClick={() => p.onLibrary("arm")}
+              >
                 <Bot />
                 Robot Library
               </button>
-              <button onClick={() => p.onText("arm")}>
+              <button
+                data-tool-tone="generation"
+                onClick={() => p.onText("arm")}
+              >
                 <TextCursorInput />
                 Text to CAD
               </button>
@@ -132,15 +204,21 @@ export function Workbench(p: Props) {
           <div
             className="workbench-tool-group"
             role="group"
-            aria-label="夹爪／治具工具"
+            aria-label={t("夾爪／治具工具")}
           >
-            <small aria-hidden="true">夹爪／治具</small>
+            <small aria-hidden="true">{t("夾爪／治具")}</small>
             <div>
-              <button onClick={() => p.onLibrary("tool")}>
+              <button
+                data-tool-tone="library"
+                onClick={() => p.onLibrary("tool")}
+              >
                 <Bot />
                 Robot Library
               </button>
-              <button onClick={() => p.onText("tool")}>
+              <button
+                data-tool-tone="generation"
+                onClick={() => p.onText("tool")}
+              >
                 <TextCursorInput />
                 Text to CAD
               </button>
@@ -149,45 +227,38 @@ export function Workbench(p: Props) {
         </Step>
         <Step
           index="03"
-          title="放进同一个场景"
-          summary="摆放模型，调整关节与安装关系，保存组装。"
+          title={t("放進同一個場景")}
+          summary={t("擺放模型，調整關節與安裝關係，儲存組裝。")}
         >
-          <button disabled={p.busy} onClick={p.onAssembly}>
+          <button className="primary" disabled={p.busy} onClick={p.onAssembly}>
             <Move3d />
-            3D 编辑器
-            {p.entries.length > 0 && (
-              <span className="tool-count">{p.entries.length}</span>
-            )}
+            {t("開始組裝")}
           </button>
           <button onClick={p.onHistory}>
             <Box />
-            我的模型
+            {t("我的模型")}
           </button>
         </Step>
+        <Step
+          index="04"
+          title={t("組裝完成，前往複賽報名")}
+          summary={t("儲存組裝後，回到複賽報名頁面繼續。")}
+        >
+          <a
+            className="workbench-registration-link"
+            href={registrationDestination(
+              p.registrationHref ??
+                document
+                  .querySelector('meta[name="workshop-registration-url"]')
+                  ?.getAttribute("content"),
+            )}
+          >
+            <ClipboardCheck aria-hidden="true" />
+            {t("前往複賽報名")}
+            <ArrowUpRight aria-hidden="true" />
+          </a>
+        </Step>
       </ol>
-      {p.entries.length > 0 && (
-        <details className="prepared-summary">
-          <summary>
-            <Layers3 />
-            本次组装清单 · {p.entries.length} 项
-          </summary>
-          <ul>
-            {p.entries.map(({ key, asset }) => (
-              <li key={key}>
-                <Box />
-                {asset.name}
-                <button
-                  title="移出清单"
-                  aria-label={"移出清单 " + asset.name}
-                  onClick={() => p.onRemove(key)}
-                >
-                  <Trash2 />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
     </>
   );
 }

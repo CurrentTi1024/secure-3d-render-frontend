@@ -1,0 +1,15 @@
+.workshop .library-category-filter {
+  flex-wrap: wrap;
+}
+.workshop .library-category-filter > button {
+  flex: 1 0 auto;
+  max-inline-size: 100%;
+  padding-inline: clamp(9px, 1vw, 14px);
+  white-space: nowrap;
+}
+
+@media (max-width: 620px) {
+  .workshop .library-category-filter > button {
+    padding-inline: clamp(5px, 1.8vw, 9px);
+  }
+}

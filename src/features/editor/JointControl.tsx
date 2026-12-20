@@ -1,3 +1,4 @@
+import { t } from "../../i18n/locale";
 import { useState, useEffect } from "react";
 import type { Control } from "../../shared/types";
 export function JointControl({
@@ -21,8 +22,10 @@ export function JointControl({
     <label>
       {control.name} · {format(current)} {unit}
       <small style={{ display: "block", color: "#5e6b7a" }}>
-        {control.type === "continuous" ? "连续旋转 · 单圈" : "范围"}{" "}
-        {format(control.lower)} 至 {format(control.upper)} {unit}
+        {control.type === "continuous" ? t("連續旋轉 · 單圈") : t("范圍")}{" "}
+        {format(control.lower)}
+        {t("至")}
+        {format(control.upper)} {unit}
       </small>
       <input
         type="range"

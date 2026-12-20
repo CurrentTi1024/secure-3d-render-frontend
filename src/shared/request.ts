@@ -1,6 +1,15 @@
 const FRAME_TIMEOUT_MS = 15_000;
 const API_TIMEOUT_MS = 65_000;
 
+export class WorkshopApiError extends Error {
+  readonly code: number;
+  constructor(message: string, code: number) {
+    super(message);
+    this.name = "WorkshopApiError";
+    this.code = code;
+  }
+}
+
 export async function request<T = unknown>(
   path: string,
   body?: unknown,
@@ -26,13 +35,16 @@ export async function request<T = unknown>(
     if (!result || typeof result !== "object" || !("code" in result))
       throw Error("Invalid API response (HTTP " + res.status + ").");
     if (!res.ok || result.code !== 0 || !("data" in result)) {
-      throw Error(
+      throw new WorkshopApiError(
         ("message" in result &&
           typeof result.message === "string" &&
           result.message) ||
           (res.ok
             ? "Invalid API response."
             : "Request failed (HTTP " + res.status + ")."),
+        typeof result.code === "number" && result.code !== 0
+          ? result.code
+          : res.status,
       );
     }
     return result.data as T;

@@ -1,0 +1,69 @@
+.workshop .segmented-control {
+  display: inline-flex;
+  align-items: stretch;
+  width: max-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 11px;
+  background: #edf0f4;
+  vertical-align: middle;
+}
+
+.workshop .segmented-control > button {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px clamp(8px, 2vw, 14px);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  transition: none;
+  color: #4b586c;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.28;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.workshop .segmented-control > button[aria-checked="true"] {
+  background: #fff;
+  color: #172337;
+  box-shadow:
+    0 1px 3px #1f355821,
+    0 0 1px #1f355817;
+}
+
+.workshop .segmented-control > button:focus-visible {
+  outline: 2px solid #1259ba;
+  outline-offset: -2px;
+}
+
+.workshop .segmented-count {
+  color: #52647a;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (pointer: coarse) {
+  .workshop .segmented-control > button {
+    min-height: 44px;
+  }
+}
+
+@media (forced-colors: active) {
+  .workshop .segmented-control > button[aria-checked="true"] {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+  .workshop .segmented-control > button:focus-visible {
+    outline-width: 2px;
+  }
+}

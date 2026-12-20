@@ -1,3 +1,5 @@
+import type { LibraryFilterCategory } from "./library-taxonomy";
+
 export type RequestFn = <T = unknown>(
   path: string,
   body?: unknown,
@@ -9,11 +11,15 @@ export type Control = {
   upper: number;
   default: number;
 };
+export type CatalogVendor = { id: string; name: string };
+
 export type Asset = {
   id: string;
   name: string;
   source: string;
-  category?: "arm" | "gripper" | "part";
+  category?: LibraryFilterCategory;
+  vendor?: string;
+  vendorName?: string;
   version: number;
   locked: boolean;
   dimensions: number[];
@@ -39,19 +45,28 @@ export type Draft = {
   scene: { schemaVersion: 1; instances: Part[] };
   sources: Asset[];
 };
+export type TaskSource = "image" | "text";
+
 export type Task = {
   id: string;
   name: string;
+  modelName?: string;
   status: string;
   kind: string;
   error?: string;
   stage: string;
+  previewAssetId?: string;
+  previewAssetVersion?: number;
 };
-export type TaskPage = Page<Task> & { counts?: Record<string, number> };
+export type TaskPage = Page<Task> & {
+  counts?: Record<string, number>;
+  activeTotal?: number;
+};
 
 export type Page<T> = {
   items: T[];
   total: number;
   revision: number;
   demo?: boolean;
+  vendors?: CatalogVendor[];
 };

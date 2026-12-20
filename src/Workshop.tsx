@@ -1,7 +1,28 @@
+import { t } from "./i18n/locale";
+import { LocaleSelect } from "./i18n/LocaleSelect";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkshopCatalog } from "./features/catalog/useWorkshopCatalog";
+import { LibraryCategoryFilter } from "./features/catalog/LibraryCategoryFilter";
+import { libraryCategoryLabel } from "./features/catalog/library-category-labels";
+import {
+  libraryFilterCategory,
+  type LibraryFilterCategory,
+} from "./shared/library-taxonomy";
+import { VendorFilter } from "./features/catalog/VendorFilter";
+import { LibraryAdminUpload } from "./features/catalog/LibraryAdminUpload";
+import type { LibraryAdminAdapter } from "./features/catalog/library-admin-contract";
+import { libraryAdminLabels } from "./features/catalog/library-admin-labels";
+import { useLibraryAdmin } from "./features/catalog/useLibraryAdmin";
 import { Modal, Pager, Preview } from "./shared/components";
-import type { Asset, Task, Draft, RequestFn, Page } from "./shared/types";
+import { SegmentedControl } from "./shared/SegmentedControl";
+import type {
+  Asset,
+  Task,
+  TaskSource,
+  Draft,
+  RequestFn,
+  Page,
+} from "./shared/types";
 import {
   Box,
   ChevronRight,
@@ -19,21 +40,28 @@ import {
   Text,
   Trash2,
 } from "lucide-react";
+import { TaskCenter } from "./features/generation/TaskCenter";
 import { TaskPreview } from "./features/generation/TaskPreview";
+import {
+  ImportModelDialog,
+  type ImportKind,
+} from "./features/catalog/ImportModelDialog";
+import {
+  MODEL_FILE_FORMATS,
+  modelDisplayName,
+  modelNameSuffix,
+  prefixedModelName,
+} from "./shared/model-names";
+import { ModelNameField } from "./shared/ModelNameField";
+import { registrationDestination } from "./shared/registration";
+import { registrationConfirmLabel } from "./features/workbench/registration-copy";
 import { GeneratePage } from "./features/generation/GeneratePage";
 import { Studio } from "./features/editor/Studio";
-import {
-  Workbench,
-  type PreparedModel,
-  type ToolIntent,
-} from "./features/workbench/Workbench";
-import {
-  assetPath,
-  ASSEMBLY_INSTANCE_LIMIT,
-  draftFromModels,
-  uid,
-} from "./shared/workshop-flow";
+import { Workbench, type ToolIntent } from "./features/workbench/Workbench";
+import { assetPath, draftFromModels, uid } from "./shared/workshop-flow";
 import "./styles/workshop.css";
+import "./styles/registration.css";
+import "./styles/workshop-interactions.css";
 
 type Tab =
   | "home"
@@ -43,46 +71,37 @@ type Tab =
   | "single"
   | "assembly"
   | "library";
-const taskFilters = [
-  ["", "全部"],
-  ["queued", "排队中"],
-  ["running", "生成中"],
-  ["ready", "待入库"],
-  ["saved", "已保存"],
-  ["discarded", "已废弃"],
-  ["failed", "失败"],
-] as const;
 const statuses: Record<string, string> = {
-  pending: "处理中",
-  queued: "排队中",
-  running: "执行中",
-  ready: "待入库",
-  saved: "已保存",
-  discarded: "已废弃",
-  failed: "失败",
+  pending: t("處理中"),
+  queued: t("排隊中"),
+  running: t("執行中"),
+  ready: t("待儲存"),
+  saved: t("已儲存"),
+  discarded: t("已廢棄"),
+  failed: t("失敗"),
 };
 const groups = [
-  ["工作台", [["home", "工作台", House]]],
+  [t("工作臺"), [["home", t("工作臺"), House]]],
   [
-    "生成模型",
+    t("建立模型"),
     [
       ["image", "Image/Video to CAD", Image],
       ["text", "Text to CAD", Text],
     ],
   ],
-  ["查进度", [["tasks", "任务中心", ListChecks]]],
+  [t("查看進度"), [["tasks", t("任務中心"), ListChecks]]],
   [
-    "找模型",
+    t("尋找模型"),
     [
       ["library", "Robot Library", Bot],
-      ["single", "我的模型", Boxes],
+      ["single", t("我的模型"), Boxes],
     ],
   ],
 ] as const;
 function AssetThumb({ asset }: { asset: Asset }) {
   const [unavailable, setUnavailable] = useState(false);
   return unavailable ? (
-    <span className="thumb-missing">暂无预览</span>
+    <span className="thumb-missing">{t("暫無預覽")}</span>
   ) : (
     <img
       loading="lazy"
@@ -93,16 +112,55 @@ function AssetThumb({ asset }: { asset: Asset }) {
   );
 }
 
-export function Workshop({ request }: { request: RequestFn }) {
+export function Workshop({
+  request,
+  registrationHref,
+  libraryAdmin,
+  initialTab = "home",
+}: {
+  request: RequestFn;
+  registrationHref?: string;
+  libraryAdmin?: LibraryAdminAdapter;
+  initialTab?: "home" | "assembly";
+}) {
   const [role, setRole] = useState("");
-  const [tab, setTab] = useState<Tab>("home"),
+  const [tab, setTab] = useState<Tab>(initialTab),
     [page, turn] = useState(1);
   const [query, search] = useState(""),
     [filter, filterBy] = useState("");
+  const [taskSource, filterTaskSource] = useState<TaskSource>();
   const [intent, setIntent] = useState<ToolIntent>();
+  const [libraryCategory, setLibraryCategory] =
+    useState<LibraryFilterCategory>();
+  const [vendorIds, setVendorIds] = useState<string[]>([]);
   const [detail, show] = useState<Asset | Task>(),
     [draft, edit] = useState<Draft>();
   const [editorEntry, setEditorEntry] = useState(false);
+  const [libraryUpload, setLibraryUpload] = useState<LibraryAdminAdapter>();
+  const adminCapability = useLibraryAdmin(
+    libraryAdmin,
+    tab === "library" && !draft,
+  );
+  const adminUpload =
+    !!libraryUpload && libraryUpload === adminCapability.authorized;
+  const adminLabels = libraryAdminLabels();
+  const libraryUploadButton = useRef<HTMLButtonElement>(null);
+  const libraryHeading = useRef<HTMLHeadingElement>(null);
+  function leaveLibraryUpload() {
+    setLibraryUpload(undefined);
+    requestAnimationFrame(() =>
+      (libraryUploadButton.current ?? libraryHeading.current)?.focus(),
+    );
+  }
+  const [importOpen, setImportOpen] = useState(false);
+  const [selectedEntry, selectEntry] = useState<Asset>();
+  const entryCancel = useRef<HTMLButtonElement>(null);
+  const catalogSearch = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!selectedEntry) return;
+    const frame = requestAnimationFrame(() => entryCancel.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [selectedEntry]);
   const [deleting, setDeleting] = useState<Asset>(),
     [discarding, setDiscarding] = useState(false);
   const [name, setName] = useState(""),
@@ -112,38 +170,61 @@ export function Workshop({ request }: { request: RequestFn }) {
     [tick, reload] = useState(0);
   const [busy, setBusy] = useState(false);
   const [compact, setCompact] = useState(
-      () => window.matchMedia("(max-width: 780px)").matches,
-    ),
-    [prepared, setPrepared] = useState<PreparedModel[]>([]);
+    () => window.matchMedia("(max-width: 780px)").matches,
+  );
   const deleteRequest = useRef<{ key: string; id: string }>();
   const running = useRef(false),
-    uploadInput = useRef<HTMLInputElement>(null),
     resultName = useRef<HTMLInputElement>(null);
   const taskRequest = useRef<{ key: string; id: string }>();
   const refresh = useCallback(async () => {
     reload((x) => x + 1);
   }, []);
   const go = (next: Tab, use?: ToolIntent) => {
+    selectEntry(undefined);
+    setLibraryUpload(undefined);
     setTab(next);
     if (window.matchMedia("(max-width: 780px)").matches) setCompact(true);
     setIntent(use);
+    if (next === "library")
+      setLibraryCategory(use === "tool" ? "gripper" : use);
     turn(1);
     search("");
     filterBy("");
+    filterTaskSource(undefined);
     show(undefined);
     setDiscarding(false);
     setFormError("");
     fail("");
     setNotice("");
   };
+  function cancelEntry() {
+    if (!selectedEntry) return;
+    const trigger = document.getElementById(
+      "assembly-pick-" + selectedEntry.id,
+    );
+    selectEntry(undefined);
+    (trigger ?? catalogSearch.current)?.focus();
+  }
+  function registrationLink(asset: Asset) {
+    return registrationDestination(
+      registrationHref ??
+        document
+          .querySelector('meta[name="workshop-registration-url"]')
+          ?.getAttribute("content"),
+      { id: asset.id, version: asset.version },
+    );
+  }
   function showResult(job: Task) {
-    setName(job.name);
+    setName(modelNameSuffix(job.name, "SINGLE-"));
     setDiscarding(false);
     setFormError("");
     taskRequest.current = undefined;
     show(job);
   }
-  async function run(fn: () => Promise<void>, report = fail) {
+  async function run(
+    fn: () => Promise<void>,
+    report: (message: string) => void = fail,
+  ) {
     if (running.current) return;
     running.current = true;
     setBusy(true);
@@ -151,7 +232,7 @@ export function Workshop({ request }: { request: RequestFn }) {
     try {
       await fn();
     } catch (err) {
-      report(err instanceof Error ? err.message : "操作失败，请重试。");
+      report(err instanceof Error ? err.message : t("操作失敗，請重試。"));
     } finally {
       running.current = false;
       setBusy(false);
@@ -170,74 +251,70 @@ export function Workshop({ request }: { request: RequestFn }) {
       active = false;
     };
   }, [request]);
-  const { assets, tasks, loading } = useWorkshopCatalog({
+  const { assets, tasks, loading, vendors } = useWorkshopCatalog({
+    vendorIds,
     role,
-    editing: !!draft,
+    editing: !!draft || adminUpload,
+    reviewingTask: !!detail && "status" in detail,
     tab,
     page,
     query,
     filter,
+    taskSource,
     tick,
     request,
     turn,
     fail,
-    category:
-      intent === "arm" ? "arm" : intent === "tool" ? "gripper" : undefined,
+    category: libraryCategory,
   });
 
-  function enqueue(asset: Asset) {
-    if (prepared.length >= ASSEMBLY_INSTANCE_LIMIT) {
-      fail("组装清单最多 24 项，请先移出不需要的模型。");
-      return;
-    }
-    setPrepared((models) => [...models, { key: uid(), asset }]);
-    setNotice(asset.name + "已加入本次组装。");
-    show(undefined);
-  }
-  function open(asset?: Asset, usePrepared = false) {
+  function open(asset?: Asset) {
     void run(async () => {
-      const data: Draft = asset
+      const data = asset
         ? await request<Draft>("drafts/" + assetPath(asset.id))
-        : await draftFromModels(
-            request,
-            usePrepared ? prepared.map(({ asset }) => asset) : [],
-          );
+        : await draftFromModels(request, []);
       edit(data);
     });
   }
-  async function upload(file?: File) {
-    if (!file) return;
-    await run(async () => {
-      if (
-        !file.size ||
-        file.size > 32 * 1024 ** 2 ||
-        !/[.](glb|urdf|zip)$/i.test(file.name)
-      ) {
-        throw new Error("请选择 32 MiB 以内的 GLB、URDF 或 ZIP。");
-      }
-      const sheet = await request<Page<Asset>>("catalog?scope=single");
-      const data = new FormData();
-      data.set("file", file);
-      data.set("name", file.name.replace(/[.][^.]+$/, ""));
-      data.set("revision", String(sheet.revision));
-      const receipt = await request<{ id: string }>("upload", data);
-      go("single");
-      await refresh();
-      if (!receipt.id) throw new Error("上传响应缺少模型编号。");
-      setNotice("模型已导入。可查看尺寸、校准或加入本次组装。");
-    });
-  }
-  function jobAction(j: Task, action: "sync" | "retry") {
+  function startAssembly(asset: Asset) {
     void run(async () => {
-      await request("jobs/" + assetPath(j.id) + "/" + action, {});
+      const data = await draftFromModels(request, [asset]);
+      show(undefined);
+      edit(data);
+    }, showCatalogError);
+  }
+  function showCatalogError(message: string) {
+    fail(message);
+    setFormError(message);
+  }
+  async function upload(file: File, modelName: string, kind: ImportKind) {
+    const sheet = await request<Page<Asset>>("catalog?scope=single");
+    const data = new FormData();
+    data.set("file", file);
+    data.set("name", modelName);
+    data.set("kind", kind);
+    data.set("revision", String(sheet.revision));
+    const receipt = await request<{ id: string }>("upload", data);
+    if (!receipt.id) throw new Error(t("上傳響應缺少模型編號。"));
+    go(kind);
+    await refresh();
+    setNotice(
+      kind === "single"
+        ? t("模型已匯入。可檢視六個視角、校正尺寸或開始組裝。")
+        : t("組裝模型已匯入。"),
+    );
+  }
+  function retryJob(j: Task) {
+    void run(async () => {
+      await request("jobs/" + assetPath(j.id) + "/retry", {});
       await refresh();
-      if (action === "retry") setNotice("任务已重新提交。");
+      setNotice(t("任務已重新送出。"));
     });
   }
   function decide(j: Task, action: "save" | "discard", calibrate = false) {
-    const value = name.trim();
+    const value = prefixedModelName(name, "SINGLE-");
     if (action === "save" && !value) {
-      setFormError("请输入模型名称。");
+      setFormError(t("請輸入模型名稱。"));
       resultName.current?.focus();
       return;
     }
@@ -262,12 +339,12 @@ export function Workshop({ request }: { request: RequestFn }) {
         taskRequest.current = undefined;
         await refresh();
         if (action === "discard") {
-          setNotice("生成结果已废弃。");
+          setNotice(t("產生結果已廢棄。"));
           return;
         }
         if (!assetId) {
           go("single");
-          setNotice("结果已保存，请在我的模型中查看。");
+          setNotice(t("結果已儲存，請在我的模型中檢視。"));
           return;
         }
         if (calibrate) {
@@ -275,11 +352,13 @@ export function Workshop({ request }: { request: RequestFn }) {
             edit(await request<Draft>("drafts/" + assetPath(assetId)));
           } catch (e) {
             go("single");
-            fail("结果已保存。暂时无法打开尺寸校准：" + (e as Error).message);
+            fail(
+              t("結果已儲存。暫時無法開啟尺寸校正：") + (e as Error).message,
+            );
           }
         } else {
           go("single");
-          setNotice("结果已保存到我的模型。");
+          setNotice(t("結果已儲存到我的模型。"));
           try {
             show(await request<Asset>("catalog/" + assetPath(assetId)));
           } catch {
@@ -305,12 +384,14 @@ export function Workshop({ request }: { request: RequestFn }) {
   };
 
   if (!role)
-    return <p role={error ? "alert" : "status"}>{error || "正在加载项目…"}</p>;
+    return (
+      <p role={error ? "alert" : "status"}>{error || t("正在載入專案…")}</p>
+    );
   if (role === "judge")
     return (
       <div className="workshop review">
         <main className="content">
-          <h1>已提交作品</h1>
+          <h1>{t("已送出作品")}</h1>
           {error && <p role="alert">{error}</p>}
           <div className="cards">
             {!loading &&
@@ -350,16 +431,18 @@ export function Workshop({ request }: { request: RequestFn }) {
       />
     );
 
-  const title =
-    groups
-      .flatMap(
-        ([, links]) => links as readonly (readonly [Tab, string, typeof Box])[],
-      )
-      .find(([id]) => id === tab)?.[1] || "我的模型";
+  const title = adminUpload
+    ? adminLabels.title
+    : groups
+        .flatMap(
+          ([, links]) =>
+            links as readonly (readonly [Tab, string, typeof Box])[],
+        )
+        .find(([id]) => id === tab)?.[1] || t("我的模型");
   return (
     <div className={"workshop" + (compact ? " compact" : "")}>
       <div className="rail">
-        <nav id="workshop-nav" className="rail-nav" aria-label="主菜单">
+        <nav id="workshop-nav" className="rail-nav" aria-label={t("主選單")}>
           <div className="rail-brand">
             <div className="rail-wordmark" title="Forma">
               <span className="rail-logo">
@@ -368,8 +451,8 @@ export function Workshop({ request }: { request: RequestFn }) {
               <strong>Forma</strong>
             </div>
             <button
-              title={compact ? "展开菜单" : "收起菜单"}
-              aria-label={compact ? "展开菜单" : "收起菜单"}
+              title={compact ? t("展開選單") : t("收起選單")}
+              aria-label={compact ? t("展開選單") : t("收起選單")}
               aria-expanded={!compact}
               aria-controls="workshop-links"
               onClick={() => setCompact(!compact)}
@@ -385,7 +468,7 @@ export function Workshop({ request }: { request: RequestFn }) {
                 aria-label={label}
                 key={label}
               >
-                {label !== "工作台" && <small>{label}</small>}
+                {label !== t("工作臺") && <small>{label}</small>}
                 {links.map(([id, label, Icon]) => {
                   const active = (tab === "assembly" ? "single" : tab) === id;
                   return (
@@ -404,76 +487,108 @@ export function Workshop({ request }: { request: RequestFn }) {
                 })}
               </div>
             ))}
-            <div className="rail-group" role="group" aria-label="场景组装">
-              <small>场景组装</small>
+            <div className="rail-group" role="group" aria-label={t("場景組裝")}>
+              <small>{t("場景組裝")}</small>
               <button
-                title="3D 编辑器"
-                aria-label="3D 编辑器"
+                title={t("3D 編輯器")}
+                aria-label={t("3D 編輯器")}
                 disabled={busy}
-                onClick={() =>
-                  prepared.length ? open(undefined, true) : setEditorEntry(true)
-                }
+                onClick={() => setEditorEntry(true)}
               >
                 <ScanLine />
-                <span>3D 编辑器</span>
+                <span>{t("3D 編輯器")}</span>
               </button>
             </div>
           </div>
         </nav>
         <div className="rail-team">
           <span aria-hidden="true">T01</span>
-          <strong>Workshop 团队</strong>
+          <strong>{t("Workshop 團隊")}</strong>
         </div>
       </div>
       <div className="workspace-pane">
         <header className="workspace-crumb">
           <FolderKanban aria-hidden="true" />
-          <strong title="Robotic Workshop 3D 建模工作站">
-            Robotic Workshop 3D 建模工作站
+          <strong title={t("Robotic Workshop 3D 建模工作站")}>
+            {t("Robotic Workshop 3D 建模工作站")}
           </strong>
           <ChevronRight aria-hidden="true" />
-          <span>{detail && "status" in detail ? "生成结果" : title}</span>
+          <span>{detail && "status" in detail ? t("產生結果") : title}</span>
+          <LocaleSelect blocked={busy} />
         </header>
-        <main className="content" aria-busy={loading || busy}>
-          <input
-            ref={uploadInput}
-            hidden
-            type="file"
-            accept=".glb,.urdf,.zip"
-            onChange={(e) => {
-              const file = e.currentTarget.files?.[0];
-              e.currentTarget.value = "";
-              void upload(file);
-            }}
-          />
+        <main className="content" aria-busy={(!adminUpload && loading) || busy}>
+          {importOpen && (
+            <ImportModelDialog
+              close={() => setImportOpen(false)}
+              upload={upload}
+            />
+          )}
           {tab === "tasks" && (!detail || !("status" in detail)) && (
             <div className="workshop-page-head">
-              <h1>任务中心</h1>
-              <p>在这里看进度；看到「待入库」，就可以打开核对。</p>
+              <h1>{t("任務中心")}</h1>
+              <p>{t("在這裡看進度；看到「待儲存」，就可以開啟核對。")}</p>
             </div>
           )}
-          {tab === "library" && (
-            <div className="workshop-page-head">
-              <h1>Robot Library</h1>
-              <p>
-                查看规格，把需要的标准件加入组装清单，或在 3D 编辑器中直接添加。
-              </p>
-            </div>
-          )}
+          {tab === "library" &&
+            (adminUpload && adminCapability.authorized ? (
+              <LibraryAdminUpload
+                adapter={adminCapability.authorized}
+                onCancel={leaveLibraryUpload}
+                onAccessLost={() => {
+                  adminCapability.revoke();
+                  leaveLibraryUpload();
+                  fail(adminLabels.denied);
+                }}
+                onUploaded={() => {
+                  leaveLibraryUpload();
+                  setNotice(adminLabels.success);
+                  void refresh();
+                }}
+              />
+            ) : (
+              <div className="workshop-page-head model-page-head">
+                <div>
+                  <h1 ref={libraryHeading} tabIndex={-1}>
+                    Robot Library
+                  </h1>
+                  <p>
+                    {t(
+                      "檢視規格，從標準件開始組裝，或在 3D 編輯器中加入到現有場景。",
+                    )}
+                  </p>
+                </div>
+                {adminCapability.authorized && (
+                  <button
+                    ref={libraryUploadButton}
+                    type="button"
+                    onClick={() => {
+                      fail("");
+                      setNotice("");
+                      setLibraryUpload(adminCapability.authorized);
+                    }}
+                  >
+                    <Upload aria-hidden="true" />
+                    {adminLabels.title}
+                  </button>
+                )}
+              </div>
+            ))}
           {(tab === "single" || tab === "assembly") && (
             <div className="workshop-page-head model-page-head">
               <div>
-                <h1>我的模型</h1>
-                <p>从这里选一个零件放进场景，或打开之前保存的整套组装。</p>
+                <h1>{t("我的模型")}</h1>
+                <p>
+                  {t("從這裡選一個零件放進場景，或開啟之前儲存的整套組裝。")}
+                </p>
               </div>
               {tab === "single" ? (
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => uploadInput.current?.click()}
+                  onClick={() => setImportOpen(true)}
                 >
                   <Upload />
-                  导入模型
+                  {t("匯入模型")}
                 </button>
               ) : (
                 <button
@@ -483,9 +598,51 @@ export function Workshop({ request }: { request: RequestFn }) {
                   onClick={() => open()}
                 >
                   <Plus />
-                  新建组装
+                  {t("新建組裝")}
                 </button>
               )}
+            </div>
+          )}
+          {tab === "assembly" && selectedEntry && (
+            <div
+              role="region"
+              id="workshop-registration-selection"
+              className="entry-selection-bar"
+              aria-label={t("前往複賽報名")}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  cancelEntry();
+                }
+              }}
+            >
+              <div className="entry-selection-info">
+                <p>
+                  <span>{t("已選取 ·")} </span>
+                  <strong>{modelDisplayName(selectedEntry.name)}</strong>
+                </p>
+                <small id="entry-selection-detail">
+                  {t("版本")} {selectedEntry.version}{" "}
+                  {t("· 前往報名時會帶入這個版本，不會自動送出。")}
+                </small>
+              </div>
+              <div className="entry-selection-actions">
+                <button
+                  ref={entryCancel}
+                  type="button"
+                  aria-describedby="entry-selection-detail"
+                  onClick={cancelEntry}
+                >
+                  {t("取消")}
+                </button>
+                <a
+                  className="assembly-pick"
+                  href={registrationLink(selectedEntry)}
+                  aria-describedby="entry-selection-detail"
+                >
+                  {registrationConfirmLabel()}
+                </a>
+              </div>
             </div>
           )}
           {error && <p role="alert">{error}</p>}
@@ -497,27 +654,20 @@ export function Workshop({ request }: { request: RequestFn }) {
           {tab === "home" && (
             <>
               <Workbench
-                entries={prepared}
+                registrationHref={registrationHref}
                 waiting={tasks.items.filter((j) => j.status === "ready").length}
                 busy={busy}
                 onImage={() => go("image")}
                 onText={(use) => go("text", use)}
                 onLibrary={(use) => go("library", use)}
-                onImport={() => uploadInput.current?.click()}
-                onAssembly={() =>
-                  prepared.length ? open(undefined, true) : setEditorEntry(true)
-                }
+                onImport={() => setImportOpen(true)}
+                onAssembly={() => setEditorEntry(true)}
                 onHistory={() => go("assembly")}
                 recent={assets.items.find((asset) => asset.editable)?.name}
                 onTasks={() => {
                   go("tasks");
                   filterBy("ready");
                 }}
-                onRemove={(key) =>
-                  setPrepared((models) =>
-                    models.filter((item) => item.key !== key),
-                  )
-                }
               />
               {assets.demo && (
                 <button
@@ -532,7 +682,7 @@ export function Workshop({ request }: { request: RequestFn }) {
                     })
                   }
                 >
-                  加载本机演示模型
+                  {t("載入本機示範模型")}
                 </button>
               )}
             </>
@@ -550,269 +700,235 @@ export function Workshop({ request }: { request: RequestFn }) {
             />
           )}
           {tab === "tasks" && (!detail || !("status" in detail)) && (
-            <div className="workspace-panel">
-              <div className="task-controls">
-                <div
-                  className="workspace-tabs"
-                  role="group"
-                  aria-label="任务状态"
-                >
-                  {taskFilters.map(([value, label]) => (
-                    <button
-                      type="button"
-                      key={value}
-                      aria-pressed={filter === value}
-                      onClick={() => {
-                        filterBy(value);
-                        turn(1);
-                      }}
-                    >
-                      {label}
-                      {typeof tasks.counts?.[value] === "number" ? (
-                        <span> {tasks.counts[value]}</span>
-                      ) : filter === value && !loading ? (
-                        <span> {tasks.total}</span>
-                      ) : null}
-                    </button>
-                  ))}
-                </div>
-                <button onClick={refresh}>刷新任务列表</button>
-              </div>
-              {loading ? (
-                <p role="status">正在读取任务…</p>
-              ) : !tasks.items.length ? (
-                <p className="catalog-empty">暂无此状态的任务</p>
-              ) : (
-                <div className="task-table">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>任务名称</th>
-                        <th>来源</th>
-                        <th>状态</th>
-                        <th>操作</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {tasks.items.map((j) => (
-                        <tr key={j.id}>
-                          <td>{j.name}</td>
-                          <td>{j.kind === "image" ? "图片 / 视频" : "文字"}</td>
-                          <td>
-                            {statuses[
-                              j.status === "pending" ? j.stage : j.status
-                            ] ||
-                              statuses[j.status] ||
-                              "未知"}{" "}
-                            {j.error && <small>{j.error}</small>}
-                          </td>
-                          <td>
-                            {j.status === "ready" ? (
-                              <button onClick={() => showResult(j)}>
-                                查看结果
-                              </button>
-                            ) : j.status === "pending" ? (
-                              <button
-                                disabled={busy}
-                                onClick={() => jobAction(j, "sync")}
-                              >
-                                更新进度
-                              </button>
-                            ) : j.status === "failed" ? (
-                              <button
-                                disabled={busy}
-                                onClick={() => jobAction(j, "retry")}
-                              >
-                                重试
-                              </button>
-                            ) : (
-                              "—"
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              {tasks.total > 0 && (
-                <Pager page={page} total={tasks.total} turn={turn} />
-              )}
-            </div>
+            <TaskCenter
+              tasks={tasks}
+              loading={loading}
+              busy={busy}
+              filter={filter}
+              source={taskSource}
+              query={query}
+              page={page}
+              onFilter={(next) => {
+                filterBy(next);
+                turn(1);
+                fail("");
+              }}
+              onSource={(next) => {
+                filterTaskSource(next);
+                turn(1);
+                fail("");
+              }}
+              onQuery={(next) => {
+                search(next);
+                turn(1);
+                fail("");
+              }}
+              onOpen={showResult}
+              onRetry={retryJob}
+              onPage={turn}
+            />
           )}
-          {(["single", "assembly", "library"] as const).some(
-            (id) => id === tab,
-          ) && (
-            <>
-              {tab === "library" && (
-                <div
-                  className="workspace-tabs library-filters"
-                  role="group"
-                  aria-label="标准库分类"
-                >
-                  {(
-                    [
-                      [undefined, "全部"],
-                      ["arm", "机械臂"],
-                      ["tool", "夹爪"],
-                    ] as const
-                  ).map(([type, label]) => (
-                    <button
-                      type="button"
-                      key={label}
-                      aria-pressed={intent === type}
-                      onClick={() => {
-                        setIntent(type);
-                        turn(1);
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div className="line models-controls">
-                {tab !== "library" && (
-                  <div
-                    className="model-tabs"
-                    role="group"
-                    aria-label="模型类别"
-                  >
-                    {(["single", "assembly"] as const).map((k) => (
-                      <button
-                        key={k}
-                        aria-pressed={k === tab}
-                        className={k === tab ? "active" : ""}
-                        onClick={() => go(k)}
-                      >
-                        {k === "single" ? "单体模型" : "组装模型"}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <label className="workspace-search">
-                  <Search aria-hidden="true" />
-                  <input
-                    type="search"
-                    aria-label="搜索模型名称"
-                    placeholder="搜索模型名称"
-                    value={query}
-                    onChange={(e) => {
-                      search(e.target.value);
+          {!adminUpload &&
+            (["single", "assembly", "library"] as const).some(
+              (id) => id === tab,
+            ) && (
+              <>
+                {tab === "library" && (
+                  <LibraryCategoryFilter
+                    value={libraryCategory}
+                    onChange={(type) => {
+                      setLibraryCategory(type);
                       turn(1);
                     }}
                   />
-                </label>
-              </div>
-              {tab === "single" && (
-                <p className="secondary-text">
-                  GLB 或独立 URDF 可直接上传。含外部网格时，请将一个 URDF
-                  和依赖按原目录打包为 ZIP（≤32 MiB）。
-                </p>
-              )}
-              {loading ? (
-                <p role="status">正在读取模型…</p>
-              ) : (
-                <>
-                  <div
-                    className={
-                      "cards" + (tab === "library" ? " library-cards" : "")
-                    }
-                  >
-                    {assets.items.map((a) => (
-                      <article className="card" key={a.id}>
-                        <button
-                          aria-label={"预览 " + a.name}
-                          onClick={() => show(a)}
-                        >
-                          <AssetThumb key={a.version} asset={a} />
-                        </button>
-                        <div className="model-card-heading">
-                          <h3 title={a.name}>{a.name}</h3>
-                          {tab !== "library" && (
-                            <button
-                              type="button"
-                              className="model-delete"
-                              title="删除模型"
-                              aria-label={"删除 " + a.name}
-                              onClick={() => {
-                                setFormError("");
-                                setDeleting(a);
-                              }}
-                            >
-                              <Trash2 />
-                            </button>
-                          )}
-                        </div>
-                        <small>
-                          {a.editable
-                            ? "版本 " + a.version
-                            : a.category === "arm"
-                              ? "URDF · 机械臂"
-                              : a.category === "gripper"
-                                ? "URDF · 夹爪"
+                )}
+                <div
+                  className={
+                    "line models-controls" +
+                    (tab === "library" ? " library-models-controls" : "")
+                  }
+                >
+                  {tab !== "library" && (
+                    <SegmentedControl<"single" | "assembly">
+                      label={t("模型類別")}
+                      value={tab === "assembly" ? "assembly" : "single"}
+                      options={[
+                        { value: "single", label: t("單體模型") },
+                        { value: "assembly", label: t("組裝模型") },
+                      ]}
+                      onChange={go}
+                    />
+                  )}
+                  {tab === "library" && (
+                    <VendorFilter
+                      choices={vendors}
+                      selected={vendorIds}
+                      onChange={(ids) => {
+                        setVendorIds(ids);
+                        turn(1);
+                      }}
+                    />
+                  )}
+                  <label className="workspace-search">
+                    <Search aria-hidden="true" />
+                    <input
+                      ref={catalogSearch}
+                      type="search"
+                      aria-label={t("搜索模型名稱")}
+                      placeholder={t("搜索模型名稱")}
+                      value={query}
+                      onChange={(e) => {
+                        search(e.target.value);
+                        turn(1);
+                      }}
+                    />
+                  </label>
+                </div>
+                {tab === "single" && (
+                  <p className="secondary-text">{t(MODEL_FILE_FORMATS)}</p>
+                )}
+                {loading ? (
+                  <p role="status">{t("正在讀取模型…")}</p>
+                ) : (
+                  <>
+                    <div
+                      className={
+                        "cards" + (tab === "library" ? " library-cards" : "")
+                      }
+                    >
+                      {assets.items.map((a) => (
+                        <article className="card" key={a.id}>
+                          <button
+                            className="model-card-media"
+                            aria-label={t("預覽") + " " + a.name}
+                            onClick={() => {
+                              setFormError("");
+                              show(a);
+                            }}
+                          >
+                            <AssetThumb key={a.version} asset={a} />
+                          </button>
+                          <div className="model-card-heading">
+                            <h3 title={modelDisplayName(a.name)}>
+                              {modelDisplayName(a.name)}
+                            </h3>
+                            {tab !== "library" && (
+                              <button
+                                type="button"
+                                className="model-delete"
+                                title={t("刪除模型")}
+                                aria-label={t("刪除") + " " + a.name}
+                                onClick={() => {
+                                  setFormError("");
+                                  setDeleting(a);
+                                }}
+                              >
+                                <Trash2 />
+                              </button>
+                            )}
+                          </div>
+                          <small>
+                            {a.editable
+                              ? t("版本") + " " + a.version
+                              : tab === "library"
+                                ? libraryCategoryLabel(
+                                    libraryFilterCategory(a.category),
+                                  )
                                 : a.dimensions
                                     .map((x) => +x.toFixed(2))
                                     .join(" × ") + " mm"}
-                        </small>
-                        <div className="card-actions">
-                          {a.editable || !a.locked ? (
-                            <button disabled={busy} onClick={() => open(a)}>
-                              {a.editable ? "编辑组装" : "尺寸校准"}
-                            </button>
-                          ) : (
-                            <button onClick={() => show(a)}>
-                              {tab === "library"
-                                ? "查看 " + a.name + " 规格"
-                                : "预览"}
-                            </button>
-                          )}
-                          {tab !== "library" && (
-                            <button disabled={busy} onClick={() => enqueue(a)}>
-                              加到清单
-                            </button>
-                          )}
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                  {!assets.total && (
-                    <div className="workspace-panel catalog-empty">
-                      <strong>
-                        {query.trim() || tab === "library"
-                          ? "没有匹配的模型"
-                          : tab === "assembly"
-                            ? "还没有保存的组装"
-                            : "先找一个模型放进场景"}
-                      </strong>
-                      {tab !== "library" && !query.trim() && (
-                        <>
-                          <p>
-                            {tab === "assembly"
-                              ? "在 3D 编辑器安排机台、机械臂与末端工具，保存后会出现在这里。"
-                              : "上传已有文件，或到机器人库选一个标准模型。不会下载模型文件。"}
-                          </p>
-                          <button type="button" onClick={() => go("library")}>
-                            查看标准机器人
-                          </button>
-                          <button type="button" onClick={() => go("home")}>
-                            返回工作台
-                          </button>
-                        </>
-                      )}
+                          </small>
+                          <div className="card-actions">
+                            {a.editable || !a.locked ? (
+                              <button disabled={busy} onClick={() => open(a)}>
+                                {a.editable ? t("編輯組裝") : t("尺寸校正")}
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => {
+                                  setFormError("");
+                                  show(a);
+                                }}
+                              >
+                                {tab === "library"
+                                  ? t("檢視") + " " + a.name + " " + t("規格")
+                                  : t("預覽")}
+                              </button>
+                            )}
+                            {tab === "assembly" && a.editable && (
+                              <button
+                                type="button"
+                                id={"assembly-pick-" + a.id}
+                                className="assembly-pick"
+                                aria-expanded={selectedEntry?.id === a.id}
+                                aria-controls={
+                                  selectedEntry?.id === a.id
+                                    ? "workshop-registration-selection"
+                                    : undefined
+                                }
+                                onClick={() => selectEntry({ ...a })}
+                              >
+                                {t("挑選參賽")}
+                              </button>
+                            )}
+                            {tab === "single" && (
+                              <button
+                                disabled={busy}
+                                onClick={() => startAssembly(a)}
+                              >
+                                {t("開始組裝")}
+                              </button>
+                            )}
+                          </div>
+                        </article>
+                      ))}
                     </div>
-                  )}
-                </>
-              )}
-              {assets.total > 0 && (
-                <Pager page={page} total={assets.total} turn={turn} />
-              )}
-            </>
-          )}
+                    {!assets.total && (
+                      <div className="workspace-panel catalog-empty">
+                        <strong>
+                          {query.trim() || tab === "library"
+                            ? t("沒有匹配的模型")
+                            : tab === "assembly"
+                              ? t("還沒有儲存的組裝")
+                              : t("先找一個模型放進場景")}
+                        </strong>
+                        {tab !== "library" && !query.trim() && (
+                          <>
+                            <p>
+                              {tab === "assembly"
+                                ? t(
+                                    "在 3D 編輯器安排機臺、機械手臂與末端工具，儲存後會出現在這裡。",
+                                  )
+                                : t(
+                                    "上傳已有檔案，或到機器人庫選一個標準模型。不會下載模型檔案。",
+                                  )}
+                            </p>
+                            <button type="button" onClick={() => go("library")}>
+                              {t("檢視標準機械手臂")}
+                            </button>
+                            <button type="button" onClick={() => go("home")}>
+                              {t("返回工作臺")}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+                {assets.total > 0 && (
+                  <Pager page={page} total={assets.total} turn={turn} />
+                )}
+              </>
+            )}
           {editorEntry && (
-            <Modal title="打开 3D 编辑器" close={() => setEditorEntry(false)}>
+            <Modal
+              title={t("開啟 3D 編輯器")}
+              close={() => setEditorEntry(false)}
+            >
               <p>
-                新建空白场景，再从模型库反复添加模型；也可到「我的模型」打开组装草稿。
+                {t(
+                  "新建空白場景，再從模型庫反覆加入模型；也可到「我的模型」開啟組裝草稿。",
+                )}
               </p>
               <div className="dialog-actions">
                 <button
@@ -823,7 +939,7 @@ export function Workshop({ request }: { request: RequestFn }) {
                     open();
                   }}
                 >
-                  新建场景
+                  {t("新建場景")}
                 </button>
                 <button
                   onClick={() => {
@@ -831,7 +947,7 @@ export function Workshop({ request }: { request: RequestFn }) {
                     go("assembly");
                   }}
                 >
-                  查看组装草稿
+                  {t("檢視組裝草稿")}
                 </button>
               </div>
             </Modal>
@@ -843,55 +959,56 @@ export function Workshop({ request }: { request: RequestFn }) {
                   <h1>{detail.name}</h1>
                   <p>
                     <span title={detail.id}>
-                      任务 #
+                      {t("任務 #")}
                       {detail.id.length > 12
                         ? detail.id.slice(0, 8) + "…"
                         : detail.id}
                     </span>{" "}
-                    ／ {detail.kind === "image" ? "图片／视频" : "文字"}生成
+                    ／ {detail.kind === "image" ? t("圖片／影片") : t("文字")}
+                    {t("產生")}
                   </p>
                 </div>
                 <button onClick={closeDetail} disabled={busy}>
-                  返回任务中心
+                  {t("返回任務中心")}
                 </button>
               </div>
               <div className="task-result-grid">
                 <TaskPreview key={detail.id} task={detail} />
                 <div className="workspace-panel result-decision">
-                  <small className="task-ready-label">待入库</small>
-                  <h2>检查生成结果</h2>
+                  <small className="task-ready-label">{t("待儲存")}</small>
+                  <h2>{t("檢查產生結果")}</h2>
                   <p>
-                    核对六张图。外观没问题就保存；需要设尺寸，可直接保存并校准。
+                    {t(
+                      "核對六張圖。外觀沒問題就儲存；需要設尺寸，可直接儲存並校正。",
+                    )}
                   </p>
                   <details className="task-result-details">
-                    <summary>任务详情</summary>
+                    <summary>{t("任務詳情")}</summary>
                     <dl>
-                      <dt>任务编号</dt>
+                      <dt>{t("任務編號")}</dt>
                       <dd>{detail.id}</dd>
-                      <dt>生成方式</dt>
+                      <dt>{t("產生方式")}</dt>
                       <dd>
                         {detail.kind === "image"
-                          ? "图片／视频生成"
-                          : "文字生成"}
+                          ? t("圖片／影片產生")
+                          : t("文字產生")}
                       </dd>
-                      <dt>状态</dt>
+                      <dt>{t("狀態")}</dt>
                       <dd>{statuses[detail.status] ?? detail.status}</dd>
                     </dl>
                   </details>
-                  <label className="result-name">
-                    模型名称{" "}
-                    <input
-                      ref={resultName}
-                      value={name}
-                      maxLength={64}
-                      aria-invalid={!!formError}
-                      aria-describedby={formError ? "save-error" : undefined}
-                      onChange={(e) => {
-                        setName(e.target.value);
-                        setFormError("");
-                      }}
-                    />
-                  </label>
+                  <ModelNameField
+                    fieldClass="result-name"
+                    inputRef={resultName}
+                    prefix="SINGLE-"
+                    value={name}
+                    aria-invalid={!!formError}
+                    aria-describedby={formError ? "save-error" : undefined}
+                    onChange={(next) => {
+                      setName(next);
+                      setFormError("");
+                    }}
+                  />
                   {formError && !discarding && (
                     <p className="full-line" role="alert" id="save-error">
                       {formError}
@@ -903,13 +1020,13 @@ export function Workshop({ request }: { request: RequestFn }) {
                       disabled={busy}
                       onClick={() => decide(detail, "save", true)}
                     >
-                      保存并校准
+                      {t("儲存並校正")}
                     </button>
                     <button
                       disabled={busy}
                       onClick={() => decide(detail, "save")}
                     >
-                      仅保存
+                      {t("僅儲存")}
                     </button>
                     <button
                       className="result-discard"
@@ -917,7 +1034,7 @@ export function Workshop({ request }: { request: RequestFn }) {
                       onClick={() => setDiscarding(true)}
                     >
                       <Trash2 />
-                      废弃结果
+                      {t("廢棄結果")}
                     </button>
                   </div>
                 </div>
@@ -926,41 +1043,60 @@ export function Workshop({ request }: { request: RequestFn }) {
           )}
           {detail &&
             (discarding && "status" in detail ? (
-              <Modal title="废弃生成结果" close={closeDetail}>
-                <p>该结果不会保存到模型库。任务记录仍可查看。</p>
+              <Modal title={t("廢棄產生結果")} close={closeDetail}>
+                <p>{t("該結果不會儲存到模型庫。任務紀錄仍可檢視。")}</p>
                 {formError && <p role="alert">{formError}</p>}
                 <div className="dialog-actions">
                   <button disabled={busy} onClick={() => setDiscarding(false)}>
-                    返回预览
+                    {t("返回預覽")}
                   </button>
                   <button
                     className="danger"
                     disabled={busy}
                     onClick={() => decide(detail, "discard")}
                   >
-                    确认废弃
+                    {t("確認廢棄")}
                   </button>
                 </div>
               </Modal>
             ) : !("status" in detail) ? (
-              <Preview key={detail.id} item={detail} close={closeDetail}>
+              <Preview
+                key={detail.id + ":" + detail.version}
+                item={detail}
+                close={closeDetail}
+              >
+                {formError && <p role="alert">{formError}</p>}
                 {detail.editable || !detail.locked ? (
                   <button disabled={busy} onClick={() => open(detail)}>
-                    {detail.editable ? "编辑组装" : "尺寸校准"}
+                    {detail.editable ? t("編輯組裝") : t("尺寸校正")}
                   </button>
                 ) : null}
-                <button
-                  className="primary"
-                  disabled={busy}
-                  onClick={() => enqueue(detail)}
-                >
-                  加入本次组装
-                </button>
+                {detail.editable && tab === "assembly" && (
+                  <button
+                    type="button"
+                    className="assembly-pick"
+                    onClick={() => {
+                      closeDetail();
+                      selectEntry({ ...detail });
+                    }}
+                  >
+                    {t("挑選參賽")}
+                  </button>
+                )}
+                {!detail.editable && (
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => startAssembly(detail)}
+                  >
+                    {t("開始組裝")}
+                  </button>
+                )}
               </Preview>
             ) : null)}
           {deleting && (
             <Modal
-              title="删除"
+              title={t("刪除")}
               close={() => {
                 if (!busy) setDeleting(undefined);
               }}
@@ -977,7 +1113,7 @@ export function Workshop({ request }: { request: RequestFn }) {
                     setFormError("");
                   }}
                 >
-                  取消
+                  {t("取消")}
                 </button>
                 <button
                   className="danger"
@@ -995,16 +1131,15 @@ export function Workshop({ request }: { request: RequestFn }) {
                         requestId: deleteRequest.current.id,
                       });
                       deleteRequest.current = undefined;
-                      setPrepared((models) =>
-                        models.filter((m) => m.asset.id !== deleting.id),
-                      );
                       setDeleting(undefined);
-                      setNotice("模型已删除。");
+                      if (selectedEntry?.id === deleting.id)
+                        selectEntry(undefined);
+                      setNotice(t("模型已刪除。"));
                       await refresh();
                     }, setFormError)
                   }
                 >
-                  确认删除
+                  {t("確認刪除")}
                 </button>
               </div>
             </Modal>

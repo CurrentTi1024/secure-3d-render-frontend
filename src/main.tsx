@@ -1,12 +1,4 @@
-import { createRoot } from "react-dom/client";
-import { LegacyEditor } from "./legacy/LegacyEditor";
-import { Workshop } from "./Workshop";
-import { request } from "./shared/request";
+import { configureDocumentLanguage, prepareLanguage } from "./i18n/locale";
 
-createRoot(document.getElementById("root")!).render(
-  location.search === "?legacy" ? (
-    <LegacyEditor />
-  ) : (
-    <Workshop request={request} />
-  ),
-);
+configureDocumentLanguage();
+void prepareLanguage().then(() => import("./launch"));

@@ -37,7 +37,7 @@ const contract = async (page) => {
 
 const nav = (page, name) =>
   page
-    .getByRole("navigation", { name: "主菜单" })
+    .getByRole("navigation", { name: "主選單" })
     .getByRole("button", { name, exact: true })
     .click();
 const panels = async (page, selectors) =>
@@ -123,10 +123,10 @@ try {
     });
     await page.goto(origin);
     await nav(page, "Image/Video to CAD");
-    const input = page.getByLabel("现场照片或视频");
-    const picture = page.getByRole("button", { name: /标注取景画面/ });
+    const input = page.getByLabel("現場照片或影片");
+    const picture = page.getByRole("button", { name: /標註取景畫面/ });
     const submitImage = page.getByRole("button", {
-      name: "确认目标并提交",
+      name: "確認目標並送出",
       exact: true,
     });
     const invalid = {
@@ -142,7 +142,7 @@ try {
     await submitImage.click();
     await page
       .getByRole("alert")
-      .filter({ hasText: /核对分割预览/ })
+      .filter({ hasText: /核對分割預覽/ })
       .waitFor();
 
     const encoded = await page.evaluate(async () => {
@@ -197,9 +197,9 @@ try {
     await page.waitForTimeout(350);
     assert.equal(waits.length, 0, "negative point alone must not call the API");
     await page
-      .getByRole("button", { name: "标记画面中心", exact: true })
+      .getByRole("button", { name: "標記畫面中心", exact: true })
       .click();
-    await page.getByAltText("服务端生成的分割预览").waitFor();
+    await page.getByAltText("服務端產生的分割預覽").waitFor();
     assert.deepEqual(
       waits[0].points.map((p) => p.positive),
       [false, true],
@@ -212,14 +212,14 @@ try {
       ],
     );
     assert.ok(await submitImage.isEnabled());
-    await page.getByRole("button", { name: "清空标记", exact: true }).click();
+    await page.getByRole("button", { name: "清空標記", exact: true }).click();
     await page
-      .getByAltText("服务端生成的分割预览")
+      .getByAltText("服務端產生的分割預覽")
       .waitFor({ state: "hidden" });
     await submitImage.click();
     await page
       .getByRole("alert")
-      .filter({ hasText: /核对分割预览/ })
+      .filter({ hasText: /核對分割預覽/ })
       .waitFor();
     let receiveSegment, releaseSegment;
     const acceptedMask = new Promise((resolve) => {
@@ -236,10 +236,10 @@ try {
     };
     await page.route("**/api/segment", transport);
     await page
-      .getByRole("button", { name: "标记画面中心", exact: true })
+      .getByRole("button", { name: "標記畫面中心", exact: true })
       .click();
     assert.equal((await acceptedMask).code, 0);
-    await page.getByRole("button", { name: "清空标记", exact: true }).click();
+    await page.getByRole("button", { name: "清空標記", exact: true }).click();
     const oldMask = page.waitForResponse((r) =>
       r.url().endsWith("/api/segment"),
     );
@@ -247,9 +247,9 @@ try {
     await oldMask;
     await page.unroute("**/api/segment", transport);
     await page
-      .getByAltText("服务端生成的分割预览")
+      .getByAltText("服務端產生的分割預覽")
       .waitFor({ state: "hidden" });
-    await page.getByText("至少添加一个保留点", { exact: true }).waitFor();
+    await page.getByText("至少加入一個保留點", { exact: true }).waitFor();
     await input.setInputFiles({
       name: "synthetic.webm",
       mimeType: "video/webm",
@@ -258,32 +258,32 @@ try {
     await page.waitForFunction(
       () => document.querySelector(".photo-stage video")?.readyState >= 2,
     );
-    await page.getByRole("button", { name: "截取当前帧", exact: true }).click();
+    await page.getByRole("button", { name: "截取當前幀", exact: true }).click();
     await picture.waitFor();
     await picture.press("Enter");
-    await page.getByAltText("服务端生成的分割预览").waitFor();
+    await page.getByAltText("服務端產生的分割預覽").waitFor();
     await page
-      .getByRole("button", { name: "选择其他视频帧", exact: true })
+      .getByRole("button", { name: "選擇其他影片幀", exact: true })
       .click();
     await page
-      .getByAltText("服务端生成的分割预览")
+      .getByAltText("服務端產生的分割預覽")
       .waitFor({ state: "hidden" });
     await page.locator(".photo-stage video").waitFor();
     await submitImage.click();
     await page
       .getByRole("alert")
-      .filter({ hasText: /核对分割预览/ })
+      .filter({ hasText: /核對分割預覽/ })
       .waitFor();
 
     await page.waitForFunction(
       () => document.querySelector(".photo-stage video")?.readyState >= 2,
     );
-    await page.getByRole("button", { name: "截取当前帧", exact: true }).click();
+    await page.getByRole("button", { name: "截取當前幀", exact: true }).click();
     await picture.press("Enter");
-    await page.getByAltText("服务端生成的分割预览").waitFor();
-    const imageLabel = "Browser V02 video " + Date.now();
+    await page.getByAltText("服務端產生的分割預覽").waitFor();
+    const imageLabel = "SINGLE-Browser V02 video " + Date.now();
     await page
-      .getByRole("textbox", { name: "任务名称", exact: true })
+      .getByRole("textbox", { name: "模型名稱", exact: true })
       .fill(imageLabel);
     const imageJob = page.waitForResponse((r) =>
       r.url().endsWith("/api/generate"),
@@ -295,15 +295,20 @@ try {
     await page.getByText(imageLabel, { exact: true }).waitFor();
     await nav(page, "Text to CAD");
     const textName = page.getByRole("textbox", {
-      name: "任务名称",
+      name: "模型名稱",
       exact: true,
     });
+    assert.equal(await textName.inputValue(), "自定義零件");
+    assert.equal(
+      await page.locator(".model-name-prefix").innerText(),
+      "SINGLE-",
+    );
     const prompt = page.getByRole("textbox", {
       name: "描述（尺寸可不填）",
       exact: true,
     });
     const submit = page.getByRole("button", {
-      name: "提交生成任务",
+      name: "送出產生任務",
       exact: true,
     });
     await submit.click();
@@ -311,9 +316,9 @@ try {
       .getByRole("alert")
       .filter({ hasText: /先描述/ })
       .waitFor();
-    await page.getByRole("button", { name: "填入示例", exact: true }).click();
+    await page.getByRole("button", { name: "填入範例", exact: true }).click();
     assert.match(await prompt.inputValue(), /300 mm/);
-    const label = "Browser V02 " + Date.now();
+    const label = "SINGLE-Browser V02 " + Date.now();
     await textName.fill(label);
     const sends = [];
     let first;

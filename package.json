@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:local-preview": "tsc --noEmit && vite build --mode local-preview",
     "test": "node --experimental-strip-types --test tests/unit/*.test.mjs",
     "test:smoke": "node tests/e2e/smoke.mjs",
     "test:screens": "node tests/e2e/workshop-screen-pairs.cjs",

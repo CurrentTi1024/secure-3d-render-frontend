@@ -1,0 +1,265 @@
+.task-center {
+  display: block;
+  height: auto;
+  padding: 0;
+}
+.task-center-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 18px;
+  flex-wrap: wrap;
+  /* The legacy shell suppresses section clicks while loading; filters remain editable. */
+  pointer-events: auto;
+}
+.task-center-filters {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.task-center [data-status] {
+  --chip-bg: #f0f3f7;
+  --chip-fg: #40536a;
+}
+.task-center [data-status="queued"] {
+  --chip-bg: #fff3dd;
+  --chip-fg: #83561e;
+}
+.task-center [data-status="running"] {
+  --chip-bg: #e8f1ff;
+  --chip-fg: #245ca7;
+}
+.task-center [data-status="ready"] {
+  --chip-bg: #eeeafa;
+  --chip-fg: #66508e;
+}
+.task-center [data-status="saved"] {
+  --chip-bg: #e3f3e9;
+  --chip-fg: #2d684d;
+}
+.task-center [data-status="failed"] {
+  --chip-bg: #fbeaed;
+  --chip-fg: #a03d52;
+}
+.workshop .task-center-filter,
+.task-center-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  color: var(--chip-fg);
+  background: var(--chip-bg);
+  white-space: nowrap;
+}
+.workshop .task-center-filter {
+  min-height: 33px;
+  border: 1px solid transparent;
+  padding: 4px 10px;
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+.workshop .task-center-filter[aria-pressed="true"] {
+  border-color: currentColor;
+  box-shadow: 0 0 0 1px currentColor;
+}
+.task-center-filter[data-status="all"][aria-pressed="true"] {
+  --chip-bg: #e8f1ff;
+  --chip-fg: #245ca7;
+}
+.task-center-filter > span {
+  background: #fff9;
+  min-inline-size: 1.35em;
+  text-align: center;
+  border-radius: 999px;
+  padding: 1px 4px;
+  font-variant-numeric: tabular-nums;
+}
+.task-center-status {
+  min-height: 25px;
+  padding-inline: 8px 10px;
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+.task-center-status > span {
+  background: currentColor;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+.task-center .task-table {
+  margin: 0;
+}
+.task-center .task-table > table {
+  min-width: 550px;
+}
+.workshop .task-center .task-table :is(td, th):first-child {
+  padding-inline-start: 18px;
+}
+.workshop .task-center .task-table :is(td, th):last-child {
+  padding-inline-end: 18px;
+}
+.task-center td {
+  vertical-align: middle;
+}
+.task-center-model {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.task-center-name {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.task-center-thumb {
+  inline-size: 56px;
+  block-size: 43px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  flex: 0 0 auto;
+  background: var(--chip-bg);
+  color: var(--chip-fg);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.task-center-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.task-center-thumb > svg:not(.task-robot) {
+  width: 17px;
+  height: 17px;
+}
+.task-center-thumb .task-robot {
+  width: 44px;
+  height: 34px;
+}
+.task-center-error {
+  display: block;
+  margin-top: 3px;
+  color: #a03d52;
+  max-inline-size: 24ch;
+  overflow-wrap: anywhere;
+}
+.workshop .task-center-review {
+  background: #e8f1ff;
+  color: #245ca7;
+  font-weight: 650;
+  border-color: transparent;
+}
+.task-center .paging {
+  padding: 10px 18px;
+}
+.task-center-empty {
+  text-align: center;
+  border-top: 1px solid #edf1f6;
+  padding: 26px 16px 30px;
+  color: #52739e;
+}
+.task-center-empty .task-robot {
+  width: 82px;
+  height: 60px;
+}
+.task-center-empty p {
+  margin: 6px 0 0;
+  color: #40536a;
+}
+.task-robot-body {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.task-robot-live .task-robot-body {
+  animation: task-robot-bob 2.4s ease-in-out infinite;
+}
+.task-robot:not(.task-robot-live) .task-robot-eyes {
+  animation: task-robot-blink 5.5s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.task-robot-live .task-robot-glint {
+  animation: task-robot-glow 2.4s ease-in-out infinite;
+}
+@keyframes task-robot-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes task-robot-blink {
+  0%,
+  88%,
+  100% {
+    transform: scaleY(1);
+  }
+  92% {
+    transform: scaleY(0.15);
+  }
+}
+@keyframes task-robot-glow {
+  0%,
+  100% {
+    opacity: 0.42;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .task-center .task-robot * {
+    animation: none;
+  }
+}
+@media (max-width: 550px) {
+  .task-center-toolbar {
+    padding: 12px;
+    gap: 10px;
+  }
+}
+
+/* Status stays separate from model search and the source track. */
+.task-center-query-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  max-inline-size: 100%;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.workshop .task-center-query-tools .task-center-search {
+  flex: 0 1 198px;
+  width: auto;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  min-block-size: 42px;
+}
+.workshop .task-center-sources {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  flex-wrap: wrap;
+}
+.workshop .task-center-sources > button {
+  white-space: nowrap;
+}
+@media (max-width: 620px) {
+  .task-center-query-tools {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .workshop .task-center-query-tools .task-center-search {
+    flex: 1 1 100%;
+  }
+}
+@media (pointer: coarse) {
+  .workshop .task-center-query-tools .task-center-search {
+    min-block-size: 44px;
+  }
+}

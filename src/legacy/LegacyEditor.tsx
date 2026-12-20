@@ -7,6 +7,13 @@ import {
 import { Generate } from "../features/generation/Generate";
 import React, { useState, useEffect, useRef } from "react";
 import { request } from "../shared/request";
+import { t } from "../i18n/locale";
+import {
+  MODEL_FILE_ACCEPT,
+  MODEL_FILE_FORMATS,
+  modelDisplayName,
+  modelFileIssue,
+} from "../shared/model-names";
 import {
   Box,
   Boxes,
@@ -602,10 +609,12 @@ export function LegacyEditor() {
     }
   }
   function upload(file: File) {
-    const name = prompt(
-      "项目内唯一名称",
-      file.name.replace(/\.(glb|urdf|zip)$/i, ""),
-    );
+    const issue = modelFileIssue(file);
+    if (issue) {
+      msg(t(issue));
+      return;
+    }
+    const name = prompt("项目内唯一名称", modelDisplayName(file.name));
     if (!name) return;
     guard(async () => {
       const form = new FormData();
@@ -664,14 +673,11 @@ export function LegacyEditor() {
             资产库 <em>{s?.assets.length || 0}</em>
             <div className="spacer" />
             {!judge && (
-              <label
-                title="上传 GLB、URDF 或包含网格的 URDF ZIP"
-                className="upload"
-              >
+              <label title={t(MODEL_FILE_FORMATS)} className="upload">
                 <Upload />
                 <input
                   type="file"
-                  accept=".glb,.urdf,.zip"
+                  accept={MODEL_FILE_ACCEPT}
                   hidden
                   onChange={(e) => {
                     if (e.target.files?.[0]) upload(e.target.files[0]);

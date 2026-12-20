@@ -1,7 +1,11 @@
+import { t } from "../../i18n/locale";
 import { Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { RequestFn } from "../../shared/types";
+import { prefixedModelName } from "../../shared/model-names";
+import { ModelNameField } from "../../shared/ModelNameField";
 import { uid } from "../../shared/workshop-flow";
+import { previewFixtureKind, previewFixtureNote } from "./preview-fixture";
 import "./generation.css";
 
 type Point = { x: number; y: number; positive: boolean };
@@ -18,19 +22,23 @@ const accept = types.join(",");
 const asset = (name: string) => new URL(`demo/${name}`, document.baseURI).href;
 const examples = {
   generic: [
-    "矩形底座",
-    "做一个放晶圆的支架，底座约 300 mm 宽，四角预留安装孔。",
-    "自定义零件",
+    t("矩形底座"),
+    t("做一個放晶圓的支架，底座約 300 mm 寬，四角預留安裝孔。"),
+    t("自定義零件"),
   ],
   arm: [
-    "六轴机械臂与末端法兰",
-    "生成一台用于晶圆机台上下料的六轴机械臂，保留底座、各关节和末端安装法兰，末端预留夹爪接口。",
-    "六轴机械臂",
+    t("六軸機械手臂與末端法蘭"),
+    t(
+      "產生一臺用于晶圓機臺上下料的六軸機械手臂，保留底座、各關節和末端安裝法蘭，末端預留夾爪接口。",
+    ),
+    t("六軸機械手臂"),
   ],
   tool: [
-    "300 mm 晶圆边缘夹爪",
-    "设计 300 mm 晶圆用双指边缘夹爪。夹指只接触晶圆外缘。保留圆形安装法兰，包络宽度按 325 mm 校准。",
-    "晶圆边缘夹爪",
+    t("300 mm 晶圓邊緣夾爪"),
+    t(
+      "設計 300 mm 晶圓用雙指邊緣夾爪。夾指只接觸晶圓外緣。保留圓形安裝法蘭，包絡寬度按 325 mm 校正。",
+    ),
+    t("晶圓邊緣夾爪"),
   ],
 };
 
@@ -50,7 +58,7 @@ function mediaType(file: File) {
 export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
   const media = mode === "image";
   const example = examples[intent ?? "generic"];
-  const [name, setName] = useState(media ? "机台重建" : example[2]);
+  const [name, setName] = useState(media ? t("機臺重建") : example[2]);
   const [prompt, setPrompt] = useState("");
   const [source, setSource] = useState<Source>();
   const [frame, setFrame] = useState("");
@@ -72,6 +80,7 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
   const mediaEpoch = useRef(0);
   const attemptedMask = useRef("");
   const hasPositive = points.some((point) => point.positive);
+  const fixture = mask ? previewFixtureKind(mask.mask) : undefined;
 
   useEffect(
     () => () => {
@@ -139,7 +148,7 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
         ? [el.videoWidth, el.videoHeight]
         : [el.naturalWidth, el.naturalHeight];
     if (!width || !height) {
-      setError("素材尚未完成解码。");
+      setError(t("素材尚未完成解碼。"));
       return;
     }
     try {
@@ -148,29 +157,30 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
       canvas.width = Math.max(1, Math.round(width * scale));
       canvas.height = Math.max(1, Math.round(height * scale));
       const context = canvas.getContext("2d");
-      if (!context) throw new Error("无法读取画面");
+      if (!context) throw new Error(t("無法讀取畫面"));
       context.drawImage(el, 0, 0, canvas.width, canvas.height);
       setFrameAspect(canvas.width / canvas.height);
       setFrame(canvas.toDataURL("image/jpeg", 0.9));
       setPositive(true);
       updatePoints([]);
     } catch {
-      setError("不能读取当前画面，请更换素材后重试。");
+      setError(t("不能讀取當前畫面，請更換素材後重試。"));
     }
   }
 
   async function submit() {
     if (submitLock.current) return;
-    if (!name.trim()) {
-      setError("请填写任务名称。");
+    const normalized = prefixedModelName(name, "SINGLE-");
+    if (!normalized) {
+      setError(t("請填寫模型名稱。"));
       return;
     }
-    if (media && !mask) {
-      setError("请先标记要保留的设备，并核对分割预览。");
+    if (media && (!mask || fixture === "empty")) {
+      setError(t("請先標記要保留的設備，並核對分割預覽。"));
       return;
     }
     if (!media && !prompt.trim()) {
-      setError("请先描述你想生成的模型。");
+      setError(t("請先描述你想產生的模型。"));
       return;
     }
     submitLock.current = true;
@@ -179,7 +189,7 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
     try {
       const payload = {
         kind: mode,
-        name: name.trim(),
+        name: normalized,
         ...(media ? { mask: mask!.mask } : { prompt: prompt.trim() }),
       };
       const signature = JSON.stringify(payload);
@@ -199,25 +209,23 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
   }
 
   const nameField = (
-    <label className="generation-field">
-      任务名称
-      <input
-        value={name}
-        maxLength={64}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="输入项目内唯一名称"
-      />
-    </label>
+    <ModelNameField
+      fieldClass="generation-field"
+      prefix="SINGLE-"
+      value={name}
+      onChange={setName}
+      placeholder={t("例如：晶圓機臺")}
+    />
   );
 
   return (
     <div className="generation-page">
       <div className="workshop-page-head">
-        <h1>{media ? "用照片或视频做模型" : "用文字做模型"}</h1>
+        <h1>{media ? t("用照片或影片做模型") : t("用文字做模型")}</h1>
         <p>
           {media
-            ? "上传一张图，或者从视频选一帧。点一下要建模的设备，再提交。"
-            : "先写用途和大概形状。知道尺寸再填，不需要会写专业提示词。"}
+            ? t("上傳一張圖，或者從影片選一幀。點一下要建模的設備，再送出。")
+            : t("先寫用途和大概形狀。知道尺寸再填，不需要會寫專業提示詞。")}
         </p>
       </div>
       <fieldset
@@ -228,9 +236,9 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
           <>
             <div className="generation-panel">
               <div className="generation-head">
-                <h2>1. 上传素材，选中设备</h2>
+                <h2>{t("1. 上傳素材，選取設備")}</h2>
                 <button onClick={() => input.current?.click()} type="button">
-                  上传图片或视频
+                  {t("上傳圖片或影片")}
                 </button>
               </div>
               <input
@@ -238,14 +246,14 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
                 type="file"
                 ref={input}
                 accept={accept}
-                aria-label="现场照片或视频"
+                aria-label={t("現場照片或影片")}
                 onChange={(e) => {
                   const file = e.currentTarget.files?.[0];
                   e.currentTarget.value = "";
                   if (!file) return;
                   const type = mediaType(file);
                   if (!type || !file.size) {
-                    setError("请选择有效的 PNG、JPEG、MP4 或 WebM 文件。");
+                    setError(t("請選擇有效的 PNG、JPEG、MP4 或 WebM 檔案。"));
                     return;
                   }
                   selectSource({
@@ -263,26 +271,26 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
                   src={source.url}
                   alt=""
                   onLoad={(e) => capture(e.currentTarget)}
-                  onError={() => setError("图片无法读取。")}
+                  onError={() => setError(t("圖片無法讀取。"))}
                 />
               )}
               <div className="generation-stage photo-stage">
                 {!source ? (
                   <div className="generation-empty">
-                    <strong>还没选照片或视频</strong>
-                    <p>先上传素材，或试一张洁净室示意图。</p>
+                    <strong>{t("還沒選照片或影片")}</strong>
+                    <p>{t("先上傳素材，或試一張潔凈室示意圖。")}</p>
                     <button
                       type="button"
                       onClick={() =>
                         selectSource({
                           url: asset("cleanroom-sample.png"),
-                          name: "洁净室示例照片",
+                          name: t("潔凈室範例照片"),
                           video: false,
                           local: false,
                         })
                       }
                     >
-                      使用示例照片
+                      {t("使用範例照片")}
                     </button>
                   </div>
                 ) : frame ? (
@@ -294,7 +302,7 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
                       } as React.CSSProperties
                     }
                     role="button"
-                    aria-label="标注取景画面（按回车标记中心）"
+                    aria-label={t("標註取景畫面（按 Enter 標記中心）")}
                     tabIndex={busy ? -1 : 0}
                     onClick={(e) => {
                       const rect = e.currentTarget.getBoundingClientRect();
@@ -310,7 +318,7 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
                       }
                     }}
                   >
-                    <img src={frame} alt="待建模的取景画面" />
+                    <img src={frame} alt={t("待建模的取景畫面")} />
                     {points.map((point, index) => (
                       <i
                         key={index}
@@ -342,11 +350,11 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
                     onTimeUpdate={(e) =>
                       setSeconds(e.currentTarget.currentTime)
                     }
-                    onError={() => setError("视频无法读取。")}
+                    onError={() => setError(t("影片無法讀取。"))}
                   />
                 ) : (
                   <p role="status">
-                    {error ? "请重新选择素材。" : "正在读取素材…"}
+                    {error ? t("請重新選擇素材。") : t("正在讀取素材…")}
                   </p>
                 )}
               </div>
@@ -354,7 +362,7 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
                 <div className="generation-controls generation-video-controls">
                   {!frame && (
                     <label className="generation-field generation-timeline">
-                      选择视频帧
+                      {t("選擇影片幀")}
                       <input
                         type="range"
                         min={0}
@@ -386,15 +394,17 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
                       ) {
                         player.current.pause();
                         capture(player.current);
-                      } else setError("等待视频画面载入后再截取。");
+                      } else setError(t("等待影片畫面載入後再截取。"));
                     }}
                   >
-                    {frame ? "选择其他视频帧" : "截取当前帧"}
+                    {frame ? t("選擇其他影片幀") : t("截取當前幀")}
                   </button>
                 </div>
               )}
               <p>
-                在图上点一下要建模的设备，高亮是保留范围。选错可以清空重来。
+                {t(
+                  "在圖上點一下要建模的設備，醒目標示是保留范圍。選錯可以清空重來。",
+                )}
               </p>
               <div className="generation-controls">
                 <button
@@ -402,17 +412,17 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
                   aria-pressed={positive}
                   onClick={() => setPositive(true)}
                 >
-                  ＋ 保留
+                  {t("＋ 保留")}
                 </button>
                 <button
                   type="button"
                   aria-pressed={!positive}
                   onClick={() => setPositive(false)}
                 >
-                  − 排除
+                  {t("− 排除")}
                 </button>
                 <button type="button" onClick={() => updatePoints([])}>
-                  清空标记
+                  {t("清空標記")}
                 </button>
                 {frame && (
                   <button
@@ -421,21 +431,19 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
                     disabled={points.length >= 64}
                     onClick={() => addPoint(0.5, 0.5, true)}
                   >
-                    标记画面中心
+                    {t("標記畫面中心")}
                   </button>
                 )}
               </div>
             </div>
             <div className="generation-panel">
-              <h2>2. 核对高亮区域</h2>
+              <h2>{t("2. 核對醒目標示區域")}</h2>
               {nameField}
-              <dl className="generation-source">
-                <dt>输入来源</dt>
-                <dd>{source?.name || "尚未选素材"}</dd>
-              </dl>
-              <h3 className="generation-mask-label">分割预览</h3>
+              <h3 className="generation-mask-label">{t("分割預覽")}</h3>
               <div
                 className="generation-stage mask-stage"
+                data-has-frame={!!frame}
+                style={{ "--mask-aspect": frameAspect } as React.CSSProperties}
                 aria-busy={maskBusy && hasPositive}
               >
                 {mask ? (
@@ -443,19 +451,28 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
                     <img src={frame} alt="" />
                     <img
                       src={"data:image/png;base64," + mask.preview}
-                      alt="服务端生成的分割预览"
+                      alt={t("服務端產生的分割預覽")}
                     />
                   </div>
                 ) : (
                   <small>
                     {hasPositive
                       ? maskError
-                        ? "未能生成预览"
-                        : "正在计算分割预览…"
-                      : "至少添加一个保留点"}
+                        ? t("無法產生預覽")
+                        : t("正在計算分割預覽…")
+                      : t("至少加入一個保留點")}
                   </small>
                 )}
               </div>
+              {fixture && (
+                <p
+                  className="generation-tag"
+                  data-segmentation-fixture={fixture}
+                  role="status"
+                >
+                  {previewFixtureNote(fixture)}
+                </p>
+              )}
               {maskError && (
                 <>
                   <p role="alert">{maskError}</p>
@@ -464,27 +481,34 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
                     className="generation-link"
                     onClick={() => retryMask(retry + 1)}
                   >
-                    重试预览
+                    {t("重試預覽")}
                   </button>
                 </>
               )}
               <p>
-                提交后直接进入任务进度，完成后先看六张图片，再决定是否保存。
+                {t(
+                  "送出後直接進入任務進度，完成後先看六張圖片，再決定是否儲存。",
+                )}
               </p>
               {error && <p role="alert">{error}</p>}
-              <button className="primary" type="button" onClick={submit}>
+              <button
+                className="primary"
+                type="button"
+                onClick={submit}
+                disabled={fixture === "empty"}
+              >
                 <Send />
-                确认目标并提交
+                {t("確認目標並送出")}
               </button>
             </div>
           </>
         ) : (
           <>
             <div className="generation-panel">
-              <h2>你想做什么？</h2>
+              <h2>{t("你想做什么？")}</h2>
               {nameField}
               <label className="generation-field">
-                描述（尺寸可不填）
+                {t("描述（尺寸可不填）")}
                 <textarea
                   maxLength={4000}
                   value={prompt}
@@ -492,7 +516,7 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
                   placeholder={
                     intent
                       ? example[1]
-                      : "例如：做一个放晶圆的支架，底座约 300 mm 宽"
+                      : t("例如：做一個放晶圓的支架，底座約 300 mm 寬")
                   }
                 />
               </label>
@@ -506,32 +530,34 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
                     if (!name.trim()) setName(example[2]);
                   }}
                 >
-                  填入示例
+                  {t("填入範例")}
                 </button>
               </p>
               <button className="primary" type="button" onClick={submit}>
                 <Send />
-                提交生成任务
+                {t("送出產生任務")}
               </button>
             </div>
             <div className="generation-panel">
-              <h2>描述示例</h2>
+              <h2>{t("描述範例")}</h2>
               <div className="generation-stage example-stage">
                 <img
                   src={asset(`text-${intent ?? "generic"}.png`)}
-                  alt={example[0] + "设计示意"}
+                  alt={example[0] + t("設計示意")}
                 />
               </div>
               <h3>{example[0]}</h3>
               <p>
-                建议先写主体，再写尺寸和相对位置。生成后核对尺寸，确认无误再保存。
+                {t(
+                  "建議先寫主體，再寫尺寸和相對位置。產生後核對尺寸，確認無誤再儲存。",
+                )}
               </p>
-              <small className="generation-tag">示例 · 非生成结果</small>
+              <small className="generation-tag">{t("範例 · 非產生結果")}</small>
             </div>
           </>
         )}
       </fieldset>
-      {busy && <p role="status">正在提交…</p>}
+      {busy && <p role="status">{t("正在送出…")}</p>}
     </div>
   );
 }

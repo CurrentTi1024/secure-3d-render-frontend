@@ -1,15 +1,27 @@
+import type { ReactNode } from "react";
 export function AxisInputs({
   title,
   values,
   change,
+  control,
+  precision = 4,
 }: {
   title: string;
   values: number[];
+  control?: ReactNode;
+  precision?: number;
   change: (next: number[], i: number) => void;
 }) {
   return (
     <div>
-      <h4>{title}</h4>
+      {control ? (
+        <div className="axis-heading">
+          <h4>{title}</h4>
+          {control}
+        </div>
+      ) : (
+        <h4>{title}</h4>
+      )}
       <div className="axes">
         {values.map((v, i) => (
           <label key={i}>
@@ -18,18 +30,18 @@ export function AxisInputs({
               type="number"
               step="any"
               key={v}
-              defaultValue={+v.toFixed(4)}
+              defaultValue={+v.toFixed(precision)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") e.currentTarget.blur();
               }}
               onBlur={(e) => {
                 const n = e.target.valueAsNumber;
-                if (Number.isFinite(n) && n !== +v.toFixed(4))
+                if (Number.isFinite(n) && n !== +v.toFixed(precision))
                   change(
                     values.map((x, j) => (j === i ? n : x)),
                     i,
                   );
-                e.target.value = String(+v.toFixed(4));
+                e.target.value = String(+v.toFixed(precision));
               }}
             />
           </label>
