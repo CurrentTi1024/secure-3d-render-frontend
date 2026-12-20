@@ -1063,3 +1063,42 @@
     padding-block: 12px;
   }
 }
+
+.studio-frame-visual {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.studio-frame-visual[data-frame-layer="staged"] {
+  visibility: hidden;
+}
+.studio-measurement-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.studio-measurement-overlay svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.studio-measurement-overlay line {
+  stroke: #1963ff;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.studio-measurement-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border: 1px solid #adc8ff;
+  border-radius: 6px;
+  padding: 3px 7px;
+  background: #fff;
+  color: #12376f;
+  box-shadow: 0 2px 8px #14336833;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}

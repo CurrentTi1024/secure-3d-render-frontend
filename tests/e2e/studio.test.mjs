@@ -38,7 +38,9 @@ const rendered = () =>
 const nextFrame = async (fn) => {
   await Promise.all([rendered(), fn()]);
   await page.waitForFunction(
-    () => document.querySelector(".surface img")?.naturalWidth > 0,
+    () =>
+      document.querySelector(".surface [data-frame-layer=current] img")
+        ?.naturalWidth > 0,
   );
 };
 try {
@@ -138,7 +140,10 @@ try {
   );
   await click("返回");
   await click("編輯組裝");
-  await page.locator(".surface img").waitFor();
+  await page
+    .locator(".surface [data-frame-layer=current] img:visible")
+    .first()
+    .waitFor();
   await page.locator(".tree h3 ~ button").first().click();
   assert.equal(await slider.inputValue(), value);
   assert.deepEqual(errors, []);

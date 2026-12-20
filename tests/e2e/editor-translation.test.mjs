@@ -25,12 +25,16 @@ try {
 
   const surface = page.locator(".studio .surface");
   await surface.waitFor();
-  const finalImage = surface.locator("img").last();
+  const finalImage = surface
+    .locator("[data-frame-layer=current] img:visible")
+    .last();
   const transform = () =>
     finalImage.evaluate((node) => getComputedStyle(node).transform);
   async function assertSmoothTranslation() {
     await page
-      .locator('.surface[aria-busy="false"] img')
+      .locator(
+        '.surface[aria-busy="false"] [data-frame-layer=current] img:visible',
+      )
       .last()
       .evaluate((img) => img.decode());
     const before = await surface.getAttribute("data-frame");
@@ -81,7 +85,12 @@ try {
       await page.waitForFunction(() => window.translationDecodeEntered);
       assert.equal(await surface.getAttribute("data-frame"), before);
       assert.equal(await transform(), "matrix(1, 0, 0, 1, 42, 29)");
-      await page.evaluate(() => window.finishTranslationDecode());
+      await page.evaluate(() => {
+        window.stagedImage = document.querySelector(
+          "[data-frame-layer=staged] [data-frame-bitmap=composite]",
+        );
+        window.finishTranslationDecode();
+      });
       await page.waitForFunction(
         (previous) =>
           document.querySelector(".surface").dataset.frame !== previous,
@@ -96,6 +105,10 @@ try {
         result.offset,
       );
       assert.ok(result.available);
+      assert.ok(
+        await finalImage.evaluate((img) => img === window.stagedImage),
+        "actual staged DOM image must be promoted",
+      );
       return payload;
     } finally {
       releaseFetch();

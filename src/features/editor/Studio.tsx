@@ -7,6 +7,7 @@ import {
 } from "./length-units";
 import { AxisInputs } from "./AxisInputs";
 import { JointControl } from "./JointControl";
+import { StudioFrameVisual, type TranslationMode } from "./StudioFrameVisual";
 import { sceneCatalogScopes, useModelCatalog } from "./useModelCatalog";
 import { libraryCategoryLabel } from "../catalog/library-category-labels";
 import {
@@ -24,7 +25,7 @@ import {
   prefixedModelName,
 } from "../../shared/model-names";
 import { ModelNameField } from "../../shared/ModelNameField";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Modal } from "../../shared/components";
 import {
   type Asset,
@@ -122,7 +123,6 @@ const studioNavigation = [
   ],
 ] as const;
 const uid = () => crypto.randomUUID().replaceAll("-", "");
-const png = (v: string) => "data:image/png;base64," + v;
 export function Studio({
   draft,
   request,
@@ -156,19 +156,38 @@ export function Studio({
     [future, redo] = useState<Part[][]>([]);
   const [selected, select] = useState(single ? (nodes[0]?.id ?? "") : ""),
     [camera, view] = useState(home());
-  const [{ frame, offset }, setDisplay] = useState<{
+  const [{ frame, offset, mode }, setDisplay] = useState<{
     frame?: Frame;
     offset: number[];
+    mode?: TranslationMode;
   }>({ offset: [0, 0] });
-  const translating = useRef(false);
-  function move(offset: number[]) {
-    setDisplay((current) => ({ ...current, offset }));
+  const translating = useRef<object>();
+  const [staged, setStaged] = useState<{
+    frame: Frame;
+    ready: (ok: boolean) => void;
+  }>();
+  const decode = useRef<(ok: boolean) => void>();
+  function discardStaged() {
+    decode.current?.(false);
+    decode.current = undefined;
+    setStaged(undefined);
+  }
+  function move(offset: number[], mode?: TranslationMode) {
+    setDisplay((current) => ({ ...current, offset, mode }));
   }
   function display(frame?: Frame) {
-    // Swap the bitmap and discard the temporary offset in the same render.
-    translating.current = false;
+    translating.current = undefined;
+    setStaged(undefined);
+    // Promote the already decoded keyed DOM layer and remove the offset atomically.
     setDisplay({ frame, offset: [0, 0] });
   }
+  useEffect(
+    () => () => {
+      decode.current?.(false);
+      seq.current += 1;
+    },
+    [],
+  );
   const [detail, show] = useState<PreviewState>(),
     [error, fail] = useState(""),
     [busy, wait] = useState(false),
@@ -184,7 +203,15 @@ export function Studio({
       fromMillimetres(valueMm, unit),
     );
   const [points, mark] = useState<number[][]>([]),
-    [distance, read] = useState<number>();
+    [distance, read] = useState<number>(),
+    [measuredCalibrated, setMeasuredCalibrated] = useState<boolean>();
+  const measurementEpoch = useRef(0);
+  function clearMeasurement() {
+    measurementEpoch.current += 1;
+    mark([]);
+    read(undefined);
+    setMeasuredCalibrated(undefined);
+  }
   const [saved, remember] = useState(JSON.stringify(nodes)),
     [notice, notify] = useState("");
   const dirty = saved !== JSON.stringify(nodes);
@@ -238,6 +265,9 @@ export function Studio({
     y: number;
     button: number;
     pointer: number;
+    visual?: TranslationMode;
+    target: string;
+    frameSeq: number;
   } | null>(null);
   const [loading, loadingFrame] = useState(false);
 
@@ -365,6 +395,9 @@ export function Studio({
   }, [dirty, detail, full, preview, saveAs, instanceName, importOpen, mount]);
   function draw(hits: number[][] = []) {
     const frameSeq = ++seq.current;
+    const epoch = measurementEpoch.current;
+    const transaction = translating.current;
+    if (decode.current) discardStaged();
     if (!nodes.length) {
       pending.current = null;
       display(undefined);
@@ -386,16 +419,30 @@ export function Studio({
         if (result.frameSeq !== seq.current) return;
         if (!camera.span && result.span > 0) fitSpan.current = result.span;
         if (hits.length === 2) {
+          if (epoch !== measurementEpoch.current) return;
+          if (
+            typeof result.distance !== "number" ||
+            !Number.isFinite(result.distance) ||
+            result.distance < 0
+          ) {
+            clearMeasurement();
+            return;
+          }
           read(result.distance);
-          mark([]);
+          setMeasuredCalibrated(result.calibrated);
         } else {
-          if (translating.current) {
-            // Keep the preview at its released position while the new bitmap
-            // loads and decodes; never paint the original position in between.
-            const image = new Image();
-            image.src = png(result.image);
-            await image.decode();
-            if (result.frameSeq !== seq.current) return;
+          if (transaction) {
+            const ready = await new Promise<boolean>((resolve) => {
+              decode.current = resolve;
+              setStaged({ frame: result, ready: resolve });
+            });
+            if (
+              result.frameSeq !== seq.current ||
+              transaction !== translating.current
+            )
+              return;
+            decode.current = undefined;
+            if (!ready) throw new Error(t("操作失敗，請重試。"));
           }
           display(result);
 
@@ -409,13 +456,18 @@ export function Studio({
         }
         fail("");
       } catch (e) {
-        if (frameSeq !== seq.current) return;
+        if (
+          frameSeq !== seq.current ||
+          (hits.length === 2 && epoch !== measurementEpoch.current)
+        )
+          return;
         if (hits.length === 1 && !single) select("");
         fail((e as Error).message);
-        if (hits.length === 2) mark([]);
+        if (hits.length === 2) clearMeasurement();
         if (!hits.length) {
           if (translating.current) {
-            translating.current = false;
+            translating.current = undefined;
+            discardStaged();
             move([0, 0]);
           } else display(undefined);
         }
@@ -438,13 +490,12 @@ export function Studio({
     }
     void drain();
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (selected && !selectedNode) {
       select("");
       return;
     }
-    mark([]);
-    read(undefined);
+    clearMeasurement();
     const picked = pickedFrame.current;
     pickedFrame.current = null;
     if (picked && picked === frame && picked.selected === selected) return;
@@ -574,6 +625,10 @@ export function Studio({
     const start = drag.current;
     if (!start || !frame || start.pointer !== e.pointerId) return;
     drag.current = null;
+    if (start.frameSeq !== frame.frameSeq || start.target !== selected) {
+      move([0, 0]);
+      return;
+    }
     const rect = e.currentTarget.getBoundingClientRect();
     const dx = e.clientX - start.x,
       dy = e.clientY - start.y;
@@ -591,18 +646,30 @@ export function Studio({
         (e.clientX - rect.left) / rect.width,
         (e.clientY - rect.top) / rect.height,
       ];
-      if (measure && !points.length) {
-        mark([point]);
-        read(undefined);
-      } else if (measure || !single) draw([...points, point]);
+      if (measure) {
+        if (
+          point.some(
+            (value) => !Number.isFinite(value) || value < 0 || value > 1,
+          )
+        )
+          return;
+        if (points.length !== 1) {
+          clearMeasurement();
+          mark([point]);
+        } else {
+          const pair = [points[0], point];
+          mark(pair);
+          draw(pair);
+        }
+      } else if (!single) draw([point]);
       return;
     }
     const part = !single && !measure && selectedNode;
     const right = (part && frame.localRight) || frame.right;
     const up = (part && frame.localUp) || frame.up;
     if (start.button === 2 || (toolMode === "move" && !measure)) {
-      translating.current = true;
-      move([dx, dy]);
+      translating.current = {};
+      move([dx, dy], start.visual);
       const delta = right.map(
         (x, i) => ((x * dx - up[i] * dy) * frame.span) / rect.height,
       );
@@ -631,8 +698,7 @@ export function Studio({
     wheel = useRef(0);
   useEffect(() => () => clearTimeout(zoom.current), [frame]);
   function selectTool(tool: "select" | "move" | "rotate" | "measure") {
-    mark([]);
-    read(undefined);
+    clearMeasurement();
     ruler(tool === "measure");
     if (tool !== "measure") setToolMode(tool);
   }
@@ -1064,20 +1130,36 @@ export function Studio({
               wheel.current = 0;
               e.preventDefault();
               e.currentTarget.setPointerCapture(e.pointerId);
+              const button = e.shiftKey ? 2 : e.button;
+              const moving = button === 2 || (toolMode === "move" && !measure);
               drag.current = {
                 x: e.clientX,
                 y: e.clientY,
                 pointer: e.pointerId,
-                button: e.shiftKey ? 2 : e.button,
+                button,
+                visual: moving
+                  ? !single &&
+                    !measure &&
+                    selected &&
+                    frame.selected === selected &&
+                    frame.layer &&
+                    frame.background
+                    ? "object"
+                    : "camera"
+                  : undefined,
+                target: selected,
+                frameSeq: frame.frameSeq,
               };
             }}
             onPointerMove={(e) => {
               const d = drag.current;
               if (
                 d?.pointer === e.pointerId &&
-                (d.button === 2 || (toolMode === "move" && !measure))
+                d.visual &&
+                d.target === selected &&
+                d.frameSeq === frame.frameSeq
               )
-                move([e.clientX - d.x, e.clientY - d.y]);
+                move([e.clientX - d.x, e.clientY - d.y], d.visual);
             }}
             onPointerUp={release}
             onPointerCancel={(e) => {
@@ -1086,7 +1168,7 @@ export function Studio({
               move([0, 0]);
             }}
             onWheel={(e) => {
-              if (drag.current || translating.current) return;
+              if (loading || drag.current || translating.current) return;
               wheel.current += Math.sign(e.deltaY);
               clearTimeout(zoom.current);
               zoom.current = setTimeout(() => {
@@ -1107,33 +1189,49 @@ export function Studio({
               }, 150);
             }}
           >
-            {frame.layer &&
-            selected &&
-            !measure &&
-            !single &&
-            (offset[0] || offset[1]) ? (
-              <>
-                <img src={png(frame.background!)} />
-                <img
-                  src={png(frame.layer)}
-                  style={{
-                    transform:
-                      "translate(" + offset[0] + "px," + offset[1] + "px)",
-                  }}
-                />
-              </>
-            ) : (
-              <img
-                src={png(frame.image)}
-                style={{
-                  transform:
-                    "translate(" + offset[0] + "px," + offset[1] + "px)",
-                }}
-              />
-            )}
-            {points.map(([x, y]) => (
-              <i key={x} style={{ left: x * 100 + "%", top: y * 100 + "%" }} />
+            {[
+              ...(staged ? [{ frame: staged.frame, ready: staged.ready }] : []),
+              { frame, offset, mode },
+            ].map((visual) => (
+              <StudioFrameVisual key={visual.frame.frameSeq} {...visual} />
             ))}
+            {measure && points.length > 0 && (
+              <div
+                className="studio-measurement-overlay"
+                data-testid="measurement-overlay"
+                aria-hidden="true"
+              >
+                {points.length === 2 && (
+                  <svg viewBox="0 0 1 1" preserveAspectRatio="none">
+                    <line
+                      x1={points[0][0]}
+                      y1={points[0][1]}
+                      x2={points[1][0]}
+                      y2={points[1][1]}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </svg>
+                )}
+                {points.map(([x, y], index) => (
+                  <i
+                    key={index}
+                    style={{ left: x * 100 + "%", top: y * 100 + "%" }}
+                  />
+                ))}
+                {distance !== undefined && points.length === 2 && (
+                  <span
+                    className="studio-measurement-label"
+                    data-testid="measurement-distance"
+                    style={{
+                      left: (points[0][0] + points[1][0]) * 50 + "%",
+                      top: (points[0][1] + points[1][1]) * 50 + "%",
+                    }}
+                  >
+                    {formatLength(distance)} {unit}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         )}
         {!preview && (
@@ -1243,17 +1341,23 @@ export function Studio({
         )}
         {measure && (
           <div className="reading">
-            {distance === undefined
-              ? points.length
-                ? t("選擇第二點")
-                : t("選擇第一點")
-              : formatLength(distance)}
+            <span role="status">
+              {distance === undefined
+                ? points.length === 2
+                  ? t("正在讀取模型…")
+                  : points.length
+                    ? t("選擇第二點")
+                    : t("選擇第一點")
+                : formatLength(distance) + " " + unit}
+            </span>
             <LengthUnitSelect
               label={t("量測單位")}
               unit={unit}
               change={units}
             />
-            {frame && !frame.calibrated && " " + t("含未校正模型，僅供參考")}
+            {frame &&
+              !(measuredCalibrated ?? frame.calibrated) &&
+              " " + t("含未校正模型，僅供參考")}
           </div>
         )}
         <div className="views">
