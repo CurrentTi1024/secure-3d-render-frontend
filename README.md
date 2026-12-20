@@ -26,7 +26,7 @@ npm run build
 | 完整本機聯調 | Frontend 先執行 `npm run build`；Scene 執行 `./benchmarks/start_workshop_preview.ps1 -Port 52946 -NoOpen` | 由啟動腳本綁定 loopback 的隔離測試環境；只匯入合成資產 |
 | 本機管理頁外觀 | Frontend 先執行 `npm run build:local-preview`；使用新的隔離本機預覽埠 | 只在 loopback 顯示管理表單，不會接通官網 API，不可提交；正式發佈必須重新執行 `npm run build` |
 
-本機服務到期後需重啟；瀏覽器報 `ERR_CONNECTION_REFUSED` 時先查該埠是否有 listener，不要把離線動畫當作正式 Web 狀態。跨倉部署、PNG 渲染流程、API 與資料邊界請看 Scene 的 [技術流程](https://github.com/CurrentTi1024/secure-3d-render/blob/main/docs/technical-pipeline.md)。
+本機服務到期後需重啟；瀏覽器報 `ERR_CONNECTION_REFUSED` 時先查該埠是否有 listener，不要把離線動畫當作正式 Web 狀態。跨倉部署、私有 PNG、正式 Web 的 CSS 過渡與離線原型的 Canvas 2D 算圖差異，見 Scene 的[關鍵技術鏈路](https://github.com/CurrentTi1024/secure-3d-render/blob/main/docs/technical-pipeline.md)。URDF 語法、mesh 相依及匯入範例見 [URDF XML／Mesh 範例](https://github.com/CurrentTi1024/secure-3d-render/blob/main/docs/urdf-worked-example.md)。
 
 ## 验收
 
