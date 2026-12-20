@@ -1,4 +1,3 @@
-/** Stored category IDs shared by Robot Library assets and official upload. */
 export const libraryCategories = [
   "arm",
   "gripper",
@@ -11,11 +10,40 @@ export const libraryFilterCategories = [
   ...libraryCategories,
   "unclassified",
 ] as const;
-export type LibraryCategory = (typeof libraryCategories)[number];
-export type LibraryFilterCategory = (typeof libraryFilterCategories)[number];
+export type BuiltinLibraryCategory = (typeof libraryFilterCategories)[number];
+export type CustomLibraryCategory = `custom-${string}`;
+export type LibraryCategory =
+  | (typeof libraryCategories)[number]
+  | CustomLibraryCategory;
+export type LibraryFilterCategory =
+  | BuiltinLibraryCategory
+  | CustomLibraryCategory;
+export type TaxonomyOption = { id: string; name: string };
+const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 export function libraryFilterCategory(
   category?: string,
 ): LibraryFilterCategory {
-  return libraryCategories.find((type) => type === category) ?? "unclassified";
+  if (
+    category?.startsWith("custom-") &&
+    category.length <= 64 &&
+    slug.test(category)
+  )
+    return category as CustomLibraryCategory;
+  return (
+    libraryFilterCategories.find((type) => type === category) ?? "unclassified"
+  );
+}
+
+export function mergeLibraryCategories(custom: readonly TaxonomyOption[] = []) {
+  const builtins = libraryFilterCategories.map((id) => ({ id, name: "" }));
+  const unique = new Map<LibraryFilterCategory, string>(
+    builtins.map(({ id, name }) => [id, name]),
+  );
+  for (const { id, name } of custom) {
+    const category = libraryFilterCategory(id);
+    if (category.startsWith("custom-") && name.trim())
+      unique.set(category, name.trim());
+  }
+  return [...unique].map(([id, name]) => ({ id, name }));
 }

@@ -126,8 +126,12 @@ const advanced = [
   "unclassified",
 ] as const;
 
-export function libraryCategoryLabel(category: LibraryFilterCategory): string {
+export function libraryCategoryLabel(
+  category: LibraryFilterCategory,
+  displayName?: string,
+): string {
   if (category === "arm") return t("機械手臂");
   if (category === "gripper") return t("夾爪");
-  return words[locale][advanced.indexOf(category)];
+  const index = advanced.findIndex((id) => id === category);
+  return index >= 0 ? words[locale][index] : displayName || words[locale][4];
 }

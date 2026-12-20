@@ -251,7 +251,7 @@ export function Workshop({
       active = false;
     };
   }, [request]);
-  const { assets, tasks, loading, vendors } = useWorkshopCatalog({
+  const { assets, tasks, loading, vendors, categories } = useWorkshopCatalog({
     vendorIds,
     role,
     editing: !!draft || adminUpload,
@@ -736,6 +736,7 @@ export function Workshop({
                 {tab === "library" && (
                   <LibraryCategoryFilter
                     value={libraryCategory}
+                    categories={categories}
                     onChange={(type) => {
                       setLibraryCategory(type);
                       turn(1);
@@ -833,6 +834,9 @@ export function Workshop({
                               : tab === "library"
                                 ? libraryCategoryLabel(
                                     libraryFilterCategory(a.category),
+                                    categories.find(
+                                      ({ id }) => id === a.category,
+                                    )?.name,
                                   )
                                 : a.dimensions
                                     .map((x) => +x.toFixed(2))

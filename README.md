@@ -61,14 +61,16 @@ node tests/e2e/workshop-demo-build.test.cjs http://127.0.0.1:5178
 
 標準庫依類別分為機械手臂、夾爪、末端工具、靈巧手、四足機器人、零件，以及未有有效分類的「未分類」。在 3D 編輯器中，展開分類才載入該類第一頁，可逐類載入更多；搜尋只重新載入當前展開的分類。管理員上傳必須指定一個實際類別，「未分類」僅用於查看既有資料。
 
-## Robot Library 標準模型上傳（官網整合）
+## Robot Library 標準模型上傳
 
-一般正式建置及官網未接入時沒有管理員入口。若要在本機預覽管理頁，使用 `npm run build:local-preview`；此模式只在本機位址顯示管理員表單，不接上傳服務，不能送出。官網掛載 `Workshop` 時，可選擇傳入穩定的 `libraryAdmin: LibraryAdminAdapter`（型別位於 `src/features/catalog/library-admin-contract.ts`）。整合方應在帳號／專案切換時更新 adapter，並把它綁到同一個已驗證的官網工作階段：
+只對由部署端驗證的 Robot Library 管理員顯示「上傳標準模型」。官網同源整合必須由受信入口注入管理員聲明，瀏覽器不送信任標頭、不憑網址參數或本機角色給權限。前端先向 `/api/access` 確認 `libraryAdmin === true`；新增廠商、分類、模型之前會再次確認，API 也會逐項驗證。
 
-- `checkAccess(signal)` 呼叫官網既有管理權限 API；只接受明確的布林 `true`。不從工作臺角色、網址或本機設定推導權限。未設定或檢查失敗時不顯示入口。
-- 選配 `upload({ name, manufacturer, category, file }, signal)`：把標準模型交給官網既有上傳 API，由官網解析廠商、儲存模型與資料。表單只接受 32 MiB 以內的 GLB、URDF、ZIP 或 7z；官網端必須再次檢查管理權限、租戶、輸入、檔案內容與限制，並防重複寫入。確認授權但尚未接入 upload 時，頁面明確標示未連線，不允許送出。
+- 廠商與模型類型都是單選，從 `GET /api/library-admin/taxonomy` 搜尋。找不到可新增，成功後自動選取；新分類會出現在 Robot Library 與 3D 編輯器。已有分類顯示原名或內建翻譯，目錄與檔案儲存使用穩定 ASCII ID。編輯器用 `GET /api/library/taxonomy` 讀分類，不因新分類而預載模型。
+- 標準模型傳到同源 `POST /api/library-admin/assets`，欄位包含名稱、廠商 ID、分類 ID、檔案、目錄版本與請求 ID。保留相同檔案與欄位重試時沿用請求 ID，避免重複入庫。支援 32 MiB 以內的 GLB、URDF、ZIP、7z；API 審核檔案並存入 MinIO，不寫入參賽者「我的模型」。原件不提供公開下載。
+- 如官網宿主需自訂接法，可注入 `libraryAdmin: LibraryAdminAdapter`（見 `src/features/catalog/library-admin-contract.ts`）。同一使用者與專案內用穩定 adapter，會話變更則替換；宿主仍要讓 API 獨立驗權。沒有寫入回呼時禁止對應操作。
+- `npm run build:local-preview` 僅於 loopback 顯示可試搜尋的表單，明確標示未接上傳服務，不可新增、不可送出。一般建置不啟用本地展示權限。
 
-官網實際端點、管理查詢及維護頁不在本前端配置，不新增本機管理 API，不把上傳送到一般使用者的「我的模型」。
+本機測試：`node tests/e2e/library-admin-first-party.test.mjs` 驗證同源 multipart、穩定請求 ID、驗權撤銷後不送出、分類可見及失敗重試；`library-admin.test.mjs` 驗證宿主 adapter 契約。正式官網的管理查詢與維護頁不由此頁取代。
 
 ## 任務中心更新
 任務中心可見且有排隊或產生中的任務時，每 60 秒自動同步；有篩選的情況也會同步其他頁面的未完成任務。切到背景會暫停，回來再更新；全部任務結束即停止。使用現有任務狀態 API，並在背景同步後更新清單，不會把目前的篩選重置。關閉工作台不會取消已送往產生服務的任務。

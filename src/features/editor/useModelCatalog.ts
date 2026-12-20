@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from "react";
 import type { Asset, RequestFn, Page } from "../../shared/types";
 import { unsupportedLibraryCategory } from "../catalog/library-preview-version";
 import {
-  libraryFilterCategories,
+  mergeLibraryCategories,
+  type TaxonomyOption,
   type LibraryFilterCategory,
 } from "../../shared/library-taxonomy";
 
@@ -44,6 +45,23 @@ export function useModelCatalog(
   single: boolean,
 ) {
   const [query, searchValue] = useState("");
+  const [customCategories, setCustomCategories] = useState<TaxonomyOption[]>(
+    [],
+  );
+  useEffect(() => {
+    if (single) return;
+    let live = true;
+    void request<{ categories?: TaxonomyOption[] }>("library/taxonomy")
+      .then((result) => {
+        if (live) setCustomCategories(result.categories ?? []);
+      })
+      .catch(() => {
+        /* Older previews fall back to the built-in taxonomy. */
+      });
+    return () => {
+      live = false;
+    };
+  }, [request, id, revision, single]);
   const [snapshot, list] = useState<Run>();
   const current = useRef<Run>();
   const expanded = useRef(new Set<LibraryFilterCategory>());
@@ -164,6 +182,6 @@ export function useModelCatalog(
     catalogGroup: group,
     setCategoryExpanded,
     setLibraryExpanded,
-    categories: libraryFilterCategories,
+    categories: mergeLibraryCategories(customCategories),
   };
 }

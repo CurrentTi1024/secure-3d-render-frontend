@@ -13,9 +13,13 @@ export class WorkshopApiError extends Error {
 export async function request<T = unknown>(
   path: string,
   body?: unknown,
+  options?: { signal?: AbortSignal },
 ): Promise<T> {
   const form = body instanceof FormData;
   const controller = new AbortController();
+  const abort = () => controller.abort(options?.signal?.reason);
+  if (options?.signal?.aborted) abort();
+  else options?.signal?.addEventListener("abort", abort, { once: true });
   const deadline = path === "drafts/frame" ? FRAME_TIMEOUT_MS : API_TIMEOUT_MS;
   const timer = setTimeout(() => controller.abort(), deadline);
   try {
@@ -54,5 +58,6 @@ export async function request<T = unknown>(
     throw error;
   } finally {
     clearTimeout(timer);
+    options?.signal?.removeEventListener("abort", abort);
   }
 }

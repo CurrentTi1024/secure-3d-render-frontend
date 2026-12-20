@@ -1,0 +1,85 @@
+.library-taxonomy-picker {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  min-inline-size: 0;
+}
+.library-taxonomy-picker .library-taxonomy-input {
+  display: flex;
+  align-items: stretch;
+  min-inline-size: 0;
+  border: 1px solid #dce5ef;
+  border-radius: 8px;
+}
+.workshop .library-admin-fields .library-taxonomy-input input {
+  min-inline-size: 0;
+  width: auto;
+  flex: 1 1 auto;
+  border: 0;
+  background: transparent;
+}
+.library-taxonomy-input:focus-within {
+  outline: 2px solid #1259ba;
+  outline-offset: 1px;
+}
+.library-taxonomy-input input:focus {
+  outline: 0;
+}
+.library-taxonomy-input button {
+  flex: none;
+  min-inline-size: 30px;
+  padding: 6px;
+}
+.library-taxonomy-popover {
+  position: absolute;
+  z-index: 6;
+  inset-inline: 0;
+  inset-block-start: calc(100% + 4px);
+  border: 1px solid #dce5ef;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 10px 25px #162e5430;
+  padding: 5px;
+}
+.library-taxonomy-popover ul {
+  max-block-size: min(210px, 40vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.library-taxonomy-popover li,
+.library-taxonomy-popover p {
+  padding: 8px 9px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.library-taxonomy-popover li {
+  cursor: pointer;
+  border-radius: 6px;
+}
+.library-taxonomy-popover li:hover,
+.library-taxonomy-popover li[aria-selected="true"] {
+  background: #edf5ff;
+  color: #174575;
+}
+.library-taxonomy-feedback {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.workshop .library-taxonomy-add {
+  justify-content: flex-start;
+  width: 100%;
+  color: #1259ba;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+@media (pointer: coarse) {
+  .library-taxonomy-input button,
+  .library-taxonomy-popover li,
+  .library-taxonomy-popover button {
+    min-block-size: 44px;
+  }
+}

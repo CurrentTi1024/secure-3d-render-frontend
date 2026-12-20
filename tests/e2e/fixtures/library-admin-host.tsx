@@ -14,6 +14,18 @@ const events: unknown[] = [];
 Object.assign(window, { libraryAdminFixtureEvents: events });
 let checks = 0;
 const adapter: LibraryAdminAdapter = {
+  async searchTaxonomy(kind, query) {
+    const data =
+      kind === "vendor"
+        ? [{ id: "example", name: "Example Robotics" }]
+        : [
+            { id: "part", name: "零件" },
+            { id: "arm", name: "機械手臂" },
+          ];
+    return data.filter(({ name }) =>
+      name.toLowerCase().includes(query.trim().toLowerCase()),
+    );
+  },
   async checkAccess(signal) {
     events.push({ type: "check", signalAborted: signal.aborted });
     checks += 1;
@@ -33,6 +45,7 @@ if (["wired", "revoke", "upload-failure"].includes(mode ?? "")) {
       type: "upload",
       name: input.name,
       manufacturer: input.manufacturer,
+      vendorId: input.vendorId,
       category: input.category,
       fileName: input.file.name,
       content: await input.file.text(),

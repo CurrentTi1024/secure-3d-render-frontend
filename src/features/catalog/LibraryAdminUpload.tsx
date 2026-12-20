@@ -1,6 +1,8 @@
 import { Upload } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/locale";
+import { WorkshopApiError } from "../../shared/request";
+import { uid } from "../../shared/workshop-flow";
 import {
   MODEL_FILE_ACCEPT,
   MODEL_FILE_FORMATS,
@@ -9,10 +11,14 @@ import {
 } from "../../shared/model-names";
 import type {
   LibraryAdminAdapter,
-  LibraryUpload,
+  LibraryTaxonomyKind,
 } from "./library-admin-contract";
 import { libraryAdminLabels } from "./library-admin-labels";
-import { libraryCategories } from "../../shared/library-taxonomy";
+import {
+  libraryFilterCategory,
+  type TaxonomyOption,
+} from "../../shared/library-taxonomy";
+import { LibraryTaxonomyPicker } from "./LibraryTaxonomyPicker";
 import { libraryCategoryLabel } from "./library-category-labels";
 import { vendorLabels } from "./vendor-labels";
 import "./library-admin.css";
@@ -30,17 +36,61 @@ export function LibraryAdminUpload({
 }) {
   const { title, offline } = libraryAdminLabels();
   const [name, setName] = useState("");
-  const [manufacturer, setManufacturer] = useState("");
-  const [category, setCategory] = useState<LibraryUpload["category"]>();
+  const [manufacturer, setManufacturer] = useState<TaxonomyOption>();
+  const [category, setCategory] = useState<TaxonomyOption>();
   const [file, setFile] = useState<File>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController>();
+  const attempt = useRef<{ file: File; signature: string; id: string }>();
   const heading = useRef<HTMLHeadingElement>(null);
   const cleanName = modelDisplayName(name);
-  const cleanManufacturer = manufacturer.trim();
-  const valid = cleanName && cleanManufacturer && category && file;
-  const connected = typeof adapter.upload === "function";
+  const categoryId = libraryFilterCategory(category?.id);
+  const valid =
+    cleanName && manufacturer?.id && categoryId !== "unclassified" && file;
+  const connected =
+    typeof adapter.upload === "function" &&
+    typeof adapter.searchTaxonomy === "function";
+  const verify = useCallback(
+    async (signal: AbortSignal) => {
+      let allowed = false;
+      try {
+        allowed = (await adapter.checkAccess(signal)) === true;
+      } catch {
+        // Treat an unavailable permission service as a denial.
+      }
+      if (signal.aborted) return false;
+      if (!allowed) onAccessLost();
+      return allowed;
+    },
+    [adapter, onAccessLost],
+  );
+
+  const vendorSearch = useCallback(
+    (query: string, signal: AbortSignal) =>
+      adapter.searchTaxonomy!("vendor", query, signal),
+    [adapter],
+  );
+  const categorySearch = useCallback(
+    async (query: string, signal: AbortSignal) =>
+      (await adapter.searchTaxonomy!("category", query, signal))
+        .filter(({ id }) => libraryFilterCategory(id) !== "unclassified")
+        .map(({ id, name }) => ({
+          id,
+          name: libraryCategoryLabel(libraryFilterCategory(id), name),
+        })),
+    [adapter],
+  );
+
+  async function createTaxonomy(
+    kind: LibraryTaxonomyKind,
+    name: string,
+    signal: AbortSignal,
+  ) {
+    if (!adapter.createTaxonomy || !(await verify(signal)))
+      throw new Error("Unauthorized");
+    return adapter.createTaxonomy(kind, name, signal);
+  }
 
   useEffect(() => {
     heading.current?.focus();
@@ -59,36 +109,50 @@ export function LibraryAdminUpload({
         aria-busy={busy}
         onSubmit={async (event) => {
           event.preventDefault();
-          if (request.current || !adapter.upload || !valid) return;
+          if (
+            request.current ||
+            !connected ||
+            !adapter.upload ||
+            !valid ||
+            !manufacturer
+          )
+            return;
           const controller = new AbortController();
           request.current = controller;
           setBusy(true);
           setError("");
+          const signature = JSON.stringify([
+            cleanName,
+            manufacturer.id,
+            categoryId,
+          ]);
+          if (
+            attempt.current?.file !== file ||
+            attempt.current.signature !== signature
+          )
+            attempt.current = { file, signature, id: uid() };
           try {
-            let allowed = false;
-            try {
-              allowed = (await adapter.checkAccess(controller.signal)) === true;
-            } catch {
-              // No upload without a fresh affirmative permission decision.
-            }
-            if (controller.signal.aborted) return;
-            if (!allowed) {
-              onAccessLost();
-              return;
-            }
+            if (!(await verify(controller.signal))) return;
             // The host upload endpoint must independently enforce authorization.
             await adapter.upload(
               {
                 name: cleanName,
-                manufacturer: cleanManufacturer,
-                category,
+                manufacturer: manufacturer.name,
+                vendorId: manufacturer.id,
+                category: categoryId,
                 file,
+                requestId: attempt.current.id,
               },
               controller.signal,
             );
             if (!controller.signal.aborted) onUploaded();
-          } catch {
-            if (!controller.signal.aborted) setError(t("匯入失敗，請重試。"));
+          } catch (e) {
+            if (!controller.signal.aborted)
+              setError(
+                e instanceof WorkshopApiError
+                  ? e.message.slice(0, 240)
+                  : t("匯入失敗，請重試。"),
+              );
           } finally {
             if (request.current === controller) request.current = undefined;
             if (!controller.signal.aborted) setBusy(false);
@@ -111,36 +175,30 @@ export function LibraryAdminUpload({
               onChange={(e) => setName(e.currentTarget.value)}
             />
           </label>
-          <label>
-            {vendorLabels().label}
-            <input
-              maxLength={100}
-              required
-              disabled={busy}
-              value={manufacturer}
-              onChange={(e) => setManufacturer(e.currentTarget.value)}
-            />
-          </label>
-          <label>
-            {t("模型類型")}
-            <select
-              required
-              disabled={busy}
-              value={category ?? ""}
-              onChange={(e) =>
-                setCategory(
-                  libraryCategories.find((id) => id === e.currentTarget.value),
-                )
-              }
-            >
-              <option value="">—</option>
-              {libraryCategories.map((id) => (
-                <option key={id} value={id}>
-                  {libraryCategoryLabel(id)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <LibraryTaxonomyPicker
+            label={vendorLabels().label}
+            selected={manufacturer}
+            onSelect={setManufacturer}
+            search={adapter.searchTaxonomy ? vendorSearch : undefined}
+            create={
+              adapter.createTaxonomy
+                ? (name, signal) => createTaxonomy("vendor", name, signal)
+                : undefined
+            }
+            disabled={busy}
+          />
+          <LibraryTaxonomyPicker
+            label={t("模型類型")}
+            selected={category}
+            onSelect={setCategory}
+            search={adapter.searchTaxonomy ? categorySearch : undefined}
+            create={
+              adapter.createTaxonomy
+                ? (name, signal) => createTaxonomy("category", name, signal)
+                : undefined
+            }
+            disabled={busy}
+          />
           <label className="library-admin-file">
             {t("模型檔案")}
             <input

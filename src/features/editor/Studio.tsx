@@ -982,7 +982,7 @@ export function Studio({
               }}
             >
               <summary>Robot Library</summary>
-              {categories.map((category) => {
+              {categories.map(({ id: category, name }) => {
                 const group = catalogGroup(category);
                 return (
                   <details
@@ -1002,7 +1002,7 @@ export function Studio({
                     }}
                   >
                     <summary>
-                      {libraryCategoryLabel(category)}
+                      {libraryCategoryLabel(category, name)}
                       {!!group.page && <small>{group.total}</small>}
                     </summary>
                     {catalogRows(category)}

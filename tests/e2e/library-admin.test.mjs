@@ -58,8 +58,16 @@ const validFile = {
 async function fillForm(page) {
   const form = page.locator(".library-admin-form");
   await form.getByLabel("模型名稱").fill("Fixture sensor.glb");
-  await form.getByLabel("廠商", { exact: true }).fill(" Example Robotics ");
-  await form.getByLabel("模型類型").selectOption("part");
+  await form
+    .getByRole("combobox", { name: "廠商", exact: true })
+    .fill(" Example Robotics ");
+  await form
+    .getByRole("option", { name: "Example Robotics", exact: true })
+    .click();
+  await form
+    .getByRole("combobox", { name: "模型類型", exact: true })
+    .fill("零件");
+  await form.getByRole("option", { name: "零件", exact: true }).click();
   await form.getByLabel("模型檔案").setInputFiles(validFile);
   return form;
 }
@@ -93,18 +101,11 @@ try {
   assert.equal(await unwired.getByRole("dialog").count(), 0);
   assert.equal(await unwired.getByRole("searchbox").count(), 0);
   const offlineForm = await fillForm(unwired);
-  assert.deepEqual(
-    await offlineForm
-      .getByLabel("模型類型")
-      .locator("option")
-      .evaluateAll((options) => options.map((option) => option.value)),
-    ["", "arm", "gripper", "tool", "dexterous_hand", "quadruped", "part"],
-  );
   await offlineForm
     .getByText("尚未連接官網上傳服務。", { exact: true })
     .waitFor();
   assert.equal(await button(offlineForm, title).isEnabled(), false);
-  await offlineForm.getByLabel("廠商", { exact: true }).blur();
+  await offlineForm.getByRole("combobox", { name: "廠商", exact: true }).blur();
   await unwired.screenshot({
     path: path.join(screenshots, "admin-unwired-desktop.png"),
   });
@@ -146,7 +147,7 @@ try {
     ),
   );
   assert.ok((await button(form, title).boundingBox()).height >= 44);
-  await form.getByLabel("廠商", { exact: true }).blur();
+  await form.getByRole("combobox", { name: "廠商", exact: true }).blur();
   const formBox = await form.boundingBox();
   assert.ok(formBox.x + formBox.width <= 390);
   await wired.screenshot({
@@ -162,6 +163,7 @@ try {
       type: "upload",
       name: "Fixture sensor",
       manufacturer: "Example Robotics",
+      vendorId: "example",
       category: "part",
       fileName: "fixture.urdf",
       content: modelBytes,

@@ -1,7 +1,8 @@
 import { t } from "../../i18n/locale";
 import { SegmentedControl } from "../../shared/SegmentedControl";
 import {
-  libraryFilterCategories,
+  mergeLibraryCategories,
+  type TaxonomyOption,
   type LibraryFilterCategory,
 } from "../../shared/library-taxonomy";
 import { libraryCategoryLabel } from "./library-category-labels";
@@ -9,9 +10,11 @@ import "./library-category-filter.css";
 
 export function LibraryCategoryFilter({
   value,
+  categories,
   onChange,
 }: {
   value?: LibraryFilterCategory;
+  categories?: readonly TaxonomyOption[];
   onChange: (value?: LibraryFilterCategory) => void;
 }) {
   return (
@@ -21,9 +24,9 @@ export function LibraryCategoryFilter({
       value={value ?? "all"}
       options={[
         { value: "all", label: t("全部") },
-        ...libraryFilterCategories.map((category) => ({
-          value: category,
-          label: libraryCategoryLabel(category),
+        ...mergeLibraryCategories(categories).map(({ id, name }) => ({
+          value: id,
+          label: libraryCategoryLabel(id, name),
         })),
       ]}
       onChange={(selected) =>

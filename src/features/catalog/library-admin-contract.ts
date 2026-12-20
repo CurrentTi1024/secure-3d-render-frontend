@@ -1,16 +1,58 @@
-import type { LibraryCategory } from "../../shared/library-taxonomy";
+import type {
+  LibraryCategory,
+  TaxonomyOption,
+} from "../../shared/library-taxonomy";
+
+export type LibraryTaxonomyKind = "vendor" | "category";
 
 export type LibraryUpload = {
   name: string;
   manufacturer: string;
+  vendorId: string;
   category: LibraryCategory;
   file: File;
+  requestId: string;
 };
 
-/** The official host must provide real authorization and any upload callback.
- * A local display-only preview may provide checkAccess, never an upload callback.
- */
+/** Official identity and authorization are owned by the host, not this client. */
 export interface LibraryAdminAdapter {
   checkAccess(signal: AbortSignal): Promise<boolean>;
+  searchTaxonomy?(
+    kind: LibraryTaxonomyKind,
+    query: string,
+    signal: AbortSignal,
+  ): Promise<TaxonomyOption[]>;
+  createTaxonomy?(
+    kind: LibraryTaxonomyKind,
+    name: string,
+    signal: AbortSignal,
+  ): Promise<TaxonomyOption>;
   upload?(input: LibraryUpload, signal: AbortSignal): Promise<void>;
+}
+
+type OfficialRequest = <T>(
+  path: string,
+  options: { signal: AbortSignal; method: "GET" | "POST"; body?: object },
+) => Promise<T>;
+
+/** Uses the host's verified session and response-envelope adapter. Sends no privileged headers. */
+export function libraryTaxonomyFromOfficialRequest(
+  request: OfficialRequest,
+): Pick<LibraryAdminAdapter, "searchTaxonomy" | "createTaxonomy"> {
+  return {
+    async searchTaxonomy(kind, query, signal) {
+      const { items } = await request<{ items: TaxonomyOption[] }>(
+        "/api/library-admin/taxonomy?" + new URLSearchParams({ kind, query }),
+        { method: "GET", signal },
+      );
+      return items;
+    },
+    createTaxonomy(kind, name, signal) {
+      return request<TaxonomyOption>("/api/library-admin/taxonomy", {
+        method: "POST",
+        signal,
+        body: { kind, name },
+      });
+    },
+  };
 }

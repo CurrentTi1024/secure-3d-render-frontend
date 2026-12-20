@@ -121,6 +121,7 @@ await page.route("**/api/**", async (route) => {
     revision++;
     return ok({ id: owned.id, revision });
   }
+  if (path === "library/taxonomy") return ok({ categories: [], vendors: [] });
   if (path === "catalog") {
     const items =
       url.searchParams.get("scope") === "library"

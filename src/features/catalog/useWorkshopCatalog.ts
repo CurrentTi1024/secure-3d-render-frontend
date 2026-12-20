@@ -1,4 +1,7 @@
-import type { LibraryFilterCategory } from "../../shared/library-taxonomy";
+import type {
+  LibraryFilterCategory,
+  TaxonomyOption,
+} from "../../shared/library-taxonomy";
 import { unsupportedLibraryCategory } from "./library-preview-version";
 import { useState, useEffect } from "react";
 import type {
@@ -48,6 +51,7 @@ export function useWorkshopCatalog({
 }: Options) {
   const [loading, setLoading] = useState(false);
   const [vendors, setVendors] = useState<CatalogVendor[]>([]);
+  const [categories, setCategories] = useState<TaxonomyOption[]>([]);
   const [assets, list] = useState<Page<Asset>>({
       items: [],
       total: 0,
@@ -139,7 +143,10 @@ export function useWorkshopCatalog({
           );
           if (active) {
             list(result);
-            if (tab === "library") setVendors(result.vendors ?? []);
+            if (tab === "library") {
+              setVendors(result.vendors ?? []);
+              setCategories(result.categories ?? []);
+            }
             if (tab !== "home" && page > 1 && !result.items.length)
               turn(page - 1);
           }
@@ -180,5 +187,5 @@ export function useWorkshopCatalog({
     vendorIds,
   ]);
 
-  return { assets, tasks, loading, vendors };
+  return { assets, tasks, loading, vendors, categories };
 }

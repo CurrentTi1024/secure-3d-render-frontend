@@ -13,3 +13,9 @@
     padding-inline: clamp(5px, 1.8vw, 9px);
   }
 }
+
+.workshop .library-category-filter > button:nth-child(n + 9) > span {
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

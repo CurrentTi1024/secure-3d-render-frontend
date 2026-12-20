@@ -1,8 +1,9 @@
-import type { LibraryFilterCategory } from "./library-taxonomy";
+import type { LibraryFilterCategory, TaxonomyOption } from "./library-taxonomy";
 
 export type RequestFn = <T = unknown>(
   path: string,
   body?: unknown,
+  options?: { signal?: AbortSignal },
 ) => Promise<T>;
 export type Control = {
   name: string;
@@ -69,4 +70,5 @@ export type Page<T> = {
   revision: number;
   demo?: boolean;
   vendors?: CatalogVendor[];
+  categories?: TaxonomyOption[];
 };
