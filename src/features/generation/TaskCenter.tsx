@@ -1,3 +1,4 @@
+import type { PageSize } from "../../shared/types";
 import {
   Archive,
   CircleAlert,
@@ -27,6 +28,8 @@ type Props = {
   onOpen: (task: Task) => void;
   onRetry: (task: Task) => void;
   onPage: (page: number) => void;
+  pageSize: PageSize;
+  onPageSize: (size: PageSize) => void;
 };
 
 const statusKeys = {
@@ -174,6 +177,8 @@ export function TaskCenter({
   onOpen,
   onRetry,
   onPage,
+  pageSize,
+  onPageSize,
 }: Props) {
   const formatter = new Intl.NumberFormat(locale);
   const [searchDraft, setSearchDraft] = useState(query);
@@ -344,9 +349,13 @@ export function TaskCenter({
           </table>
         </div>
       )}
-      {tasks.total > 0 && (
-        <Pager page={page} total={tasks.total} turn={onPage} />
-      )}
+      <Pager
+        page={page}
+        total={tasks.total}
+        turn={onPage}
+        pageSize={pageSize}
+        onPageSize={onPageSize}
+      />
     </section>
   );
 }

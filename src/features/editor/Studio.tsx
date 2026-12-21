@@ -9,6 +9,7 @@ import { AxisInputs } from "./AxisInputs";
 import { JointControl } from "./JointControl";
 import { StudioFrameVisual, type TranslationMode } from "./StudioFrameVisual";
 import { sceneCatalogScopes, useModelCatalog } from "./useModelCatalog";
+import { vendorLabels } from "../catalog/vendor-labels";
 import { libraryCategoryLabel } from "../catalog/library-category-labels";
 import {
   StudioCatalogPreview,
@@ -286,6 +287,8 @@ export function Studio({
     catalogGroup,
     setLibraryExpanded,
     setCategoryExpanded,
+    setVendorExpanded,
+    isVendorExpanded,
     categories,
   } = useModelCatalog(request, id, revision, single);
   function inspectModel(
@@ -1081,7 +1084,50 @@ export function Studio({
                       {libraryCategoryLabel(category, name)}
                       {!!group.page && <small>{group.total}</small>}
                     </summary>
-                    {catalogRows(category)}
+                    {group.vendors?.length
+                      ? group.vendors.map(
+                          ({ id: vendor, name: vendorName }) => {
+                            const vendorGroup = catalogGroup({
+                              category,
+                              vendor,
+                            });
+                            return (
+                              <details
+                                key={vendor}
+                                data-vendor={vendor}
+                                className="studio-library-vendor"
+                                open={isVendorExpanded(category, vendor)}
+                                onToggle={(event) => {
+                                  if (event.target !== event.currentTarget)
+                                    return;
+                                  setVendorExpanded(
+                                    category,
+                                    vendor,
+                                    event.currentTarget.open,
+                                  );
+                                  if (
+                                    !event.currentTarget.open &&
+                                    event.currentTarget.contains(
+                                      previewButton.current ?? null,
+                                    )
+                                  )
+                                    closeModelPreview();
+                                }}
+                              >
+                                <summary>
+                                  {vendor === "unclassified"
+                                    ? vendorLabels().unclassified
+                                    : vendorName}
+                                  {!!vendorGroup.page && (
+                                    <small>{vendorGroup.total}</small>
+                                  )}
+                                </summary>
+                                {catalogRows({ category, vendor })}
+                              </details>
+                            );
+                          },
+                        )
+                      : catalogRows(category)}
                   </details>
                 );
               })}

@@ -14,6 +14,12 @@ import {
   libraryFilterCategory,
   type LibraryFilterCategory,
 } from "./shared/library-taxonomy";
+import {
+  LibraryReference,
+  LibraryReferenceEditor,
+  ManufacturerLineups,
+  ManufacturerReference,
+} from "./features/catalog/LibraryReference";
 import { VendorFilter } from "./features/catalog/VendorFilter";
 import { LibraryAdminUpload } from "./features/catalog/LibraryAdminUpload";
 import type { LibraryAdminAdapter } from "./features/catalog/library-admin-contract";
@@ -27,6 +33,7 @@ import type {
   TaskSource,
   Draft,
   RequestFn,
+  PageSize,
   Page,
 } from "./shared/types";
 import {
@@ -146,6 +153,11 @@ export function Workshop({
             : initialTab,
     ),
     [page, turn] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSize>(9);
+  const changePageSize = (next: PageSize) => {
+    setPageSize(next);
+    turn(1);
+  };
   const [query, search] = useState(""),
     [filter, filterBy] = useState("");
   const [taskSource, filterTaskSource] = useState<TaskSource>();
@@ -299,22 +311,24 @@ export function Workshop({
       active = false;
     };
   }, [request]);
-  const { assets, tasks, loading, vendors, categories } = useWorkshopCatalog({
-    vendorIds,
-    role,
-    editing: !!draft || adminUpload || route?.kind === "editor",
-    reviewingTask: !!detail && "status" in detail,
-    tab,
-    page,
-    query,
-    filter,
-    taskSource,
-    tick,
-    request,
-    turn,
-    fail,
-    category: libraryCategory,
-  });
+  const { assets, tasks, loading, vendors, vendorFacets, categories } =
+    useWorkshopCatalog({
+      vendorIds,
+      role,
+      editing: !!draft || adminUpload || route?.kind === "editor",
+      reviewingTask: !!detail && "status" in detail,
+      tab,
+      page,
+      pageSize,
+      query,
+      filter,
+      taskSource,
+      tick,
+      request,
+      turn,
+      fail,
+      category: libraryCategory,
+    });
 
   function open(asset?: Asset) {
     if (routing) {
@@ -914,6 +928,8 @@ export function Workshop({
               onOpen={showResult}
               onRetry={retryJob}
               onPage={turn}
+              pageSize={pageSize}
+              onPageSize={changePageSize}
             />
           )}
           {!adminUpload &&
@@ -948,16 +964,6 @@ export function Workshop({
                       onChange={go}
                     />
                   )}
-                  {tab === "library" && (
-                    <VendorFilter
-                      choices={vendors}
-                      selected={vendorIds}
-                      onChange={(ids) => {
-                        setVendorIds(ids);
-                        turn(1);
-                      }}
-                    />
-                  )}
                   <label className="workspace-search">
                     <Search aria-hidden="true" />
                     <input
@@ -973,6 +979,18 @@ export function Workshop({
                     />
                   </label>
                 </div>
+                {tab === "library" && (
+                  <VendorFilter
+                    choices={vendorFacets}
+                    allChoices={vendors}
+                    selected={vendorIds}
+                    onChange={(ids) => {
+                      setVendorIds(ids);
+                      turn(1);
+                    }}
+                  />
+                )}
+                {tab === "library" && <ManufacturerLineups />}
                 {tab === "single" && (
                   <p className="secondary-text">{t(MODEL_FILE_FORMATS)}</p>
                 )}
@@ -1017,35 +1035,40 @@ export function Workshop({
                             )}
                           </div>
                           <small>
-                            {a.editable
-                              ? t("版本") + " " + a.version
-                              : tab === "library"
-                                ? libraryCategoryLabel(
-                                    libraryFilterCategory(a.category),
-                                    categories.find(
-                                      ({ id }) => id === a.category,
-                                    )?.name,
-                                  )
+                            {tab === "library"
+                              ? libraryCategoryLabel(
+                                  libraryFilterCategory(a.category),
+                                  categories.find(({ id }) => id === a.category)
+                                    ?.name,
+                                )
+                              : a.editable
+                                ? t("版本") + " " + a.version
                                 : a.dimensions
                                     .map((x) => +x.toFixed(2))
                                     .join(" × ") + " mm"}
                           </small>
                           <div className="card-actions">
-                            {a.editable || !a.locked ? (
+                            {tab !== "library" && (a.editable || !a.locked) ? (
                               <button disabled={busy} onClick={() => open(a)}>
                                 {a.editable ? t("編輯組裝") : t("尺寸校正")}
                               </button>
                             ) : (
                               <button
+                                aria-label={
+                                  tab === "library"
+                                    ? t("檢視") + " " + a.name + " " + t("規格")
+                                    : undefined
+                                }
                                 onClick={() => {
                                   setFormError("");
                                   show(a);
                                 }}
                               >
-                                {tab === "library"
-                                  ? t("檢視") + " " + a.name + " " + t("規格")
-                                  : t("預覽")}
+                                {tab === "library" ? t("檢視") : t("預覽")}
                               </button>
+                            )}
+                            {tab === "library" && (
+                              <LibraryReference href={a.referenceUrl} />
                             )}
                             {tab === "assembly" && a.editable && (
                               <button
@@ -1107,9 +1130,13 @@ export function Workshop({
                     )}
                   </>
                 )}
-                {assets.total > 0 && (
-                  <Pager page={page} total={assets.total} turn={turn} />
-                )}
+                <Pager
+                  page={page}
+                  total={assets.total}
+                  turn={turn}
+                  pageSize={pageSize}
+                  onPageSize={changePageSize}
+                />
               </>
             )}
           {editorEntry && (
@@ -1270,7 +1297,25 @@ export function Workshop({
                 close={closeDetail}
               >
                 {formError && <p role="alert">{formError}</p>}
-                {detail.editable || !detail.locked ? (
+                {tab === "library" && (
+                  <>
+                    <LibraryReference href={detail.referenceUrl} />
+                    <ManufacturerReference vendor={detail.vendor} />
+                    {adminCapability.authorized?.setReference && (
+                      <LibraryReferenceEditor
+                        adapter={adminCapability.authorized}
+                        asset={detail}
+                        revision={assets.revision}
+                        onAccessLost={adminCapability.revoke}
+                        onChange={(referenceUrl) => {
+                          show({ ...detail, referenceUrl });
+                          void refresh();
+                        }}
+                      />
+                    )}
+                  </>
+                )}
+                {tab !== "library" && (detail.editable || !detail.locked) ? (
                   <button disabled={busy} onClick={() => open(detail)}>
                     {detail.editable ? t("編輯組裝") : t("尺寸校正")}
                   </button>
@@ -1287,7 +1332,7 @@ export function Workshop({
                     {t("挑選參賽")}
                   </button>
                 )}
-                {!detail.editable && (
+                {(tab === "library" || !detail.editable) && (
                   <button
                     className="primary"
                     disabled={busy}

@@ -12,6 +12,7 @@ export type LibraryUpload = {
   category: LibraryCategory;
   file: File;
   requestId: string;
+  referenceUrl?: string;
 };
 
 /** Official identity and authorization are owned by the host, not this client. */
@@ -28,6 +29,12 @@ export interface LibraryAdminAdapter {
     signal: AbortSignal,
   ): Promise<TaxonomyOption>;
   upload?(input: LibraryUpload, signal: AbortSignal): Promise<void>;
+  setReference?(
+    id: string,
+    referenceUrl: string | null,
+    expectedRevision: number,
+    signal: AbortSignal,
+  ): Promise<{ referenceUrl: string | null; revision: number }>;
 }
 
 type OfficialRequest = <T>(

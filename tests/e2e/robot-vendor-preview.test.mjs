@@ -45,12 +45,10 @@ try {
   } else {
     assert.equal(await adminEntry.count(), 0);
   }
-  const vendor = page.locator(".vendor-filter-trigger");
+  const vendor = page.getByRole("group", { name: "廠商", exact: true });
   const search = page.getByRole("searchbox");
-  assert.ok((await vendor.boundingBox()).x < (await search.boundingBox()).x);
-  await vendor.click();
-  const choice = (name) => page.getByRole("checkbox", { name, exact: true });
-  await choice("KUKA").check();
+  const choice = (name) => vendor.getByRole("button", { name, exact: true });
+  await choice("KUKA").click();
   const selectedBoth = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return (
@@ -58,7 +56,7 @@ try {
       url.searchParams.getAll("vendor").length === 2
     );
   });
-  await choice("Franka Robotics").check();
+  await choice("Franka Robotics").click();
   const both = (await (await selectedBoth).json()).data;
   assert.deepEqual(both.items.map((x) => x.vendor).sort(), [
     "franka-robotics",
@@ -69,22 +67,18 @@ try {
   await card(/Panda/).waitFor();
   await card(/xArm/).waitFor({ state: "hidden" });
   await page.screenshot({ path: path.join(output, "vendor-multiple.png") });
-  await page.keyboard.press("Escape");
-  assert.equal(await vendor.getAttribute("aria-expanded"), "false");
-  assert.equal(
-    await vendor.evaluate((node) => node === document.activeElement),
-    true,
-  );
   await search.fill("Panda");
   await card(/KUKA/).waitFor({ state: "hidden" });
   await card(/Panda/).waitFor();
   await page.getByRole("radio", { name: "夾爪", exact: true }).click();
   await card(/Panda/).waitFor({ state: "hidden" });
   await page.getByText("沒有匹配的模型", { exact: true }).waitFor();
-  await vendor.click();
-  assert.ok(await choice("KUKA").isChecked());
-  assert.ok(await choice("Franka Robotics").isChecked());
-  await page.getByRole("button", { name: /清除/ }).click();
+  assert.equal(await choice("KUKA").getAttribute("aria-pressed"), "true");
+  assert.equal(
+    await choice("Franka Robotics").getAttribute("aria-pressed"),
+    "true",
+  );
+  await choice("所有廠商").click();
   await search.fill("");
   await card(/xArm/).waitFor();
   await card(/Panda/).waitFor({ state: "hidden" });

@@ -5,219 +5,297 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
-const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
+const base = process.env.WORKSHOP_TEST_BASE || "/";
+const server = await createServer({
+  base,
+  server: { host: "127.0.0.1", port: 0 },
+});
 await server.listen();
 const origin = server.resolvedUrls.local[0];
-const browser = await chromium.launch({ channel: "chrome", headless: true });
-const shots = fs.mkdtempSync(path.join(os.tmpdir(), "workshop-vendors-"));
+const browser = await chromium.launch(
+  process.env.WORKSHOP_CHROMIUM
+    ? {
+        executablePath: process.env.WORKSHOP_CHROMIUM,
+        headless: true,
+        args: ["--no-sandbox"],
+      }
+    : { channel: "chrome", headless: true },
+);
+const screenshots = fs.mkdtempSync(
+  path.join(os.tmpdir(), "workshop-vendor-chips-"),
+);
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aCd0AAAAASUVORK5CYII=",
+  "base64",
+);
 const vendors = [
-  { id: "acme", name: "Acme Robotics" },
+  { id: "techman", name: "Techman Robot" },
   { id: "delta", name: "Delta Motion" },
   { id: "titan", name: "Titan Systems" },
   { id: "unclassified", name: "Unspecified" },
 ];
 const models = [
-  { name: "Fab Arm A", category: "arm", vendor: "acme" },
-  { name: "Fab Arm B", category: "arm", vendor: "delta" },
+  {
+    name: "Fab Arm A",
+    category: "arm",
+    vendor: "techman",
+    referenceUrl: "https://example.com/specification",
+  },
+  {
+    name: "Fab Arm B",
+    category: "arm",
+    vendor: "delta",
+    referenceUrl: "javascript:alert(1)",
+  },
   { name: "Fab Arm C", category: "arm", vendor: "titan" },
-  { name: "Fab Gripper", category: "gripper", vendor: "acme" },
-  { name: "Fab Rover", category: "quadruped", vendor: "acme" },
+  { name: "Fab Gripper", category: "gripper", vendor: "techman" },
+  { name: "Fab Rover", category: "quadruped", vendor: "unclassified" },
 ].map((model, i) => ({
   ...model,
   id: "test-" + i,
-  editable: false,
+  editable: i === 0,
   version: 1,
-  locked: true,
+  locked: i > 0,
   source: "library",
   dimensions: [95, 36, 44],
 }));
-const open = (page, name) =>
-  page.getByRole("button", { name, exact: true }).first().click();
-async function fixture(context, choices = vendors) {
+const images = new Set();
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+async function fixture(context) {
   await context.route(/\/api\//, (route) => {
     const request = new URL(route.request().url());
     const reply = (data) =>
       route.fulfill({ json: { code: 0, message: "Success", data } });
-    if (request.pathname.endsWith("/access")) return reply({ role: "owner" });
-    if (request.pathname.includes("/thumb/"))
-      return route.fulfill({ status: 404 });
+    if (request.pathname.endsWith("/access"))
+      return reply({ role: "editor", libraryAdmin: false });
+    if (/\/(thumb|preview)\//u.test(request.pathname)) {
+      if (request.pathname.includes("/preview/test-0/"))
+        images.add(request.pathname.split("/").at(-1));
+      return route.fulfill({ contentType: "image/png", body: png });
+    }
     const params = request.searchParams;
+    const size = Number(params.get("pageSize") || 9);
+    if (request.pathname.endsWith("/tasks"))
+      return reply({
+        items: [],
+        total: 0,
+        revision: 1,
+        pageSize: size,
+        activeTotal: 0,
+      });
     if (params.get("scope") !== "library")
       return reply({ items: [], total: 0, revision: 1 });
     const ids = params.getAll("vendor"),
-      query = params.get("query").toLowerCase(),
+      query = (params.get("query") || "").toLowerCase(),
       category = params.get("category");
-    const items = models.filter(
+    const narrowed = models.filter(
       (m) =>
-        (!ids.length || ids.includes(m.vendor)) &&
         (!category || m.category === category) &&
         m.name.toLowerCase().includes(query),
     );
+    const items = narrowed.filter((m) => !ids.length || ids.includes(m.vendor));
     return reply({
       items,
       total: !query && !category && !ids.length ? 10 : items.length,
       revision: 1,
-      vendors: choices,
+      pageSize: size,
+      vendors,
+      vendorFacets: vendors.filter((v) =>
+        narrowed.some((m) => m.vendor === v.id),
+      ),
     });
   });
 }
 
 try {
-  const desktop = await browser.newContext({
+  const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
   });
-  await fixture(desktop);
-  const page = await desktop.newPage();
-  page.setDefaultTimeout(7000);
-  await page.goto(origin);
-  await open(page, "Robot Library");
-  const trigger = page.locator(".vendor-filter-trigger");
+  await fixture(context);
+  const page = await context.newPage();
+  page.setDefaultTimeout(7500);
+  await page.goto(origin + "library");
   const menu = page.getByRole("group", { name: "廠商", exact: true });
+  const categories = page.getByRole("radiogroup", {
+    name: "標準庫分類",
+    exact: true,
+  });
+  const arm = categories.getByRole("radio", { name: "機械手臂", exact: true });
   const load = (validate) =>
     page.waitForResponse((r) => {
       const p = new URL(r.url()).searchParams;
       return r.ok() && p.get("scope") === "library" && validate(p);
     });
-  const nextPage = load((p) => p.get("page") === "2");
-  await open(page, "下一頁");
-  await nextPage;
-  await trigger.click();
-  await page.getByText("所有廠商", { exact: true }).waitFor();
-  const acme = menu.getByRole("checkbox", { name: "Acme Robotics" });
-  const delta = menu.getByRole("checkbox", { name: "Delta Motion" });
-  await menu.getByRole("checkbox", { name: "未指定廠商" }).waitFor();
-  const first = load(
-    (p) => p.get("page") === "1" && p.getAll("vendor").join() === "acme",
-  );
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
-  assert.ok(await acme.evaluate((node) => document.activeElement === node));
-  await page.keyboard.press("Space");
-  await first;
-  const both = load((p) => p.getAll("vendor").join() === "acme,delta");
-  await delta.check();
-  await both;
-  await page.getByRole("heading", { name: "Fab Arm B", exact: true }).waitFor();
+  const heading = (name) => page.getByRole("heading", { name, exact: true });
+  await heading("Fab Arm A").waitFor();
   assert.equal(
-    await page.getByRole("heading", { name: "Fab Arm C", exact: true }).count(),
-    0,
+    await categories.getByRole("radio", { checked: true }).count(),
+    1,
   );
-  assert.equal(await menu.getByRole("checkbox", { checked: true }).count(), 2);
-  await page.screenshot({ path: path.join(shots, "desktop.png") });
-
-  await page.keyboard.press("Escape");
-  assert.equal(await trigger.getAttribute("aria-expanded"), "false");
-  assert.ok(await trigger.evaluate((node) => document.activeElement === node));
-  const arms = load(
-    (p) =>
-      p.get("category") === "arm" && p.getAll("vendor").join() === "acme,delta",
+  assert.equal(
+    await button(menu, "所有廠商").getAttribute("aria-pressed"),
+    "true",
   );
-  await page.getByRole("radio", { name: "機械手臂", exact: true }).click();
-  await arms;
-  await page.getByRole("heading", { name: "Fab Arm A", exact: true }).waitFor();
+  assert.equal(await menu.getByRole("button").count(), 5);
+  assert.equal(await button(page, "上傳標準模型").count(), 0);
+  assert.equal(await page.locator("a[href^='javascript:']").count(), 0);
+  await page.getByText("廠商選型參考", { exact: true }).click();
   assert.equal(
     await page
-      .getByRole("heading", { name: "Fab Gripper", exact: true })
-      .count(),
-    0,
+      .getByRole("link", { name: "FANUC", exact: true })
+      .getAttribute("href"),
+    "https://www.fanuc.eu/eu-en/robot-finder",
   );
-  const search = page.getByRole("searchbox");
-  const filtered = load(
-    (p) =>
-      p.get("query") === "Arm B" &&
-      p.getAll("vendor").join() === "acme,delta" &&
-      p.get("category") === "arm",
-  );
-  await search.fill("Arm B");
-  await filtered;
-  await page.getByRole("heading", { name: "Fab Arm B", exact: true }).waitFor();
-  assert.equal(
-    await page.getByRole("heading", { name: "Fab Arm A", exact: true }).count(),
-    0,
-  );
-  const categories = page.getByRole("radiogroup", {
-    name: "標準庫分類",
+  await page.getByText("廠商選型參考", { exact: true }).click();
+  const next = load((p) => p.get("page") === "2");
+  await button(page, "下一頁").click();
+  await next;
+  const pageSize = page.getByRole("combobox", {
+    name: "每頁顯示",
     exact: true,
   });
-  assert.equal(await categories.getByRole("radio").count(), 8);
-  const rover = load(
+  assert.equal(await pageSize.inputValue(), "9");
+  const resized = load(
+    (p) => p.get("page") === "1" && p.get("pageSize") === "18",
+  );
+  await pageSize.selectOption("18");
+  await resized;
+  assert.equal(await button(page, "下一頁").isEnabled(), false);
+
+  const techman = button(menu, "Techman Robot"),
+    delta = button(menu, "Delta Motion");
+  const one = load(
+    (p) =>
+      p.get("page") === "1" &&
+      p.get("pageSize") === "18" &&
+      p.getAll("vendor").join() === "techman",
+  );
+  await techman.focus();
+  await page.keyboard.press("Space");
+  await one;
+  const both = load((p) => p.getAll("vendor").join() === "techman,delta");
+  await delta.click();
+  await both;
+  await heading("Fab Arm B").waitFor();
+  assert.equal(await heading("Fab Arm C").count(), 0);
+  assert.equal(await menu.locator("button[aria-pressed=true]").count(), 2);
+  const arms = load(
+    (p) =>
+      p.get("category") === "arm" &&
+      p.getAll("vendor").join() === "techman,delta",
+  );
+  await arm.click();
+  await arms;
+  await heading("Fab Arm A").waitFor();
+  assert.equal(await button(menu, "未指定廠商").count(), 0);
+  const query = load(
     (p) =>
       p.get("query") === "Arm B" &&
-      p.get("category") === "quadruped" &&
-      p.getAll("vendor").join() === "acme,delta",
+      p.get("category") === "arm" &&
+      p.getAll("vendor").join() === "techman,delta",
   );
-  await categories
-    .getByRole("radio", { name: "四足機器人", exact: true })
-    .click();
-  await rover;
-  await page.getByText("沒有匹配的模型", { exact: true }).waitFor();
-  const roverName = load(
-    (p) =>
-      p.get("query") === "Rover" &&
-      p.get("category") === "quadruped" &&
-      p.getAll("vendor").join() === "acme,delta",
+  await page.getByRole("searchbox").fill("Arm B");
+  await query;
+  await heading("Fab Arm B").waitFor();
+  assert.equal(await techman.getAttribute("aria-pressed"), "true");
+  assert.equal(await button(menu, "Titan Systems").count(), 0);
+  await button(menu, "所有廠商").click();
+  assert.equal(
+    await button(menu, "所有廠商").getAttribute("aria-pressed"),
+    "true",
   );
-  await search.fill("Rover");
-  await roverName;
-  await page.getByRole("heading", { name: "Fab Rover", exact: true }).waitFor();
-  await page
-    .locator(".card")
-    .getByText("四足機器人", { exact: true })
+  await page.getByRole("searchbox").fill("");
+  await heading("Fab Arm A").waitFor();
+  await page.screenshot({
+    path: path.join(screenshots, "expanded-vendors.png"),
+  });
+
+  await button(page, "檢視 Fab Arm A 規格").click();
+  const gallery = page.getByRole("dialog", { name: "Fab Arm A", exact: true });
+  await gallery.locator(".six-gallery-grid img").nth(5).waitFor();
+  assert.equal(images.size, 6);
+  const ref = gallery.getByRole("link", { name: "參考連結", exact: true });
+  assert.equal(
+    await ref.getAttribute("href"),
+    "https://example.com/specification",
+  );
+  assert.equal(await ref.getAttribute("rel"), "noopener noreferrer");
+  assert.equal(await button(gallery, "編輯參考連結").count(), 0);
+  await button(gallery, "放大正面").click();
+  const active = gallery.locator(".six-gallery-focused .is-current img");
+  await active.waitFor();
+  const view = async () =>
+    new URL(await active.getAttribute("src"), origin).pathname
+      .split("/")
+      .at(-1);
+  assert.equal(await view(), "front");
+  await active.hover();
+  await page.mouse.wheel(0, 120);
+  await gallery
+    .locator(".six-gallery-focused .is-current img[src*='/back']")
     .waitFor();
-  await trigger.click();
-  assert.equal(await menu.getByRole("checkbox").count(), vendors.length);
-  assert.equal(await menu.getByRole("checkbox", { checked: true }).count(), 2);
-  await search.click();
-  assert.equal(await trigger.getAttribute("aria-expanded"), "false");
-  await trigger.click();
-  const clear = load(
-    (p) =>
-      p.get("query") === "Rover" &&
-      !p.has("vendor") &&
-      p.get("category") === "quadruped",
-  );
-  await open(page, "清除選擇");
-  await clear;
-  await page.getByText("所有廠商", { exact: true }).waitFor();
-  assert.equal(await menu.getByRole("checkbox", { checked: true }).count(), 0);
+  await page.mouse.wheel(0, -120);
+  await gallery
+    .locator(".six-gallery-focused .is-current img[src*='/front']")
+    .waitFor();
+  await page.screenshot({
+    path: path.join(screenshots, "library-six-views.png"),
+  });
+
+  for (const [route, scope] of [
+    ["models", "single"],
+    ["models/assemblies", "assembly"],
+    ["tasks", "tasks"],
+  ]) {
+    await page.goto(origin + route);
+    assert.equal(await pageSize.inputValue(), "9");
+    const resized = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        (scope === "tasks"
+          ? url.pathname === "/api/tasks"
+          : url.searchParams.get("scope") === scope) &&
+        url.searchParams.get("page") === "1" &&
+        url.searchParams.get("pageSize") === "36"
+      );
+    });
+    await pageSize.selectOption("36");
+    await resized;
+    assert.equal(await pageSize.inputValue(), "36");
+  }
 
   const mobile = await browser.newContext({
     viewport: { width: 360, height: 800 },
     isMobile: true,
     hasTouch: true,
   });
-  await fixture(mobile, []);
+  await fixture(mobile);
   const phone = await mobile.newPage();
-  phone.setDefaultTimeout(7000);
-  await phone.goto(origin + "?lang=ar-SA");
-  await phone.locator(".rail-brand button").first().click();
-  await open(phone, "Robot Library");
-  const phoneTrigger = phone.locator(".vendor-filter-trigger");
-  await phoneTrigger.click();
-  await phone
-    .getByText("لا توجد شركات مصنّعة متاحة", { exact: true })
-    .waitFor();
+  await phone.goto(origin + "library?lang=ar-SA");
+  const phoneVendors = phone.getByRole("group", {
+    name: "الشركات المصنّعة",
+    exact: true,
+  });
+  await button(phoneVendors, "Techman Robot").waitFor();
   assert.equal(await phone.locator("html").getAttribute("dir"), "rtl");
-  const triggerBounds = await phoneTrigger.boundingBox();
-  const searchBounds = await phone.getByRole("searchbox").boundingBox();
-  const overlay = await phone.locator(".vendor-filter-popover").boundingBox();
-  assert.ok(triggerBounds.x >= searchBounds.x + searchBounds.width);
-  assert.ok(triggerBounds.height >= 44);
-  assert.ok(overlay.x >= 0 && overlay.x + overlay.width <= 360);
+  assert.ok(
+    (await button(phoneVendors, "Techman Robot").boundingBox()).height >= 40,
+  );
   assert.ok(
     await phone.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
-  await phone.screenshot({ path: path.join(shots, "mobile-rtl.png") });
+  await phone.screenshot({ path: path.join(screenshots, "mobile-rtl.png") });
   console.log(
     JSON.stringify({
-      shots,
-      vendorOr: true,
-      categoryAndName: true,
-      resetPage: true,
-      keyboardAndOutside: true,
+      base,
+      screenshots,
+      expandedFacets: true,
+      realSharedGallery: true,
+      wheels: true,
       mobileRTL: true,
+      adminDenied: true,
     }),
   );
 } finally {

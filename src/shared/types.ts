@@ -21,6 +21,7 @@ export type Asset = {
   category?: LibraryFilterCategory;
   vendor?: string;
   vendorName?: string;
+  referenceUrl?: string;
   version: number;
   locked: boolean;
   dimensions: number[];
@@ -64,11 +65,16 @@ export type TaskPage = Page<Task> & {
   activeTotal?: number;
 };
 
+export const pageSizes = [9, 18, 36] as const;
+export type PageSize = (typeof pageSizes)[number];
+
 export type Page<T> = {
   items: T[];
   total: number;
   revision: number;
   demo?: boolean;
+  pageSize?: PageSize;
   vendors?: CatalogVendor[];
+  vendorFacets?: CatalogVendor[];
   categories?: TaxonomyOption[];
 };

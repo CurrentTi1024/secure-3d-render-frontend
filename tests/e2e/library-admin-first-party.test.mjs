@@ -7,7 +7,15 @@ import { createServer } from "vite";
 
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+const browser = await chromium.launch(
+  process.env.WORKSHOP_CHROMIUM
+    ? {
+        executablePath: process.env.WORKSHOP_CHROMIUM,
+        args: ["--no-sandbox"],
+        headless: true,
+      }
+    : { channel: "chrome", headless: true },
+);
 const origin = server.resolvedUrls.local[0];
 const shots = fs.mkdtempSync(
   path.join(os.tmpdir(), "workshop-admin-taxonomy-"),
@@ -22,7 +30,8 @@ const categories = [{ id: "part", name: "Part" }],
   vendors = [{ id: "example", name: "Example Robotics" }];
 const reads = [],
   writes = [],
-  forms = [];
+  forms = [],
+  referenceWrites = [];
 let allowed = true,
   revision = 7,
   deniedQuery = false,
@@ -79,6 +88,18 @@ await page.route("**/api/**", async (route) => {
     );
     return reply({ items });
   }
+  if (endpoint === "library-admin/assets/test-standard/reference") {
+    assert.ok(allowed);
+    const edit = req.postDataJSON();
+    assert.equal(edit.expectedRevision, revision);
+    referenceWrites.push(edit.referenceUrl);
+    storedAsset.referenceUrl = edit.referenceUrl ?? undefined;
+    return reply({
+      id: storedAsset.id,
+      referenceUrl: edit.referenceUrl,
+      revision: ++revision,
+    });
+  }
   if (endpoint === "library-admin/assets") {
     assert.ok(allowed);
     const form = await new Response(req.postDataBuffer(), {
@@ -97,6 +118,7 @@ await page.route("**/api/**", async (route) => {
     storedAsset = {
       id: "test-standard",
       name: form.get("name"),
+      referenceUrl: form.get("referenceUrl"),
       version: 1,
       source: "library",
       dimensions: [100, 50, 30],
@@ -168,16 +190,31 @@ try {
   await button(form, "重試").click();
   await page.getByText("沒有符合的選項", { exact: true }).waitFor();
   await vendor.fill("華東 Robotics");
+  const addedVendor = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/api/library-admin/taxonomy") &&
+      r.request().method() === "POST" &&
+      r.request().postDataJSON()?.kind === "vendor",
+  );
   await button(form, "新增 華東 Robotics").click();
+  assert.equal((await (await addedVendor).json()).code, 0);
   assert.equal(await vendor.inputValue(), "華東 Robotics");
   await category.fill("晶圓校準治具");
+  const addedCategory = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/api/library-admin/taxonomy") &&
+      r.request().method() === "POST" &&
+      r.request().postDataJSON()?.kind === "category",
+  );
   await button(form, "新增 晶圓校準治具").click();
+  assert.equal((await (await addedCategory).json()).code, 0);
   assert.equal(await category.inputValue(), "晶圓校準治具");
   assert.deepEqual(writes, [
     { kind: "vendor", name: "華東 Robotics" },
     { kind: "category", name: "晶圓校準治具" },
   ]);
   await form.getByLabel("模型名稱").fill("Synthetic calibration.urdf");
+  await form.getByLabel("參考連結").fill("https://example.com/spec");
   await form.getByLabel("模型檔案").setInputFiles({
     name: "fixture.urdf",
     mimeType: "application/xml",
@@ -203,6 +240,7 @@ try {
       category: "custom-edge-fixture",
       revision: "7",
       requestId: "<stable>",
+      referenceUrl: "https://example.com/spec",
     },
   );
   assert.equal(forms[1].revision, "8");
@@ -210,6 +248,23 @@ try {
   await page
     .getByRole("heading", { name: "Synthetic calibration", exact: true })
     .waitFor();
+  await button(page, "檢視 Synthetic calibration 規格").click();
+  const preview = page.getByRole("dialog");
+  const link = preview.getByRole("link", { name: "參考連結", exact: true });
+  assert.equal(await link.getAttribute("href"), "https://example.com/spec");
+  await button(preview, "編輯參考連結").click();
+  await preview.getByLabel("參考連結").fill("https://example.com/updated");
+  await button(preview, "儲存").click();
+  await preview.locator('a[href="https://example.com/updated"]').waitFor();
+  await page.waitForFunction(
+    () => document.querySelector("main")?.getAttribute("aria-busy") === "false",
+  );
+  await button(preview, "編輯參考連結").click();
+  await preview.getByLabel("參考連結").fill("");
+  await button(preview, "儲存").click();
+  await link.waitFor({ state: "hidden" });
+  assert.deepEqual(referenceWrites, ["https://example.com/updated", null]);
+  await page.keyboard.press("Escape");
   await button(nav, "3D 編輯器").click();
   await button(page.getByRole("dialog"), "新建場景").click();
   const group = page.locator(

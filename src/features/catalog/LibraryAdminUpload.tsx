@@ -21,6 +21,7 @@ import {
 import { LibraryTaxonomyPicker } from "./LibraryTaxonomyPicker";
 import { libraryCategoryLabel } from "./library-category-labels";
 import { vendorLabels } from "./vendor-labels";
+import { libraryReferenceLabels, safeReferenceUrl } from "./library-reference";
 import "./library-admin.css";
 
 export function LibraryAdminUpload({
@@ -35,6 +36,8 @@ export function LibraryAdminUpload({
   onAccessLost: () => void;
 }) {
   const { title, offline } = libraryAdminLabels();
+  const [reference, setReference] = useState("");
+  const referenceLabels = libraryReferenceLabels();
   const [name, setName] = useState("");
   const [manufacturer, setManufacturer] = useState<TaxonomyOption>();
   const [category, setCategory] = useState<TaxonomyOption>();
@@ -117,6 +120,11 @@ export function LibraryAdminUpload({
             !manufacturer
           )
             return;
+          const referenceUrl = safeReferenceUrl(reference.trim());
+          if (reference.trim() && !referenceUrl) {
+            setError(referenceLabels.invalid);
+            return;
+          }
           const controller = new AbortController();
           request.current = controller;
           setBusy(true);
@@ -125,6 +133,7 @@ export function LibraryAdminUpload({
             cleanName,
             manufacturer.id,
             categoryId,
+            referenceUrl,
           ]);
           if (
             attempt.current?.file !== file ||
@@ -142,6 +151,7 @@ export function LibraryAdminUpload({
                 category: categoryId,
                 file,
                 requestId: attempt.current.id,
+                ...(referenceUrl ? { referenceUrl } : {}),
               },
               controller.signal,
             );
@@ -199,6 +209,18 @@ export function LibraryAdminUpload({
             }
             disabled={busy}
           />
+          <label>
+            {referenceLabels.label}
+            <input
+              type="url"
+              maxLength={2048}
+              dir="ltr"
+              placeholder="https://"
+              disabled={busy}
+              value={reference}
+              onChange={(e) => setReference(e.currentTarget.value)}
+            />
+          </label>
           <label className="library-admin-file">
             {t("模型檔案")}
             <input

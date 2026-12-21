@@ -1,26 +1,31 @@
-import { t } from "../i18n/locale";
+import { locale, t } from "../i18n/locale";
 import { useEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import type { Asset, Task } from "./types";
+import { pageSizes, type Asset, type Task, type PageSize } from "./types";
+import { pageSizeLabel } from "./pager-labels";
 import { assetPath } from "./workshop-flow";
 import { SixViewGallery } from "./SixViewGallery";
 export function Pager({
   page,
   total,
   turn,
+  pageSize = 9,
+  onPageSize,
 }: {
   page: number;
   total: number;
   turn: (p: number) => void;
+  pageSize?: PageSize;
+  onPageSize?: (size: PageSize) => void;
 }) {
-  const last = Math.max(1, Math.ceil(total / 9));
+  const last = Math.max(1, Math.ceil(total / pageSize));
   return (
     <div className="paging">
       <span>
         {total
           ? t("第 {0}–{1} 項，共 {2} 項", [
-              (page - 1) * 9 + 1,
-              Math.min(total, page * 9),
+              (page - 1) * pageSize + 1,
+              Math.min(total, page * pageSize),
               total,
             ])
           : t("共 0 項")}
@@ -45,6 +50,26 @@ export function Pager({
           {t("下一頁")}
           <ChevronRight aria-hidden="true" />
         </button>
+        {onPageSize && (
+          <label className="paging-size">
+            <span>{pageSizeLabel()}</span>
+            <select
+              value={pageSize}
+              onChange={(event) => {
+                const size = pageSizes.find(
+                  (option) => String(option) === event.currentTarget.value,
+                );
+                if (size) onPageSize(size);
+              }}
+            >
+              {pageSizes.map((size) => (
+                <option key={size} value={size}>
+                  {new Intl.NumberFormat(locale).format(size)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </nav>
     </div>
   );

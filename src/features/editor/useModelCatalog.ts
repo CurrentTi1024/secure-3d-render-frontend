@@ -14,7 +14,8 @@ export const sceneCatalogScopes = [
 type Scope = (typeof sceneCatalogScopes)[number][0];
 type CatalogKey = Scope | LibraryFilterCategory;
 type CatalogItem = Pick<Asset, "id" | "name">;
-type CatalogPage = Page<CatalogItem>;
+type CatalogPage = Page<CatalogItem> & { vendorFacets?: TaxonomyOption[] };
+type VendorGroupKey = { category: LibraryFilterCategory; vendor: string };
 type Group = {
   items: CatalogItem[];
   total: number;
@@ -23,10 +24,11 @@ type Group = {
   loading: boolean;
   error: string;
   requiresNewPreview?: boolean;
+  vendors?: TaxonomyOption[];
 };
 type Run = {
   key: string;
-  groups: Partial<Record<CatalogKey, Group>>;
+  groups: Partial<Record<string, Group>>;
 };
 const PAGE_SIZE = 9;
 const idle: Group = {
@@ -66,6 +68,7 @@ export function useModelCatalog(
   const current = useRef<Run>();
   const expanded = useRef(new Set<LibraryFilterCategory>());
   const libraryVisible = useRef(true);
+  const vendorExpansion = useRef(new Map<LibraryFilterCategory, Set<string>>());
   const searchTerm = query.trim();
   const key = JSON.stringify([id, revision, searchTerm, single]);
 
@@ -73,13 +76,23 @@ export function useModelCatalog(
     if (searchTerm !== next.trim()) current.current = undefined;
     searchValue(next);
   }
-  async function load(run: Run, group: CatalogKey, page: number) {
-    const prior = run.groups[group] ?? idle;
+  function groupId(group: CatalogKey | VendorGroupKey) {
+    return typeof group === "string"
+      ? group
+      : JSON.stringify([group.category, group.vendor]);
+  }
+  async function load(
+    run: Run,
+    group: CatalogKey | VendorGroupKey,
+    page: number,
+  ) {
+    const groupKey = groupId(group);
+    const prior = run.groups[groupKey] ?? idle;
     if (current.current !== run || prior.loading || prior.page >= page) return;
 
     const update = (next: Group) => {
       if (current.current !== run) return;
-      run.groups = { ...run.groups, [group]: next };
+      run.groups = { ...run.groups, [groupKey]: next };
       list({ ...run });
     };
     update({ ...prior, loading: true, error: "" });
@@ -91,9 +104,16 @@ export function useModelCatalog(
       page: String(page),
       query: searchTerm,
     });
-    if (scope === "library") params.set("category", group);
+    const category = typeof group === "string" ? group : group.category;
+    if (scope === "library") params.set("category", category);
+    if (typeof group !== "string") params.set("vendor", group.vendor);
     try {
       const response = await request<CatalogPage>("catalog?" + params);
+      if (current.current !== run) return;
+      const vendors =
+        scope === "library" && typeof group === "string"
+          ? response.vendorFacets
+          : undefined;
       const previous = page === 1 ? [] : prior.items;
       const items = [
         ...new Map(
@@ -101,17 +121,40 @@ export function useModelCatalog(
         ).values(),
       ];
       update({
-        items,
+        items: vendors === undefined ? items : [],
+        vendors,
         total: response.total,
         page,
         // Advance offsets rather than unique IDs, so a duplicate page cannot cause an endless loop.
-        hasMore: response.items.length > 0 && page * PAGE_SIZE < response.total,
+        hasMore:
+          vendors === undefined &&
+          response.items.length > 0 &&
+          page * PAGE_SIZE < response.total,
         loading: false,
         error: "",
       });
+      if (
+        vendors &&
+        scope === "library" &&
+        typeof group === "string" &&
+        libraryVisible.current &&
+        expanded.current.has(group as LibraryFilterCategory)
+      ) {
+        for (const vendor of vendors)
+          if (
+            vendorExpansion.current
+              .get(group as LibraryFilterCategory)
+              ?.has(vendor.id)
+          )
+            void load(
+              run,
+              { category: group as LibraryFilterCategory, vendor: vendor.id },
+              1,
+            );
+      }
     } catch (error) {
       const versionMessage = unsupportedLibraryCategory(
-        scope === "library" ? group : undefined,
+        scope === "library" ? category : undefined,
         error,
       );
       update({
@@ -134,7 +177,7 @@ export function useModelCatalog(
     const timer = setTimeout(() => {
       for (const [group] of sceneCatalogScopes) void load(run, group, 1);
       if (libraryVisible.current)
-        for (const category of expanded.current) void load(run, category, 1);
+        for (const category of expanded.current) warmCategory(run, category);
     }, 140);
     return () => {
       if (current.current === run) current.current = undefined;
@@ -142,12 +185,25 @@ export function useModelCatalog(
     };
   }, [key, request]);
 
-  function loadMore(group: CatalogKey) {
+  function loadMore(group: CatalogKey | VendorGroupKey) {
     const run = current.current;
     if (!run || run.key !== key) return;
-    const before = run.groups[group] ?? idle;
+    const before = run.groups[groupId(group)] ?? idle;
     if (!before.loading && (before.page === 0 || before.hasMore)) {
       void load(run, group, before.page + 1);
+    }
+  }
+
+  function warmCategory(run: Run, category: LibraryFilterCategory) {
+    const cached = run.groups[category];
+    if (!cached?.page) {
+      void load(run, category, 1);
+      return;
+    }
+    for (const vendor of cached.vendors ?? []) {
+      if (vendorExpansion.current.get(category)?.has(vendor.id)) {
+        void load(run, { category, vendor: vendor.id }, 1);
+      }
     }
   }
 
@@ -156,7 +212,7 @@ export function useModelCatalog(
     if (!open) return;
     const run = current.current;
     if (!run || run.key !== key) return;
-    for (const category of expanded.current) void load(run, category, 1);
+    for (const category of expanded.current) warmCategory(run, category);
   }
 
   function setCategoryExpanded(category: LibraryFilterCategory, open: boolean) {
@@ -166,12 +222,32 @@ export function useModelCatalog(
     }
     expanded.current.add(category);
     const run = current.current;
-    if (libraryVisible.current && run?.key === key) void load(run, category, 1);
+    if (libraryVisible.current && run?.key === key) warmCategory(run, category);
   }
 
-  function group(keyOfGroup: CatalogKey) {
+  function setVendorExpanded(
+    category: LibraryFilterCategory,
+    vendor: string,
+    open: boolean,
+  ) {
+    const vendors = vendorExpansion.current.get(category) ?? new Set<string>();
+    if (open) vendors.add(vendor);
+    else vendors.delete(vendor);
+    vendorExpansion.current.set(category, vendors);
+    const run = current.current;
+    if (
+      open &&
+      run?.key === key &&
+      expanded.current.has(category) &&
+      libraryVisible.current
+    )
+      void load(run, { category, vendor }, 1);
+  }
+  function group(keyOfGroup: CatalogKey | VendorGroupKey) {
     return (
-      (snapshot?.key === key ? snapshot.groups[keyOfGroup] : undefined) ?? idle
+      (snapshot?.key === key
+        ? snapshot.groups[groupId(keyOfGroup)]
+        : undefined) ?? idle
     );
   }
 
@@ -182,6 +258,9 @@ export function useModelCatalog(
     catalogGroup: group,
     setCategoryExpanded,
     setLibraryExpanded,
+    setVendorExpanded,
+    isVendorExpanded: (category: LibraryFilterCategory, vendor: string) =>
+      vendorExpansion.current.get(category)?.has(vendor) ?? false,
     categories: mergeLibraryCategories(customCategories),
   };
 }

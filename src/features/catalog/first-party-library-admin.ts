@@ -1,3 +1,4 @@
+import { assetPath } from "../../shared/workshop-flow";
 import type { RequestFn } from "../../shared/types";
 import {
   libraryTaxonomyFromOfficialRequest,
@@ -22,6 +23,16 @@ export function firstPartyLibraryAdmin(
         signal: options.signal,
       }),
     ),
+    setReference(id, referenceUrl, expectedRevision, signal) {
+      return request(
+        "library-admin/assets/" + assetPath(id) + "/reference",
+        {
+          referenceUrl,
+          expectedRevision,
+        },
+        { signal },
+      );
+    },
     async upload(input, signal) {
       const current = await request<{ revision: number }>(
         "catalog?scope=library",
@@ -35,6 +46,7 @@ export function firstPartyLibraryAdmin(
       form.set("category", input.category);
       form.set("revision", String(current.revision));
       form.set("requestId", input.requestId);
+      if (input.referenceUrl) form.set("referenceUrl", input.referenceUrl);
       const receipt = await request<{ id: string; revision: number }>(
         "library-admin/assets",
         form,

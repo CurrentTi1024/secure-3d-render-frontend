@@ -929,3 +929,18 @@ dialog::backdrop {
     min-height: 270px;
   }
 }
+
+.paging-controls {
+  flex-wrap: wrap;
+}
+.paging-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #52657c;
+  font-size: 0.8125rem;
+}
+.workshop .paging-size select {
+  min-block-size: 34px;
+  padding: 3px 6px;
+}

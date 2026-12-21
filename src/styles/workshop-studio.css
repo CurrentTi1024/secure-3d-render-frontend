@@ -1116,3 +1116,10 @@
 .studio-measurement-label[data-side="below"] {
   transform: translate(-50%, 8px);
 }
+
+.studio-library-category > .studio-library-vendor {
+  margin-inline-start: 10px;
+}
+.studio-library-vendor > summary {
+  font-weight: 550;
+}

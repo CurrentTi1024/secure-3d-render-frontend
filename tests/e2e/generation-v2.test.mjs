@@ -74,6 +74,14 @@ try {
         await ref.locator(`#appNav [data-nav="${idx}"]`).click();
         await page.goto(origin);
         await nav(page, name);
+        if (idx === 2) {
+          assert.equal(
+            await page
+              .getByRole("textbox", { name: "描述", exact: true })
+              .count(),
+            1,
+          );
+        }
         const a = await panels(ref, {
           grid: ".grid.split",
           panel: ".grid.split .panel",
@@ -304,7 +312,7 @@ try {
       "SINGLE-",
     );
     const prompt = page.getByRole("textbox", {
-      name: "描述（尺寸可不填）",
+      name: "描述",
       exact: true,
     });
     const submit = page.getByRole("button", {

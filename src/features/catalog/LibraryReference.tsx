@@ -1,0 +1,169 @@
+import { ExternalLink } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { t } from "../../i18n/locale";
+import { WorkshopApiError } from "../../shared/request";
+import type { Asset } from "../../shared/types";
+import type { LibraryAdminAdapter } from "./library-admin-contract";
+import {
+  libraryReferenceLabels,
+  manufacturerLineups,
+  safeReferenceUrl,
+} from "./library-reference";
+
+export function LibraryReference({
+  href,
+  children,
+}: {
+  href?: string;
+  children?: React.ReactNode;
+}) {
+  const safe = safeReferenceUrl(href);
+  return safe ? (
+    <a
+      className="library-reference-link"
+      href={safe}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {children ?? libraryReferenceLabels().label}
+      <ExternalLink size={13} aria-hidden="true" />
+    </a>
+  ) : null;
+}
+export function ManufacturerLineups() {
+  const { directory } = libraryReferenceLabels();
+  return (
+    <details className="library-reference-directory">
+      <summary>{directory}</summary>
+      <nav aria-label={directory}>
+        {manufacturerLineups.map(([id, name, href]) => (
+          <LibraryReference key={id} href={href}>
+            {name}
+          </LibraryReference>
+        ))}
+      </nav>
+    </details>
+  );
+}
+export function ManufacturerReference({ vendor }: { vendor?: string }) {
+  const lineup = manufacturerLineups.find(([id]) => id === vendor);
+  return (
+    lineup && (
+      <LibraryReference href={lineup[2]}>
+        {lineup[1]} · {libraryReferenceLabels().directory}
+      </LibraryReference>
+    )
+  );
+}
+
+export function LibraryReferenceEditor({
+  adapter,
+  asset,
+  revision,
+  onChange,
+  onAccessLost,
+}: {
+  adapter: LibraryAdminAdapter;
+  asset: Asset;
+  revision: number;
+  onChange: (referenceUrl?: string) => void;
+  onAccessLost: () => void;
+}) {
+  const labels = libraryReferenceLabels();
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState(asset.referenceUrl ?? "");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const request = useRef<AbortController>();
+  const launch = useRef<HTMLButtonElement>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  function close() {
+    setError("");
+    setOpen(false);
+    requestAnimationFrame(() => launch.current?.focus());
+  }
+  return !open ? (
+    <button
+      type="button"
+      ref={launch}
+      onClick={() => {
+        setValue(asset.referenceUrl ?? "");
+        setOpen(true);
+      }}
+    >
+      {labels.edit}
+    </button>
+  ) : (
+    <form
+      className="library-reference-editor"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (request.current || !adapter.setReference) return;
+        const sanitized = safeReferenceUrl(value.trim());
+        if (value.trim() && !sanitized) {
+          setError(labels.invalid);
+          return;
+        }
+        const controller = new AbortController();
+        request.current = controller;
+        setBusy(true);
+        setError("");
+        try {
+          const allowed = await adapter
+            .checkAccess(controller.signal)
+            .catch(() => false);
+          if (controller.signal.aborted) return;
+          if (!allowed) return onAccessLost();
+          const receipt = await adapter.setReference(
+            asset.id,
+            sanitized ?? null,
+            revision,
+            controller.signal,
+          );
+          if (controller.signal.aborted) return;
+          onChange(safeReferenceUrl(receipt.referenceUrl));
+          close();
+        } catch (exception) {
+          if (!controller.signal.aborted) {
+            if (exception instanceof WorkshopApiError && exception.code === 403)
+              return onAccessLost();
+            setError(
+              exception instanceof WorkshopApiError
+                ? exception.message.slice(0, 240)
+                : t("無法儲存，請重試。"),
+            );
+          }
+        } finally {
+          request.current = undefined;
+          if (!controller.signal.aborted) setBusy(false);
+        }
+      }}
+    >
+      <label>
+        {labels.label}
+        <input
+          autoFocus
+          type="url"
+          maxLength={2048}
+          dir="ltr"
+          placeholder="https://"
+          disabled={busy}
+          value={value}
+          onChange={(event) => setValue(event.currentTarget.value)}
+        />
+      </label>
+      {error && <span role="alert">{error}</span>}
+      <div>
+        <button type="button" disabled={busy} onClick={close}>
+          {t("取消")}
+        </button>
+        <button
+          type="submit"
+          disabled={busy || (asset.referenceUrl ?? "") === value.trim()}
+        >
+          {t("儲存")}
+        </button>
+      </div>
+    </form>
+  );
+}

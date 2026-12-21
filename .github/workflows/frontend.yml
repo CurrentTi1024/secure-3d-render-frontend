@@ -32,3 +32,6 @@ jobs:
           printf 'WORKSHOP_CHROMIUM=%s\n' "$executable" >> "$GITHUB_ENV"
       - run: npm run test:routing
       - run: node tests/e2e/archive-import.test.mjs
+      - run: node tests/e2e/catalog-vendors.test.mjs
+      - run: node tests/e2e/studio-vendors.test.mjs
+      - run: node tests/e2e/library-admin-first-party.test.mjs

@@ -334,7 +334,7 @@ export const english: Record<string, string> = {
     "Track the job after you submit. When it's done, review the six views before saving.",
   確認目標並送出: "Confirm selection and submit",
   "你想做什么？": "What would you like to make?",
-  "描述（尺寸可不填）": "Description (dimensions optional)",
+  描述: "Description",
   "例如：做一個放晶圓的支架，底座約 300 mm 寬":
     "For example: a wafer holder with a base about 300 mm wide",
   填入範例: "Use example",

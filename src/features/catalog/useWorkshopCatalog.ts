@@ -8,6 +8,7 @@ import type {
   Asset,
   CatalogVendor,
   Page,
+  PageSize,
   RequestFn,
   TaskPage,
   TaskSource,
@@ -25,6 +26,7 @@ interface Options {
   reviewingTask: boolean;
   tab: string;
   page: number;
+  pageSize: PageSize;
   query: string;
   filter: string;
   taskSource?: TaskSource;
@@ -41,6 +43,7 @@ export function useWorkshopCatalog({
   reviewingTask,
   tab,
   page,
+  pageSize,
   query,
   filter,
   taskSource,
@@ -50,6 +53,7 @@ export function useWorkshopCatalog({
   fail,
 }: Options) {
   const [loading, setLoading] = useState(false);
+  const [vendorFacets, setVendorFacets] = useState<CatalogVendor[]>([]);
   const [vendors, setVendors] = useState<CatalogVendor[]>([]);
   const [categories, setCategories] = useState<TaxonomyOption[]>([]);
   const [assets, list] = useState<Page<Asset>>({
@@ -72,6 +76,7 @@ export function useWorkshopCatalog({
         status: filter,
       });
       if (tab === "tasks") {
+        params.set("pageSize", String(pageSize));
         if (taskSource) params.set("source", taskSource);
         if (query.trim()) params.set("query", query.trim());
       }
@@ -82,7 +87,7 @@ export function useWorkshopCatalog({
       pending = hasActiveTasks(jobs);
       queue(jobs);
       if (tab === "tasks" && page > 1 && !jobs.items.length) {
-        turn(Math.max(1, Math.ceil(jobs.total / 9)));
+        turn(Math.max(1, Math.ceil(jobs.total / (jobs.pageSize ?? pageSize))));
       }
     };
     function schedule() {
@@ -134,6 +139,7 @@ export function useWorkshopCatalog({
               page +
               "&query=" +
               encodeURIComponent(query) +
+              (tab !== "home" ? "&pageSize=" + pageSize : "") +
               (tab === "library"
                 ? (category ? "&category=" + category : "") +
                   vendorIds
@@ -145,10 +151,16 @@ export function useWorkshopCatalog({
             list(result);
             if (tab === "library") {
               setVendors(result.vendors ?? []);
+              setVendorFacets(result.vendorFacets ?? result.vendors ?? []);
               setCategories(result.categories ?? []);
             }
             if (tab !== "home" && page > 1 && !result.items.length)
-              turn(page - 1);
+              turn(
+                Math.max(
+                  1,
+                  Math.ceil(result.total / (result.pageSize ?? pageSize)),
+                ),
+              );
           }
         }
       } catch (e) {
@@ -173,6 +185,7 @@ export function useWorkshopCatalog({
   }, [
     tab,
     page,
+    pageSize,
     query,
     filter,
     taskSource,
@@ -187,5 +200,5 @@ export function useWorkshopCatalog({
     vendorIds,
   ]);
 
-  return { assets, tasks, loading, vendors, categories };
+  return { assets, tasks, loading, vendors, vendorFacets, categories };
 }

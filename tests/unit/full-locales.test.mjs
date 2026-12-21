@@ -105,3 +105,41 @@ test("all 18 locales have copy for the import dialog without English fallback", 
     }
   }
 });
+
+test("Text to CAD has a concise Description label in all 18 locales", () => {
+  const regional = {
+    ...fullWestA,
+    ...fullLatin,
+    ...fullEast,
+    ...fullSouth,
+    ...fullCentral,
+    ...fullMena,
+  };
+  const copies = {
+    "zh-TW": "描述",
+    "en-US": english["描述"],
+    ...Object.fromEntries(
+      Object.entries(regional).map(([locale, dict]) => [locale, dict["描述"]]),
+    ),
+  };
+  assert.deepEqual(copies, {
+    "zh-TW": "描述",
+    "en-US": "Description",
+    "ja-JP": "説明",
+    "ko-KR": "설명",
+    "vi-VN": "Mô tả",
+    "th-TH": "คำอธิบาย",
+    "id-ID": "Deskripsi",
+    "hi-IN": "विवरण",
+    "ar-SA": "الوصف",
+    "fr-FR": "Description",
+    "de-DE": "Beschreibung",
+    "es-ES": "Descripción",
+    "pt-BR": "Descrição",
+    "it-IT": "Descrizione",
+    "nl-NL": "Beschrijving",
+    "pl-PL": "Opis",
+    "tr-TR": "Açıklama",
+    "ru-RU": "Описание",
+  });
+});

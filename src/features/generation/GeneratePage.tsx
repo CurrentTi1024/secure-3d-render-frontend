@@ -509,7 +509,7 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
               <h2>{t("你想做什么？")}</h2>
               {nameField}
               <label className="generation-field">
-                {t("描述（尺寸可不填）")}
+                {t("描述")}
                 <textarea
                   maxLength={4000}
                   value={prompt}
