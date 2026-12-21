@@ -1,3 +1,8 @@
+import {
+  fabEquipmentOutline,
+  fabExampleNames,
+  fabExampleView,
+} from "./fab-example-art.mjs";
 import type { Asset, Draft, Part, RequestFn, Task } from "../shared/types";
 import type { WorkshopMediaResolver } from "../shared/workshop-media";
 
@@ -9,14 +14,14 @@ const base = { version: 1, locked: false, editable: false };
 const machine: Asset = {
   ...base,
   id: "demo-machine",
-  name: "晶圓上料機台",
+  name: fabExampleNames.machine,
   source: "image",
   dimensions: [1138, 1706, 896],
 };
 const gripper: Asset = {
   ...base,
   id: "demo-gripper",
-  name: "晶圓邊緣夾爪",
+  name: fabExampleNames.gripper,
   source: "text",
   dimensions: [278, 189, 128],
   links: ["base", "finger"],
@@ -27,7 +32,7 @@ const gripper: Asset = {
 const arm: Asset = {
   ...base,
   id: "demo-arm",
-  name: "標準六軸機械臂",
+  name: fabExampleNames.arm,
   source: "library",
   locked: true,
   dimensions: [580, 820, 400],
@@ -46,7 +51,7 @@ const arm: Asset = {
 const assembly: Asset = {
   ...base,
   id: "demo-assembly",
-  name: "12 吋晶圓自動上料工位",
+  name: fabExampleNames.assembly,
   source: "assembly",
   editable: true,
   dimensions: [1900, 1706, 1050],
@@ -132,10 +137,14 @@ function snapshot(step: number): Snapshot {
 
 const bounded = (n: number, min: number, max: number) =>
   Math.min(max, Math.max(min, n));
-function bitmap(draw: (context: CanvasRenderingContext2D) => void) {
+function bitmap(
+  draw: (context: CanvasRenderingContext2D) => void,
+  width = 1000,
+  height = 700,
+) {
   const canvas = document.createElement("canvas");
-  canvas.width = 1000;
-  canvas.height = 700;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) return blank;
   draw(ctx);
@@ -311,7 +320,16 @@ export function createDemoTransport(): DemoTransport {
     const id = m[1] ?? m[3] ?? taskAsset(m[4]).id;
     const view = m[2] ?? m[5] ?? "iso";
     if (!find(id)) return blank;
-    const next = sceneImage(nodesFor(id), view);
+    const kind =
+      id === machine.id
+        ? "machine"
+        : id === gripper.id
+          ? "gripper"
+          : id === arm.id
+            ? "arm"
+            : undefined;
+    const next =
+      (kind && fabExampleView(kind, view)) || sceneImage(nodesFor(id), view);
     memo.set(path, next);
     return next;
   };
@@ -423,11 +441,24 @@ export function createDemoTransport(): DemoTransport {
       if (body && ["retry", "sync"].includes(task[2])) return reply(prior);
     }
     if (rest === "/segment" && body) {
-      const mask = bitmap((c) => {
-        c.fillStyle = "#40b395";
-        c.globalAlpha = 0.75;
-        c.fillRect(320, 210, 300, 280);
-      }).slice(pngPrefix.length);
+      const mask = bitmap(
+        (c) => {
+          c.fillStyle = "rgba(19, 40, 59, .64)";
+          c.fill(
+            new Path2D("M0 0H880V500H0Z " + fabEquipmentOutline),
+            "evenodd",
+          );
+          const model = new Path2D(fabEquipmentOutline);
+          c.fillStyle = "rgba(46, 227, 164, .39)";
+          c.fill(model);
+          c.strokeStyle = "#58ffbe";
+          c.lineWidth = 5;
+          c.setLineDash([10, 6]);
+          c.stroke(model);
+        },
+        880,
+        500,
+      ).slice(pngPrefix.length);
       return reply({ mask, preview: mask });
     }
     if (

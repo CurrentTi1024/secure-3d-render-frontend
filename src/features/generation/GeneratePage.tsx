@@ -12,11 +12,18 @@ import "./generation.css";
 type Point = { x: number; y: number; positive: boolean };
 type Mask = { mask: string; preview: string };
 type Source = { url: string; name: string; video: boolean; local: boolean };
+export type GenerateArtwork = {
+  samplePhoto: string;
+  textTool: string;
+  imageName: string;
+};
+
 type Props = {
   mode: "image" | "text";
   intent?: "arm" | "tool";
   request: RequestFn;
   onSubmitted: () => void;
+  artwork?: GenerateArtwork;
 };
 const types = ["image/png", "image/jpeg", "video/mp4", "video/webm"];
 const accept = types.join(",");
@@ -56,10 +63,18 @@ function mediaType(file: File) {
   return ext && Object.hasOwn(fromExtension, ext) ? fromExtension[ext] : "";
 }
 
-export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
+export function GeneratePage({
+  mode,
+  intent,
+  request,
+  onSubmitted,
+  artwork,
+}: Props) {
   const media = mode === "image";
   const example = examples[intent ?? "generic"];
-  const [name, setName] = useState(media ? t("機臺重建") : example[2]);
+  const [name, setName] = useState(
+    media ? (artwork?.imageName ?? t("機臺重建")) : example[2],
+  );
   const [prompt, setPrompt] = useState("");
   const [source, setSource] = useState<Source>();
   const [frame, setFrame] = useState("");
@@ -284,7 +299,9 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
                       type="button"
                       onClick={() =>
                         selectSource({
-                          url: asset("cleanroom-sample.png"),
+                          url:
+                            artwork?.samplePhoto ??
+                            asset("cleanroom-sample.png"),
                           name: t("潔凈室範例照片"),
                           video: false,
                           local: false,
@@ -543,7 +560,11 @@ export function GeneratePage({ mode, intent, request, onSubmitted }: Props) {
               <h2>{t("描述範例")}</h2>
               <div className="generation-stage example-stage">
                 <img
-                  src={asset(`text-${intent ?? "generic"}.png`)}
+                  src={
+                    intent === "tool" && artwork
+                      ? artwork.textTool
+                      : asset(`text-${intent ?? "generic"}.png`)
+                  }
                   alt={example[0] + t("設計示意")}
                 />
               </div>

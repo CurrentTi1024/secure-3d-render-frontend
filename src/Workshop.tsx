@@ -75,7 +75,10 @@ import {
 } from "./shared/workshop-route";
 import { workshopHref } from "./shared/workshop-path";
 import { registrationConfirmLabel } from "./features/workbench/registration-copy";
-import { GeneratePage } from "./features/generation/GeneratePage";
+import {
+  GeneratePage,
+  type GenerateArtwork,
+} from "./features/generation/GeneratePage";
 import { Studio } from "./features/editor/Studio";
 import { Workbench, type ToolIntent } from "./features/workbench/Workbench";
 import { assetPath, draftFromModels, uid } from "./shared/workshop-flow";
@@ -132,6 +135,7 @@ export function Workshop({
   libraryAdmin,
   initialTab = "home",
   showSaveOnly = true,
+  generationArtwork,
   routing,
 }: {
   request: RequestFn;
@@ -139,6 +143,7 @@ export function Workshop({
   libraryAdmin?: LibraryAdminAdapter;
   initialTab?: "home" | "assembly";
   showSaveOnly?: boolean;
+  generationArtwork?: GenerateArtwork;
   routing?: RouteBridge;
 }) {
   const route = routing?.current;
@@ -922,6 +927,7 @@ export function Workshop({
               mode={tab}
               intent={intent}
               request={request}
+              artwork={generationArtwork}
               onSubmitted={() => {
                 go("tasks");
                 void refresh();

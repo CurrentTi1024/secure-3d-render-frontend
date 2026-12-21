@@ -7,6 +7,7 @@ import { t } from "../i18n/locale";
 import { WorkshopMediaProvider } from "../shared/workshop-media";
 import { routeFor, type WorkshopRoute } from "../shared/workshop-route";
 import { checkpoints, registrationQuery } from "./checkpoints";
+import { fabExampleArtwork, fabExampleNames } from "./fab-example-art.mjs";
 import { createDemoTransport } from "./fixture-transport";
 import "./demo-player.css";
 
@@ -311,7 +312,7 @@ export function DemoPlayer() {
         await mount(step, 5, { kind: "page", tab: "library", intent: "arm" });
         const standardArm = await find(
           "article.card button",
-          t("檢視") + " 標準六軸機械臂 " + t("規格"),
+          t("檢視") + " " + fabExampleNames.arm + " " + t("規格"),
         );
         if (await cue(standardArm, true)) {
           await cue(await find("dialog[open] button", t("關閉預覽")), true);
@@ -331,7 +332,7 @@ export function DemoPlayer() {
       if (step === 11) {
         await mount(step, 10, { kind: "editor", mode: "new" });
         await cue(await button("選擇模型", ".studio-empty"), true);
-        const machine = await pickModel("晶圓上料機台");
+        const machine = await pickModel(fabExampleNames.machine);
         const category = await find(
           ".studio-library-category[data-category='arm']:not([open]) > summary",
         );
@@ -340,18 +341,18 @@ export function DemoPlayer() {
           ".studio-library-vendor[data-vendor='demo-robotics']:not([open]) > summary",
         );
         await cue(vendor, true);
-        const arm = await pickModel("標準六軸機械臂");
+        const arm = await pickModel(fabExampleNames.arm);
         if (!machine || !arm) await mount(step);
         return;
       }
       if (step === 12) {
         await mount(step, 11);
-        if (!(await pickModel("晶圓邊緣夾爪"))) await mount(step);
+        if (!(await pickModel(fabExampleNames.gripper))) await mount(step);
         return;
       }
       if (step === 13) {
         await mount(step, 12);
-        if (await cue(await sceneButton("標準六軸機械臂"), true)) {
+        if (await cue(await sceneButton(fabExampleNames.arm), true)) {
           const field = (heading: string, axis: string) => {
             const pane = workspace.current?.querySelector(".properties");
             return Array.from(pane?.querySelectorAll("h4") ?? [])
@@ -368,7 +369,7 @@ export function DemoPlayer() {
       }
       if (step === 14) {
         await mount(step, 13);
-        await cue(await sceneButton("晶圓邊緣夾爪"), true);
+        await cue(await sceneButton(fabExampleNames.gripper), true);
         if (await cue(await button("安裝到模型", ".properties"), true)) {
           const target = await find(
             ".studio-mount-form label:nth-of-type(1) select",
@@ -387,14 +388,14 @@ export function DemoPlayer() {
       }
       if (step === 15) {
         await mount(step, 14);
-        await cue(await sceneButton("標準六軸機械臂"), true);
+        await cue(await sceneButton(fabExampleNames.arm), true);
         await fillJoint("J1", 0.436332);
         await fillJoint("J2", -0.523599);
         return;
       }
       if (step === 17) {
         await mount(step, 16);
-        const item = await sceneButton("標準六軸機械臂");
+        const item = await sceneButton(fabExampleNames.arm);
         if (await cue(item, true)) {
           const first = await find(".properties h4 + .axes input");
           if (first instanceof HTMLInputElement) {
@@ -559,6 +560,7 @@ export function DemoPlayer() {
               key={version}
               request={transport.request}
               showSaveOnly={false}
+              generationArtwork={fabExampleArtwork}
               registrationHref={import.meta.env.BASE_URL + "registration"}
               routing={{
                 current: route,

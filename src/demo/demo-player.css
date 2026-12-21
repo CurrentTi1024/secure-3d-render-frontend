@@ -86,3 +86,20 @@
     transition: none;
   }
 }
+
+/* The transport is part of normal flow, leaving shared page geometry intact. */
+.demo-player,
+.demo-player-bar,
+.demo-player-workspace {
+  max-inline-size: 100%;
+}
+.demo-player-progress {
+  overflow-wrap: anywhere;
+}
+.demo-player-buttons {
+  min-inline-size: min(100%, 12rem);
+  max-inline-size: 100%;
+}
+.demo-player-buttons button {
+  flex: 0 1 auto;
+}

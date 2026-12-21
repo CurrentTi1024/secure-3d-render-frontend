@@ -1,3 +1,4 @@
+import "../styles/style.css";
 import { createRoot } from "react-dom/client";
 import { configureDocumentLanguage, prepareLanguage } from "../i18n/locale";
 
