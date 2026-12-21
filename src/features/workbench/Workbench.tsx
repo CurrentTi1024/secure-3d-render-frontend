@@ -132,7 +132,7 @@ export function Workbench(p: Props) {
         <a
           className="workbench-demo-link"
           href={workshopHref(
-            "/workshop-demo.html?demo=1&from=workbench&v=quick-view-decision",
+            "/workshop-demo.html?demo=1&from=workbench&v=guide-narration",
           )}
         >
           <CirclePlay aria-hidden="true" />

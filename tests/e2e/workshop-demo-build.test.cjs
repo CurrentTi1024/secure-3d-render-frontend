@@ -127,7 +127,9 @@ async function fullPlayback(browser, channel) {
         window.demoStageTiming[index] = performance.now();
         if ([3, 4, 7, 8].includes(index)) {
           window.demoDecision[index] =
-            document.querySelector("#resultDecision")?.hidden;
+            document
+              .querySelector("#workshopDemo .demoSub")
+              ?.textContent.includes("不滿意") ?? false;
         }
       };
     });
@@ -188,7 +190,7 @@ async function fullPlayback(browser, channel) {
       rejected: 0,
       textJobs: 1,
       viewed: Array.from({ length: 2 }, () => ["正面", "左側"]),
-      decision: { 3: true, 4: false, 7: true, 8: false },
+      decision: { 3: false, 4: true, 7: false, 8: true },
       stages: 18,
       ready: true,
     });
@@ -217,7 +219,10 @@ async function rejectWithoutRedo(browser) {
         n,
       );
     }
-    await page.locator("#resultDecision").waitFor();
+    await page
+      .locator("#workshopDemo .demoSub")
+      .filter({ hasText: /不滿意/ })
+      .waitFor();
     await button(page, "廢棄結果").click();
     await button(page, "保留結果").click();
     assert.equal(await page.evaluate(() => db.jobs[job][2]), "待入庫");
@@ -282,15 +287,28 @@ async function controls(browser, channel) {
       if (n === 3 || n === 7) {
         assert.equal(await page.locator(".resultView").count(), 6);
         assert.equal(await page.locator("dialog[open]").count(), 0);
-        await page.locator("#resultDecision").waitFor({ state: "hidden" });
+        assert.equal(
+          await page
+            .locator("#workshopDemo")
+            .getByText(/不滿意/)
+            .count(),
+          0,
+        );
       }
       if (n === 4 || n === 8) {
         assert.equal(await page.evaluate(() => db.jobs[job][2]), "待入庫");
         assert.equal(await page.locator("#studio").count(), 0);
-        await page.locator("#resultDecision").waitFor();
-        assert.match(
-          await page.locator("#resultDecision").textContent(),
-          /符合需求嗎/,
+        await page
+          .locator("#workshopDemo .demoSub")
+          .filter({ hasText: /不滿意/ })
+          .waitFor();
+        assert.equal(await page.locator(".resultDecision").count(), 0);
+        assert.equal(
+          await page
+            .locator(".resultActions")
+            .getByText(/不滿意/)
+            .count(),
+          0,
         );
         assert.deepEqual(
           await page.locator(".resultActions button").allTextContents(),
