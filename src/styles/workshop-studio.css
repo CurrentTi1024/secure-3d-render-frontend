@@ -1139,3 +1139,9 @@
 .studio-library-vendor > summary small {
   float: inline-end;
 }
+
+.studio-library-head h3:focus {
+  outline: 2px solid #1474cf;
+  outline-offset: 3px;
+  border-radius: 4px;
+}

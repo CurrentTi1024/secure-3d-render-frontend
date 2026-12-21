@@ -109,6 +109,34 @@ try {
     .getByRole("button", { name: "新建場景", exact: true })
     .click();
   await category.waitFor();
+  const chooser = page
+    .locator(".studio-empty")
+    .getByRole("button", { name: "選擇模型", exact: true });
+  const libraryHeading = tree.locator(".studio-library-head h3");
+  async function assertLibraryFocused() {
+    await page.waitForFunction(() =>
+      document.activeElement?.matches(".studio-library-head h3"),
+    );
+    assert.ok(await libraryHeading.isVisible());
+    assert.equal(await libraryHeading.getAttribute("tabindex"), "-1");
+  }
+  await chooser.click();
+  await assertLibraryFocused();
+  await page.setViewportSize({ width: 390, height: 850 });
+  await page
+    .locator(".studio .tools")
+    .getByRole("button", { name: "場景與模型庫", exact: true })
+    .click();
+  await tree.waitFor({ state: "hidden" });
+  await chooser.focus();
+  await page.keyboard.press("Enter");
+  await assertLibraryFocused();
+  await page.setViewportSize({ width: 1440, height: 850 });
+  assert.equal(
+    await page.locator(".studio-scene-item").count(),
+    0,
+    "choosing opens the library without adding an asset",
+  );
   assert.equal(calls.length, 0);
   await summary(category).focus();
   await page.keyboard.press("Enter");

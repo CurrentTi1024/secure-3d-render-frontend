@@ -139,6 +139,8 @@ export function Studio({
   onSavedAssembly?: (id: string) => void;
   navigate: (destination: StudioDestination) => void;
 }) {
+  const libraryHeading = useRef<HTMLHeadingElement>(null);
+  const [libraryFocusRequest, requestLibraryFocus] = useState(0);
   const [hideTree, foldTree] = useState(
       () => window.matchMedia("(max-width: 780px)").matches,
     ),
@@ -736,6 +738,20 @@ export function Studio({
     set(future[0]);
     redo(future.slice(1));
   }
+  const handledLibraryFocus = useRef(0);
+  useLayoutEffect(() => {
+    if (
+      hideTree ||
+      preview ||
+      handledLibraryFocus.current === libraryFocusRequest
+    )
+      return;
+    const heading = libraryHeading.current;
+    if (!heading) return;
+    handledLibraryFocus.current = libraryFocusRequest;
+    heading.scrollIntoView({ block: "nearest", inline: "nearest" });
+    heading.focus({ preventScroll: true });
+  }, [hideTree, preview, libraryFocusRequest]);
   useEffect(() => {
     function shortcuts(e: KeyboardEvent) {
       if (
@@ -1014,7 +1030,11 @@ export function Studio({
         {!single && (
           <>
             <div className="studio-library-head">
-              <h3>
+              <h3
+                ref={libraryHeading}
+                id="studio-library-heading"
+                tabIndex={-1}
+              >
                 <Boxes aria-hidden="true" />
                 {t("模型庫")}
               </h3>
@@ -1150,10 +1170,12 @@ export function Studio({
               onClick={() => {
                 setPreview(false);
                 foldTree(false);
+                requestLibraryFocus((request) => request + 1);
               }}
               className="primary"
+              aria-controls="studio-library-heading"
             >
-              {t("從模型庫加入")}
+              {t("選擇模型")}
             </button>
             <button
               onClick={() => {
