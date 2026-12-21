@@ -15,7 +15,7 @@ const { pathToFileURL } = require("node:url");
       pathToFileURL(resolve(__dirname, "../../prototypes/prototype-v2.html"))
         .href + "?demo=1",
     );
-    await page.evaluate(() => seekWorkshop(8));
+    await page.evaluate(() => seekWorkshop(11));
     const canvas = page.frameLocator("#studio").locator("#view");
     await canvas.waitFor();
     const bounds = await canvas.boundingBox();

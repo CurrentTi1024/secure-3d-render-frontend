@@ -41,7 +41,7 @@ const { resolve } = require("node:path");
     assert.equal(await rgb(arm), "rgb(255, 255, 255)");
     assert.equal(await robot.locator('[aria-pressed="true"]').count(), 1);
     const trackColor = await rgb(robot);
-    await page.evaluate(() => seekWorkshop(15));
+    await page.evaluate(() => seekWorkshop(17));
     await page.evaluate(() => {
       history.replaceState(null, "", location.pathname + location.search);
       models(1);
@@ -61,7 +61,7 @@ const { resolve } = require("node:path");
     const cellBase = await rgb(cell);
     await cell.hover();
     assert.notEqual(await rgb(cell), cellBase);
-    await page.evaluate(() => seekWorkshop(8));
+    await page.evaluate(() => seekWorkshop(11));
     const frame = page.frameLocator("#studio"),
       selected = frame.locator("#list .item.on"),
       other = frame.locator("#list .item:not(.on)").first();

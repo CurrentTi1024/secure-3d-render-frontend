@@ -48,6 +48,8 @@ npm run build
 
 ## 验收
 
+改動頁面或操作示範前，先依 [工作台介面交付檢查](docs/ui-acceptance.md) 對照既有畫面，並驗證空態、操作回饋與桌面／窄螢幕。
+
 ```powershell
 npm run check
 npm run build

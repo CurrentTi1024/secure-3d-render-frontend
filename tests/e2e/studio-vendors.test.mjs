@@ -113,6 +113,27 @@ try {
     .locator(".studio-empty")
     .getByRole("button", { name: "選擇模型", exact: true });
   const libraryHeading = tree.locator(".studio-library-head h3");
+  const guide = tree.locator("#studio-library-guide");
+  async function assertGuideVisible() {
+    await guide.waitFor();
+    assert.deepEqual(await guide.getByRole("listitem").allTextContents(), [
+      "選擇模型",
+      "預覽",
+      "加入組裝",
+    ]);
+    assert.equal(
+      await libraryHeading.getAttribute("aria-describedby"),
+      "studio-library-guide",
+    );
+    const bounds = await tree.boundingBox(),
+      cue = await guide.boundingBox();
+    assert.ok(
+      cue.x >= bounds.x &&
+        cue.x + cue.width <= bounds.x + bounds.width &&
+        cue.y >= bounds.y &&
+        cue.y + cue.height <= bounds.y + bounds.height,
+    );
+  }
   async function assertLibraryFocused() {
     await page.waitForFunction(() =>
       document.activeElement?.matches(".studio-library-head h3"),
@@ -122,15 +143,26 @@ try {
   }
   await chooser.click();
   await assertLibraryFocused();
+  await assertGuideVisible();
+  await page.keyboard.press("Escape");
+  await guide.waitFor({ state: "detached" });
+  await chooser.click();
+  await assertGuideVisible();
   await page.setViewportSize({ width: 390, height: 850 });
   await page
     .locator(".studio .tools")
     .getByRole("button", { name: "場景與模型庫", exact: true })
     .click();
   await tree.waitFor({ state: "hidden" });
+  await guide.waitFor({ state: "detached" });
   await chooser.focus();
   await page.keyboard.press("Enter");
   await assertLibraryFocused();
+  await assertGuideVisible();
+  const guideSearch = tree.locator("input:not([type=file])");
+  await guideSearch.fill("Panda");
+  await guide.waitFor({ state: "detached" });
+  await guideSearch.fill("");
   await page.setViewportSize({ width: 1440, height: 850 });
   assert.equal(
     await page.locator(".studio-scene-item").count(),
@@ -215,7 +247,10 @@ try {
     document.documentElement.dir = "ltr";
   });
   await page.setViewportSize({ width: 1440, height: 850 });
+  await chooser.click();
+  await assertGuideVisible();
   await kuka.getByRole("button", { name: "KUKA LWR 1", exact: true }).click();
+  await guide.waitFor({ state: "detached" });
   await page
     .locator("#studio-catalog-preview")
     .getByRole("heading", { name: "KUKA LWR 1", exact: true })

@@ -26,7 +26,7 @@
     await p.waitForFunction(
       () => playback.done || playback.error,
       {},
-      { timeout: 110000 },
+      { timeout: 300000 },
     );
     assert.deepEqual(
       await p.evaluate(() => ({
@@ -34,7 +34,7 @@
         count: playback.completed,
         caption: playback.caption,
       })),
-      { done: true, count: 15, caption: "已儲存「12 吋晶圓自動上料工作站」" },
+      { done: true, count: 17, caption: "已儲存「12 吋晶圓自動上料工作站」" },
     );
     assert.equal(
       await p.locator(".registrationSelection h3").textContent(),
@@ -57,7 +57,7 @@
       await p.locator(".registrationSelection h3").textContent(),
       "ASSEMBLY-12 吋晶圓自動上料工作站",
     );
-    for (const step of [8, 11, 12]) {
+    for (const step of [11, 13, 14]) {
       await p.evaluate((n) => seekWorkshop(n), step);
       const data = await p
         .frameLocator("#studio")
@@ -81,10 +81,10 @@
         (data.seen[gripper.id] ?? 0) > 100,
         "separate or mounted gripper must be visible",
       );
-      if (step > 8) assert.equal(gripper.mount.id, arm.id);
+      if (step > 11) assert.equal(gripper.mount.id, arm.id);
     }
     console.log(
-      "PASS all 15 animated beats, previous returns to editor, next returns to registration",
+      "PASS all 17 animated beats, previous returns to editor, next returns to registration",
     );
   } finally {
     await b.close();

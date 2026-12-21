@@ -26,6 +26,7 @@
     });
     await page.goto(url);
     await page.evaluate(() => seekWorkshop(3));
+    await page.getByRole("button", { name: "儲存並校正", exact: true }).click();
     const studio = page.frameLocator("#studio"),
       x = studio.getByRole("spinbutton", { name: "尺寸X", exact: true }),
       units = studio.getByRole("combobox", { name: "尺寸單位", exact: true });
@@ -74,7 +75,7 @@
       ),
       63.5,
     );
-    await page.evaluate(() => seekWorkshop(8));
+    await page.evaluate(() => seekWorkshop(11));
     await page.evaluate(() => {
       for (let i = 0; i < 17; i++) {
         db.assets.push(["載入測試單體 " + i, "box"]);
@@ -252,6 +253,9 @@
       fullPage: true,
     });
     await phone.evaluate(() => seekWorkshop(3));
+    await phone
+      .getByRole("button", { name: "儲存並校正", exact: true })
+      .click();
     await phone
       .frameLocator("#studio")
       .getByRole("combobox", { name: "尺寸單位" })

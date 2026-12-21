@@ -1145,3 +1145,27 @@
   outline-offset: 3px;
   border-radius: 4px;
 }
+
+.studio .tree[data-library-guiding] .studio-library-head {
+  background: #eaf4ff;
+}
+.studio-library-guide {
+  margin: 0 0 8px;
+  padding: 9px 8px;
+  padding-inline-start: 31px;
+  display: grid;
+  gap: 3px;
+  border: 1px solid #b9d8f7;
+  border-radius: 9px;
+  background: #eaf4ff;
+  color: #164975;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.studio-library-guide > li {
+  padding-inline-start: 3px;
+  overflow-wrap: anywhere;
+}
+.studio-library-guide > li::marker {
+  font-weight: 700;
+}

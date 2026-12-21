@@ -1,64 +1,120 @@
+.workshop .library-admin-heading {
+  align-items: flex-start;
+}
+.workshop .library-admin-heading > div {
+  min-width: 0;
+}
+.workshop .library-admin-heading h1,
+.workshop .library-admin-heading p {
+  overflow-wrap: anywhere;
+}
+/* The heading receives focus only when this route opens, not as a tab stop. */
+.workshop .library-admin-heading h1[tabindex="-1"]:focus {
+  outline: none;
+}
+.workshop .library-admin-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+[dir="rtl"] .library-admin-back svg {
+  transform: scaleX(-1);
+}
 .workshop .library-admin-form {
+  display: grid;
+  gap: 20px;
+  width: 100%;
   box-sizing: border-box;
-  width: min(680px, 100%);
+}
+.workshop .library-admin-details {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: clamp(16px, 2vw, 28px);
 }
 .workshop .library-admin-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  align-items: start;
+  gap: 16px;
+}
+.workshop .library-admin-fields label,
+.workshop .library-admin-attachment > strong {
+  color: #263951;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .workshop .library-admin-fields label {
   display: grid;
   gap: 6px;
   min-width: 0;
-  color: #263951;
-  font-size: 13px;
-  font-weight: 600;
 }
-.workshop .library-admin-fields input,
-.workshop .library-admin-fields select {
+.workshop .library-admin-fields label small {
+  color: #52647a;
+  font-weight: 400;
+  margin-inline-start: 4px;
+}
+.workshop .library-admin-fields input {
   width: 100%;
   box-sizing: border-box;
   min-width: 0;
   min-height: 40px;
   background: #fff;
-}
-.workshop .library-admin-fields input[type="file"] {
-  font: inherit;
-}
-.workshop .library-admin-fields .library-admin-file {
-  grid-column: 1 / -1;
-}
-.workshop .library-admin-file small {
   font-weight: 400;
+}
+.workshop .library-admin-attachment {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.workshop .library-admin-file-zone {
+  grid-template-columns: 38px minmax(0, 1fr);
+  align-content: center;
+  min-block-size: 105px;
+}
+.workshop .library-admin-file-zone > button {
+  grid-column: 2;
+  justify-self: start;
 }
 .workshop .library-admin-offline {
   display: block;
-  margin: 0 0 14px;
-  padding: 10px;
+  margin: 0;
+  padding: 10px 12px;
   border: 1px solid #dce5ef;
   border-radius: 8px;
   background: #f4f7fc;
+  color: #465e78;
+  font-size: 13px;
+}
+.workshop .library-admin-form > [role="alert"] {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 .workshop .library-admin-actions {
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 18px;
+  padding-block-start: 16px;
+  border-block-start: 1px solid #e7edf5;
 }
-.workshop .library-admin-actions button {
+.workshop .library-admin-actions button,
+.workshop .library-admin-file-zone > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   min-height: 40px;
+  max-width: 100%;
   padding: 7px 12px;
   border: 1px solid #dce5ef;
   border-radius: 8px;
   background: #fff;
   color: #263951;
   font: inherit;
+  overflow-wrap: anywhere;
 }
 .workshop .library-admin-actions button.primary {
   border-color: #1259ba;
@@ -68,7 +124,9 @@
 .workshop .library-admin-actions button.primary:hover:not(:disabled) {
   background: #0e4c9f;
 }
-.workshop .library-admin-actions button:focus-visible {
+.workshop
+  :is(.library-admin-actions, .library-admin-file-zone)
+  button:focus-visible {
   outline: 2px solid #1259ba;
   outline-offset: 2px;
 }
@@ -76,14 +134,25 @@
   opacity: 0.55;
   cursor: default;
 }
+@media (max-width: 980px) {
+  .workshop .library-admin-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (max-width: 620px) {
   .workshop .library-admin-fields {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .workshop .library-admin-heading > .library-admin-back {
+    order: -1;
   }
 }
 @media (pointer: coarse) {
+  .workshop .library-admin-heading > .library-admin-back,
   .workshop .library-admin-actions button,
-  .workshop .library-admin-fields :is(input, select) {
+  .workshop .library-admin-file-zone > button,
+  .workshop .library-admin-fields input {
     min-height: 44px;
   }
 }

@@ -45,7 +45,7 @@ const hold = new Promise((done) => {
 });
 const page = await browser.newPage({ viewport: { width: 1440, height: 980 } });
 page.setDefaultTimeout(7000);
-await page.route("**/api/**", async (route) => {
+const apiFixture = async (route) => {
   const req = route.request();
   const url = new URL(req.url());
   const endpoint = url.pathname.slice(5);
@@ -157,7 +157,8 @@ await page.route("**/api/**", async (route) => {
   if (endpoint.startsWith("thumb/"))
     return route.fulfill({ contentType: "image/png", body: png });
   return reply({ items: [], total: 0, revision });
-});
+};
+await page.route("**/api/**", apiFixture);
 const button = (scope, name) =>
   scope.getByRole("button", { name, exact: true });
 const choose = (field) =>
@@ -166,8 +167,46 @@ try {
   await page.goto(origin + "?lang=zh-TW");
   const nav = page.getByRole("navigation");
   await button(nav, "Robot Library").click();
+  const libraryTitle = page.getByRole("heading", {
+    name: "Robot Library",
+    exact: true,
+  });
+  const libraryBox = await libraryTitle.boundingBox();
+  const size = await libraryTitle.evaluate(
+    (element) => getComputedStyle(element).fontSize,
+  );
+  await page.screenshot({ path: path.join(shots, "library-desktop.png") });
   await button(page, libTitle).click();
-  const form = page.locator(".library-admin-form");
+  await page.waitForURL(/library\/upload/u);
+  const form = page.getByRole("form", { name: libTitle });
+  const heading = page.getByRole("heading", { name: libTitle, exact: true });
+  await heading.waitFor();
+  const headingBox = await heading.boundingBox();
+  assert.equal(headingBox.x, libraryBox.x);
+  assert.equal(headingBox.y, libraryBox.y);
+  assert.equal(
+    await heading.evaluate((element) => getComputedStyle(element).fontSize),
+    size,
+  );
+  const formBox = await form.boundingBox();
+  const fields = await form.locator(".library-admin-fields").boundingBox();
+  const attachment = await form
+    .locator(".library-admin-attachment")
+    .boundingBox();
+  assert.ok(
+    formBox.width > 1000 && attachment.x >= fields.x + fields.width + 12,
+  );
+  const back = button(page, "返回 Robot Library");
+  await back.press("Enter");
+  await page.waitForURL(/library(?:\?|$)/u);
+  assert.equal(
+    await button(page, libTitle).evaluate(
+      (node) => node === document.activeElement,
+    ),
+    true,
+  );
+  await button(page, libTitle).click();
+  await form.waitFor();
   const vendor = choose("廠商"),
     category = choose("模型類型");
   await vendor.fill("Old delayed");
@@ -196,7 +235,8 @@ try {
       r.request().method() === "POST" &&
       r.request().postDataJSON()?.kind === "vendor",
   );
-  await button(form, "新增 華東 Robotics").click();
+  await form.getByText("沒有符合的選項", { exact: true }).waitFor();
+  await button(form, "新增 華東 Robotics").press("Enter");
   assert.equal((await (await addedVendor).json()).code, 0);
   assert.equal(await vendor.inputValue(), "華東 Robotics");
   await category.fill("晶圓校準治具");
@@ -206,6 +246,7 @@ try {
       r.request().method() === "POST" &&
       r.request().postDataJSON()?.kind === "category",
   );
+  await form.getByText("沒有符合的選項", { exact: true }).waitFor();
   await button(form, "新增 晶圓校準治具").click();
   assert.equal((await (await addedCategory).json()).code, 0);
   assert.equal(await category.inputValue(), "晶圓校準治具");
@@ -215,11 +256,49 @@ try {
   ]);
   await form.getByLabel("模型名稱").fill("Synthetic calibration.urdf");
   await form.getByLabel("參考連結").fill("https://example.com/spec");
-  await form.getByLabel("模型檔案").setInputFiles({
+  async function drop(zone, names) {
+    await zone.evaluate((target, files) => {
+      const dataTransfer = new DataTransfer();
+      files.forEach((name) =>
+        dataTransfer.items.add(new File(["robot"], name)),
+      );
+      target.dispatchEvent(
+        new DragEvent("dragover", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer,
+        }),
+      );
+      target.dispatchEvent(
+        new DragEvent("drop", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer,
+        }),
+      );
+    }, names);
+  }
+  const zone = form.locator(".library-admin-file-zone");
+  await drop(zone, ["one.urdf", "two.urdf"]);
+  await form
+    .getByRole("alert")
+    .filter({ hasText: "每次只匯入一個檔案" })
+    .waitFor();
+  assert.equal(await button(form, libTitle).isEnabled(), false);
+  assert.equal(await zone.getAttribute("data-drag-over"), null);
+  await drop(zone, ["preview.7z"]);
+  await zone.getByText("preview.7z", { exact: true }).waitFor();
+  assert.equal(await button(form, libTitle).isEnabled(), true);
+  const pick = page.waitForEvent("filechooser");
+  await button(form, "更換檔案").press("Enter");
+  await (
+    await pick
+  ).setFiles({
     name: "fixture.urdf",
     mimeType: "application/xml",
     buffer: Buffer.from(fileText),
   });
+  await zone.getByText("fixture.urdf", { exact: true }).waitFor();
   await page.screenshot({ path: path.join(shots, "admin-form.png") });
   await button(form, libTitle).click();
   await form
@@ -295,6 +374,56 @@ try {
     path: path.join(shots, "editor-custom-category.png"),
   });
 
+  for (const [locale, width] of [
+    ["fr-FR", 390],
+    ["ar-SA", 360],
+  ]) {
+    const mobile = await browser.newPage({
+      viewport: { width, height: 850 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    await mobile.route("**/api/**", apiFixture);
+    await mobile.goto(origin + "library/upload?lang=" + locale);
+    const phoneForm = mobile.locator(".library-admin-form");
+    await phoneForm.waitFor();
+    assert.equal(
+      await mobile.locator("html").getAttribute("dir"),
+      locale === "ar-SA" ? "rtl" : "ltr",
+    );
+    const longName = "fixture_" + "LongUnbrokenFilename".repeat(7) + ".zip";
+    await drop(phoneForm.locator(".library-admin-file-zone"), [longName]);
+    const filename = phoneForm.getByText(longName, { exact: true });
+    await filename.waitFor();
+    assert.equal(await filename.getAttribute("title"), longName);
+    const boxes = await phoneForm.evaluate((form) => {
+      const rect = (q) =>
+        form.querySelector(q).getBoundingClientRect().toJSON();
+      const surface = form.getBoundingClientRect().toJSON();
+      const file = form.querySelector(".model-import-zone-copy strong");
+      return {
+        surface,
+        fields: rect(".library-admin-fields"),
+        dropZone: rect(".library-admin-file-zone"),
+        upload: rect("button[type=submit]"),
+        fileWraps:
+          file.clientWidth >= file.scrollWidth && file.clientHeight > 30,
+        documentFits: document.documentElement.scrollWidth <= innerWidth,
+      };
+    });
+    assert.ok(boxes.fields.bottom < boxes.dropZone.y);
+    assert.ok(boxes.dropZone.bottom < boxes.upload.y);
+    assert.ok(boxes.surface.x >= 0 && boxes.surface.right <= width + 1);
+    assert.ok(
+      boxes.fileWraps && boxes.documentFits && boxes.upload.height >= 44,
+    );
+    await mobile.screenshot({
+      path: path.join(shots, "admin-" + locale + ".png"),
+      fullPage: true,
+    });
+    await mobile.close();
+  }
+
   await button(
     page.getByRole("navigation", { name: "編輯器主選單" }),
     "Robot Library",
@@ -319,6 +448,9 @@ try {
       stableMultipartReplay: true,
       categoriesVisible: true,
       revokedBeforeWrite: true,
+      samePageAlignment: true,
+      keyboardReplacementAndDrop: true,
+      mobileFrenchAndRTL: true,
     }),
   );
 } finally {

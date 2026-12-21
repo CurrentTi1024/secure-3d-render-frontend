@@ -140,6 +140,7 @@ export function Studio({
   navigate: (destination: StudioDestination) => void;
 }) {
   const libraryHeading = useRef<HTMLHeadingElement>(null);
+  const [libraryGuide, showLibraryGuide] = useState(false);
   const [libraryFocusRequest, requestLibraryFocus] = useState(0);
   const [hideTree, foldTree] = useState(
       () => window.matchMedia("(max-width: 780px)").matches,
@@ -297,6 +298,7 @@ export function Studio({
     item: Pick<Asset, "id" | "name">,
     trigger?: HTMLButtonElement,
   ) {
+    showLibraryGuide(false);
     const seq = ++detailSeq.current;
     const state = { id: item.id, name: modelDisplayName(item.name) };
     if (trigger) previewButton.current = trigger;
@@ -393,7 +395,8 @@ export function Studio({
         !mount &&
         instanceName === undefined
       ) {
-        if (detail) closeModelPreview(true);
+        if (libraryGuide) showLibraryGuide(false);
+        else if (detail) closeModelPreview(true);
         else if (preview) setPreview(false);
         else if (full) expand(false);
         else if (!single) select("");
@@ -405,7 +408,17 @@ export function Studio({
       window.removeEventListener("beforeunload", warn);
       window.removeEventListener("keydown", escape);
     };
-  }, [dirty, detail, full, preview, saveAs, instanceName, importOpen, mount]);
+  }, [
+    dirty,
+    detail,
+    full,
+    preview,
+    saveAs,
+    instanceName,
+    importOpen,
+    mount,
+    libraryGuide,
+  ]);
   function draw(hits: number[][] = []) {
     const frameSeq = ++seq.current;
     const epoch = measurementEpoch.current;
@@ -740,16 +753,24 @@ export function Studio({
   }
   const handledLibraryFocus = useRef(0);
   useLayoutEffect(() => {
-    if (
-      hideTree ||
-      preview ||
-      handledLibraryFocus.current === libraryFocusRequest
-    )
+    if (hideTree || preview) {
+      showLibraryGuide(false);
       return;
+    }
+    if (handledLibraryFocus.current === libraryFocusRequest) return;
     const heading = libraryHeading.current;
     if (!heading) return;
     handledLibraryFocus.current = libraryFocusRequest;
-    heading.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const tree = heading.closest("fieldset");
+    const guide = document.getElementById("studio-library-guide");
+    if (tree && guide) {
+      const pane = tree.getBoundingClientRect();
+      const top = heading.getBoundingClientRect().top;
+      const bottom = guide.getBoundingClientRect().bottom;
+      if (top < pane.top + 8 || bottom > pane.bottom - 8) {
+        tree.scrollTop += top - pane.top - 8;
+      }
+    }
     heading.focus({ preventScroll: true });
   }, [hideTree, preview, libraryFocusRequest]);
   useEffect(() => {
@@ -1005,6 +1026,7 @@ export function Studio({
         className="tree"
         id="studio-tree"
         hidden={preview || hideTree}
+        data-library-guiding={libraryGuide || undefined}
         aria-label={t("場景與模型庫")}
       >
         <h3>
@@ -1033,21 +1055,40 @@ export function Studio({
               <h3
                 ref={libraryHeading}
                 id="studio-library-heading"
+                aria-describedby={
+                  libraryGuide ? "studio-library-guide" : undefined
+                }
                 tabIndex={-1}
               >
                 <Boxes aria-hidden="true" />
                 {t("模型庫")}
               </h3>
-              <button type="button" onClick={() => setImportOpen(true)}>
+              <button
+                type="button"
+                onClick={() => {
+                  showLibraryGuide(false);
+                  setImportOpen(true);
+                }}
+              >
                 <Upload />
                 {t("匯入並加入")}
               </button>
             </div>
+            {libraryGuide && (
+              <ol id="studio-library-guide" className="studio-library-guide">
+                <li>{t("選擇模型")}</li>
+                <li>{t("預覽")}</li>
+                <li>{t("加入組裝")}</li>
+              </ol>
+            )}
             <input
               aria-label={t("搜索單體、組裝或機器人")}
               placeholder={t("搜索單體、組裝或機器人")}
               value={query}
-              onChange={(e) => search(e.target.value)}
+              onChange={(e) => {
+                showLibraryGuide(false);
+                search(e.target.value);
+              }}
             />
 
             {sceneCatalogScopes.map(([scope, label]) => {
@@ -1170,6 +1211,7 @@ export function Studio({
               onClick={() => {
                 setPreview(false);
                 foldTree(false);
+                showLibraryGuide(true);
                 requestLibraryFocus((request) => request + 1);
               }}
               className="primary"
@@ -1181,6 +1223,7 @@ export function Studio({
               onClick={() => {
                 setPreview(false);
                 foldTree(false);
+                showLibraryGuide(false);
                 setImportOpen(true);
               }}
             >

@@ -1,5 +1,5 @@
-import { Upload } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, FileBox, Upload } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { t } from "../../i18n/locale";
 import { WorkshopApiError } from "../../shared/request";
 import { uid } from "../../shared/workshop-flow";
@@ -22,6 +22,8 @@ import { LibraryTaxonomyPicker } from "./LibraryTaxonomyPicker";
 import { libraryCategoryLabel } from "./library-category-labels";
 import { vendorLabels } from "./vendor-labels";
 import { libraryReferenceLabels, safeReferenceUrl } from "./library-reference";
+import { libraryAdminLayoutLabels } from "./library-admin-layout-labels";
+import "../../styles/model-import.css";
 import "./library-admin.css";
 
 export function LibraryAdminUpload({
@@ -36,12 +38,18 @@ export function LibraryAdminUpload({
   onAccessLost: () => void;
 }) {
   const { title, offline } = libraryAdminLabels();
+  const { description, optional } = libraryAdminLayoutLabels();
+  const formTitle = useId();
+  const formatHint = useId();
+  const optionalTip = useId();
   const [reference, setReference] = useState("");
   const referenceLabels = libraryReferenceLabels();
   const [name, setName] = useState("");
   const [manufacturer, setManufacturer] = useState<TaxonomyOption>();
   const [category, setCategory] = useState<TaxonomyOption>();
   const [file, setFile] = useState<File>();
+  const fileField = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController>();
@@ -100,15 +108,41 @@ export function LibraryAdminUpload({
     return () => request.current?.abort();
   }, []);
 
+  function choose(files: FileList | null) {
+    if (!files?.length || request.current) return;
+    const next = files[0];
+    const issue =
+      files.length > 1
+        ? "每次只匯入一個檔案。URDF 的相依檔案請打包成一個 ZIP 或 7z。"
+        : modelFileIssue(next);
+    setFile(issue ? undefined : next);
+    setError(issue ? t(issue) : "");
+    if (fileField.current) fileField.current.value = "";
+  }
+
   return (
     <>
-      <div className="workshop-page-head">
-        <h1 ref={heading} tabIndex={-1}>
-          {title}
-        </h1>
+      <div className="workshop-page-head model-page-head library-admin-heading">
+        <div>
+          <h1 id={formTitle} ref={heading} tabIndex={-1}>
+            {title}
+          </h1>
+          <p>{description}</p>
+        </div>
+        <button
+          type="button"
+          className="library-admin-back"
+          aria-label={t("返回") + " Robot Library"}
+          onClick={onCancel}
+          disabled={busy}
+        >
+          <ArrowLeft aria-hidden="true" />
+          Robot Library
+        </button>
       </div>
       <form
         className="workspace-panel library-admin-form"
+        aria-labelledby={formTitle}
         aria-busy={busy}
         onSubmit={async (event) => {
           event.preventDefault();
@@ -174,71 +208,117 @@ export function LibraryAdminUpload({
             {offline}
           </p>
         )}
-        <div className="library-admin-fields">
-          <label>
-            {t("模型名稱")}
-            <input
-              maxLength={64}
-              required
+        <div className="library-admin-details">
+          <div className="library-admin-fields">
+            <label>
+              {t("模型名稱")}
+              <input
+                maxLength={64}
+                required
+                disabled={busy}
+                value={name}
+                onChange={(e) => setName(e.currentTarget.value)}
+              />
+            </label>
+            <LibraryTaxonomyPicker
+              label={vendorLabels().label}
+              selected={manufacturer}
+              onSelect={setManufacturer}
+              search={adapter.searchTaxonomy ? vendorSearch : undefined}
+              create={
+                adapter.createTaxonomy
+                  ? (name, signal) => createTaxonomy("vendor", name, signal)
+                  : undefined
+              }
               disabled={busy}
-              value={name}
-              onChange={(e) => setName(e.currentTarget.value)}
             />
-          </label>
-          <LibraryTaxonomyPicker
-            label={vendorLabels().label}
-            selected={manufacturer}
-            onSelect={setManufacturer}
-            search={adapter.searchTaxonomy ? vendorSearch : undefined}
-            create={
-              adapter.createTaxonomy
-                ? (name, signal) => createTaxonomy("vendor", name, signal)
-                : undefined
-            }
-            disabled={busy}
-          />
-          <LibraryTaxonomyPicker
-            label={t("模型類型")}
-            selected={category}
-            onSelect={setCategory}
-            search={adapter.searchTaxonomy ? categorySearch : undefined}
-            create={
-              adapter.createTaxonomy
-                ? (name, signal) => createTaxonomy("category", name, signal)
-                : undefined
-            }
-            disabled={busy}
-          />
-          <label>
-            {referenceLabels.label}
-            <input
-              type="url"
-              maxLength={2048}
-              dir="ltr"
-              placeholder="https://"
+            <LibraryTaxonomyPicker
+              label={t("模型類型")}
+              selected={category}
+              onSelect={setCategory}
+              search={adapter.searchTaxonomy ? categorySearch : undefined}
+              create={
+                adapter.createTaxonomy
+                  ? (name, signal) => createTaxonomy("category", name, signal)
+                  : undefined
+              }
               disabled={busy}
-              value={reference}
-              onChange={(e) => setReference(e.currentTarget.value)}
             />
-          </label>
-          <label className="library-admin-file">
-            {t("模型檔案")}
-            <input
-              type="file"
-              accept={MODEL_FILE_ACCEPT}
-              required
-              disabled={busy}
-              aria-describedby="library-file-size"
-              onChange={(e) => {
-                const next = e.currentTarget.files?.[0];
-                const issue = next ? modelFileIssue(next) : "";
-                setFile(issue ? undefined : next);
-                setError(issue ? t(issue) : "");
-                if (issue) e.currentTarget.value = "";
+            <label>
+              <span>
+                {referenceLabels.label}{" "}
+                <small id={optionalTip}>{optional}</small>
+              </span>
+              <input
+                aria-label={referenceLabels.label}
+                aria-describedby={optionalTip}
+                type="url"
+                maxLength={2048}
+                dir="ltr"
+                placeholder="https://"
+                disabled={busy}
+                value={reference}
+                onChange={(e) => setReference(e.currentTarget.value)}
+              />
+            </label>
+          </div>
+          <div className="library-admin-attachment">
+            <strong>{t("模型檔案")}</strong>
+            <div
+              className="model-import-zone library-admin-file-zone"
+              data-drag-over={dragging || undefined}
+              onDragOver={(event) => {
+                if (!Array.from(event.dataTransfer.types).includes("Files"))
+                  return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = busy ? "none" : "copy";
+                if (!busy) setDragging(true);
               }}
-            />
-            <small id="library-file-size">{t(MODEL_FILE_FORMATS)}</small>
-          </label>
+              onDragLeave={(event) => {
+                if (
+                  !(event.relatedTarget instanceof Node) ||
+                  !event.currentTarget.contains(event.relatedTarget)
+                )
+                  setDragging(false);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                setDragging(false);
+                choose(event.dataTransfer.files);
+              }}
+            >
+              <span className="model-import-icon">
+                {file ? (
+                  <FileBox aria-hidden="true" />
+                ) : (
+                  <Upload aria-hidden="true" />
+                )}
+              </span>
+              <div className="model-import-zone-copy">
+                <strong dir="auto" title={file?.name}>
+                  {file?.name ?? t("拖入一個模型檔案")}
+                </strong>
+                <small id={formatHint}>{t(MODEL_FILE_FORMATS)}</small>
+              </div>
+              <input
+                ref={fileField}
+                hidden
+                type="file"
+                accept={MODEL_FILE_ACCEPT}
+                disabled={busy}
+                aria-label={t("模型檔案")}
+                onChange={(event) => choose(event.currentTarget.files)}
+              />
+              <button
+                type="button"
+                aria-describedby={formatHint}
+                disabled={busy}
+                onClick={() => fileField.current?.click()}
+              >
+                {file ? t("更換檔案") : t("選擇檔案")}
+              </button>
+            </div>
+          </div>
         </div>
         {error && (
           <p className="model-import-error" role="alert">

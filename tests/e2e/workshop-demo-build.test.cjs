@@ -80,7 +80,6 @@ async function stageAlignment(browser) {
           "Off-center step at " + viewport.width + "px: " + offset + "px",
         );
       await button(page, "開始組裝").click();
-      await button(page, "新增場景").click();
       const editor = page.frameLocator("#studio");
       await editor.locator("#emptyImport").click();
       const dialog = page.getByRole("dialog");
@@ -113,6 +112,16 @@ async function fullPlayback(browser, channel) {
   try {
     await page.evaluate(() => {
       window.demoStageTiming = {};
+      window.demoViewed = {};
+      new MutationObserver(() => {
+        const label = document.querySelector(".viewHero img")?.alt;
+        const result = db.jobs[job]?.[0];
+        if (label && result)
+          (window.demoViewed[result] ??= new Set()).add(label);
+      }).observe(document.querySelector("dialog"), {
+        childList: true,
+        subtree: true,
+      });
       window.captureWorkshopState = (index) => {
         window.demoStageTiming[index] = performance.now();
       };
@@ -141,12 +150,12 @@ async function fullPlayback(browser, channel) {
       await page.evaluate(() => playback.caption),
     );
     const pacing = await page.evaluate(() => ({
-      holds: [1, 5, 8, 15].map(demoStageHold),
+      holds: [1, 5, 8, 17].map(demoStageHold),
       times: Object.values(window.demoStageTiming),
     }));
-    assert.equal(pacing.times.length, 15);
+    assert.equal(pacing.times.length, 17);
     assert.deepEqual(pacing.holds, [400, 1000, 1800, 1800]);
-    assert.ok(pacing.times[14] > pacing.times[13]);
+    assert.ok(pacing.times[16] > pacing.times[15]);
     await heading(page, "Robotic Workshop 複賽報名").waitFor();
     assert.equal(await page.locator("#studio").count(), 0);
     await page
@@ -159,13 +168,30 @@ async function fullPlayback(browser, channel) {
 
     const saved = await page.evaluate(() => ({
       jobs: db.jobs.filter((j) => j[2] === "已儲存").length,
+      rejected: db.jobs.filter((j) => j[2] === "已捨棄").length,
+      rejectedInLibrary: db.assets.some((a) => a[0].includes("初稿")),
+      viewed: Object.values(window.demoViewed).map((views) => [...views]),
       stages: playback.completed,
       ready: db.files.some(
         (f) =>
           f.name === "ASSEMBLY-12 吋晶圓自動上料工作站" && f.nodes.length === 3,
       ),
     }));
-    assert.deepEqual(saved, { jobs: 2, stages: 15, ready: true });
+    assert.deepEqual(saved, {
+      jobs: 2,
+      rejected: 1,
+      rejectedInLibrary: false,
+      viewed: Array.from({ length: 3 }, () => [
+        "正面",
+        "背面",
+        "左側",
+        "右側",
+        "頂部",
+        "底部",
+      ]),
+      stages: 17,
+      ready: true,
+    });
 
     assert.match(
       await page.locator(".registration-preview").textContent(),
@@ -174,7 +200,7 @@ async function fullPlayback(browser, channel) {
     assert.equal(await page.locator("a[download]").count(), 0);
     checkIsolation();
     console.log(
-      `D1 ${channel}: visible cursor, 15 live stages, 2 saved jobs, 3-part assembly on registration preview, isolated.`,
+      `D1 ${channel}: visible cursor, 17 stages, three complete six-view reviews, 1 rejected and 2 saved jobs, 3-part assembly on registration preview, isolated.`,
     );
   } finally {
     await context.close();
@@ -211,7 +237,23 @@ async function controls(browser, channel) {
     await step("ArrowLeft", 0);
     await heading(page, "建立你的 3D 工作站").waitFor();
     assert.equal(await page.evaluate(() => db.jobs.length), 0);
-    for (let n = 1; n <= 15; n++) await step("ArrowRight", n);
+    const modelCount = () =>
+      page
+        .frameLocator("#studio")
+        .locator("#view")
+        .evaluate(() => window.demoRead().nodes.length);
+    for (let n = 1; n <= 17; n++) {
+      await step("ArrowRight", n);
+      if (n === 3 || n === 7) {
+        assert.equal(await page.locator(".resultView").count(), 6);
+        assert.equal(await page.evaluate(() => db.jobs[job][2]), "待入庫");
+      }
+      if (n === 6) {
+        assert.equal(await page.evaluate(() => db.jobs[0][2]), "已捨棄");
+      }
+      if (n === 9 || n === 10 || n === 11)
+        assert.equal(await modelCount(), { 9: 0, 10: 2, 11: 3 }[n]);
+    }
     await heading(page, "Robotic Workshop 複賽報名").waitFor();
     assert.equal(
       await page.evaluate(() =>
@@ -219,12 +261,12 @@ async function controls(browser, channel) {
       ),
       "上一步",
     );
-    await step("ArrowLeft", 14);
+    await step("ArrowLeft", 16);
     await page.frameLocator("#studio").locator("canvas").waitFor();
-    await step("ArrowRight", 15);
+    await step("ArrowRight", 17);
     await heading(page, "Robotic Workshop 複賽報名").waitFor();
     assert.equal(await page.locator("#frameViewer").count(), 0);
-    await step("ArrowLeft", 14);
+    await step("ArrowLeft", 16);
     await button(page, "播放").click();
     await page.waitForFunction(() => playback.done || playback.error);
     assert.equal(await page.evaluate(() => playback.done), true);
@@ -247,7 +289,7 @@ async function controls(browser, channel) {
     assert.equal(await page.locator("a[download]").count(), 0);
     checkIsolation();
     console.log(
-      `D2 ${channel}: manual playback, keyboard scrubbing through all live screens, studio restored at 14, page click while paused, isolated.`,
+      `D2 ${channel}: manual playback, keyboard scrubbing through all live screens, studio restored at 16, page click while paused, isolated.`,
     );
   } finally {
     await context.close();
