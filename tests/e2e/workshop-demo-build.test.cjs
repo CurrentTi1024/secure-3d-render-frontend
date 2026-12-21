@@ -150,12 +150,12 @@ async function fullPlayback(browser, channel) {
       await page.evaluate(() => playback.caption),
     );
     const pacing = await page.evaluate(() => ({
-      holds: [1, 5, 8, 17].map(demoStageHold),
+      holds: [1, 5, 8, 16].map(demoStageHold),
       times: Object.values(window.demoStageTiming),
     }));
-    assert.equal(pacing.times.length, 17);
+    assert.equal(pacing.times.length, 16);
     assert.deepEqual(pacing.holds, [400, 1000, 1800, 1800]);
-    assert.ok(pacing.times[16] > pacing.times[15]);
+    assert.ok(pacing.times[15] > pacing.times[14]);
     await heading(page, "Robotic Workshop 複賽報名").waitFor();
     assert.equal(await page.locator("#studio").count(), 0);
     await page
@@ -169,7 +169,7 @@ async function fullPlayback(browser, channel) {
     const saved = await page.evaluate(() => ({
       jobs: db.jobs.filter((j) => j[2] === "已儲存").length,
       rejected: db.jobs.filter((j) => j[2] === "已捨棄").length,
-      rejectedInLibrary: db.assets.some((a) => a[0].includes("初稿")),
+      textJobs: db.jobs.filter((j) => j[1] === "文字").length,
       viewed: Object.values(window.demoViewed).map((views) => [...views]),
       stages: playback.completed,
       ready: db.files.some(
@@ -179,9 +179,9 @@ async function fullPlayback(browser, channel) {
     }));
     assert.deepEqual(saved, {
       jobs: 2,
-      rejected: 1,
-      rejectedInLibrary: false,
-      viewed: Array.from({ length: 3 }, () => [
+      rejected: 0,
+      textJobs: 1,
+      viewed: Array.from({ length: 2 }, () => [
         "正面",
         "背面",
         "左側",
@@ -189,7 +189,7 @@ async function fullPlayback(browser, channel) {
         "頂部",
         "底部",
       ]),
-      stages: 17,
+      stages: 16,
       ready: true,
     });
 
@@ -200,8 +200,33 @@ async function fullPlayback(browser, channel) {
     assert.equal(await page.locator("a[download]").count(), 0);
     checkIsolation();
     console.log(
-      `D1 ${channel}: visible cursor, 17 stages, three complete six-view reviews, 1 rejected and 2 saved jobs, 3-part assembly on registration preview, isolated.`,
+      `D1 ${channel}: visible cursor, 16 stages, two complete six-view reviews, one text generation and 2 saved jobs, 3-part assembly on registration preview, isolated.`,
     );
+  } finally {
+    await context.close();
+  }
+}
+
+async function rejectWithoutRedo(browser) {
+  const { context, page, checkIsolation } = await open(browser);
+  try {
+    for (let n = 1; n <= 3; n++) {
+      await button(page, "下一步").click();
+      await page.waitForFunction(
+        (i) => !playback.seeking && playback.completed === i,
+        n,
+      );
+    }
+    await page.locator("#resultDecision").waitFor();
+    await button(page, "廢棄結果").click();
+    await button(page, "保留結果").click();
+    assert.equal(await page.evaluate(() => db.jobs[job][2]), "待入庫");
+    await button(page, "廢棄結果").click();
+    await button(page, "確認廢棄").click();
+    assert.equal(await page.evaluate(() => db.jobs[job][2]), "已捨棄");
+    assert.equal(await page.evaluate(() => db.assets.length), 0);
+    assert.equal(await page.evaluate(() => db.jobs.length), 1);
+    checkIsolation();
   } finally {
     await context.close();
   }
@@ -228,6 +253,8 @@ async function controls(browser, channel) {
     await step("ArrowRight", 1);
     await heading(page, "用照片或影片做模型").waitFor();
     assert.equal(await page.locator("#frameViewer").count(), 0);
+    assert.equal(await page.locator("#src img, #src video").count(), 0);
+    await page.getByText("還沒選照片或影片", { exact: true }).waitFor();
     assert.equal(
       await page.evaluate(() =>
         document.activeElement.getAttribute("aria-label"),
@@ -242,17 +269,23 @@ async function controls(browser, channel) {
         .frameLocator("#studio")
         .locator("#view")
         .evaluate(() => window.demoRead().nodes.length);
-    for (let n = 1; n <= 17; n++) {
+    for (let n = 1; n <= 16; n++) {
       await step("ArrowRight", n);
-      if (n === 3 || n === 7) {
+      if (n === 3 || n === 6) {
         assert.equal(await page.locator(".resultView").count(), 6);
         assert.equal(await page.evaluate(() => db.jobs[job][2]), "待入庫");
+        await page.locator("#resultDecision").waitFor();
+        assert.match(
+          await page.locator("#resultDecision").textContent(),
+          /符合需求嗎/,
+        );
+        assert.deepEqual(
+          await page.locator(".resultActions button").allTextContents(),
+          ["儲存並校正尺寸", "廢棄結果"],
+        );
       }
-      if (n === 6) {
-        assert.equal(await page.evaluate(() => db.jobs[0][2]), "已捨棄");
-      }
-      if (n === 9 || n === 10 || n === 11)
-        assert.equal(await modelCount(), { 9: 0, 10: 2, 11: 3 }[n]);
+      if (n === 8 || n === 9 || n === 10)
+        assert.equal(await modelCount(), { 8: 0, 9: 2, 10: 3 }[n]);
     }
     await heading(page, "Robotic Workshop 複賽報名").waitFor();
     assert.equal(
@@ -261,12 +294,12 @@ async function controls(browser, channel) {
       ),
       "上一步",
     );
-    await step("ArrowLeft", 16);
+    await step("ArrowLeft", 15);
     await page.frameLocator("#studio").locator("canvas").waitFor();
-    await step("ArrowRight", 17);
+    await step("ArrowRight", 16);
     await heading(page, "Robotic Workshop 複賽報名").waitFor();
     assert.equal(await page.locator("#frameViewer").count(), 0);
-    await step("ArrowLeft", 16);
+    await step("ArrowLeft", 15);
     await button(page, "播放").click();
     await page.waitForFunction(() => playback.done || playback.error);
     assert.equal(await page.evaluate(() => playback.done), true);
@@ -289,7 +322,7 @@ async function controls(browser, channel) {
     assert.equal(await page.locator("a[download]").count(), 0);
     checkIsolation();
     console.log(
-      `D2 ${channel}: manual playback, keyboard scrubbing through all live screens, studio restored at 16, page click while paused, isolated.`,
+      `D2 ${channel}: manual playback, keyboard scrubbing through all live screens, studio restored at 15, page click while paused, isolated.`,
     );
   } finally {
     await context.close();
@@ -317,6 +350,7 @@ async function controls(browser, channel) {
       await stageAlignment(browser);
       await fullPlayback(browser, channel);
       await controls(browser, channel);
+      await rejectWithoutRedo(browser);
     } finally {
       await browser.close();
     }

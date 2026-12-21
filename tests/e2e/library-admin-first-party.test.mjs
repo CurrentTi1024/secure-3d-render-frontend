@@ -199,11 +199,12 @@ try {
   const back = button(page, "返回 Robot Library");
   await back.press("Enter");
   await page.waitForURL(/library(?:\?|$)/u);
-  assert.equal(
-    await button(page, libTitle).evaluate(
-      (node) => node === document.activeElement,
-    ),
-    true,
+  // Focus is restored on the next animation frame, after navigation mounts the list.
+  await page.waitForFunction(
+    (name) =>
+      document.activeElement instanceof HTMLButtonElement &&
+      document.activeElement.textContent.trim() === name,
+    libTitle,
   );
   await button(page, libTitle).click();
   await form.waitFor();
