@@ -22,7 +22,7 @@ jobs:
         shell: bash
         run: |
           executable="$(command -v google-chrome || command -v chromium || true)"
-          if [ -z "$executable" ]; then
+          if [ -z "$executable" ] || ! "$executable" --version >/dev/null 2>&1; then
             mkdir -p "$RUNNER_TEMP/workshop-browser"
             cd "$RUNNER_TEMP/workshop-browser"
             npm install --no-save --no-audit --no-fund @sparticuz/chromium@158.0.1
