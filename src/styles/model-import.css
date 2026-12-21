@@ -2,9 +2,19 @@
 .studio .model-import-modal {
   width: min(510px, calc(100vw - 28px));
   max-width: none;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
 }
 .model-import-modal .detail {
   padding: 22px;
+}
+.model-import-modal .detail > .line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+.model-import-modal .detail h2 {
+  overflow-wrap: anywhere;
 }
 .model-import-form {
   display: grid;
@@ -13,10 +23,11 @@
 }
 .model-import-zone {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) auto;
+  grid-template-columns: 38px minmax(0, 1fr) fit-content(42%);
   align-items: center;
   gap: 10px;
-  padding: 13px;
+  min-height: 82px;
+  padding: 15px 13px;
   border: 1px dashed #b7cbe2;
   border-radius: 11px;
   background: #f5f8fc;
@@ -45,19 +56,32 @@
 }
 .model-import-zone-copy strong {
   font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
 }
 .model-import-zone-copy small,
 .model-import-help {
   color: #465e78;
   font-size: 12px;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .model-import-zone button,
 .model-import-actions button {
   min-height: 38px;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  .model-import-zone {
+    grid-template-columns: 38px minmax(0, 1fr);
+  }
+  .model-import-zone button {
+    grid-column: 2;
+    justify-self: start;
+    max-width: 100%;
+  }
 }
 .model-import-help summary {
   cursor: pointer;

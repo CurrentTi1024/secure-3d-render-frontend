@@ -31,6 +31,7 @@ export function ImportModelDialog({
   const [over, setOver] = useState(false);
   const locked = useRef(false);
   const assemblyTip = useId();
+  const formatTip = useId();
   const fileField = useRef<HTMLInputElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
   const prefix = kind === "assembly" ? "ASSEMBLY-" : "SINGLE-";
@@ -104,7 +105,7 @@ export function ImportModelDialog({
             <strong title={file?.name}>
               {file?.name ?? t("拖入一個模型檔案")}
             </strong>
-            <small>{t(MODEL_FILE_FORMATS)}</small>
+            <small id={formatTip}>{t(MODEL_FILE_FORMATS)}</small>
           </div>
           <input
             ref={fileField}
@@ -117,6 +118,7 @@ export function ImportModelDialog({
           />
           <button
             type="button"
+            aria-describedby={formatTip}
             disabled={busy}
             onClick={() => fileField.current?.click()}
           >

@@ -1,3 +1,4 @@
+import { workshopHref } from "../../shared/workshop-path";
 import { t } from "../../i18n/locale";
 import { useEffect, useState } from "react";
 import type { Asset, Draft, RequestFn } from "../../shared/types";
@@ -77,7 +78,7 @@ export function RegistrationPreview({
       ) : (
         <p>{t("先在 3D 工作臺完成並儲存組裝，再挑選要參賽的版本。")}</p>
       )}
-      <a href={selection ? "?view=workbench&tab=assembly" : "?view=workbench"}>
+      <a href={workshopHref(selection ? "/models/assemblies" : "/")}>
         {selection ? t("返回組裝模型") : t("開啟 3D 建模工作臺")}
       </a>
       <small>{t("這是本機導覽預覽，不會建立報名紀錄。")}</small>

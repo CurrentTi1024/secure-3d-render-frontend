@@ -117,7 +117,7 @@ try {
     .evaluate((el) => el === document.activeElement)
     .then((active) => assert.ok(active));
   assert.equal(await p.getByRole("dialog").count(), 0);
-  assert.match(p.url(), /tab=assembly/);
+  assert.match(p.url(), /\/models\/assemblies/u);
   assert.deepEqual(await geometry(), before);
   const desktopBar = await bar.boundingBox();
   const desktopCard = await card.boundingBox();
@@ -164,7 +164,7 @@ try {
   await capture("02-registration-version.png");
   await p.getByRole("link", { name: "返回組裝模型", exact: true }).click();
   await p.getByRole("radio", { name: "組裝模型", exact: true }).waitFor();
-  assert.match(p.url(), /tab=assembly/);
+  assert.match(p.url(), /\/models\/assemblies/u);
   target.searchParams.set(
     "assemblyVersion",
     String(Number(target.searchParams.get("assemblyVersion")) + 1),

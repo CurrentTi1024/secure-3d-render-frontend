@@ -1,3 +1,4 @@
+import { workshopHref } from "../../shared/workshop-path";
 import { t } from "../../i18n/locale";
 import {
   Box,
@@ -130,7 +131,7 @@ export function Workbench(p: Props) {
         </div>
         <a
           className="workbench-demo-link"
-          href="./workshop-demo.html?demo=1&from=workbench"
+          href={workshopHref("/workshop-demo.html?demo=1&from=workbench")}
         >
           <CirclePlay aria-hidden="true" />
           {t("播放操作示範")}
@@ -251,6 +252,8 @@ export function Workbench(p: Props) {
                 document
                   .querySelector('meta[name="workshop-registration-url"]')
                   ?.getAttribute("content"),
+              undefined,
+              workshopHref("/registration"),
             )}
           >
             <ClipboardCheck aria-hidden="true" />

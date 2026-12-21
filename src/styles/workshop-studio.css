@@ -1072,10 +1072,15 @@
 .studio-frame-visual[data-frame-layer="staged"] {
   visibility: hidden;
 }
+.studio .surface[data-measuring] {
+  cursor: crosshair;
+}
 .studio-measurement-overlay {
   position: absolute;
   inset: 0;
+  z-index: 1;
   pointer-events: none;
+  --measurement-stroke: #0e63ff;
 }
 .studio-measurement-overlay svg {
   position: absolute;
@@ -1084,21 +1089,30 @@
   height: 100%;
 }
 .studio-measurement-overlay line {
-  stroke: #1963ff;
-  stroke-width: 2.5;
+  stroke: var(--measurement-stroke);
+  stroke-width: 2;
   stroke-linecap: round;
+}
+.studio .studio-measurement-overlay i {
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border-color: var(--measurement-stroke);
+  background: #fff;
 }
 .studio-measurement-label {
   position: absolute;
-  transform: translate(-50%, -50%);
-  border: 1px solid #adc8ff;
+  transform: translate(-50%, calc(-100% - 8px));
   border-radius: 6px;
-  padding: 3px 7px;
-  background: #fff;
-  color: #12376f;
-  box-shadow: 0 2px 8px #14336833;
+  padding: 6px 11px;
+  background: #1b57de;
+  color: #fff;
   white-space: nowrap;
-  font-size: 12px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 15px;
   font-variant-numeric: tabular-nums;
+}
+.studio-measurement-label[data-side="below"] {
+  transform: translate(-50%, 8px);
 }

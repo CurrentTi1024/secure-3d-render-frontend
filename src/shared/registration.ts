@@ -4,12 +4,13 @@ export type RegistrationSelection = { id: string; version: number };
 export function registrationDestination(
   route?: string | null,
   selection?: RegistrationSelection,
+  fallback = REGISTRATION_PREVIEW,
 ) {
   const path = route?.trim();
   const href =
     path && /^\/(?!\/)/.test(path) && !/[\\\u0000-\u001f\u007f]/.test(path)
       ? path
-      : REGISTRATION_PREVIEW;
+      : fallback;
   if (!selection) return href;
   const anchor = href.indexOf("#");
   const beforeHash = anchor < 0 ? href : href.slice(0, anchor),

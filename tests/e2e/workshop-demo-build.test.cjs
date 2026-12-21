@@ -48,9 +48,75 @@ async function open(browser) {
   return { context, page, checkIsolation };
 }
 
+async function stageAlignment(browser) {
+  for (const viewport of [
+    { width: 1440, height: 980 },
+    { width: 390, height: 844 },
+  ]) {
+    const context = await browser.newContext({ viewport });
+    try {
+      const page = await context.newPage();
+      await page.goto(demo);
+      await heading(page, "建立你的 3D 工作站").waitFor();
+      const alignment = await page
+        .locator(".stepSequence .stepRow")
+        .evaluateAll(
+          (rows, wide) =>
+            rows.map((row) => {
+              const center = (el) => {
+                const bounds = el.getBoundingClientRect();
+                return bounds.top + bounds.height / 2;
+              };
+              const badge = row.querySelector(".sequenceIndex");
+              const anchor = wide ? row : row.querySelector(".stepCopy");
+              return Math.abs(center(badge) - center(anchor));
+            }),
+          viewport.width > 1000,
+        );
+      assert.equal(alignment.length, 4);
+      for (const offset of alignment)
+        assert.ok(
+          offset <= 1,
+          "Off-center step at " + viewport.width + "px: " + offset + "px",
+        );
+      await button(page, "開始組裝").click();
+      await button(page, "新增場景").click();
+      const editor = page.frameLocator("#studio");
+      await editor.locator("#emptyImport").click();
+      const dialog = page.getByRole("dialog");
+      const hint = dialog.locator("#importFileLabel");
+      assert.match(await hint.textContent(), /最大 32 MiB（7z 請用正式網頁）/);
+      assert.ok(
+        await hint.evaluate((el) => {
+          const drop = el.closest(".importDrop").getBoundingClientRect();
+          const hint = el.getBoundingClientRect();
+          return (
+            el.scrollWidth <= el.clientWidth + 1 &&
+            el.scrollHeight <= el.clientHeight + 1 &&
+            hint.bottom <= drop.bottom - 5
+          );
+        }),
+        "entire drop zone helper should remain visible",
+      );
+      assert.match(
+        await dialog.locator(".fixedName > span").textContent(),
+        /SINGLE-/,
+      );
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 async function fullPlayback(browser, channel) {
   const { context, page, checkIsolation } = await open(browser);
   try {
+    await page.evaluate(() => {
+      window.demoStageTiming = {};
+      window.captureWorkshopState = (index) => {
+        window.demoStageTiming[index] = performance.now();
+      };
+    });
     await button(page, "播放").click();
     await page.waitForFunction(() => {
       const style = getComputedStyle(document.querySelector("#demoCursor"));
@@ -74,6 +140,13 @@ async function fullPlayback(browser, channel) {
       true,
       await page.evaluate(() => playback.caption),
     );
+    const pacing = await page.evaluate(() => ({
+      holds: [1, 5, 8, 15].map(demoStageHold),
+      times: Object.values(window.demoStageTiming),
+    }));
+    assert.equal(pacing.times.length, 15);
+    assert.deepEqual(pacing.holds, [400, 1000, 1800, 1800]);
+    assert.ok(pacing.times[14] > pacing.times[13]);
     await heading(page, "Robotic Workshop 複賽報名").waitFor();
     assert.equal(await page.locator("#studio").count(), 0);
     await page
@@ -193,8 +266,13 @@ async function controls(browser, channel) {
     process.env.WORKSHOP_DEMO_CHANNELS || "chrome,msedge",
   ).split(",");
   for (const channel of channels) {
-    const browser = await chromium.launch({ channel, headless: true });
+    const executablePath = process.env.WORKSHOP_DEMO_EXECUTABLE;
+    const browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : { channel }),
+      headless: true,
+    });
     try {
+      await stageAlignment(browser);
       await fullPlayback(browser, channel);
       await controls(browser, channel);
     } finally {

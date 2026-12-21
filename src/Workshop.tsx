@@ -1,6 +1,12 @@
 import { t } from "./i18n/locale";
 import { LocaleSelect } from "./i18n/LocaleSelect";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useWorkshopCatalog } from "./features/catalog/useWorkshopCatalog";
 import { LibraryCategoryFilter } from "./features/catalog/LibraryCategoryFilter";
 import { libraryCategoryLabel } from "./features/catalog/library-category-labels";
@@ -54,6 +60,12 @@ import {
 } from "./shared/model-names";
 import { ModelNameField } from "./shared/ModelNameField";
 import { registrationDestination } from "./shared/registration";
+import {
+  routePath,
+  type PageTab,
+  type RouteBridge,
+} from "./shared/workshop-route";
+import { workshopHref } from "./shared/workshop-path";
 import { registrationConfirmLabel } from "./features/workbench/registration-copy";
 import { GeneratePage } from "./features/generation/GeneratePage";
 import { Studio } from "./features/editor/Studio";
@@ -63,14 +75,7 @@ import "./styles/workshop.css";
 import "./styles/registration.css";
 import "./styles/workshop-interactions.css";
 
-type Tab =
-  | "home"
-  | "image"
-  | "text"
-  | "tasks"
-  | "single"
-  | "assembly"
-  | "library";
+type Tab = PageTab;
 const statuses: Record<string, string> = {
   pending: t("處理中"),
   queued: t("排隊中"),
@@ -117,14 +122,29 @@ export function Workshop({
   registrationHref,
   libraryAdmin,
   initialTab = "home",
+  routing,
 }: {
   request: RequestFn;
   registrationHref?: string;
   libraryAdmin?: LibraryAdminAdapter;
   initialTab?: "home" | "assembly";
+  routing?: RouteBridge;
 }) {
+  const route = routing?.current;
+  const routeKey = route ? routePath(route) : "";
+  const preparedRoute = useRef("");
+  const retainedEditor = useRef("");
+  const [routeFailure, setRouteFailure] = useState("");
   const [role, setRole] = useState("");
-  const [tab, setTab] = useState<Tab>(initialTab),
+  const [tab, setTab] = useState<Tab>(
+      route?.kind === "page"
+        ? route.tab
+        : route?.kind === "task"
+          ? "tasks"
+          : route?.kind === "admin"
+            ? "library"
+            : initialTab,
+    ),
     [page, turn] = useState(1);
   const [query, search] = useState(""),
     [filter, filterBy] = useState("");
@@ -139,15 +159,19 @@ export function Workshop({
   const [libraryUpload, setLibraryUpload] = useState<LibraryAdminAdapter>();
   const adminCapability = useLibraryAdmin(
     libraryAdmin,
-    tab === "library" && !draft,
+    (tab === "library" || route?.kind === "admin") && !draft,
   );
   const adminUpload =
-    !!libraryUpload && libraryUpload === adminCapability.authorized;
+    !!adminCapability.authorized &&
+    (route
+      ? route.kind === "admin"
+      : libraryUpload === adminCapability.authorized);
   const adminLabels = libraryAdminLabels();
   const libraryUploadButton = useRef<HTMLButtonElement>(null);
   const libraryHeading = useRef<HTMLHeadingElement>(null);
   function leaveLibraryUpload() {
-    setLibraryUpload(undefined);
+    if (routing) go("library", undefined, true);
+    else setLibraryUpload(undefined);
     requestAnimationFrame(() =>
       (libraryUploadButton.current ?? libraryHeading.current)?.focus(),
     );
@@ -179,9 +203,12 @@ export function Workshop({
   const refresh = useCallback(async () => {
     reload((x) => x + 1);
   }, []);
-  const go = (next: Tab, use?: ToolIntent) => {
+  const resetTab = (next: Tab, use?: ToolIntent) => {
     selectEntry(undefined);
     setLibraryUpload(undefined);
+    setEditorEntry(false);
+    setImportOpen(false);
+    setDeleting(undefined);
     setTab(next);
     if (window.matchMedia("(max-width: 780px)").matches) setCompact(true);
     setIntent(use);
@@ -196,6 +223,19 @@ export function Workshop({
     setFormError("");
     fail("");
     setNotice("");
+  };
+  const go = (next: Tab, use?: ToolIntent, replace = false) => {
+    if (!routing || !draft) {
+      resetTab(next, use);
+      if (routing)
+        preparedRoute.current = routePath({
+          kind: "page",
+          tab: next,
+          intent: use,
+        });
+    }
+    if (routing)
+      routing.move({ kind: "page", tab: next, intent: use }, { replace });
   };
   function cancelEntry() {
     if (!selectedEntry) return;
@@ -212,14 +252,22 @@ export function Workshop({
           .querySelector('meta[name="workshop-registration-url"]')
           ?.getAttribute("content"),
       { id: asset.id, version: asset.version },
+      workshopHref("/registration"),
     );
   }
-  function showResult(job: Task) {
+  function revealTask(job: Task) {
     setName(modelNameSuffix(job.name, "SINGLE-"));
     setDiscarding(false);
     setFormError("");
     taskRequest.current = undefined;
     show(job);
+  }
+  function showResult(job: Task) {
+    revealTask(job);
+    if (routing) {
+      preparedRoute.current = routePath({ kind: "task", id: job.id });
+      routing.move({ kind: "task", id: job.id });
+    }
   }
   async function run(
     fn: () => Promise<void>,
@@ -254,7 +302,7 @@ export function Workshop({
   const { assets, tasks, loading, vendors, categories } = useWorkshopCatalog({
     vendorIds,
     role,
-    editing: !!draft || adminUpload,
+    editing: !!draft || adminUpload || route?.kind === "editor",
     reviewingTask: !!detail && "status" in detail,
     tab,
     page,
@@ -269,6 +317,18 @@ export function Workshop({
   });
 
   function open(asset?: Asset) {
+    if (routing) {
+      routing.move(
+        asset
+          ? {
+              kind: "editor",
+              mode: asset.editable ? "assembly" : "model",
+              id: asset.id,
+            }
+          : { kind: "editor", mode: "new" },
+      );
+      return;
+    }
     void run(async () => {
       const data = asset
         ? await request<Draft>("drafts/" + assetPath(asset.id))
@@ -277,6 +337,10 @@ export function Workshop({
     });
   }
   function startAssembly(asset: Asset) {
+    if (routing) {
+      routing.move({ kind: "editor", mode: "new", id: asset.id });
+      return;
+    }
     void run(async () => {
       const data = await draftFromModels(request, [asset]);
       show(undefined);
@@ -339,6 +403,7 @@ export function Workshop({
         taskRequest.current = undefined;
         await refresh();
         if (action === "discard") {
+          if (routing) go("tasks", undefined, true);
           setNotice(t("產生結果已廢棄。"));
           return;
         }
@@ -349,7 +414,12 @@ export function Workshop({
         }
         if (calibrate) {
           try {
-            edit(await request<Draft>("drafts/" + assetPath(assetId)));
+            if (routing)
+              routing.move(
+                { kind: "editor", mode: "model", id: assetId },
+                { replace: true },
+              );
+            else edit(await request<Draft>("drafts/" + assetPath(assetId)));
           } catch (e) {
             go("single");
             fail(
@@ -377,11 +447,74 @@ export function Workshop({
   }
   const closeDetail = () => {
     if (!running.current) {
+      if (routing && route?.kind === "task") go("tasks", undefined, true);
       show(undefined);
       setDiscarding(false);
       setFormError("");
     }
   };
+
+  useLayoutEffect(() => {
+    if (!route || !role || role === "judge") return;
+    const controller = new AbortController();
+    const scoped: RequestFn = (path, body) =>
+      request(path, body, { signal: controller.signal });
+    const prepared = preparedRoute.current === routeKey;
+    preparedRoute.current = "";
+    setRouteFailure("");
+    if (route.kind === "editor") {
+      if (retainedEditor.current === routeKey) {
+        retainedEditor.current = "";
+        return;
+      }
+      edit(undefined);
+      show(undefined);
+      const nextDraft =
+        route.mode === "new"
+          ? draftFromModels(scoped, route.id ? [{ id: route.id }] : [])
+          : scoped<Draft>("drafts/" + assetPath(route.id!));
+      void nextDraft
+        .then((data) => {
+          if (controller.signal.aborted) return;
+          if (
+            route.mode !== "new" &&
+            !!data.asset?.editable !== (route.mode === "assembly")
+          ) {
+            routing?.move(
+              {
+                kind: "editor",
+                mode: data.asset?.editable ? "assembly" : "model",
+                id: route.id,
+              },
+              { replace: true },
+            );
+            return;
+          }
+          edit(data);
+        })
+        .catch((error: Error) => {
+          if (!controller.signal.aborted) setRouteFailure(error.message);
+        });
+    } else {
+      edit(undefined);
+      if (route.kind === "page" && !prepared) resetTab(route.tab, route.intent);
+      if (route.kind === "admin") {
+        setTab("library");
+        show(undefined);
+      }
+      if (route.kind === "task" && !prepared) {
+        resetTab("tasks");
+        void scoped<Task>("jobs/" + assetPath(route.id))
+          .then((task) => {
+            if (!controller.signal.aborted) revealTask(task);
+          })
+          .catch((error: Error) => {
+            if (!controller.signal.aborted) setRouteFailure(error.message);
+          });
+      }
+    }
+    return () => controller.abort();
+  }, [routeKey, role, request]);
 
   if (!role)
     return (
@@ -409,17 +542,71 @@ export function Workshop({
         </main>
       </div>
     );
+  if (
+    routing &&
+    ((route?.kind === "editor" && !draft) ||
+      (route?.kind === "task" &&
+        (!detail || !("status" in detail) || detail.id !== route.id)))
+  ) {
+    return (
+      <main className="registration-preview">
+        <p role={routeFailure ? "alert" : "status"}>
+          {routeFailure || t("正在載入專案…")}
+        </p>
+        <button
+          type="button"
+          onClick={() =>
+            go(route?.kind === "task" ? "tasks" : "assembly", undefined, true)
+          }
+        >
+          {route?.kind === "task" ? t("返回任務中心") : t("返回組裝模型")}
+        </button>
+      </main>
+    );
+  }
+  if (route?.kind === "admin" && adminCapability.status === "denied") {
+    return (
+      <main className="registration-preview">
+        <p role="alert">{adminLabels.denied}</p>
+        <button type="button" onClick={() => go("library", undefined, true)}>
+          Robot Library
+        </button>
+      </main>
+    );
+  }
   if (draft)
     return (
       <Studio
         request={request}
         draft={draft}
+        routeGuard={routing?.editorGuard}
+        onSavedAssembly={
+          routing
+            ? (id) => {
+                const target = {
+                  kind: "editor",
+                  mode: "assembly",
+                  id,
+                } as const;
+                if (routePath(target) === routeKey) return;
+                retainedEditor.current = routePath(target);
+                routing.move(target, { replace: true, saved: true });
+              }
+            : undefined
+        }
         navigate={(destination) => {
-          edit(undefined);
+          if (!routing) edit(undefined);
           go(destination);
         }}
-        close={(saved) => {
-          edit(undefined);
+        close={(saved, internalSave) => {
+          if (!routing) edit(undefined);
+          if (routing && internalSave) {
+            routing.move(
+              { kind: "page", tab: "single" },
+              { replace: true, saved: true },
+            );
+            return;
+          }
           go(
             saved || draft.asset?.editable
               ? "assembly"
@@ -564,7 +751,8 @@ export function Workshop({
                     onClick={() => {
                       fail("");
                       setNotice("");
-                      setLibraryUpload(adminCapability.authorized);
+                      if (routing) routing.move({ kind: "admin" });
+                      else setLibraryUpload(adminCapability.authorized);
                     }}
                   >
                     <Upload aria-hidden="true" />
@@ -976,77 +1164,89 @@ export function Workshop({
                   {t("返回任務中心")}
                 </button>
               </div>
-              <div className="task-result-grid">
-                <TaskPreview key={detail.id} task={detail} />
-                <div className="workspace-panel result-decision">
-                  <small className="task-ready-label">{t("待儲存")}</small>
-                  <h2>{t("檢查產生結果")}</h2>
-                  <p>
-                    {t(
-                      "核對六張圖。外觀沒問題就儲存；需要設尺寸，可直接儲存並校正。",
-                    )}
-                  </p>
-                  <details className="task-result-details">
-                    <summary>{t("任務詳情")}</summary>
-                    <dl>
-                      <dt>{t("任務編號")}</dt>
-                      <dd>{detail.id}</dd>
-                      <dt>{t("產生方式")}</dt>
-                      <dd>
-                        {detail.kind === "image"
-                          ? t("圖片／影片產生")
-                          : t("文字產生")}
-                      </dd>
-                      <dt>{t("狀態")}</dt>
-                      <dd>{statuses[detail.status] ?? detail.status}</dd>
-                    </dl>
-                  </details>
-                  <ModelNameField
-                    fieldClass="result-name"
-                    inputRef={resultName}
-                    prefix="SINGLE-"
-                    value={name}
-                    aria-invalid={!!formError}
-                    aria-describedby={formError ? "save-error" : undefined}
-                    onChange={(next) => {
-                      setName(next);
-                      setFormError("");
-                    }}
-                  />
-                  {formError && !discarding && (
-                    <p className="full-line" role="alert" id="save-error">
-                      {formError}
+              {detail.status === "ready" ? (
+                <div className="task-result-grid">
+                  <TaskPreview key={detail.id} task={detail} />
+                  <div className="workspace-panel result-decision">
+                    <small className="task-ready-label">{t("待儲存")}</small>
+                    <h2>{t("檢查產生結果")}</h2>
+                    <p>
+                      {t(
+                        "核對六張圖。外觀沒問題就儲存；需要設尺寸，可直接儲存並校正。",
+                      )}
                     </p>
-                  )}
-                  <div className="dialog-actions">
-                    <button
-                      className="primary"
-                      disabled={busy}
-                      onClick={() => decide(detail, "save", true)}
-                    >
-                      {t("儲存並校正")}
-                    </button>
-                    <button
-                      disabled={busy}
-                      onClick={() => decide(detail, "save")}
-                    >
-                      {t("僅儲存")}
-                    </button>
-                    <button
-                      className="result-discard"
-                      disabled={busy}
-                      onClick={() => setDiscarding(true)}
-                    >
-                      <Trash2 />
-                      {t("廢棄結果")}
-                    </button>
+                    <details className="task-result-details">
+                      <summary>{t("任務詳情")}</summary>
+                      <dl>
+                        <dt>{t("任務編號")}</dt>
+                        <dd>{detail.id}</dd>
+                        <dt>{t("產生方式")}</dt>
+                        <dd>
+                          {detail.kind === "image"
+                            ? t("圖片／影片產生")
+                            : t("文字產生")}
+                        </dd>
+                        <dt>{t("狀態")}</dt>
+                        <dd>{statuses[detail.status] ?? detail.status}</dd>
+                      </dl>
+                    </details>
+                    <ModelNameField
+                      fieldClass="result-name"
+                      inputRef={resultName}
+                      prefix="SINGLE-"
+                      value={name}
+                      aria-invalid={!!formError}
+                      aria-describedby={formError ? "save-error" : undefined}
+                      onChange={(next) => {
+                        setName(next);
+                        setFormError("");
+                      }}
+                    />
+                    {formError && !discarding && (
+                      <p className="full-line" role="alert" id="save-error">
+                        {formError}
+                      </p>
+                    )}
+                    <div className="dialog-actions">
+                      <button
+                        className="primary"
+                        disabled={busy}
+                        onClick={() => decide(detail, "save", true)}
+                      >
+                        {t("儲存並校正")}
+                      </button>
+                      <button
+                        disabled={busy}
+                        onClick={() => decide(detail, "save")}
+                      >
+                        {t("僅儲存")}
+                      </button>
+                      <button
+                        className="result-discard"
+                        disabled={busy}
+                        onClick={() => setDiscarding(true)}
+                      >
+                        <Trash2 />
+                        {t("廢棄結果")}
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
+              ) : (
+                <section
+                  className="workspace-panel result-decision"
+                  aria-label={t("任務詳情")}
+                >
+                  <p role="status">
+                    {statuses[detail.status] ?? detail.status}
+                  </p>
+                  {detail.error && <p>{detail.error}</p>}
+                </section>
+              )}
             </>
           )}
           {detail &&
-            (discarding && "status" in detail ? (
+            (discarding && "status" in detail && detail.status === "ready" ? (
               <Modal title={t("廢棄產生結果")} close={closeDetail}>
                 <p>{t("該結果不會儲存到模型庫。任務紀錄仍可檢視。")}</p>
                 {formError && <p role="alert">{formError}</p>}

@@ -1,3 +1,4 @@
+import { workshopPath } from "../../shared/workshop-path";
 import { t } from "../../i18n/locale";
 import { Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -19,7 +20,7 @@ type Props = {
 };
 const types = ["image/png", "image/jpeg", "video/mp4", "video/webm"];
 const accept = types.join(",");
-const asset = (name: string) => new URL(`demo/${name}`, document.baseURI).href;
+const asset = (name: string) => workshopPath(`/demo/${name}`);
 const examples = {
   generic: [
     t("矩形底座"),

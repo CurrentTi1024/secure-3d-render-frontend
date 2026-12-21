@@ -5,7 +5,11 @@ import { createServer } from "vite";
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
 const origin = server.resolvedUrls.local[0];
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+const browser = await chromium.launch(
+  process.env.WORKSHOP_CHROMIUM
+    ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
+    : { channel: "chrome", headless: true },
+);
 // Unencrypted 7z containing one toy robot.urdf (box geometry, no external files).
 const bytes = Buffer.from(
   "N3q8ryccAAPdVzrLXgAAAAAAAABsAAAAAAAAAJfqKc0AHhyJ5jWqy9Z8gpOPGhsZ41II150LWRNgxZeANbmFWto375j0nUdb6xg8ko1B14QK+8VPXmgMFbHfmbJv7uxoeMWyn/YoLygrCRCT3r8uE+hj2vzmYfzT04f+qbeAAQQGAAEJXgAHCwEAASMDAQEFXQAAgAAMcwAICgGfAuyrAAAFAREXAHIAbwBiAG8AdAAuAHUAcgBkAGYAAAAUCgEAhwO1u6WQ3QESCgEAddy0u6WQ3QETCgEAhwO1u6WQ3QEVBgEAIIC2gQAA",
@@ -200,6 +204,29 @@ try {
     .getByRole("alert")
     .filter({ hasText: /Choose a GLB, URDF, ZIP or 7z file/u })
     .waitFor();
+  await localized.setViewportSize({ width: 340, height: 740 });
+  for (const code of ["zh-TW", "de-DE", "ar-SA", "ja-JP"]) {
+    await localized.goto(new URL("models?lang=" + code, origin).href);
+    await localized
+      .locator(".content .model-page-head button")
+      .filter({ has: localized.locator("svg.lucide-upload") })
+      .click();
+    const helper = localized.locator(".model-import-zone-copy small");
+    await helper.waitFor();
+    assert.match(await helper.innerText(), /7z.*32 MiB|32 MiB.*7z/u);
+    const fits = await helper.evaluate((node) => {
+      const zone = node.closest(".model-import-zone").getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(node);
+      return Array.from(text.getClientRects()).every(
+        (rect) =>
+          rect.left >= zone.left &&
+          rect.right <= zone.right &&
+          rect.bottom <= zone.bottom,
+      );
+    });
+    assert.equal(fits, true, "File formats must fit at 340px in " + code);
+  }
   console.log(
     "PASS: exact original 7z bytes uploaded through My Models and the 3D editor, extension stripped from name, English guidance and format error localized",
   );

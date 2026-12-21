@@ -19,13 +19,20 @@ export function useLibraryAdmin(
           !controller.signal.aborted
         )
           setVerified(adapter);
+        else if (!controller.signal.aborted) setDenied(adapter);
       } catch {
-        // Unavailable official authorization is treated as denied.
+        if (!controller.signal.aborted) setDenied(adapter);
       }
     })();
     return () => controller.abort();
   }, [adapter, active]);
   return {
+    status:
+      !adapter || adapter === denied
+        ? "denied"
+        : adapter === verified
+          ? "allowed"
+          : "checking",
     authorized:
       active && adapter && adapter === verified && adapter !== denied
         ? adapter

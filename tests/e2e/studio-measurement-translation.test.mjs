@@ -211,6 +211,28 @@ try {
     y2: b[1],
   }))
     assert.equal(Number(await line.getAttribute(key)), value);
+  const styles = (locator, properties) =>
+    locator.evaluate((node, names) => {
+      const css = getComputedStyle(node);
+      return names.map((name) => css.getPropertyValue(name));
+    }, properties);
+  assert.deepEqual(await styles(line, ["stroke", "stroke-width"]), [
+    "rgb(14, 99, 255)",
+    "2px",
+  ]);
+  assert.deepEqual(
+    await styles(overlay.locator("i").first(), [
+      "background-color",
+      "border-top-color",
+      "width",
+    ]),
+    ["rgb(255, 255, 255)", "rgb(14, 99, 255)", "10px"],
+  );
+  assert.deepEqual(
+    await styles(metric, ["background-color", "color", "height"]),
+    ["rgb(27, 87, 222)", "rgb(255, 255, 255)", "27px"],
+  );
+  assert.deepEqual(await styles(surface, ["cursor"]), ["crosshair"]);
   const box = await metric.boundingBox();
   assert.ok(
     Math.abs(
@@ -219,7 +241,7 @@ try {
   );
   assert.ok(
     Math.abs(
-      box.y + box.height / 2 - (bounds.y + (bounds.height * (a[1] + b[1])) / 2),
+      box.y + box.height + 8 - (bounds.y + (bounds.height * (a[1] + b[1])) / 2),
     ) < 2,
   );
   await page.getByRole("combobox", { name: "量測單位" }).selectOption("cm");

@@ -8,7 +8,7 @@ export function frozenWorkshopDemo() {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         if (
-          req.url?.split("?", 1)[0] !== "/" + filename ||
+          req.url?.split("?", 1)[0] !== server.config.base + filename ||
           !["GET", "HEAD"].includes(req.method ?? "")
         )
           return next();

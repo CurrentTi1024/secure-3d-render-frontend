@@ -128,10 +128,14 @@ export function Studio({
   request,
   close,
   navigate,
+  routeGuard,
+  onSavedAssembly,
 }: {
   draft: Draft;
   request: RequestFn;
-  close: (saved?: boolean) => void;
+  close: (saved?: boolean, internalSave?: boolean) => void;
+  routeGuard?: (dirty: boolean, busy: boolean) => void;
+  onSavedAssembly?: (id: string) => void;
   navigate: (destination: StudioDestination) => void;
 }) {
   const [hideTree, foldTree] = useState(
@@ -215,6 +219,10 @@ export function Studio({
   const [saved, remember] = useState(JSON.stringify(nodes)),
     [notice, notify] = useState("");
   const dirty = saved !== JSON.stringify(nodes);
+  useLayoutEffect(() => {
+    routeGuard?.(dirty, busy);
+    return () => routeGuard?.(false, false);
+  }, [dirty, busy, routeGuard]);
   const selectedNode = nodes.find((n) => n.id === selected);
   const source = (n: Part) =>
     sources.find((a) => a.id === n.assetId && a.version === n.assetVersion)!;
@@ -607,12 +615,13 @@ export function Studio({
       );
       saveRequest.current = undefined;
       if (single) {
-        close();
+        close(undefined, true);
         return;
       }
       setSaveAs(undefined);
       if (kind !== "publish") {
         identify(res.id);
+        onSavedAssembly?.(res.id);
         if (name) setDraftName(name);
         noteSave(true);
       }
@@ -799,7 +808,8 @@ export function Studio({
     }
   }
   function leave(destination?: StudioDestination) {
-    if (busy || (dirty && !confirm(t("放棄未儲存的修改？")))) return;
+    if (busy || (!routeGuard && dirty && !confirm(t("放棄未儲存的修改？"))))
+      return;
     if (destination) navigate(destination);
     else close(didSave);
   }
@@ -1113,6 +1123,7 @@ export function Studio({
         {frame && (
           <div
             className="surface"
+            data-measuring={measure || undefined}
             aria-busy={loading}
             data-frame={frame.frameSeq}
             onContextMenu={(e) => e.preventDefault()}
@@ -1222,6 +1233,11 @@ export function Studio({
                   <span
                     className="studio-measurement-label"
                     data-testid="measurement-distance"
+                    data-side={
+                      (points[0][1] + points[1][1]) / 2 < 0.08
+                        ? "below"
+                        : "above"
+                    }
                     style={{
                       left: (points[0][0] + points[1][0]) * 50 + "%",
                       top: (points[0][1] + points[1][1]) * 50 + "%",

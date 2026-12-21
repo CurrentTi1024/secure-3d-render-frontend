@@ -1,0 +1,112 @@
+import { useCallback, useEffect, useRef } from "react";
+import {
+  Navigate,
+  useBlocker,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
+import { Workshop } from "./Workshop";
+import { LegacyEditor } from "./legacy/LegacyEditor";
+import { RegistrationPreview } from "./features/workbench/RegistrationPreview";
+import { request } from "./shared/request";
+import { libraryCategories } from "./shared/library-taxonomy";
+import { libraryCategoryLabel } from "./features/catalog/library-category-labels";
+import { firstPartyLibraryAdmin } from "./features/catalog/first-party-library-admin";
+import { localLibraryAdminPreview } from "./features/catalog/local-library-admin-preview";
+import {
+  oldRoute,
+  routeFor,
+  routePath,
+  type RouteBridge,
+} from "./shared/workshop-route";
+import { workshopPath } from "./shared/workshop-path";
+import { t } from "./i18n/locale";
+
+const libraryAdmin =
+  import.meta.env.MODE === "local-preview"
+    ? localLibraryAdminPreview(
+        location.hostname,
+        true,
+        libraryCategories.map((id) => ({ id, name: libraryCategoryLabel(id) })),
+      )
+    : firstPartyLibraryAdmin(request);
+
+export function RouteError({ notFound = false }: { notFound?: boolean }) {
+  return (
+    <main className="registration-preview">
+      <h1>{notFound ? "404" : t("操作失敗，請重試。")}</h1>
+      <a href={workshopPath("/")}>{t("返回工作臺")}</a>
+    </main>
+  );
+}
+
+export function WorkshopRouter() {
+  const location = useLocation(),
+    navigate = useNavigate();
+  const query = new URLSearchParams(location.search);
+  const current = routeFor(location.pathname, query);
+  const desiredLegacy = oldRoute(location.pathname, query);
+  const guard = useRef({ dirty: false, busy: false });
+  const savedNavigation = useRef(false);
+
+  const editorGuard = useCallback((dirty: boolean, busy: boolean) => {
+    guard.current = { dirty, busy };
+  }, []);
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      !savedNavigation.current &&
+      (guard.current.dirty || guard.current.busy) &&
+      (currentLocation.pathname !== nextLocation.pathname ||
+        currentLocation.search !== nextLocation.search),
+  );
+  useEffect(() => {
+    if (blocker.state === "blocked") {
+      if (
+        !guard.current.busy &&
+        (!guard.current.dirty || confirm(t("放棄未儲存的修改？")))
+      )
+        blocker.proceed();
+      else blocker.reset();
+    }
+  }, [blocker]);
+
+  const move: RouteBridge["move"] = (target, options) => {
+    const path = routePath(target);
+    const nextUrl = new URL(path, "http://workshop.invalid");
+    const language = query.get("lang");
+    if (language) nextUrl.searchParams.set("lang", language);
+    const to = nextUrl.pathname + nextUrl.search;
+    if (to === location.pathname + location.search && !location.hash) return;
+    savedNavigation.current = !!options?.saved;
+    try {
+      navigate(to, { replace: options?.replace, preventScrollReset: false });
+    } finally {
+      savedNavigation.current = false;
+    }
+  };
+  if (desiredLegacy)
+    return <Navigate to={desiredLegacy + location.hash} replace />;
+  if (
+    current.kind !== "not-found" &&
+    location.pathname !== "/" &&
+    location.pathname.endsWith("/")
+  ) {
+    return (
+      <Navigate
+        to={location.pathname.slice(0, -1) + location.search + location.hash}
+        replace
+      />
+    );
+  }
+  if (current.kind === "legacy") return <LegacyEditor />;
+  if (current.kind === "registration")
+    return <RegistrationPreview request={request} query={query} />;
+  if (current.kind === "not-found") return <RouteError notFound />;
+  return (
+    <Workshop
+      request={request}
+      libraryAdmin={libraryAdmin}
+      routing={{ current, move, editorGuard }}
+    />
+  );
+}
