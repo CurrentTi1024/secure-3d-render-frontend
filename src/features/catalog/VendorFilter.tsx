@@ -1,4 +1,5 @@
 import type { CatalogVendor } from "../../shared/types";
+import { t } from "../../i18n/locale";
 import { vendorLabels } from "./vendor-labels";
 import "./vendor-filter.css";
 
@@ -6,11 +7,13 @@ export function VendorFilter({
   choices,
   allChoices,
   selected,
+  loading = false,
   onChange,
 }: {
   choices: readonly CatalogVendor[];
   allChoices: readonly CatalogVendor[];
   selected: readonly string[];
+  loading?: boolean;
   onChange: (ids: string[]) => void;
 }) {
   const { label, all, empty, unclassified } = vendorLabels();
@@ -20,7 +23,12 @@ export function VendorFilter({
     if (!options.has(id)) options.set(id, names.get(id) ?? id);
   }
   return (
-    <div className="vendor-filter" role="group" aria-label={label}>
+    <div
+      className="vendor-filter"
+      role="group"
+      aria-label={label}
+      aria-busy={loading}
+    >
       <span className="vendor-filter-heading">{label}</span>
       <div className="vendor-filter-options">
         <button
@@ -51,7 +59,11 @@ export function VendorFilter({
             </button>
           );
         })}
-        {!options.size && <span className="vendor-filter-empty">{empty}</span>}
+        {!options.size && (
+          <span className="vendor-filter-empty">
+            {loading ? t("正在讀取模型…") : empty}
+          </span>
+        )}
       </div>
     </div>
   );

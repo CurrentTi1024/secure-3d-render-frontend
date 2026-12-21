@@ -179,25 +179,57 @@ try {
   await heading("Fab Arm B").waitFor();
   assert.equal(await heading("Fab Arm C").count(), 0);
   assert.equal(await menu.locator("button[aria-pressed=true]").count(), 2);
+  // Category changes clear old picks, even if one vendor also sells
+  // models in the new category. Search alone does not clear a pick.
+  const gripper = categories.getByRole("radio", {
+    name: "夾爪",
+    exact: true,
+  });
+  const grippers = load(
+    (p) => p.get("category") === "gripper" && !p.has("vendor"),
+  );
+  await gripper.click();
+  await grippers;
+  await heading("Fab Gripper").waitFor();
+  assert.equal(await delta.count(), 0);
+  assert.equal(await techman.getAttribute("aria-pressed"), "false");
+  assert.equal(
+    await button(menu, "所有廠商").getAttribute("aria-pressed"),
+    "true",
+  );
+
+  const gripQuery = load(
+    (p) => p.get("category") === "gripper" && p.get("query") === "Fab",
+  );
+  await page.getByRole("searchbox").fill("Fab");
+  await gripQuery;
   const arms = load(
     (p) =>
       p.get("category") === "arm" &&
-      p.getAll("vendor").join() === "techman,delta",
+      p.get("query") === "Fab" &&
+      p.get("page") === "1" &&
+      p.get("pageSize") === "18" &&
+      !p.has("vendor"),
   );
   await arm.click();
   await arms;
   await heading("Fab Arm A").waitFor();
   assert.equal(await button(menu, "未指定廠商").count(), 0);
+  const chooseArmVendor = load(
+    (p) => p.get("category") === "arm" && p.get("vendor") === "delta",
+  );
+  await delta.click();
+  await chooseArmVendor;
   const query = load(
     (p) =>
       p.get("query") === "Arm B" &&
       p.get("category") === "arm" &&
-      p.getAll("vendor").join() === "techman,delta",
+      p.getAll("vendor").join() === "delta",
   );
   await page.getByRole("searchbox").fill("Arm B");
   await query;
   await heading("Fab Arm B").waitFor();
-  assert.equal(await techman.getAttribute("aria-pressed"), "true");
+  assert.equal(await delta.getAttribute("aria-pressed"), "true");
   assert.equal(await button(menu, "Titan Systems").count(), 0);
   await button(menu, "所有廠商").click();
   assert.equal(
@@ -206,6 +238,21 @@ try {
   );
   await page.getByRole("searchbox").fill("");
   await heading("Fab Arm A").waitFor();
+  const toolbar = page.locator(".library-toolbar");
+  assert.equal(await toolbar.getByRole("searchbox").count(), 1);
+  assert.equal(await toolbar.getByRole("radiogroup").count(), 1);
+  const desktopCategory = await categories.boundingBox();
+  const desktopSearch = await toolbar.getByRole("searchbox").boundingBox();
+  assert.ok(
+    Math.abs(
+      desktopCategory.y +
+        desktopCategory.height / 2 -
+        (desktopSearch.y + desktopSearch.height / 2),
+    ) < 10,
+  );
+  await toolbar.screenshot({
+    path: path.join(screenshots, "library-toolbar.png"),
+  });
   await page.screenshot({
     path: path.join(screenshots, "expanded-vendors.png"),
   });
@@ -286,6 +333,12 @@ try {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
+  const phoneCategory = await phone
+    .locator(".library-toolbar")
+    .getByRole("radiogroup")
+    .boundingBox();
+  const phoneSearch = await phone.getByRole("searchbox").boundingBox();
+  assert.ok(phoneSearch.y > phoneCategory.y + phoneCategory.height);
   await phone.screenshot({ path: path.join(screenshots, "mobile-rtl.png") });
   console.log(
     JSON.stringify({

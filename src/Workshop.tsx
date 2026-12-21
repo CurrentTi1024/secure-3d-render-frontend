@@ -311,24 +311,31 @@ export function Workshop({
       active = false;
     };
   }, [request]);
-  const { assets, tasks, loading, vendors, vendorFacets, categories } =
-    useWorkshopCatalog({
-      vendorIds,
-      role,
-      editing: !!draft || adminUpload || route?.kind === "editor",
-      reviewingTask: !!detail && "status" in detail,
-      tab,
-      page,
-      pageSize,
-      query,
-      filter,
-      taskSource,
-      tick,
-      request,
-      turn,
-      fail,
-      category: libraryCategory,
-    });
+  const {
+    assets,
+    tasks,
+    loading,
+    vendors,
+    vendorFacets,
+    vendorFacetsLoading,
+    categories,
+  } = useWorkshopCatalog({
+    vendorIds,
+    role,
+    editing: !!draft || adminUpload || route?.kind === "editor",
+    reviewingTask: !!detail && "status" in detail,
+    tab,
+    page,
+    pageSize,
+    query,
+    filter,
+    taskSource,
+    tick,
+    request,
+    turn,
+    fail,
+    category: libraryCategory,
+  });
 
   function open(asset?: Asset) {
     if (routing) {
@@ -640,6 +647,22 @@ export function Workshop({
             links as readonly (readonly [Tab, string, typeof Box])[],
         )
         .find(([id]) => id === tab)?.[1] || t("我的模型");
+  const modelSearch = (
+    <label className="workspace-search">
+      <Search aria-hidden="true" />
+      <input
+        ref={catalogSearch}
+        type="search"
+        aria-label={t("搜索模型名稱")}
+        placeholder={t("搜索模型名稱")}
+        value={query}
+        onChange={(e) => {
+          search(e.target.value);
+          turn(1);
+        }}
+      />
+    </label>
+  );
   return (
     <div className={"workshop" + (compact ? " compact" : "")}>
       <div className="rail">
@@ -937,23 +960,37 @@ export function Workshop({
               (id) => id === tab,
             ) && (
               <>
-                {tab === "library" && (
-                  <LibraryCategoryFilter
-                    value={libraryCategory}
-                    categories={categories}
-                    onChange={(type) => {
-                      setLibraryCategory(type);
-                      turn(1);
-                    }}
-                  />
-                )}
-                <div
-                  className={
-                    "line models-controls" +
-                    (tab === "library" ? " library-models-controls" : "")
-                  }
-                >
-                  {tab !== "library" && (
+                {tab === "library" ? (
+                  <div className="library-toolbar">
+                    <div className="library-toolbar-primary">
+                      <LibraryCategoryFilter
+                        value={libraryCategory}
+                        categories={categories}
+                        onChange={(type) => {
+                          if (type === libraryCategory) return;
+                          setLibraryCategory(type);
+                          setVendorIds([]);
+                          turn(1);
+                        }}
+                      />
+                      {modelSearch}
+                    </div>
+                    <div className="library-toolbar-secondary">
+                      <VendorFilter
+                        choices={vendorFacets}
+                        allChoices={vendors}
+                        loading={vendorFacetsLoading}
+                        selected={vendorIds}
+                        onChange={(ids) => {
+                          setVendorIds(ids);
+                          turn(1);
+                        }}
+                      />
+                      <ManufacturerLineups />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="line models-controls">
                     <SegmentedControl<"single" | "assembly">
                       label={t("模型類別")}
                       value={tab === "assembly" ? "assembly" : "single"}
@@ -963,38 +1000,13 @@ export function Workshop({
                       ]}
                       onChange={go}
                     />
-                  )}
-                  <label className="workspace-search">
-                    <Search aria-hidden="true" />
-                    <input
-                      ref={catalogSearch}
-                      type="search"
-                      aria-label={t("搜索模型名稱")}
-                      placeholder={t("搜索模型名稱")}
-                      value={query}
-                      onChange={(e) => {
-                        search(e.target.value);
-                        turn(1);
-                      }}
-                    />
-                  </label>
-                </div>
-                {tab === "library" && (
-                  <VendorFilter
-                    choices={vendorFacets}
-                    allChoices={vendors}
-                    selected={vendorIds}
-                    onChange={(ids) => {
-                      setVendorIds(ids);
-                      turn(1);
-                    }}
-                  />
+                    {modelSearch}
+                  </div>
                 )}
-                {tab === "library" && <ManufacturerLineups />}
                 {tab === "single" && (
                   <p className="secondary-text">{t(MODEL_FILE_FORMATS)}</p>
                 )}
-                {loading ? (
+                {loading || vendorFacetsLoading ? (
                   <p role="status">{t("正在讀取模型…")}</p>
                 ) : (
                   <>

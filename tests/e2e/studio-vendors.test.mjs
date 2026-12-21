@@ -141,6 +141,52 @@ try {
     ["arm", "franka", 2, ""],
     ["arm", "kuka", 1, ""],
   ]);
+  async function assertVendorIndent(direction) {
+    const result = await kuka.evaluate((group, expectedDirection) => {
+      const summary = group.querySelector(":scope > summary");
+      const model = group.querySelector(":scope > .studio-catalog-item");
+      function textBounds(element) {
+        const text = [...element.childNodes].find(
+          (node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim(),
+        );
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        return range.getBoundingClientRect();
+      }
+      const heading = textBounds(summary);
+      const row = textBounds(model);
+      const bounds = group.getBoundingClientRect();
+      const button = model.getBoundingClientRect();
+      return {
+        direction: getComputedStyle(model).direction,
+        indent:
+          expectedDirection === "rtl"
+            ? heading.right - row.right
+            : row.left - heading.left,
+        fits:
+          button.left >= bounds.left - 1 && button.right <= bounds.right + 1,
+      };
+    }, direction);
+    assert.equal(result.direction, direction);
+    assert.ok(
+      result.indent >= 12,
+      `Vendor child needs a clear logical indent: ${JSON.stringify(result)}`,
+    );
+    assert.ok(
+      result.fits,
+      "the model row stays within the vendor on narrow layouts",
+    );
+  }
+  await assertVendorIndent("ltr");
+  await page.setViewportSize({ width: 390, height: 820 });
+  await page.evaluate(() => {
+    document.documentElement.dir = "rtl";
+  });
+  await assertVendorIndent("rtl");
+  await page.evaluate(() => {
+    document.documentElement.dir = "ltr";
+  });
+  await page.setViewportSize({ width: 1440, height: 850 });
   await kuka.getByRole("button", { name: "KUKA LWR 1", exact: true }).click();
   await page
     .locator("#studio-catalog-preview")

@@ -1123,3 +1123,19 @@
 .studio-library-vendor > summary {
   font-weight: 550;
 }
+.studio .tree .studio-library-vendor > .studio-catalog-item {
+  position: relative;
+  padding-inline-start: 34px;
+  text-align: start;
+}
+.studio-library-vendor > .studio-catalog-item::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 19px;
+  border-inline-start: 1px solid #dce5ef;
+  pointer-events: none;
+}
+.studio-library-vendor > summary small {
+  float: inline-end;
+}

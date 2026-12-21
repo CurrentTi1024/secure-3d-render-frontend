@@ -1,16 +1,60 @@
-.workshop .library-models-controls {
-  justify-content: flex-start;
-  margin-block-end: 8px;
+.workshop .library-toolbar {
+  container-type: inline-size;
+  padding: clamp(10px, 1.25vw, 17px);
+  border: 1px solid #dfe7f0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 2px 8px #1a385208;
 }
 
-.workshop .library-models-controls .workspace-search {
-  inline-size: min(100%, 24rem);
+.workshop .library-toolbar-primary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px 16px;
+}
+
+.workshop .library-toolbar-primary .library-category-filter {
+  flex: 0 1 auto;
+  max-inline-size: 100%;
+  margin: 0;
+  background: #f1f5f9;
+}
+
+.workshop .library-toolbar-primary .library-category-filter > button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.workshop .library-toolbar .workspace-search {
+  flex: 1 1 13rem;
+  max-inline-size: 22rem;
+  min-block-size: 40px;
+  margin-inline-start: auto;
+  background: #f8fafc;
+}
+
+.workshop .library-toolbar .workspace-search svg {
+  inline-size: 16px;
+  block-size: 16px;
+  flex: none;
+}
+
+.workshop .library-toolbar-secondary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 16px;
+  margin-block-start: 11px;
+  padding-block-start: 11px;
+  border-block-start: 1px solid #edf1f5;
 }
 
 .workshop .vendor-filter {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 6px 12px;
   min-inline-size: 0;
 }
@@ -25,30 +69,28 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
-  flex: 0 1 auto;
+  gap: 5px;
+  flex: 1 1 auto;
   min-inline-size: 0;
-  border-radius: 10px;
-  padding: 4px;
-  background: #edf2f7;
 }
 
 .workshop .vendor-filter-options button {
   min-block-size: 31px;
   max-inline-size: 100%;
   padding: 4px 10px;
-  border: 1px solid transparent;
-  border-radius: 7px;
+  border: 1px solid #e0e7ef;
+  border-radius: 999px;
   overflow-wrap: anywhere;
-  background: transparent;
+  white-space: normal;
+  background: #fff;
   color: #435971;
   font-size: 0.8125rem;
 }
 
 .workshop .vendor-filter-options button[aria-pressed="true"] {
-  background: #fff;
-  color: #124f9d;
-  box-shadow: 0 1px 3px #18365f29;
+  background: #ebf3fe;
+  border-color: #b7d1f5;
+  color: #124584;
 }
 
 .workshop .vendor-filter-options button:hover {
@@ -64,12 +106,39 @@
 .workshop .library-reference-directory {
   color: #52657c;
   font-size: 0.8125rem;
-  margin-block-start: 6px;
+  margin: 0;
+  max-inline-size: 100%;
+}
+
+.workshop .library-toolbar-secondary > .library-reference-directory[open] {
+  grid-column: 1 / -1;
+  padding-block-start: 8px;
+  border-block-start: 1px solid #edf1f5;
 }
 
 .workshop .library-reference-directory summary {
   cursor: pointer;
-  width: fit-content;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  padding: 6px 2px;
+  color: #3d536d;
+  overflow-wrap: anywhere;
+}
+
+.workshop .library-reference-directory summary:hover {
+  color: #124584;
+}
+
+@container (max-width: 760px) {
+  .workshop .library-toolbar-primary .workspace-search {
+    flex-basis: 100%;
+    max-inline-size: none;
+    margin-inline-start: 0;
+  }
+  .workshop .library-toolbar-secondary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
 }
 
 .workshop .library-reference-directory nav {

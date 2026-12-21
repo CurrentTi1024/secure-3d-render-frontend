@@ -53,7 +53,11 @@ export function useWorkshopCatalog({
   fail,
 }: Options) {
   const [loading, setLoading] = useState(false);
-  const [vendorFacets, setVendorFacets] = useState<CatalogVendor[]>([]);
+  const facetKey = JSON.stringify([category, query]);
+  const [facets, setFacets] = useState<{
+    key: string;
+    choices: CatalogVendor[];
+  }>();
   const [vendors, setVendors] = useState<CatalogVendor[]>([]);
   const [categories, setCategories] = useState<TaxonomyOption[]>([]);
   const [assets, list] = useState<Page<Asset>>({
@@ -151,7 +155,10 @@ export function useWorkshopCatalog({
             list(result);
             if (tab === "library") {
               setVendors(result.vendors ?? []);
-              setVendorFacets(result.vendorFacets ?? result.vendors ?? []);
+              setFacets({
+                key: facetKey,
+                choices: result.vendorFacets ?? result.vendors ?? [],
+              });
               setCategories(result.categories ?? []);
             }
             if (tab !== "home" && page > 1 && !result.items.length)
@@ -164,13 +171,15 @@ export function useWorkshopCatalog({
           }
         }
       } catch (e) {
-        if (active)
+        if (active) {
+          if (tab === "library") setFacets({ key: facetKey, choices: [] });
           fail(
             unsupportedLibraryCategory(
               tab === "library" ? category : undefined,
               e,
             ) || (e as Error).message,
           );
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -197,8 +206,18 @@ export function useWorkshopCatalog({
     turn,
     fail,
     category,
+    facetKey,
     vendorIds,
   ]);
 
-  return { assets, tasks, loading, vendors, vendorFacets, categories };
+  const currentFacets = facets?.key === facetKey ? facets.choices : undefined;
+  return {
+    assets,
+    tasks,
+    loading,
+    vendors,
+    vendorFacets: currentFacets ?? [],
+    vendorFacetsLoading: tab === "library" && !currentFacets,
+    categories,
+  };
 }
