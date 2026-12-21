@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 
 type VisualFrame = {
   image: string;
@@ -14,13 +14,16 @@ export function StudioFrameVisual({
   offset = [0, 0],
   mode,
   ready,
+  highlight,
 }: {
   frame: VisualFrame;
   offset?: number[];
   mode?: TranslationMode;
   ready?: (ready: boolean) => void;
+  highlight?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const outlineId = "studio-outline-" + useId().replaceAll(":", "");
   // Pre-decode every bitmap this keyed DOM layer may display. In particular,
   // promotion moves the exact staged <img>, rather than creating a new image
   // that could briefly paint old bytes after the drag transform is cleared.
@@ -52,13 +55,6 @@ export function StudioFrameVisual({
       data-frame-layer={ready ? "staged" : "current"}
       aria-hidden="true"
     >
-      <img
-        data-frame-bitmap="composite"
-        alt=""
-        src={png(frame.image)}
-        hidden={layered}
-        style={{ transform: mode === "camera" ? transform : undefined }}
-      />
       {hasLayers && (
         <>
           <img
@@ -67,6 +63,48 @@ export function StudioFrameVisual({
             src={png(frame.background!)}
             hidden={!layered}
           />
+          {highlight && (
+            <>
+              <svg
+                width="0"
+                height="0"
+                style={{ position: "absolute" }}
+                aria-hidden="true"
+              >
+                <defs>
+                  <filter
+                    id={outlineId}
+                    x="-4%"
+                    y="-4%"
+                    width="108%"
+                    height="108%"
+                    colorInterpolationFilters="sRGB"
+                  >
+                    <feMorphology
+                      in="SourceAlpha"
+                      operator="dilate"
+                      radius="2"
+                      result="expanded"
+                    />
+                    <feComposite
+                      in="expanded"
+                      in2="SourceAlpha"
+                      operator="out"
+                      result="ring"
+                    />
+                    <feFlood floodColor="#1677e8" />
+                    <feComposite in2="ring" operator="in" />
+                  </filter>
+                </defs>
+              </svg>
+              <img
+                data-frame-bitmap="outline"
+                alt=""
+                src={png(frame.layer!)}
+                style={{ filter: `url(#${outlineId})`, transform }}
+              />
+            </>
+          )}
           <img
             data-frame-bitmap="object"
             alt=""
@@ -76,6 +114,13 @@ export function StudioFrameVisual({
           />
         </>
       )}
+      <img
+        data-frame-bitmap="composite"
+        alt=""
+        src={png(frame.image)}
+        hidden={layered}
+        style={{ transform: mode === "camera" ? transform : undefined }}
+      />
     </div>
   );
 }

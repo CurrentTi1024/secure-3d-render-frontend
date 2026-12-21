@@ -1315,7 +1315,13 @@ export function Studio({
               ...(staged ? [{ frame: staged.frame, ready: staged.ready }] : []),
               { frame, offset, mode },
             ].map((visual) => (
-              <StudioFrameVisual key={visual.frame.frameSeq} {...visual} />
+              <StudioFrameVisual
+                key={visual.frame.frameSeq}
+                {...visual}
+                highlight={
+                  !preview && !!selected && visual.frame.selected === selected
+                }
+              />
             ))}
             {measure && points.length > 0 && (
               <div
