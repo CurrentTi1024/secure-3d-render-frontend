@@ -18,6 +18,17 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build
-      - run: npx playwright-core install --with-deps chrome
+      - name: Prepare Chromium for smoke tests
+        shell: bash
+        run: |
+          executable="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$executable" ]; then
+            mkdir -p "$RUNNER_TEMP/workshop-browser"
+            cd "$RUNNER_TEMP/workshop-browser"
+            npm install --no-save --no-audit --no-fund @sparticuz/chromium@158.0.1
+            executable="$(node --input-type=module -e 'import chromium from "@sparticuz/chromium"; console.log(await chromium.executablePath())')"
+          fi
+          "$executable" --version
+          printf 'WORKSHOP_CHROMIUM=%s\n' "$executable" >> "$GITHUB_ENV"
       - run: npm run test:routing
       - run: node tests/e2e/archive-import.test.mjs
