@@ -44,3 +44,4 @@ jobs:
           trap 'kill "$preview" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/workshop-demo.html >/dev/null
           WORKSHOP_DEMO_CHANNELS=chrome WORKSHOP_DEMO_EXECUTABLE="$WORKSHOP_CHROMIUM" node tests/e2e/workshop-demo-build.test.cjs http://127.0.0.1:4173
+          node tests/e2e/workshop-live-demo.test.mjs http://127.0.0.1:4173

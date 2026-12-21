@@ -129,12 +129,12 @@ for (const base of ["/", "/robotic-workshop/"]) {
     assert.ok(
       (
         await page.locator(".workbench-demo-link").getAttribute("href")
-      ).startsWith(base + "workshop-demo.html?"),
+      ).startsWith(base + "workshop-live-demo.html?"),
     );
     if (base !== "/") {
-      const demo = await page.request.get(url("workshop-demo.html"));
+      const demo = await page.request.get(url("workshop-live-demo.html"));
       assert.equal(demo.status(), 200);
-      assert.match(await demo.text(), /prototype|Robotic Workshop/);
+      assert.match(await demo.text(), /Robotic Workshop/);
     }
     await page.evaluate(() => {
       window.workshopHistoryIdentity = 17;

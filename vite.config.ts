@@ -14,6 +14,9 @@ export default defineConfig(({ mode }) => {
   return {
     base,
     plugins: [frozenWorkshopDemo()],
+    build: {
+      rollupOptions: { input: ["index.html", "workshop-live-demo.html"] },
+    },
     server: {
       proxy: {
         "/api": { target: `http://127.0.0.1:${port}`, changeOrigin: true },

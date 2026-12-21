@@ -1,3 +1,4 @@
+import { useWorkshopMedia } from "../../shared/workshop-media";
 import { locale, t } from "../../i18n/locale";
 import { LengthUnitSelect } from "./LengthUnitSelect";
 import {
@@ -139,6 +140,7 @@ export function Studio({
   onSavedAssembly?: (id: string) => void;
   navigate: (destination: StudioDestination) => void;
 }) {
+  const media = useWorkshopMedia();
   const libraryHeading = useRef<HTMLHeadingElement>(null);
   const [libraryGuide, showLibraryGuide] = useState(false);
   const [libraryFocusRequest, requestLibraryFocus] = useState(0);
@@ -1573,9 +1575,9 @@ export function Studio({
           <div key={selectedNode.id}>
             <div className="studio-property-identity">
               <img
-                src={
-                  "/api/thumb/" + assetPath(asset.id) + "?v=" + asset.version
-                }
+                src={media(
+                  "/api/thumb/" + assetPath(asset.id) + "?v=" + asset.version,
+                )}
                 alt=""
               />
               <div>

@@ -690,7 +690,7 @@ try {
   assert.equal(await demoLink.getAttribute("target"), null);
   const demoWait = page.waitForURL(
     (url) =>
-      url.pathname.endsWith("/workshop-demo.html") &&
+      url.pathname.endsWith("/workshop-live-demo.html") &&
       url.searchParams.get("demo") === "1" &&
       url.searchParams.get("from") === "workbench",
   );

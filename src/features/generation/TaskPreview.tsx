@@ -1,3 +1,4 @@
+import { useWorkshopMedia } from "../../shared/workshop-media";
 import { t } from "../../i18n/locale";
 import { useState } from "react";
 import { Modal } from "../../shared/components";
@@ -7,8 +8,9 @@ import type { Task } from "../../shared/types";
 
 export function TaskPreview({ task }: { task: Task }) {
   const [view, setView] = useState<OrthoView>();
+  const media = useWorkshopMedia();
   const source = (id: OrthoView) =>
-    "/api/jobs/" + assetPath(task.id) + "/preview/" + id;
+    media("/api/jobs/" + assetPath(task.id) + "/preview/" + id);
 
   return (
     <section

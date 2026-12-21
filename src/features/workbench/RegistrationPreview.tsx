@@ -1,3 +1,4 @@
+import { useWorkshopMedia } from "../../shared/workshop-media";
 import { workshopHref } from "../../shared/workshop-path";
 import { t } from "../../i18n/locale";
 import { useEffect, useState } from "react";
@@ -18,6 +19,7 @@ export function RegistrationPreview({
     version = selection?.version;
   const [asset, setAsset] = useState<Asset>();
   const [unavailable, setUnavailable] = useState(false);
+  const media = useWorkshopMedia();
   useEffect(() => {
     if (!id || !version) return;
     let canceled = false;
@@ -52,12 +54,12 @@ export function RegistrationPreview({
           {asset ? (
             <>
               <img
-                src={
+                src={media(
                   "/api/preview/" +
-                  assetPath(asset.id) +
-                  "/iso?v=" +
-                  asset.version
-                }
+                    assetPath(asset.id) +
+                    "/iso?v=" +
+                    asset.version,
+                )}
                 alt=""
               />
               <div>

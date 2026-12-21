@@ -1,3 +1,4 @@
+import { useWorkshopMedia } from "../../shared/workshop-media";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { t } from "../../i18n/locale";
@@ -78,14 +79,17 @@ export function StudioCatalogPreview({
   const [attempt, retryImage] = useState(0);
   const asset = state.asset;
   const label = views.find(([id]) => id === view)?.[1] ?? "預覽";
+  const media = useWorkshopMedia();
   const src = asset
-    ? "/api/preview/" +
-      assetPath(asset.id) +
-      "/" +
-      view +
-      "?v=" +
-      asset.version +
-      (attempt ? "&retry=" + attempt : "")
+    ? media(
+        "/api/preview/" +
+          assetPath(asset.id) +
+          "/" +
+          view +
+          "?v=" +
+          asset.version +
+          (attempt ? "&retry=" + attempt : ""),
+      )
     : undefined;
   return (
     <section

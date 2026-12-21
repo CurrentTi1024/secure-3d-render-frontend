@@ -1,3 +1,4 @@
+import { useWorkshopMedia } from "../../shared/workshop-media";
 import type { PageSize } from "../../shared/types";
 import {
   Archive,
@@ -129,7 +130,8 @@ function TaskRobot({ running = false }: { running?: boolean }) {
 
 function TaskThumb({ task, status }: { task: Task; status: Status }) {
   const [broken, setBroken] = useState<string>();
-  const source =
+  const media = useWorkshopMedia();
+  const path =
     status === "ready"
       ? "/api/jobs/" + assetPath(task.id) + "/preview/iso"
       : status === "saved" && task.previewAssetId && task.previewAssetVersion
@@ -138,6 +140,7 @@ function TaskThumb({ task, status }: { task: Task; status: Status }) {
           "?v=" +
           task.previewAssetVersion
         : undefined;
+  const source = path ? media(path) : undefined;
   return (
     <span className="task-center-thumb" data-status={status} aria-hidden="true">
       {source && source !== broken ? (

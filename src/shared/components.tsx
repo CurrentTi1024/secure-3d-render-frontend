@@ -1,3 +1,4 @@
+import { useWorkshopMedia } from "./workshop-media";
 import { locale, t } from "../i18n/locale";
 import { useEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
@@ -136,10 +137,13 @@ export function Preview({
 }) {
   const task = "status" in item;
   const id = assetPath(item.id);
+  const media = useWorkshopMedia();
   const image = (view: string) =>
-    task
-      ? "/api/jobs/" + id + "/preview/" + view
-      : "/api/preview/" + id + "/" + view + "?v=" + item.version;
+    media(
+      task
+        ? "/api/jobs/" + id + "/preview/" + view
+        : "/api/preview/" + id + "/" + view + "?v=" + item.version,
+    );
 
   return (
     <Modal title={item.name} close={close} className="asset-six-modal">

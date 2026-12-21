@@ -1,3 +1,4 @@
+import { useWorkshopMedia } from "./shared/workshop-media";
 import { t } from "./i18n/locale";
 import { LocaleSelect } from "./i18n/LocaleSelect";
 import {
@@ -111,6 +112,7 @@ const groups = [
   ],
 ] as const;
 function AssetThumb({ asset }: { asset: Asset }) {
+  const media = useWorkshopMedia();
   const [unavailable, setUnavailable] = useState(false);
   return unavailable ? (
     <span className="thumb-missing">{t("暫無預覽")}</span>
@@ -118,7 +120,7 @@ function AssetThumb({ asset }: { asset: Asset }) {
     <img
       loading="lazy"
       alt={asset.name}
-      src={"/api/thumb/" + assetPath(asset.id) + "?v=" + asset.version}
+      src={media("/api/thumb/" + assetPath(asset.id) + "?v=" + asset.version)}
       onError={() => setUnavailable(true)}
     />
   );
@@ -129,12 +131,14 @@ export function Workshop({
   registrationHref,
   libraryAdmin,
   initialTab = "home",
+  showSaveOnly = true,
   routing,
 }: {
   request: RequestFn;
   registrationHref?: string;
   libraryAdmin?: LibraryAdminAdapter;
   initialTab?: "home" | "assembly";
+  showSaveOnly?: boolean;
   routing?: RouteBridge;
 }) {
   const route = routing?.current;
@@ -1254,12 +1258,14 @@ export function Workshop({
                       >
                         {t("儲存並校正")}
                       </button>
-                      <button
-                        disabled={busy}
-                        onClick={() => decide(detail, "save")}
-                      >
-                        {t("僅儲存")}
-                      </button>
+                      {showSaveOnly && (
+                        <button
+                          disabled={busy}
+                          onClick={() => decide(detail, "save")}
+                        >
+                          {t("僅儲存")}
+                        </button>
+                      )}
                       <button
                         className="result-discard"
                         disabled={busy}
