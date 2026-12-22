@@ -6,6 +6,7 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { StageRobotLibrary } from "./features/catalog/StageRobotLibrary";
+import { StageAssemblyEditor } from "./features/editor/StageAssemblyEditor";
 import { StageAssetList } from "./features/catalog/StageAssetList";
 import { QueuePreview } from "./features/generation/QueuePreview";
 import { Workshop } from "./Workshop";
@@ -110,6 +111,18 @@ export function WorkshopRouter() {
   if (current.kind === "registration")
     return <RegistrationPreview request={request} query={query} />;
   if (current.kind === "not-found") return <RouteError notFound />;
+  if (queueStage && current.kind === "editor") {
+    if (current.mode !== "new" || current.id || teamId !== undefined)
+      return <RouteError notFound />;
+    return (
+      <main className="registration-preview">
+        <StageAssemblyEditor
+          back={() => move({ kind: "page", tab: "home" })}
+          onSaved={() => move({ kind: "page", tab: "assembly" })}
+        />
+      </main>
+    );
+  }
   const stageLibrary =
     current.kind === "admin" ||
     (current.kind === "page" && current.tab === "library");

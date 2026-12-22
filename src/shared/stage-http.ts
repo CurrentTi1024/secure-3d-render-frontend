@@ -15,7 +15,8 @@ export function stageHttp(
     | "assets"
     | "common-config"
     | "robot-library"
-    | "robot-library-admin",
+    | "robot-library-admin"
+    | "assemblies",
 ) {
   const client = axios.create({
     baseURL: "/api/" + module + "/v1/",

@@ -24,6 +24,8 @@ try {
   let assetDeleteCount = 0;
   const imports = [];
   const importViews = [];
+  const assemblyFrames = [];
+  let assemblySave;
   let pendingImport = false;
   const subject = {
     id: "job-1",
@@ -42,6 +44,64 @@ try {
     if (url.pathname === "/api/catalog")
       return ok({ items: [], total: 0, revision: 0 });
     const endpoint = url.pathname.split("/").at(-1);
+    if (url.pathname.startsWith("/api/assemblies/")) {
+      assert.equal(request.method(), "POST");
+      assert.equal(request.headers()["x-workshop"], "1");
+      const body = request.postDataJSON();
+      if (endpoint === "source") {
+        assert.deepEqual(body, {
+          assetId: "assembly-upload",
+          source: "workspace",
+        });
+        return ok({
+          ...body,
+          dimensions_mm: [100, 200, 300],
+          links: ["flange"],
+          controls: [
+            { name: "axis", type: "revolute", lower: -1, upper: 1, default: 0 },
+          ],
+        });
+      }
+      assert.equal(body.manifest.schemaVersion, 1);
+      assert(
+        body.manifest.instances.every(
+          (row) =>
+            row.assetId === "assembly-upload" && row.source === "workspace",
+        ),
+      );
+      if (endpoint === "frame") {
+        assert(body.manifest.instances.some((row) => row.id === body.selected));
+        assemblyFrames.push(body);
+        return ok({
+          frameSeq: body.frameSeq,
+          image: png.toString("base64"),
+          ...(body.points.length === 2 ? { distance: 42 } : {}),
+        });
+      }
+      if (endpoint === "preview")
+        return ok({
+          views: Object.fromEntries(
+            ["front", "back", "left", "right", "top", "bottom"].map((view) => [
+              view,
+              png.toString("base64"),
+            ]),
+          ),
+        });
+      if (endpoint === "save") {
+        if (!assemblySave) {
+          assemblySave = body;
+          return route.fulfill({ status: 503 });
+        }
+        assert.deepEqual(body, assemblySave);
+        return ok({
+          assetId: "normalized",
+          assetState: "saved",
+          previewStatus: "ready",
+        });
+      }
+    }
+    if (url.pathname === "/api/robot-library/v1/list")
+      return ok({ items: [], next_after: null, vendors: [], categories: [] });
     if (url.pathname.startsWith("/api/assets/")) {
       assert.equal(request.method(), "POST");
       assert.equal(request.headers()["x-workshop"], "1");
@@ -326,6 +386,66 @@ try {
     await page.getByRole("button", { name: "匯入模型", exact: true }).count(),
     0,
   );
+  await page.goto(origin + "editor/new");
+  await page
+    .getByRole("button", { name: "ASSEMBLY-Fab Unit", exact: true })
+    .click();
+  await page.locator(".stage-assembly-canvas img").waitFor();
+  await page.getByRole("spinbutton").first().fill("25");
+  await page.waitForResponse((response) =>
+    response.url().endsWith("/assemblies/v1/frame"),
+  );
+  assert.equal(assemblyFrames.at(-1).manifest.instances[0].positionMm[0], 25);
+  await page.getByRole("button", { name: "量測", exact: true }).click();
+  const canvas = page.locator(".stage-assembly-hit");
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector(".stage-assembly-canvas")
+        ?.getAttribute("aria-busy") === "false",
+  );
+  await canvas.click({ position: { x: 30, y: 35 } });
+  await page.waitForResponse((response) =>
+    response.url().endsWith("/assemblies/v1/frame"),
+  );
+  await canvas.click({ position: { x: 60, y: 70 } });
+  await page.getByText("42.00 mm", { exact: true }).waitFor();
+  assert.equal(await page.locator(".stage-assembly-line line").count(), 1);
+  await page
+    .getByRole("button", { name: "ASSEMBLY-Fab Unit", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "2. ASSEMBLY-Fab Unit", exact: true })
+    .waitFor();
+  await page
+    .getByLabel("選擇模型", { exact: true })
+    .selectOption({ label: "1. ASSEMBLY-Fab Unit" });
+  await page.getByLabel("選擇連桿", { exact: true }).selectOption("flange");
+  const joint = page.getByRole("slider", { name: "axis" });
+  assert.equal(await joint.getAttribute("min"), "-1");
+  assert.equal(await joint.getAttribute("max"), "1");
+  await joint.focus();
+  await joint.press("End");
+  await page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/assemblies/v1/frame") &&
+      response.request().postDataJSON().manifest.instances.at(-1).joints
+        .axis === 1,
+  );
+  const attached = assemblyFrames.at(-1).manifest.instances;
+  assert.equal(attached[1].parentId, attached[0].id);
+  assert.equal(attached[1].linkId, "flange");
+  await page.getByRole("button", { name: "預覽", exact: true }).click();
+  await page.getByRole("dialog", { name: "六視角預覽", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByLabel("模型名稱").fill("New Assembly");
+  await page.getByRole("button", { name: "儲存", exact: true }).click();
+  await page
+    .getByText("Request failed with status code 503", { exact: true })
+    .waitFor();
+  await page.getByRole("button", { name: "儲存", exact: true }).click();
+  await page.waitForURL("**/models/assemblies");
+  assert.equal(assemblySave.modelName, "New Assembly");
   console.log("Queue and saved asset stage browser contract passed");
 } finally {
   await browser.close();

@@ -909,7 +909,11 @@ export function Workshop({
                 onText={(use) => go("text", use)}
                 onLibrary={(use) => go("library", use)}
                 onImport={() => setImportOpen(true)}
-                onAssembly={() => setEditorEntry(true)}
+                onAssembly={() => {
+                  if (queueStage && routing)
+                    routing.move({ kind: "editor", mode: "new" });
+                  else setEditorEntry(true);
+                }}
                 onHistory={() => go("assembly")}
                 recent={assets.items.find((asset) => asset.editable)?.name}
                 onTasks={() => {

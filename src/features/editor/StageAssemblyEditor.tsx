@@ -1,0 +1,620 @@
+import { JointControl } from "./JointControl";
+import type { Control } from "../../shared/types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { t } from "../../i18n/locale";
+import { Modal } from "../../shared/components";
+import { modelNameSuffix } from "../../shared/model-names";
+import { SixViewGallery, type OrthoView } from "../../shared/SixViewGallery";
+import { QueueRequestError, stageHttp } from "../../shared/stage-http";
+import { orthographicViews } from "../../shared/workshop-flow";
+import { QueueIssue } from "../generation/QueuePreview";
+import { StudioFrameVisual } from "./StudioFrameVisual";
+import "./stage-assembly.css";
+
+type Vec = [number, number, number];
+type Point = [number, number];
+type Source = {
+  assetId: string;
+  name: string;
+  source: "workspace" | "library";
+};
+type Instance = Omit<Source, "name"> & {
+  id: string;
+  positionMm: Vec;
+  rotationDeg: Vec;
+  scaleXYZ: Vec;
+  parentId: string | null;
+  linkId: string | null;
+  joints: Record<string, number>;
+};
+type Profile = {
+  assetId: string;
+  source: Source["source"];
+  dimensions_mm: Vec;
+  links: string[];
+  controls: Control[];
+};
+type Frame = {
+  frameSeq: number;
+  image?: string;
+  layer?: string;
+  background?: string;
+  distance?: number;
+};
+type DisplayFrame = Frame & { image: string };
+const api = stageHttp("assemblies");
+const assets = stageHttp("assets");
+const library = stageHttp("robot-library");
+const zero: Vec = [0, 0, 0];
+const unit: Vec = [1, 1, 1];
+const png = (data: string) => "data:image/png;base64," + data;
+const issueFor = (error: unknown) =>
+  error instanceof QueueRequestError
+    ? error
+    : new QueueRequestError("Request failed.", "error");
+const validImage = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.startsWith("iVBORw0KGgo") &&
+  value.length <= 16 * 1024 * 1024;
+export function StageAssemblyEditor({
+  back,
+  onSaved,
+}: {
+  back: () => void;
+  onSaved: () => void;
+}) {
+  const [sources, setSources] = useState<Source[]>([]);
+  const [profiles, setProfiles] = useState<Record<string, Profile>>({});
+  const [mount, setMount] = useState("");
+  const [adding, setAdding] = useState(false);
+  const addRequest = useRef<AbortController>();
+  const [rows, setRows] = useState<Instance[]>([]);
+  const [selected, select] = useState("");
+  const [view, setView] = useState<"iso" | OrthoView>("iso");
+  const [points, setPoints] = useState<Point[]>([]);
+  const [measure, setMeasure] = useState(false);
+  const [distance, setDistance] = useState<number>();
+  const [current, display] = useState<DisplayFrame>();
+  const [name, setName] = useState("");
+  const [pictures, setPictures] = useState<Record<OrthoView, string>>();
+  const [issue, setIssue] = useState<QueueRequestError>();
+  const [sourceIssue, setSourceIssue] = useState<QueueRequestError>();
+  const [waiting, setWaiting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const action = useRef<AbortController>();
+  const sequence = useRef(0);
+  const attempt = useRef<{ id: string; signature: string }>();
+  const manifest = useMemo(
+    () => ({ schemaVersion: 1, instances: rows }),
+    [rows],
+  );
+  useEffect(() => {
+    const ctrl = new AbortController(),
+      signal = ctrl.signal;
+    const work = async (kind: "single" | "assembly"): Promise<Source[]> => {
+      const { data } = await assets.post<{
+        items: { id: string; modelName: string; source: string }[];
+      }>("list", { kind, limit: 50 }, { signal });
+      return data.items
+        .filter((item) => kind === "single" || item.source === "upload")
+        .map((item) => ({
+          assetId: item.id,
+          source: "workspace" as const,
+          name: item.modelName,
+        }));
+    };
+    const robot = async (): Promise<Source[]> => {
+      const { data } = await library.post<{
+        items: { id: string; model_name: string }[];
+      }>("list", { limit: 50 }, { signal });
+      return data.items.map((item) => ({
+        assetId: item.id,
+        source: "library" as const,
+        name: item.model_name,
+      }));
+    };
+    void Promise.allSettled([work("single"), work("assembly"), robot()]).then(
+      (results) => {
+        if (signal.aborted) return;
+        setSources(
+          results.flatMap((result) =>
+            result.status === "fulfilled" ? result.value : [],
+          ),
+        );
+        const failure = results.find((result) => result.status === "rejected");
+        if (failure?.status === "rejected")
+          setSourceIssue(issueFor(failure.reason));
+      },
+    );
+    return () => ctrl.abort();
+  }, []);
+  useEffect(
+    () => () => {
+      action.current?.abort();
+      addRequest.current?.abort();
+    },
+    [],
+  );
+  useEffect(() => {
+    const ctrl = new AbortController(),
+      signal = ctrl.signal;
+    setDistance(undefined);
+    if (!rows.length) {
+      display(undefined);
+      setWaiting(false);
+      return;
+    }
+    const frameSeq = ++sequence.current;
+    setWaiting(true);
+    const timer = setTimeout(() => {
+      void api
+        .post<Frame>(
+          "frame",
+          { manifest, view, selected, points, frameSeq },
+          { signal, timeout: 45000 },
+        )
+        .then(async ({ data }) => {
+          if (signal.aborted || data.frameSeq !== frameSeq) return;
+          if (points.length === 2) {
+            if (
+              typeof data.distance === "number" &&
+              Number.isFinite(data.distance) &&
+              data.distance >= 0
+            )
+              setDistance(data.distance);
+            else
+              throw new QueueRequestError(
+                "Measurement is unavailable.",
+                "error",
+              );
+            return;
+          }
+          if (!validImage(data.image))
+            throw new QueueRequestError("Invalid preview response.", "error");
+          const frame: DisplayFrame = { frameSeq, image: data.image };
+          if (validImage(data.layer) && validImage(data.background)) {
+            frame.layer = data.layer;
+            frame.background = data.background;
+          }
+          await Promise.all(
+            [frame.image, frame.layer, frame.background]
+              .filter((value): value is string => Boolean(value))
+              .map((value) => {
+                const img = new Image();
+                img.src = png(value);
+                return img.decode();
+              }),
+          );
+          if (!signal.aborted) display(frame);
+        })
+        .catch((error) => {
+          if (!signal.aborted) setIssue(issueFor(error));
+        })
+        .finally(() => {
+          if (!signal.aborted) setWaiting(false);
+        });
+    }, 100);
+    return () => {
+      ctrl.abort();
+      clearTimeout(timer);
+    };
+  }, [manifest, rows.length, selected, points, view]);
+  function interact() {
+    setPoints([]);
+    setDistance(undefined);
+    setIssue(undefined);
+  }
+  async function add(source: Source) {
+    if (rows.length >= 24 || addRequest.current) return;
+    const id = crypto.randomUUID().replaceAll("-", "");
+    const ctrl = new AbortController();
+    addRequest.current = ctrl;
+    setAdding(true);
+    setIssue(undefined);
+    try {
+      const { data } = await api.post<Profile>(
+        "source",
+        { assetId: source.assetId, source: source.source },
+        { signal: ctrl.signal, timeout: 45000 },
+      );
+      if (ctrl.signal.aborted) return;
+      if (
+        data.assetId !== source.assetId ||
+        data.source !== source.source ||
+        !Array.isArray(data.controls) ||
+        !Array.isArray(data.links)
+      )
+        throw new QueueRequestError("Invalid source metadata.", "error");
+      setProfiles((previous) => ({ ...previous, [id]: data }));
+      setRows((current) => [
+        ...current,
+        {
+          assetId: source.assetId,
+          source: source.source,
+          id,
+          positionMm: zero,
+          rotationDeg: zero,
+          scaleXYZ: unit,
+          parentId: null,
+          linkId: null,
+          joints: {},
+        },
+      ]);
+      select(id);
+      setMount("");
+      interact();
+    } catch (error) {
+      if (!ctrl.signal.aborted) setIssue(issueFor(error));
+    } finally {
+      if (!ctrl.signal.aborted) {
+        addRequest.current = undefined;
+        setAdding(false);
+      }
+    }
+  }
+  function updatePose(update: (row: Instance) => Instance) {
+    setRows((current) =>
+      current.map((row) => (row.id === selected ? update(row) : row)),
+    );
+    interact();
+  }
+  function transform(
+    key: "positionMm" | "rotationDeg",
+    ix: number,
+    value: number,
+  ) {
+    if (!Number.isFinite(value)) return;
+    setRows((current) =>
+      current.map((row) => {
+        if (row.id !== selected) return row;
+        const vec = [...row[key]] as Vec;
+        vec[ix] = value;
+        return { ...row, [key]: vec };
+      }),
+    );
+    interact();
+  }
+  async function command(kind: "preview" | "save") {
+    if (!rows.length || action.current) return;
+    const ctrl = new AbortController();
+    action.current = ctrl;
+    setSaving(true);
+    setIssue(undefined);
+    try {
+      if (kind === "preview") {
+        const { data } = await api.post<{ views: Record<OrthoView, string> }>(
+          "preview",
+          { manifest },
+          { signal: ctrl.signal, timeout: 120000 },
+        );
+        if (
+          !orthographicViews.every(([view]) => validImage(data.views?.[view]))
+        )
+          throw new QueueRequestError("Invalid preview response.", "error");
+        if (!ctrl.signal.aborted) setPictures(data.views);
+      } else {
+        const modelName = modelNameSuffix(name, "ASSEMBLY-");
+        if (!modelName) return;
+        const signature = JSON.stringify([modelName, manifest]);
+        if (attempt.current?.signature !== signature)
+          attempt.current = { id: crypto.randomUUID(), signature };
+        await api.post(
+          "save",
+          { manifest, requestId: attempt.current.id, modelName },
+          { signal: ctrl.signal, timeout: 120000 },
+        );
+        if (!ctrl.signal.aborted) onSaved();
+      }
+    } catch (error) {
+      if (!ctrl.signal.aborted) setIssue(issueFor(error));
+    } finally {
+      if (!ctrl.signal.aborted) {
+        action.current = undefined;
+        setSaving(false);
+      }
+    }
+  }
+  const active = rows.find((row) => row.id === selected);
+  const profile = active ? profiles[active.id] : undefined;
+  const parents = rows.filter((row) => {
+    if (row.id === selected || !profiles[row.id]?.links.length) return false;
+    for (let parent = row.parentId; parent; ) {
+      if (parent === selected) return false;
+      parent =
+        rows.find((candidate) => candidate.id === parent)?.parentId ?? null;
+    }
+    return true;
+  });
+  const mountProfile = parents.some((row) => row.id === mount)
+    ? profiles[mount]
+    : undefined;
+  return (
+    <section className="stage-assembly-editor" aria-label={t("3D 編輯器")}>
+      <header>
+        <h2>{t("3D 編輯器")}</h2>
+        <button type="button" onClick={back}>
+          {t("返回工作臺")}
+        </button>
+      </header>
+      <QueueIssue issue={issue} />
+      <div className="stage-assembly-layout">
+        <aside>
+          <h3>{t("選擇模型")}</h3>
+          <QueueIssue issue={sourceIssue} />
+          <ul>
+            {sources.map((source) => (
+              <li key={source.source + source.assetId}>
+                <button
+                  type="button"
+                  disabled={rows.length >= 24 || saving || adding}
+                  onClick={() => void add(source)}
+                >
+                  {source.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <ul>
+            {rows.map((row, i) => (
+              <li key={row.id}>
+                <button
+                  type="button"
+                  aria-pressed={selected === row.id}
+                  disabled={saving}
+                  onClick={() => {
+                    select(row.id);
+                    setMount(row.parentId ?? "");
+                    interact();
+                  }}
+                >
+                  {i + 1}.{" "}
+                  {
+                    sources.find(
+                      (source) =>
+                        source.assetId === row.assetId &&
+                        source.source === row.source,
+                    )?.name
+                  }
+                </button>
+              </li>
+            ))}
+          </ul>
+        </aside>
+        <div>
+          <div>
+            <select
+              aria-label={t("切換視角")}
+              value={view}
+              onChange={(event) => {
+                setView(event.target.value as typeof view);
+                interact();
+              }}
+            >
+              <option value="iso">ISO</option>
+              {orthographicViews.map(([id, label]) => (
+                <option key={id} value={id}>
+                  {t(label)}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={saving || !current}
+              aria-pressed={measure}
+              onClick={() => {
+                setMeasure(!measure);
+                interact();
+              }}
+            >
+              {t("量測")}
+            </button>
+          </div>
+          <div className="stage-assembly-canvas" aria-busy={waiting}>
+            {current && (
+              <StudioFrameVisual frame={current} highlight={!!current.layer} />
+            )}
+            {current && measure && (
+              <button
+                type="button"
+                className="stage-assembly-hit"
+                aria-label={t("量測")}
+                onClick={(event) => {
+                  if (waiting && points.length === 0) return;
+                  const bounds = event.currentTarget.getBoundingClientRect();
+                  const clamp = (n: number) => Math.max(0, Math.min(1, n));
+                  const point: Point = [
+                    clamp((event.clientX - bounds.x) / bounds.width),
+                    clamp((event.clientY - bounds.y) / bounds.height),
+                  ];
+                  setPoints((current) =>
+                    current.length >= 2 ? [point] : [...current, point],
+                  );
+                }}
+              />
+            )}
+            {points.length === 2 && (
+              <svg
+                className="stage-assembly-line"
+                aria-hidden="true"
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+              >
+                <line
+                  x1={points[0][0] * 100}
+                  y1={points[0][1] * 100}
+                  x2={points[1][0] * 100}
+                  y2={points[1][1] * 100}
+                />
+              </svg>
+            )}
+            {distance !== undefined && points.length === 2 && (
+              <output
+                style={{
+                  left: (points[0][0] + points[1][0]) * 50 + "%",
+                  top: (points[0][1] + points[1][1]) * 50 + "%",
+                }}
+              >
+                {distance.toFixed(2)} mm
+              </output>
+            )}
+          </div>
+        </div>
+        <aside>
+          <h3>{t("模型屬性")}</h3>
+          {active &&
+            (["positionMm", "rotationDeg"] as const).map((key) => (
+              <fieldset key={key} disabled={saving}>
+                <legend>{key === "positionMm" ? t("位置") : t("旋轉")}</legend>
+                {active[key].map((value, i) => (
+                  <label key={i}>
+                    {"XYZ"[i]}{" "}
+                    <input
+                      type="number"
+                      min={key === "positionMm" ? -100000 : -360}
+                      max={key === "positionMm" ? 100000 : 360}
+                      step="any"
+                      value={value}
+                      onChange={(event) => {
+                        const n = event.target.valueAsNumber,
+                          max = key === "positionMm" ? 100000 : 360;
+                        if (Math.abs(n) <= max) transform(key, i, n);
+                      }}
+                    />
+                  </label>
+                ))}
+              </fieldset>
+            ))}
+          {active && profile && (
+            <>
+              {profile.controls.length > 0 && (
+                <fieldset disabled={saving}>
+                  <legend>{t("關節控制")}</legend>
+                  {profile.controls.map((control) => (
+                    <JointControl
+                      key={active.id + ":" + control.name}
+                      control={control}
+                      value={active.joints[control.name] ?? control.default}
+                      commit={(value) => {
+                        if (
+                          Number.isFinite(value) &&
+                          value >= control.lower &&
+                          value <= control.upper
+                        )
+                          updatePose((row) => ({
+                            ...row,
+                            joints: { ...row.joints, [control.name]: value },
+                          }));
+                      }}
+                    />
+                  ))}
+                </fieldset>
+              )}
+              {parents.length > 0 && (
+                <fieldset disabled={saving}>
+                  <label>
+                    {t("選擇模型")}{" "}
+                    <select
+                      aria-label={t("選擇模型")}
+                      value={mount}
+                      onChange={(event) => {
+                        const id = event.target.value;
+                        setMount(id);
+                        if (!id)
+                          updatePose((row) => ({
+                            ...row,
+                            parentId: null,
+                            linkId: null,
+                          }));
+                      }}
+                    >
+                      <option value="">—</option>
+                      {parents.map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {rows.indexOf(row) + 1}.{" "}
+                          {
+                            sources.find(
+                              (source) =>
+                                source.assetId === row.assetId &&
+                                source.source === row.source,
+                            )?.name
+                          }
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {mountProfile && (
+                    <label>
+                      {t("選擇連桿")}{" "}
+                      <select
+                        aria-label={t("選擇連桿")}
+                        value={
+                          active.parentId === mount ? (active.linkId ?? "") : ""
+                        }
+                        onChange={(event) => {
+                          const link = event.target.value;
+                          if (mountProfile.links.includes(link))
+                            updatePose((row) => ({
+                              ...row,
+                              parentId: mount,
+                              linkId: link,
+                            }));
+                        }}
+                      >
+                        <option value="" disabled>
+                          —
+                        </option>
+                        {mountProfile.links.map((link) => (
+                          <option key={link}>{link}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </fieldset>
+              )}
+            </>
+          )}
+        </aside>
+      </div>
+      <footer>
+        <label>
+          {t("模型名稱")} <span>ASSEMBLY-</span>
+          <input
+            disabled={saving}
+            value={name}
+            maxLength={55}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          disabled={!rows.length || saving}
+          onClick={() => void command("preview")}
+        >
+          {t("預覽")}
+        </button>
+        <button
+          type="button"
+          disabled={
+            !rows.length || saving || !modelNameSuffix(name, "ASSEMBLY-")
+          }
+          onClick={() => void command("save")}
+        >
+          {t("儲存")}
+        </button>
+      </footer>
+      {pictures && (
+        <Modal
+          title={t("六視角預覽")}
+          className="asset-six-modal"
+          close={() => setPictures(undefined)}
+        >
+          <SixViewGallery
+            allowOverview={false}
+            name={name}
+            source={(view) => png(pictures[view])}
+          />
+        </Modal>
+      )}
+    </section>
+  );
+}
