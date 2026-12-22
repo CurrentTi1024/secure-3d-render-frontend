@@ -931,7 +931,15 @@ export function Workshop({
                 onImage={() => go("image")}
                 onText={(use) => go("text", use)}
                 onLibrary={(use) => go("library", use)}
-                onImport={() => setImportOpen(true)}
+                onImport={() => {
+                  if (queueStage && routing)
+                    routing.move({
+                      kind: "page",
+                      tab: "single",
+                      importModel: true,
+                    });
+                  else setImportOpen(true);
+                }}
                 onAssembly={() => {
                   if (queueStage && routing)
                     routing.move({ kind: "editor", mode: "new" });

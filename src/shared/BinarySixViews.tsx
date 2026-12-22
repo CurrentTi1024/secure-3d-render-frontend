@@ -1,3 +1,4 @@
+import { issueCopy } from "./issue-copy";
 import { useEffect, useState } from "react";
 import { t } from "../i18n/locale";
 import { SixViewGallery, type OrthoView } from "./SixViewGallery";
@@ -72,7 +73,7 @@ export function BinarySixViews({
     return (
       <>
         <p role={issue.severity === "warning" ? "status" : "alert"}>
-          {issue.message}
+          {issueCopy(issue)}
         </p>
         <button
           type="button"
@@ -85,7 +86,7 @@ export function BinarySixViews({
         </button>
       </>
     );
-  if (!images) return <p role="status">{t("載入中")}</p>;
+  if (!images) return <p role="status">{t("載入中…")}</p>;
   return (
     <SixViewGallery
       name={name}

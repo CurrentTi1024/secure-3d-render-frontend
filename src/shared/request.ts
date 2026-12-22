@@ -20,6 +20,9 @@ export type AssetSummary = {
   links?: string[];
   controls?: Asset["controls"];
   jointPreset?: Record<string, number>;
+  approximate?: boolean;
+  originalTriangles?: number;
+  renderedTriangles?: number;
 };
 export type Facet = { id: string; slug: string; displayName: string };
 export type AssetList = {
@@ -29,16 +32,17 @@ export type AssetList = {
   vendors?: Facet[];
   vendorFacets?: Facet[];
 };
+export type WorkspacePermissions = {
+  canRead: boolean;
+  canEdit: boolean;
+  canSubmitRegistration: boolean;
+};
 export type AccessContext = {
   actorNt: string;
   isAdmin: boolean;
-  workspaces: { id: string; teamName: string; role: string }[];
-  activeWorkspaceId?: string;
-  permissions: {
-    canRead: boolean;
-    canEdit: boolean;
-    canSubmitRegistration: boolean;
-  };
+  workspaces: { id: string; teamName: string; role: WorkspacePermissions }[];
+  activeWorkspaceId?: string | null;
+  permissions: WorkspacePermissions;
   libraryAdmin: boolean;
 };
 export const toAsset = (item: AssetSummary): Asset => ({

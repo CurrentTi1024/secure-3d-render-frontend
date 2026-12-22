@@ -1,3 +1,4 @@
+import { v23Messages } from "./workshop-v23";
 import { generationQueueMessages } from "./generation-queue";
 import { editorToolMessages } from "./editor-tools";
 import { importMessages } from "./imports";
@@ -125,19 +126,21 @@ export function t(key: string, values: readonly unknown[] = []): string {
   const translated =
     locale === defaultLocale
       ? key
-      : extra && Object.hasOwn(extra, key)
-        ? extra[key]
-        : local && Object.hasOwn(local, key)
-          ? local[key]
-          : more && Object.hasOwn(more, key)
-            ? more[key]
-            : full && Object.hasOwn(full, key)
-              ? full[key]
-              : Object.hasOwn(generationQueueMessages[locale], key)
-                ? (generationQueueMessages[locale] as Dictionary)[key]
-                : Object.hasOwn(english, key)
-                  ? english[key]
-                  : key;
+      : Object.hasOwn(v23Messages[locale], key)
+        ? v23Messages[locale][key]
+        : extra && Object.hasOwn(extra, key)
+          ? extra[key]
+          : local && Object.hasOwn(local, key)
+            ? local[key]
+            : more && Object.hasOwn(more, key)
+              ? more[key]
+              : full && Object.hasOwn(full, key)
+                ? full[key]
+                : Object.hasOwn(generationQueueMessages[locale], key)
+                  ? (generationQueueMessages[locale] as Dictionary)[key]
+                  : Object.hasOwn(english, key)
+                    ? english[key]
+                    : key;
   return translated.replace(/\{(\d+)\}/g, (token, pos: string) =>
     Number(pos) < values.length ? String(values[Number(pos)]) : token,
   );

@@ -30,6 +30,8 @@ export function StageAssetList({
   canWrite = teamId === undefined,
   canSubmitRegistration = false,
   onEdit,
+  initialImport = false,
+  onCloseImport,
 }: {
   kind: Kind;
   teamId?: string;
@@ -37,10 +39,16 @@ export function StageAssetList({
   canWrite?: boolean;
   canSubmitRegistration?: boolean;
   onEdit?: (id: string, kind: Kind) => void;
+  initialImport?: boolean;
+  onCloseImport?: () => void;
 }) {
   const heading = kind === "assembly" ? t("組裝模型") : t("我的模型");
   const [preview, setPreview] = useState<AssetSummary>();
-  const [importOpen, openImport] = useState(false);
+  const [importOpen, openImport] = useState(initialImport);
+  function closeImport() {
+    openImport(false);
+    onCloseImport?.();
+  }
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -114,7 +122,7 @@ export function StageAssetList({
       });
       if (!c.signal.aborted) {
         importAttempt.current = undefined;
-        openImport(false);
+        closeImport();
         setQuery("");
         setInput("");
         setPage(1);
@@ -238,7 +246,7 @@ export function StageAssetList({
       </form>
       <QueueIssue issue={issue} />
       {loading ? (
-        <p role="status">{t("載入中")}</p>
+        <p role="status">{t("載入中…")}</p>
       ) : data?.items.length === 0 ? (
         <p>{t("暫無已儲存模型")}</p>
       ) : null}
@@ -258,6 +266,9 @@ export function StageAssetList({
                 />
                 <strong>{asset.name}</strong>
                 <p>{asset.format}</p>
+                {asset.approximate === true && (
+                  <small>{t("已簡化互動顯示（原始模型未變更）")}</small>
+                )}
                 <div className="generation-controls">
                   <button type="button" onClick={() => setPreview(asset)}>
                     {t("檢視")}
@@ -284,7 +295,7 @@ export function StageAssetList({
                           );
                         }}
                       >
-                        {t("重新命名")}
+                        {t("重命名")}
                       </button>
                       <button
                         type="button"
@@ -321,7 +332,7 @@ export function StageAssetList({
           initialKind={kind}
           hideFilename
           upload={importFile}
-          close={() => openImport(false)}
+          close={() => closeImport()}
         />
       )}
       {preview && (
@@ -333,7 +344,7 @@ export function StageAssetList({
         />
       )}
       {rename && (
-        <Modal title={t("重新命名")} close={() => setRename(undefined)}>
+        <Modal title={t("重命名")} close={() => setRename(undefined)}>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -377,6 +388,9 @@ function AssetPreview({
   );
   return (
     <Modal title={asset.name} close={close} className="asset-six-modal">
+      {asset.approximate === true && (
+        <p role="status">{t("已簡化互動顯示（原始模型未變更）")}</p>
+      )}
       <BinarySixViews
         fetchView={fetchView}
         name={asset.name}

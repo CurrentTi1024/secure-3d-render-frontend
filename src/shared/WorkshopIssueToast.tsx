@@ -1,4 +1,6 @@
+import { issueCopy } from "./issue-copy";
 import { useEffect, useRef, useState } from "react";
+import { t } from "../i18n/locale";
 import { QueueRequestError } from "./stage-http";
 export function WorkshopIssueToast() {
   const [issue, setIssue] = useState<QueueRequestError>();
@@ -28,10 +30,10 @@ export function WorkshopIssueToast() {
       className={`workshop-api-toast ${issue.severity}`}
       role={issue.severity === "error" ? "alert" : "status"}
     >
-      <span>{issue.message}</span>
+      <span>{issueCopy(issue)}</span>
       <button
         type="button"
-        aria-label="Dismiss"
+        aria-label={t("關閉")}
         onClick={() => setIssue(undefined)}
       >
         ×

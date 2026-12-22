@@ -3,7 +3,8 @@ import { Send } from "lucide-react";
 import { t } from "../../i18n/locale";
 import { ModelNameField } from "../../shared/ModelNameField";
 import { workshopPath } from "../../shared/workshop-path";
-import { postWorkshop } from "../../shared/stage-http";
+import { issueCopy } from "../../shared/issue-copy";
+import { QueueRequestError, postWorkshop } from "../../shared/stage-http";
 import {
   imageSegment,
   videoUpload,
@@ -130,7 +131,13 @@ export function GenerateV23({
       await fn(c.signal);
     } catch (error) {
       if (!c.signal.aborted && alive.current)
-        setIssue(error instanceof Error ? error.message : "Request failed.");
+        setIssue(
+          error instanceof QueueRequestError
+            ? issueCopy(error)
+            : error instanceof Error
+              ? error.message
+              : t("操作失敗，請重試。"),
+        );
     } finally {
       if (active.current === c) {
         active.current = undefined;
@@ -150,11 +157,15 @@ export function GenerateV23({
       /^video\//.test(next.type) || /\.(mp4|webm)$/i.test(next.name);
     const error = mediaIssue(next, isVideo);
     if (error) {
-      setIssue(error);
+      setIssue(
+        t("請選擇大於 0 且不超過 {0} 的檔案。", [
+          isVideo ? "200 MB" : "20 MiB",
+        ]),
+      );
       return;
     }
     if (!/\.(png|jpe?g|mp4|webm)$/i.test(next.name)) {
-      setIssue("Unsupported image or video format.");
+      setIssue(t("請選擇有效的 PNG、JPEG、MP4 或 WebM 檔案。"));
       return;
     }
     if (sessionRef.current) {
@@ -199,27 +210,29 @@ export function GenerateV23({
         el.seeking ||
         seeking.current
       )
-        throw new Error(
-          "Wait until the requested video frame is displayed, or transcode the video.",
-        );
+        throw new Error(t("等待影片畫面載入後再截取。"));
       el.pause();
       const index = frameForTime(session, firstPTS.current, lastPTS.current);
       if (el.videoWidth !== session.width || el.videoHeight !== session.height)
-        throw new Error(
-          "Video display orientation or dimensions differ. Please transcode the video.",
-        );
+        throw new Error(t("影片方向或尺寸不符，請轉檔後重試。"));
       const c = document.createElement("canvas");
       c.width = el.videoWidth;
       c.height = el.videoHeight;
       const context = c.getContext("2d");
-      if (!context) throw new Error("Video frame unavailable.");
+      if (!context) throw new Error(t("不能讀取當前畫面，請更換素材後重試。"));
       context.drawImage(el, 0, 0);
       setFrameIndex(index);
       setAspect(c.width / c.height);
       setFrame(c.toDataURL("image/jpeg", 0.88));
       resetPoints([]);
     } catch (error) {
-      setIssue((error as Error).message);
+      setIssue(
+        error instanceof QueueRequestError
+          ? issueCopy(error)
+          : error instanceof Error
+            ? error.message
+            : t("操作失敗，請重試。"),
+      );
     }
   }
   function mark(x: number, y: number) {
@@ -248,7 +261,7 @@ export function GenerateV23({
     if (!file || !frame || !points.some((p) => p.positive)) return;
     if (video) {
       if (!session || frameIndex === undefined)
-        throw new Error("Prepare the video and select a displayed frame.");
+        throw new Error(t("選擇影片幀"));
       const key = JSON.stringify([
         sourceKey.current,
         frameIndex,
@@ -285,9 +298,7 @@ export function GenerateV23({
           value.width !== imageDimensions.current?.width ||
           value.height !== imageDimensions.current?.height
         )
-          throw Error(
-            "Image display orientation or dimensions differ. Please select a corrected image.",
-          );
+          throw Error(t("圖片方向或尺寸不符，請重新選擇素材。"));
         setMask(value);
       }
     }
@@ -308,7 +319,7 @@ export function GenerateV23({
   async function submit(signal: AbortSignal) {
     const normalized = nameSuffix(name);
     if (mode === "text") {
-      if (!prompt.trim()) throw new Error("Describe the requested model.");
+      if (!prompt.trim()) throw new Error(t("請先描述你想產生的模型。"));
       await postWorkshop(
         "job/text-create",
         {
@@ -323,7 +334,7 @@ export function GenerateV23({
     } else {
       const frozen = video ? selection : mask;
       if (!file || !frozen)
-        throw new Error("Confirm the target mask before submission.");
+        throw new Error(t("請先標記要保留的設備，並核對分割預覽。"));
       const key = JSON.stringify([
         sourceKey.current,
         normalized,
@@ -340,7 +351,7 @@ export function GenerateV23({
         signal,
       );
       if (result.phase === "upload_failed" || result.phase === "uploading")
-        throw new Error("Upload is not confirmed. Retry the same submission.");
+        throw new Error(t("尚未確認上傳，請重試同一筆送出。"));
     }
     if (!signal.aborted) {
       if (sessionRef.current) {
@@ -357,18 +368,18 @@ export function GenerateV23({
       suffixLimit={128}
       value={name}
       onChange={setName}
-      placeholder={t("例如：晶圓機台")}
+      placeholder={t("例如：晶圓機臺")}
     />
   );
   return (
     <div className="generation-page">
       <div className="workshop-page-head">
-        <h1>{t(mode === "image" ? "從照片或影片建模" : "用文字描述模型")}</h1>
+        <h1>{t(mode === "image" ? "用照片或影片做模型" : "用文字做模型")}</h1>
         <p>
           {t(
             mode === "image"
-              ? "選擇素材、標記目標並確認後送出。"
-              : "先描述用途與大致外形。",
+              ? "上傳一張圖，或者從影片選一幀。點一下要建模的設備，再送出。"
+              : "先寫用途和大概形狀。知道尺寸再填，不需要會寫專業提示詞。",
           )}
         </p>
       </div>
@@ -380,9 +391,9 @@ export function GenerateV23({
           <>
             <div className="generation-panel">
               <div className="generation-head">
-                <h2>{t("1. 上傳素材，選取目標")}</h2>
+                <h2>{t("1. 上傳素材，選取設備")}</h2>
                 <button type="button" onClick={() => input.current?.click()}>
-                  {t("上傳圖片／影片")}
+                  {t("上傳圖片或影片")}
                 </button>
               </div>
               <input
@@ -403,7 +414,7 @@ export function GenerateV23({
                   src={source}
                   alt=""
                   onLoad={(e) => captureImage(e.currentTarget)}
-                  onError={() => setIssue("Image cannot be decoded.")}
+                  onError={() => setIssue(t("圖片無法讀取。"))}
                 />
               )}
               <div className="generation-stage photo-stage">
@@ -419,7 +430,7 @@ export function GenerateV23({
                             { signal },
                           );
                           if (!response.ok)
-                            throw new Error("Sample unavailable.");
+                            throw new Error(t("操作失敗，請重試。"));
                           const blob = await response.blob();
                           if (!signal.aborted)
                             choose(
@@ -483,7 +494,7 @@ export function GenerateV23({
                       lastPTS.current = undefined;
                     }}
                     onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-                    onError={() => setIssue("Video cannot be decoded.")}
+                    onError={() => setIssue(t("影片無法讀取。"))}
                   />
                 ) : (
                   <p role="status">{t("正在讀取素材…")}</p>
@@ -499,7 +510,7 @@ export function GenerateV23({
                       {t("準備影片")}
                     </button>
                   ) : (
-                    <span>{session.frameCount} frames</span>
+                    <span>{t("{0} 個影格", [session.frameCount])}</span>
                   )}
                   {!frame ? (
                     <>
@@ -524,7 +535,7 @@ export function GenerateV23({
                         onClick={captureVideo}
                         disabled={!session || !timelineReady}
                       >
-                        {t("擷取目前畫面")}
+                        {t("截取當前幀")}
                       </button>
                     </>
                   ) : (
@@ -538,7 +549,7 @@ export function GenerateV23({
                         resetPoints([]);
                       }}
                     >
-                      {t("重新選擇影片幀")}
+                      {t("選擇其他影片幀")}
                     </button>
                   )}
                 </div>
@@ -549,7 +560,7 @@ export function GenerateV23({
                   aria-pressed={positive}
                   onClick={() => setPositive(true)}
                 >
-                  {t("+ 保留")}
+                  {t("＋ 保留")}
                 </button>
                 <button
                   type="button"
@@ -563,7 +574,7 @@ export function GenerateV23({
                   disabled={maskPending}
                   onClick={() => resetPoints([])}
                 >
-                  {t("清除標記")}
+                  {t("清空標記")}
                 </button>
                 <button
                   type="button"
@@ -575,7 +586,7 @@ export function GenerateV23({
               </div>
             </div>
             <div className="generation-panel">
-              <h2>{t("2. 檢查目標預覽與命名")}</h2>
+              <h2>{t("2. 核對醒目標示區域")}</h2>
               {nameField}
               <h3 className="generation-mask-label">{t("分割預覽")}</h3>
               <div
@@ -588,7 +599,7 @@ export function GenerateV23({
                     <img src={frame} alt="" />
                     <img
                       src={png(mask.maskBase64)}
-                      alt={t("由後端產生的分割預覽")}
+                      alt={t("服務端產生的分割預覽")}
                     />
                   </div>
                 ) : (
@@ -600,7 +611,9 @@ export function GenerateV23({
                   <button type="button" onClick={() => void run(propagate)}>
                     {t("追蹤影片")}
                   </button>
-                  {selection && <p role="status">16 {t("個有效影格")}</p>}
+                  {selection && (
+                    <p role="status">{t("{0} 個有效影格", [16])}</p>
+                  )}
                   {selection && (
                     <button
                       type="button"
@@ -628,7 +641,7 @@ export function GenerateV23({
                         <img
                           key={m.frameIndex}
                           src={png(m.maskBase64)}
-                          alt={`Frame ${m.frameIndex}`}
+                          alt={t("影格 {0}", [m.frameIndex])}
                           width={64}
                         />
                       ))}
@@ -638,7 +651,7 @@ export function GenerateV23({
               )}
               {maskPending && (
                 <p role="status">
-                  Retry the same segmentation request or select a new video.
+                  {t("請重試同一筆分割要求，或重新選擇影片。")}
                 </p>
               )}
               {issue && <p role="alert">{issue}</p>}
@@ -656,7 +669,7 @@ export function GenerateV23({
         ) : (
           <>
             <div className="generation-panel">
-              <h2>{t("想建立什麼？")}</h2>
+              <h2>{t("你想做什么？")}</h2>
               {nameField}
               <label className="generation-field">
                 {t("描述")}
@@ -664,12 +677,12 @@ export function GenerateV23({
                   maxLength={16000}
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
-                  placeholder={t("例如：設計一個晶圓夾爪，寬度約 300 mm")}
+                  placeholder={t("例如：做一個放晶圓的支架，底座約 300 mm 寬")}
                 />
               </label>
               {maskPending && (
                 <p role="status">
-                  Retry the same segmentation request or select a new video.
+                  {t("請重試同一筆分割要求，或重新選擇影片。")}
                 </p>
               )}
               {issue && <p role="alert">{issue}</p>}
@@ -691,7 +704,11 @@ export function GenerateV23({
                   alt={t("設計示意")}
                 />
               </div>
-              <p>{t("描述用途、尺寸、結構與安裝方式。")}</p>
+              <p>
+                {t(
+                  "建議先寫主體，再寫尺寸和相對位置。產生後核對尺寸，確認無誤再儲存。",
+                )}
+              </p>
               <small className="generation-tag">{t("範例 · 非產生結果")}</small>
             </div>
           </>

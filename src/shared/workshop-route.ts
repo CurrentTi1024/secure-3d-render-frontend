@@ -10,7 +10,7 @@ export const pagePaths = {
 export type PageTab = keyof typeof pagePaths;
 export type RouteIntent = "arm" | "tool";
 export type WorkshopRoute =
-  | { kind: "page"; tab: PageTab; intent?: RouteIntent }
+  | { kind: "page"; tab: PageTab; intent?: RouteIntent; importModel?: boolean }
   | { kind: "admin" }
   | { kind: "task"; id: string }
   | { kind: "editor"; mode: "new" | "assembly" | "model"; id?: string }
@@ -31,6 +31,9 @@ export function routeFor(
     return {
       kind: "page",
       tab: tab as PageTab,
+      ...(tab === "single" && search.get("import") === "1"
+        ? { importModel: true }
+        : {}),
       ...((tab === "text" || tab === "library") &&
       (intent === "arm" || intent === "tool")
         ? { intent }
@@ -62,7 +65,12 @@ export function routePath(route: WorkshopRoute) {
   switch (route.kind) {
     case "page":
       return (
-        pagePaths[route.tab] + (route.intent ? "?tool=" + route.intent : "")
+        pagePaths[route.tab] +
+        (route.intent
+          ? "?tool=" + route.intent
+          : route.tab === "single" && route.importModel
+            ? "?import=1"
+            : "")
       );
     case "admin":
       return "/library/upload";

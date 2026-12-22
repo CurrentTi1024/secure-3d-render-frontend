@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
+await server.listen();
+const browser = await chromium.launch(
+  process.env.WORKSHOP_CHROMIUM
+    ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
+    : { channel: "chrome", headless: true },
+);
+try {
+  const page = await browser.newPage();
+  await page.addInitScript(
+    () => (window.workshopIdentity = { getToken: () => "locale-fixture" }),
+  );
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/api/**", async (route) => {
+    assert.equal(route.request().method(), "POST");
+    const path = new URL(route.request().url()).pathname;
+    const data = path.endsWith("access/context")
+      ? {
+          actorNt: "test",
+          isAdmin: false,
+          workspaces: [
+            {
+              id: "test",
+              teamName: "Test Team",
+              role: {
+                canRead: true,
+                canEdit: true,
+                canSubmitRegistration: true,
+              },
+            },
+          ],
+          activeWorkspaceId: "test",
+          permissions: {
+            canRead: true,
+            canEdit: true,
+            canSubmitRegistration: true,
+          },
+          libraryAdmin: false,
+        }
+      : path.endsWith("job/list")
+        ? {
+            items: [],
+            total: 0,
+            summary: {
+              uploading: 0,
+              upload_failed: 0,
+              queued: 0,
+              running: 0,
+              pending_review: 0,
+              failed: 0,
+              saved: 0,
+              discarded: 0,
+            },
+          }
+        : { items: [], total: 0 };
+    await route.fulfill({ json: { code: 0, message: "OK", data } });
+  });
+  const codes = [
+    "zh-TW",
+    "en-US",
+    "ja-JP",
+    "ko-KR",
+    "vi-VN",
+    "th-TH",
+    "id-ID",
+    "hi-IN",
+    "ar-SA",
+    "fr-FR",
+    "de-DE",
+    "es-ES",
+    "pt-BR",
+    "it-IT",
+    "nl-NL",
+    "pl-PL",
+    "tr-TR",
+    "ru-RU",
+  ];
+  for (const code of codes) {
+    await page.goto(
+      server.resolvedUrls.local[0] + "generate/image?lang=" + code,
+    );
+    await page.locator(".generation-page").waitFor();
+    const copy = await page.evaluate(async () => {
+      const { t, prepareLanguage } = await import("/src/i18n/locale.ts");
+      await prepareLanguage();
+      const { v23Keys } = await import("/src/i18n/workshop-v23.ts");
+      return v23Keys.map((k) => [k, t(k, [16])]);
+    });
+    assert.equal(await page.locator("html").getAttribute("lang"), code);
+    assert.equal(
+      await page.locator("html").getAttribute("dir"),
+      code === "ar-SA" ? "rtl" : "ltr",
+    );
+    for (const [k, v] of copy) {
+      assert(v && !v.includes("{0}"), code + ":" + k);
+      if (code !== "zh-TW") assert.notEqual(v, k, code + ":" + k);
+    }
+  }
+  assert.deepEqual(errors, []);
+  console.log(
+    "PASS: V2.3 new localized keys resolve in all 18 actual browser locales; default zh-TW and RTL correct; no page errors.",
+  );
+} finally {
+  await browser.close();
+  await server.close();
+}

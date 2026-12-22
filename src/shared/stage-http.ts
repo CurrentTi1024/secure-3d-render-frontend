@@ -10,9 +10,16 @@ export class WorkshopApiError extends Error {
 }
 export class QueueRequestError extends WorkshopApiError {
   readonly severity: "error" | "warning";
-  constructor(message: string, severity: "error" | "warning", code = 0) {
+  readonly origin: "client" | "business" | "http";
+  constructor(
+    message: string,
+    severity: "error" | "warning",
+    code = 0,
+    origin: "client" | "business" | "http" = "client",
+  ) {
     super(message, code);
     this.severity = severity;
+    this.origin = origin;
     this.name = "QueueRequestError";
   }
 }
@@ -92,7 +99,9 @@ export function envelope(value: unknown) {
   }
   const code = value.code as number;
   if (code !== 0)
-    throw notify(new QueueRequestError(value.message, "warning", code));
+    throw notify(
+      new QueueRequestError(value.message, "warning", code, "business"),
+    );
   return value.data;
 }
 client.interceptors.response.use(
@@ -138,6 +147,7 @@ client.interceptors.response.use(
         cause instanceof Error ? cause.message : "Request failed.",
         "error",
         axios.isAxiosError(cause) ? cause.response?.status : undefined,
+        "http",
       ),
     );
   },

@@ -155,11 +155,11 @@ export function WorkshopStageShell({
           {context && context.workspaces.length > 1 && (
             <label>
               <select
-                aria-label="Workspace"
+                aria-label={t("Workshop 團隊")}
                 value={teamId ?? context.activeWorkspaceId ?? ""}
                 onChange={(e) => onWorkspace(e.target.value)}
               >
-                <option value="">Choose workspace</option>
+                <option value="">{t("選擇隊伍")}</option>
                 {context.workspaces.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.teamName}

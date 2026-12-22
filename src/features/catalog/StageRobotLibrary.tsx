@@ -169,7 +169,7 @@ export function StageRobotLibrary({
         <ManufacturerLineups />
       </div>
       <QueueIssue issue={issue} />
-      {!data && !issue && <p role="status">{t("載入中")}</p>}
+      {!data && !issue && <p role="status">{t("載入中…")}</p>}
       {data?.items.length === 0 && <p>{t("暫無已儲存模型")}</p>}
       <ul className="library-result-list">
         {data?.items.map((model) => (
@@ -398,7 +398,7 @@ function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
     <>
       <QueueIssue issue={issue} />
       {authorization !== "granted" ? (
-        authorization === "loading" && <p role="status">{t("載入中")}</p>
+        authorization === "loading" && <p role="status">{t("載入中…")}</p>
       ) : draft ? (
         <section className="workspace-panel">
           <h2>{t("已儲存")}</h2>

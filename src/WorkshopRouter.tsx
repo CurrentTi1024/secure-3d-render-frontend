@@ -13,7 +13,8 @@ import { Workshop } from "./Workshop";
 import { WorkshopStageShell } from "./WorkshopStageShell";
 import { RegistrationPreview } from "./features/workbench/RegistrationPreview";
 import { request, requestFor, type AccessContext } from "./shared/request";
-import { postWorkshop } from "./shared/stage-http";
+import { issueCopy } from "./shared/issue-copy";
+import { QueueRequestError, postWorkshop } from "./shared/stage-http";
 import { libraryCategories } from "./shared/library-taxonomy";
 import { libraryCategoryLabel } from "./features/catalog/library-category-labels";
 import { firstPartyLibraryAdmin } from "./features/catalog/first-party-library-admin";
@@ -71,7 +72,12 @@ export function WorkshopRouter() {
         if (!controller.signal.aborted)
           setAccess({
             teamId,
-            error: error instanceof Error ? error.message : "Request failed.",
+            error:
+              error instanceof QueueRequestError
+                ? issueCopy(error)
+                : error instanceof Error
+                  ? error.message
+                  : t("操作失敗，請重試。"),
           });
       });
     return () => controller.abort();
@@ -134,33 +140,24 @@ export function WorkshopRouter() {
     );
   }
   if (current.kind === "legacy") return <RouteError notFound />;
-  if (current.kind === "registration") {
-    if (!context)
-      return (
-        <main role={access?.error ? "alert" : "status"}>
-          {access?.error ?? t("載入中")}
-        </main>
-      );
-    if (!context.permissions?.canSubmitRegistration) return <RouteError />;
-    return (
-      <RegistrationPreview
-        request={scopedRequest}
-        query={query}
-        production
-        teamId={teamId}
-      />
-    );
-  }
   if (current.kind === "not-found") return <RouteError notFound />;
+  if (!context)
+    return (
+      <main role={access?.error ? "alert" : "status"}>
+        {access?.error ?? t("載入中…")}
+      </main>
+    );
+  const globalLibrary =
+    current.kind === "admin" ||
+    (current.kind === "page" && current.tab === "library");
   if (
-    context &&
-    context.workspaces.length > 1 &&
-    !teamId &&
-    !context.activeWorkspaceId
+    !globalLibrary &&
+    !context.activeWorkspaceId &&
+    context.workspaces.length > 0
   )
     return (
       <main className="registration-preview">
-        <h1>Choose workspace</h1>
+        <h1>{t("選擇隊伍")}</h1>
         {context.workspaces.map((w) => (
           <button
             key={w.id}
@@ -175,11 +172,29 @@ export function WorkshopRouter() {
         ))}
       </main>
     );
+  if (!globalLibrary && !context.permissions?.canRead) return <RouteError />;
+  if (current.kind === "registration") {
+    if (!context)
+      return (
+        <main role={access?.error ? "alert" : "status"}>
+          {access?.error ?? t("載入中…")}
+        </main>
+      );
+    if (!context.permissions?.canSubmitRegistration) return <RouteError />;
+    return (
+      <RegistrationPreview
+        request={scopedRequest}
+        query={query}
+        production
+        teamId={teamId}
+      />
+    );
+  }
   if (queueStage && current.kind === "editor") {
     if (!context)
       return (
         <main role={access?.error ? "alert" : "status"}>
-          {access?.error ?? t("載入中")}
+          {access?.error ?? t("載入中…")}
         </main>
       );
     if (!context.permissions?.canEdit) return <RouteError />;
@@ -248,6 +263,13 @@ export function WorkshopRouter() {
               context?.permissions?.canSubmitRegistration === true
             }
             kind={stageAssets}
+            initialImport={
+              current.kind === "page" && current.importModel === true
+            }
+            onCloseImport={() => {
+              if (current.kind === "page" && current.importModel)
+                move({ kind: "page", tab: stageAssets }, { replace: true });
+            }}
             canWrite={context?.permissions?.canEdit === true}
             onEdit={(id, kind) =>
               move({

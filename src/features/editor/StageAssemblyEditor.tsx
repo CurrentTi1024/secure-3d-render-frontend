@@ -12,6 +12,7 @@ import { QueueRequestError, postWorkshop } from "../../shared/stage-http";
 import { orthographicViews } from "../../shared/workshop-flow";
 import { QueueIssue } from "../generation/QueuePreview";
 import { StudioFrameVisual } from "./StudioFrameVisual";
+import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
 import "./stage-assembly.css";
 
 type Vec = [number, number, number];
@@ -20,8 +21,11 @@ type Source = {
   assetId: string;
   name: string;
   source: "workspace" | "library";
+  revision: number;
+  vendor?: string;
+  category?: string;
 };
-type Instance = Omit<Source, "name"> & {
+type Instance = Pick<Source, "assetId" | "source"> & {
   id: string;
   positionMm: Vec;
   rotationDeg: Vec;
@@ -42,10 +46,14 @@ type Profile = {
   format: string;
   links: string[];
   controls: Control[];
+  jointPreset: Record<string, number>;
 };
 type Camera = { span: number; center: Vec; azimuth: number; elevation: number };
 type Frame = {
   frameSeq: number;
+  approximate?: boolean;
+  originalTriangles?: number;
+  renderedTriangles?: number;
   image?: string;
   layer?: string;
   background?: string;
@@ -194,6 +202,7 @@ export function StageAssemblyEditor({
   const [initialSignature, setInitialSignature] = useState("");
   const [initialName, setInitialName] = useState("");
   const [sources, setSources] = useState<Source[]>([]);
+  const [sourcePreview, setSourcePreview] = useState<Source>();
   const [sourcePages, setSourcePages] = useState({
     single: 1,
     assembly: 1,
@@ -231,6 +240,12 @@ export function StageAssemblyEditor({
                 .map((item) => ({
                   assetId: item.id,
                   name: item.name,
+                  revision: item.revision,
+                  vendor: data.vendors?.find((v) => v.id === item.vendorId)
+                    ?.displayName,
+                  category: data.categories?.find(
+                    (v) => v.id === item.categoryId,
+                  )?.displayName,
                   source: (scope === "library"
                     ? "library"
                     : "workspace") as Source["source"],
@@ -264,6 +279,7 @@ export function StageAssemblyEditor({
   const [current, display] = useState<DisplayFrame>();
   const [name, setName] = useState("");
   const [pictures, setPictures] = useState<Record<OrthoView, string>>();
+  const [picturesApproximate, setPicturesApproximate] = useState(false);
   const [issue, setIssue] = useState<QueueRequestError>();
   const [sourceIssue, setSourceIssue] = useState<QueueRequestError>();
   const [waiting, setWaiting] = useState(false);
@@ -287,6 +303,7 @@ export function StageAssemblyEditor({
     format: data.format,
     links: data.links ?? [],
     controls: data.controls ?? [],
+    jointPreset: data.jointPreset ?? {},
   });
   const sceneFor = (value: Manifest) => ({
     schemaVersion: 1,
@@ -357,21 +374,24 @@ export function StageAssemblyEditor({
     const controller = new AbortController();
     const signal = controller.signal;
     const load = async (scope: "single" | "assembly" | "library") => {
-      const rows: AssetSummary[] = [];
-      for (let page = 1; page <= 1; page++) {
-        const data = await postWorkshop<AssetList>(
-          "asset/list",
-          { scope, page, pageSize: 9 },
-          { teamId, signal },
-        );
-        rows.push(...data.items);
-        if (rows.length >= data.total || !data.items.length) break;
-      }
-      return rows
+      const page = 1;
+      const data = await postWorkshop<AssetList>(
+        "asset/list",
+        { scope, page, pageSize: 9 },
+        { teamId, signal },
+      );
+      if (!signal.aborted)
+        setSourceMore((prev) => ({ ...prev, [scope]: data.total > 9 }));
+      return data.items
         .filter((item) => scope !== "assembly" || item.source === "upload")
         .map((item) => ({
           assetId: item.id,
           name: item.name,
+          revision: item.revision,
+          vendor: data.vendors?.find((v) => v.id === item.vendorId)
+            ?.displayName,
+          category: data.categories?.find((v) => v.id === item.categoryId)
+            ?.displayName,
           source: (scope === "library"
             ? "library"
             : "workspace") as Source["source"],
@@ -447,6 +467,7 @@ export function StageAssemblyEditor({
                   ...Array.from(details.values()).map((source) => ({
                     assetId: source.id,
                     name: source.name,
+                    revision: source.revision,
                     source: (source.source === "library"
                       ? "library"
                       : "workspace") as Source["source"],
@@ -536,6 +557,9 @@ export function StageAssemblyEditor({
             throw new QueueRequestError("Invalid preview response.", "error");
           const frame: DisplayFrame = {
             frameSeq,
+            approximate: data.approximate === true,
+            originalTriangles: data.originalTriangles,
+            renderedTriangles: data.renderedTriangles,
             manifest,
             view,
             image: data.image,
@@ -784,10 +808,11 @@ export function StageAssemblyEditor({
           assetRevision: data.revision,
           parentId: null,
           linkId: null,
-          joints: {},
+          joints: { ...data.jointPreset },
         },
       ]);
       select(id);
+      setSourcePreview(undefined);
       setMount("");
       interact();
     } catch (error) {
@@ -822,7 +847,7 @@ export function StageAssemblyEditor({
     interact();
   }
   async function command(kind: "preview" | "save") {
-    if (!rows.length || action.current) return;
+    if (!rows.length || action.current || waiting || adding || opening) return;
     const ctrl = new AbortController();
     action.current = ctrl;
     setSaving(true);
@@ -830,6 +855,7 @@ export function StageAssemblyEditor({
     try {
       if (kind === "preview") {
         const views = {} as Record<OrthoView, string>;
+        let approximate = false;
         for (const [requestedView] of orthographicViews) {
           const data = await requestFrame(
             manifest,
@@ -845,8 +871,12 @@ export function StageAssemblyEditor({
           if (!validImage(data.image))
             throw new QueueRequestError("Invalid preview response.", "error");
           views[requestedView] = data.image;
+          approximate ||= data.approximate === true;
         }
-        if (!ctrl.signal.aborted) setPictures(views);
+        if (!ctrl.signal.aborted) {
+          setPicturesApproximate(approximate);
+          setPictures(views);
+        }
       } else {
         const modelName = nameSuffix(name);
         const targetKind = mode === "model" ? "single" : "assembly";
@@ -894,6 +924,54 @@ export function StageAssemblyEditor({
   const mountProfile = parents.some((row) => row.id === mount)
     ? profiles[mount]
     : undefined;
+  function sourceList(items: Source[]) {
+    return (
+      <ul className="stage-source-list">
+        {items.map((source) => (
+          <li key={source.source + source.assetId}>
+            <button
+              type="button"
+              aria-pressed={sourcePreview?.assetId === source.assetId}
+              disabled={mode === "model" || opening || saving}
+              onClick={() =>
+                setSourcePreview((previous) =>
+                  previous?.assetId === source.assetId ? undefined : source,
+                )
+              }
+            >
+              {source.name}
+            </button>
+            {sourcePreview?.assetId === source.assetId && (
+              <div className="stage-source-preview">
+                <ProtectedThumbnail
+                  assetId={source.assetId}
+                  revision={source.revision}
+                  source={source.source}
+                  teamId={teamId}
+                  name={source.name}
+                />
+                {[source.category, source.vendor].filter(Boolean).length >
+                  0 && (
+                  <small>
+                    {[source.category, source.vendor]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </small>
+                )}
+                <button
+                  type="button"
+                  disabled={rows.length >= 24 || adding || saving}
+                  onClick={() => void add(source)}
+                >
+                  {t("加入到場景")}
+                </button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    );
+  }
   return (
     <section className="stage-assembly-editor" aria-label={t("3D 編輯器")}>
       <header>
@@ -924,25 +1002,60 @@ export function StageAssemblyEditor({
               ))}
           </div>
           <QueueIssue issue={sourceIssue} />
-          <ul>
-            {sources.map((source) => (
-              <li key={source.source + source.assetId}>
-                <button
-                  type="button"
-                  disabled={
-                    mode === "model" ||
-                    opening ||
-                    rows.length >= 24 ||
-                    saving ||
-                    adding
-                  }
-                  onClick={() => void add(source)}
-                >
-                  {source.name}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <details open>
+            <summary>{t("單體模型")}</summary>
+            {sourceList(
+              sources.filter(
+                (source) =>
+                  source.source === "workspace" &&
+                  !source.name.startsWith("ASSEMBLY-"),
+              ),
+            )}
+          </details>
+          <details open>
+            <summary>{t("組裝模型")}</summary>
+            {sourceList(
+              sources.filter(
+                (source) =>
+                  source.source === "workspace" &&
+                  source.assetId !== assetId &&
+                  source.name.startsWith("ASSEMBLY-"),
+              ),
+            )}
+          </details>
+          <details open>
+            <summary>Robot Library</summary>
+            {Array.from(
+              new Set(
+                sources
+                  .filter((source) => source.source === "library")
+                  .map((source) => source.category ?? t("未分類")),
+              ),
+            ).map((category) => {
+              const group = sources.filter(
+                (source) =>
+                  source.source === "library" &&
+                  (source.category ?? t("未分類")) === category,
+              );
+              return (
+                <details open key={category} className="stage-source-category">
+                  <summary>{category}</summary>
+                  {Array.from(
+                    new Set(group.map((source) => source.vendor ?? t("未知"))),
+                  ).map((vendor) => (
+                    <details open key={vendor} className="stage-source-vendor">
+                      <summary>{vendor}</summary>
+                      {sourceList(
+                        group.filter(
+                          (source) => (source.vendor ?? t("未知")) === vendor,
+                        ),
+                      )}
+                    </details>
+                  ))}
+                </details>
+              );
+            })}
+          </details>
           <ul>
             {rows.map((row, i) => (
               <li key={row.id}>
@@ -989,7 +1102,9 @@ export function StageAssemblyEditor({
             </select>
             <button
               type="button"
-              disabled={saving || !current}
+              disabled={
+                saving || !current || (!measure && current.approximate === true)
+              }
               aria-pressed={measure}
               onClick={() => {
                 setMeasure(!measure);
@@ -1046,7 +1161,12 @@ export function StageAssemblyEditor({
             {current && (
               <StudioFrameVisual frame={current} highlight={!!current.layer} />
             )}
-            {current && measure && (
+            {current?.approximate && (
+              <small className="stage-approximate" role="status">
+                {t("已簡化互動顯示（原始模型未變更）")}
+              </small>
+            )}
+            {current && measure && !current.approximate && (
               <button
                 type="button"
                 className="stage-assembly-hit"
@@ -1096,7 +1216,9 @@ export function StageAssemblyEditor({
           {active &&
             (["positionMm", "rotationDeg"] as const).map((key) => (
               <fieldset key={key} disabled={saving}>
-                <legend>{key === "positionMm" ? t("位置") : t("旋轉")}</legend>
+                <legend>
+                  {key === "positionMm" ? t("位置 · mm") : t("旋轉")}
+                </legend>
                 {active[key].map((value, i) => (
                   <label key={i}>
                     {"XYZ"[i]}{" "}
@@ -1237,14 +1359,21 @@ export function StageAssemblyEditor({
         </label>
         <button
           type="button"
-          disabled={!rows.length || saving}
+          disabled={!rows.length || saving || waiting || adding || opening}
           onClick={() => void command("preview")}
         >
           {t("預覽")}
         </button>
         <button
           type="button"
-          disabled={!rows.length || saving || !name.trim()}
+          disabled={
+            !rows.length ||
+            saving ||
+            waiting ||
+            adding ||
+            opening ||
+            !name.trim()
+          }
           onClick={() => void command("save")}
         >
           {t("儲存")}
@@ -1256,6 +1385,9 @@ export function StageAssemblyEditor({
           className="asset-six-modal"
           close={() => setPictures(undefined)}
         >
+          {picturesApproximate && (
+            <p role="status">{t("已簡化互動顯示（原始模型未變更）")}</p>
+          )}
           <SixViewGallery
             allowOverview={false}
             name={name}

@@ -1,3 +1,4 @@
+import { issueCopy } from "../../shared/issue-copy";
 import { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import { t } from "../../i18n/locale";
 import {
@@ -41,6 +42,12 @@ function issueFor(cause: unknown) {
         "error",
       );
 }
+const sourceLabels = {
+  image: "圖片",
+  video: "影片",
+  text: "文字",
+  image_video: "圖片／影片",
+} as const;
 type Reader<T> = (signal: AbortSignal) => Promise<T>;
 function useQueueRead<T>(
   read: Reader<T>,
@@ -111,7 +118,7 @@ export function QueueIssue({ issue }: { issue?: QueueRequestError }) {
       role={issue.severity === "error" ? "alert" : "status"}
       data-severity={issue.severity}
     >
-      {issue.message}
+      {issueCopy(issue)}
     </p>
   ) : null;
 }
@@ -228,17 +235,17 @@ export function QueuePreview({
               }}
             >
               <option value="">{t("全部")}</option>
-              <option value="image_video">Image / Video</option>
-              <option value="image">Image</option>
-              <option value="video">Video</option>
-              <option value="text">Text</option>
+              <option value="image_video">{t("圖片／影片")}</option>
+              <option value="image">{t("圖片")}</option>
+              <option value="video">{t("影片")}</option>
+              <option value="text">{t("文字")}</option>
             </select>
           </label>
         </form>
       </div>
       <QueueIssue issue={state?.issue} />
       {!state?.data ? (
-        <p role="status">{t("載入中")}</p>
+        <p role="status">{t("載入中…")}</p>
       ) : (
         <>
           <div className="task-table">
@@ -254,7 +261,7 @@ export function QueuePreview({
                 {state.data.items.map((job) => (
                   <tr key={job.jobId}>
                     <td>{job.name}</td>
-                    <td>{job.sourceType}</td>
+                    <td>{t(sourceLabels[job.sourceType])}</td>
                     <td>
                       <span
                         className="task-center-status"
@@ -321,7 +328,7 @@ export function QueuePreview({
               }}
             />
           ) : (
-            <p role="status">{t("載入中")}</p>
+            <p role="status">{t("載入中…")}</p>
           )}
         </Modal>
       )}

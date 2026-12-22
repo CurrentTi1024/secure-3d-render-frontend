@@ -97,7 +97,9 @@ try {
     window.workshopIdentity = { getToken: () => token };
   }, process.env.WORKSHOP_V23_BROWSER_TOKEN);
   const calls = [],
-    errors = [];
+    errors = [],
+    pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
   page.on("request", (request) => {
     if (new URL(request.url()).pathname.startsWith("/api/")) {
       calls.push({
@@ -154,7 +156,18 @@ try {
   await dimension.fill("150");
   await dimension.press("Tab");
   await page.waitForTimeout(500);
+  const saveResponse = page.waitForResponse((r) =>
+    r.url().endsWith("/api/v1/editor/save"),
+  );
   await page.locator(".stage-assembly-editor footer button").last().click();
+  const savedResponse = await saveResponse;
+  assert(
+    savedResponse.ok(),
+    "editor/save: " +
+      savedResponse.status() +
+      " " +
+      (await savedResponse.text()),
+  );
   await page.waitForURL(/\/models$/, { timeout: 120000 });
   await page.goto(origin + "editor/new");
   const sourceButton = page
@@ -162,6 +175,7 @@ try {
     .filter({ hasText: "SINGLE-" + unique })
     .first();
   await sourceButton.click({ timeout: 30000 });
+  await page.getByRole("button", { name: "加入到場景", exact: true }).click();
   await page
     .locator(".stage-assembly-canvas img[data-frame-bitmap=composite]")
     .first()
@@ -181,6 +195,75 @@ try {
     .locator(".stage-assembly-canvas img[data-frame-bitmap=composite]")
     .first()
     .waitFor({ timeout: 60000 });
+  // Native URDF primitives exercise the real loader, plus radian -> degree UI.
+  const urdf = Buffer.from(`<?xml version="1.0"?>
+  <robot name="browser_rig">
+    <link name="base"><visual><geometry><box size="0.1 0.1 0.1"/></geometry></visual></link>
+    <link name="arm"><visual><origin xyz="0.1 0 0"/><geometry><box size="0.2 0.03 0.03"/></geometry></visual></link>
+    <joint name="hinge" type="revolute"><parent link="base"/><child link="arm"/><origin xyz="0 0 0.05"/><axis xyz="0 0 1"/><limit lower="-1.57" upper="1.57" effort="10" velocity="1"/></joint>
+  </robot>`);
+  await page.goto(origin + "models");
+  await page
+    .getByRole("button", { name: "匯入模型", exact: true })
+    .click({ timeout: 15000 });
+  await page.locator(".model-import-modal input[type=file]").setInputFiles({
+    name: "browser-rig.urdf",
+    mimeType: "application/xml",
+    buffer: urdf,
+  });
+  await page
+    .locator(".model-import-modal .model-name-control input")
+    .fill(unique + "-rig");
+  await page.locator(".model-import-modal form button[type=submit]").click();
+  const rig = page
+    .locator(".library-result-list li")
+    .filter({ hasText: "SINGLE-" + unique + "-rig" });
+  await rig.waitFor({ timeout: 120000 });
+  await rig.getByRole("button", { name: "編輯", exact: true }).click();
+  await page.waitForURL(/\/editor\/models\//);
+  await page
+    .locator(".stage-assembly-canvas img[data-frame-bitmap=composite]")
+    .first()
+    .waitFor({ timeout: 60000 });
+  const slider = page.getByRole("slider", { name: "hinge" });
+  await slider.waitFor({ timeout: 30000 });
+  const frame = page.waitForRequest(
+    (req) => {
+      if (!req.url().endsWith("/api/v1/editor/frame")) return false;
+      return req
+        .postDataJSON()
+        .scene.instances.some((row) => row.joints?.hinge > 0.1);
+    },
+    { timeout: 60000 },
+  );
+  await slider.focus();
+  await slider.press("End");
+  const jointRequest = await frame;
+  const jointResponse = await jointRequest.response();
+  assert(
+    jointResponse && jointResponse.ok(),
+    "joint frame must finish before save",
+  );
+  assert.match(await slider.getAttribute("aria-valuetext"), /°$/);
+  const urdfSave = page.waitForResponse((r) =>
+    r.url().endsWith("/api/v1/editor/save"),
+  );
+  await page.locator(".stage-assembly-editor footer button").last().click();
+  const urdfSaved = await urdfSave;
+  assert(
+    urdfSaved.ok(),
+    "URDF editor/save: " + urdfSaved.status() + " " + (await urdfSaved.text()),
+  );
+  await page.waitForURL(/\/models$/, { timeout: 120000 });
+  await rig.getByRole("button", { name: "編輯", exact: true }).click();
+  await page.waitForURL(/\/editor\/models\//);
+  const reopenedJoint = page.getByRole("slider", { name: "hinge" });
+  await reopenedJoint.waitFor({ timeout: 30000 });
+  assert(
+    Number(await reopenedJoint.inputValue()) > 0.1,
+    "joint preset persisted across overwrite and reopen",
+  );
+  assert.deepEqual(pageErrors, []);
   assert(
     calls.every((x) => x.method === "POST" && x.path.startsWith("/api/v1/")),
   );
@@ -195,7 +278,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: real Windows Chromium -> Vite -> API -> disposable PG/MinIO/VTK: GLB import+protected preview, model open+calibration overwrite, assembly create+open. Official identity synthetic, AI not exercised.",
+    "PASS: real Windows Chromium -> Vite -> API -> disposable PG/MinIO/VTK: GLB import+protected preview, model open+calibration overwrite, assembly create+open, native URDF joint edit+overwrite+reopen. Official identity synthetic, AI not exercised.",
   );
 } catch (error) {
   console.error(error);

@@ -59,7 +59,13 @@ try {
       return ok({
         actorNt: "NT001",
         isAdmin: false,
-        workspaces: [{ id: "team-1", teamName: "Test", role: "member" }],
+        workspaces: [
+          {
+            id: "team-1",
+            teamName: "Test",
+            role: { canRead: true, canEdit: true, canSubmitRegistration: true },
+          },
+        ],
         activeWorkspaceId: "team-1",
         permissions: {
           canRead: true,
