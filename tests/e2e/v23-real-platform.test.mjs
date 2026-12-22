@@ -1,0 +1,206 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+// Requires parent's explicitly disposable loopback API fixture (PG/MinIO/VTK, synthetic identity).
+if (
+  process.env.WORKSHOP_V23_BROWSER_FIXTURE !== "1" ||
+  !process.env.WORKSHOP_V23_BROWSER_TOKEN
+)
+  throw Error(
+    "Explicit disposable browser fixture and synthetic token required.",
+  );
+const apiPort = Number(process.env.WORKSHOP_API_PORT || 58624),
+  webPort = Number(process.env.WORKSHOP_V23_BROWSER_PORT || 58625);
+assert(Number.isInteger(apiPort) && Number.isInteger(webPort));
+process.env.WORKSHOP_API_PORT = String(apiPort);
+const server = await createServer({
+  server: { host: "127.0.0.1", port: webPort, strictPort: true },
+});
+await server.listen();
+const browser = await chromium.launch(
+  process.env.WORKSHOP_CHROMIUM
+    ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
+    : { channel: "chrome", headless: true },
+);
+function cube() {
+  const positions = [
+    -0.1, -0.05, -0.04, 0.1, -0.05, -0.04, 0.1, 0.05, -0.04, -0.1, 0.05, -0.04,
+    -0.1, -0.05, 0.04, 0.1, -0.05, 0.04, 0.1, 0.05, 0.04, -0.1, 0.05, 0.04,
+  ];
+  const indices = [
+    0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2,
+    3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
+  ];
+  const bin = Buffer.alloc(positions.length * 4 + indices.length * 2);
+  positions.forEach((n, i) => bin.writeFloatLE(n, i * 4));
+  indices.forEach((n, i) => bin.writeUInt16LE(n, positions.length * 4 + i * 2));
+  const gltf = {
+    asset: { version: "2.0" },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
+    buffers: [{ byteLength: bin.length }],
+    bufferViews: [
+      {
+        buffer: 0,
+        byteOffset: 0,
+        byteLength: positions.length * 4,
+        target: 34962,
+      },
+      {
+        buffer: 0,
+        byteOffset: positions.length * 4,
+        byteLength: indices.length * 2,
+        target: 34963,
+      },
+    ],
+    accessors: [
+      {
+        bufferView: 0,
+        componentType: 5126,
+        count: 8,
+        type: "VEC3",
+        min: [-0.1, -0.05, -0.04],
+        max: [0.1, 0.05, 0.04],
+      },
+      {
+        bufferView: 1,
+        componentType: 5123,
+        count: indices.length,
+        type: "SCALAR",
+        min: [0],
+        max: [7],
+      },
+    ],
+  };
+  const raw = Buffer.from(JSON.stringify(gltf));
+  const json = Buffer.concat([
+    raw,
+    Buffer.alloc((4 - (raw.length % 4)) % 4, 32),
+  ]);
+  const head = Buffer.alloc(12);
+  head.write("glTF");
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(12 + 8 + json.length + 8 + bin.length, 8);
+  const chunk = (data, type) => {
+    const h = Buffer.alloc(8);
+    h.writeUInt32LE(data.length);
+    h.writeUInt32LE(type, 4);
+    return Buffer.concat([h, data]);
+  };
+  return Buffer.concat([head, chunk(json, 0x4e4f534a), chunk(bin, 0x004e4942)]);
+}
+try {
+  const page = await browser.newPage();
+  await page.addInitScript((token) => {
+    window.workshopIdentity = { getToken: () => token };
+  }, process.env.WORKSHOP_V23_BROWSER_TOKEN);
+  const calls = [],
+    errors = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/")) {
+      calls.push({
+        path: new URL(request.url()).pathname,
+        method: request.method(),
+        body: request.postData(),
+      });
+    }
+  });
+  page.on("response", async (response) => {
+    if (
+      new URL(response.url()).pathname.startsWith("/api/") &&
+      response.headers()["content-type"]?.includes("application/json")
+    ) {
+      try {
+        const body = await response.json();
+        if (body.code !== 0)
+          errors.push({ path: new URL(response.url()).pathname, body });
+      } catch {}
+    }
+  });
+  const origin = server.resolvedUrls.local[0],
+    unique = "Browser-" + Date.now();
+  await page.goto(origin + "models");
+  await page
+    .getByRole("button", { name: "匯入模型", exact: true })
+    .click({ timeout: 15000 });
+  await page.locator(".model-import-modal input[type=file]").setInputFiles({
+    name: "cube.glb",
+    mimeType: "model/gltf-binary",
+    buffer: cube(),
+  });
+  await page
+    .locator(".model-import-modal .model-name-control input")
+    .fill(unique);
+  await page.locator(".model-import-modal form button[type=submit]").click();
+  const card = page
+    .locator(".library-result-list li")
+    .filter({ hasText: "SINGLE-" + unique });
+  await card.waitFor({ timeout: 120000 });
+  await card.getByRole("button", { name: "檢視", exact: true }).click();
+  await page
+    .locator(".asset-six-modal img")
+    .first()
+    .waitFor({ timeout: 60000 });
+  await page.locator(".asset-six-modal button").first().click();
+  await card.getByRole("button", { name: "編輯", exact: true }).click();
+  await page.waitForURL(/\/editor\/models\//);
+  await page
+    .locator(".stage-assembly-canvas img[data-frame-bitmap=composite]")
+    .first()
+    .waitFor({ timeout: 60000 });
+  const dimension = page.locator(".stage-assembly-editor .axes input").first();
+  await dimension.fill("150");
+  await dimension.press("Tab");
+  await page.waitForTimeout(500);
+  await page.locator(".stage-assembly-editor footer button").last().click();
+  await page.waitForURL(/\/models$/, { timeout: 120000 });
+  await page.goto(origin + "editor/new");
+  const sourceButton = page
+    .locator(".stage-assembly-editor aside button")
+    .filter({ hasText: "SINGLE-" + unique })
+    .first();
+  await sourceButton.click({ timeout: 30000 });
+  await page
+    .locator(".stage-assembly-canvas img[data-frame-bitmap=composite]")
+    .first()
+    .waitFor({ timeout: 60000 });
+  await page
+    .locator(".stage-assembly-editor footer input")
+    .fill(unique + "-scene");
+  await page.locator(".stage-assembly-editor footer button").last().click();
+  await page.waitForURL(/\/models\/assemblies$/, { timeout: 120000 });
+  const saved = page
+    .locator(".library-result-list li")
+    .filter({ hasText: "ASSEMBLY-" + unique + "-scene" });
+  await saved.waitFor({ timeout: 60000 });
+  await saved.getByRole("button", { name: "編輯", exact: true }).click();
+  await page.waitForURL(/\/editor\/assemblies\//);
+  await page
+    .locator(".stage-assembly-canvas img[data-frame-bitmap=composite]")
+    .first()
+    .waitFor({ timeout: 60000 });
+  assert(
+    calls.every((x) => x.method === "POST" && x.path.startsWith("/api/v1/")),
+  );
+  for (const name of [
+    "asset/import",
+    "asset/preview",
+    "editor/open",
+    "editor/frame",
+    "editor/save",
+  ]) {
+    assert(calls.some((x) => x.path === `/api/v1/${name}`));
+  }
+  assert.deepEqual(errors, []);
+  console.log(
+    "PASS: real Windows Chromium -> Vite -> API -> disposable PG/MinIO/VTK: GLB import+protected preview, model open+calibration overwrite, assembly create+open. Official identity synthetic, AI not exercised.",
+  );
+} catch (error) {
+  console.error(error);
+  throw error;
+} finally {
+  await browser.close();
+  await server.close();
+}

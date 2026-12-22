@@ -1,11 +1,16 @@
-import { Modal } from "../../shared/components";
+import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
+import { Modal, Pager } from "../../shared/components";
 import { BinarySixViews } from "../../shared/BinarySixViews";
 import type { OrthoView } from "../../shared/SixViewGallery";
 import { binaryStagePreview } from "../../shared/stage-preview";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { robotLibraryStageMessages } from "../../i18n/robot-library-stage";
 import { locale, t } from "../../i18n/locale";
-import { QueueRequestError, stageHttp } from "../../shared/stage-http";
+import {
+  QueueRequestError,
+  postWorkshop,
+  stageHttp,
+} from "../../shared/stage-http";
 import { SegmentedControl } from "../../shared/SegmentedControl";
 import { QueueIssue } from "../generation/QueuePreview";
 import { LibraryReference, ManufacturerLineups } from "./LibraryReference";
@@ -18,27 +23,17 @@ import type {
 import "./library-category-filter.css";
 
 const fetchPreview = binaryStagePreview("robot-library");
+import type { AssetSummary, AssetList } from "../../shared/request";
+import type { PageSize } from "../../shared/types";
+import { sha256 } from "../generation/media-v23";
 const catalog = stageHttp("robot-library");
 const taxonomy = stageHttp("common-config");
 const upload = stageHttp("robot-library-admin");
-type Facet = { id: string; display_name: string; slug: string };
-type Model = {
-  id: string;
-  model_name: string;
-  model_number: string | null;
-  format: string;
-  reference_url: string | null;
-  vendor: Facet;
-  category: Facet;
-};
-type Results = {
-  items: Model[];
-  next_after: string | null;
-  vendors: Facet[];
-  categories: Facet[];
-};
-const makeGroup = (kind: LibraryTaxonomyKind) => "robot_library." + kind;
-const option = (item: Facet) => ({ id: item.id, name: item.display_name });
+type Facet = { id: string; displayName: string; slug: string };
+type Model = AssetSummary;
+type Results = AssetList;
+const makeGroup = (kind: LibraryTaxonomyKind) => kind;
+const option = (item: Facet) => ({ id: item.id, name: item.displayName });
 function toIssue(error: unknown) {
   return error instanceof QueueRequestError
     ? error
@@ -60,14 +55,22 @@ export function StageRobotLibrary({
   const [search, setSearch] = useState("");
   const [category, selectCategory] = useState<string>();
   const [vendors, selectVendors] = useState<string[]>([]);
-  const [pages, setPages] = useState<(string | undefined)[]>([undefined]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSize>(9);
   const [revision, bump] = useState(0);
   const [result, setResult] = useState<{ key: string; value: Results }>();
   const [facets, setFacets] = useState<Results>();
   const [categoryChoices, setCategoryChoices] = useState<Facet[]>([]);
   const [issue, setIssue] = useState<QueueRequestError>();
-  const after = pages.at(-1);
-  const readKey = JSON.stringify([search, category, vendors, after, revision]);
+
+  const readKey = JSON.stringify([
+    search,
+    category,
+    vendors,
+    page,
+    pageSize,
+    revision,
+  ]);
   const data = result?.key === readKey ? result.value : undefined;
   useEffect(() => {
     if (adminPage) return;
@@ -77,11 +80,12 @@ export function StageRobotLibrary({
       .post<Results>(
         "list",
         {
-          query: search,
-          category_id: category,
-          vendor_ids: vendors,
-          after,
-          limit: 18,
+          scope: "library",
+          keyword: search || undefined,
+          categoryId: category,
+          vendorIds: vendors.length ? vendors : undefined,
+          page,
+          pageSize,
         },
         { signal: signal.signal },
       )
@@ -91,14 +95,14 @@ export function StageRobotLibrary({
           setFacets(data);
           // Keep category choices independent of selected vendors so a category
           // switch is always available and can clear incompatible vendors.
-          if (!vendors.length) setCategoryChoices(data.categories);
+          if (!vendors.length) setCategoryChoices(data.categories ?? []);
         }
       })
       .catch((error) => {
         if (!signal.signal.aborted) setIssue(toIssue(error));
       });
     return () => signal.abort();
-  }, [adminPage, after, category, readKey, search, vendors]);
+  }, [adminPage, page, pageSize, category, readKey, search, vendors]);
   return adminPage ? (
     adminUi ? (
       <StageRobotAdmin onCancel={onCancel} />
@@ -120,7 +124,7 @@ export function StageRobotLibrary({
             setSearch(query.trim());
             selectCategory(undefined);
             selectVendors([]);
-            setPages([undefined]);
+            setPage(1);
             bump((n) => n + 1);
           }}
         >
@@ -142,24 +146,24 @@ export function StageRobotLibrary({
             { value: "all", label: t("全部") },
             ...categoryChoices.map((f) => ({
               value: f.id,
-              label: f.display_name,
+              label: f.displayName,
             })),
           ]}
           onChange={(id) => {
             selectCategory(id === "all" ? undefined : id);
             selectVendors([]);
-            setPages([undefined]);
+            setPage(1);
           }}
         />
         <VendorFilter
-          choices={facets?.vendors.map(option) ?? []}
-          allChoices={facets?.vendors.map(option) ?? []}
+          choices={facets?.vendorFacets?.map(option) ?? []}
+          allChoices={facets?.vendors?.map(option) ?? []}
           selected={vendors}
           loading={!data && !issue}
           onChange={(ids) => {
             if (ids.length > 32 || !data) return;
             selectVendors(ids);
-            setPages([undefined]);
+            setPage(1);
           }}
         />
         <ManufacturerLineups />
@@ -170,35 +174,40 @@ export function StageRobotLibrary({
       <ul className="library-result-list">
         {data?.items.map((model) => (
           <li className="workspace-panel" key={model.id}>
-            <strong>{model.model_name}</strong>
+            <ProtectedThumbnail
+              assetId={model.id}
+              revision={model.revision}
+              source="library"
+              name={model.name}
+            />
+            <strong>{model.name}</strong>
             <p>
-              {model.vendor.display_name} · {model.category.display_name} ·{" "}
-              {model.format}
+              {data?.vendors?.find((v) => v.id === model.vendorId)
+                ?.displayName ?? model.vendorId}{" "}
+              ·{" "}
+              {data?.categories?.find((v) => v.id === model.categoryId)
+                ?.displayName ?? model.categoryId}{" "}
+              · {model.format}
             </p>
-            {model.model_number && <p>{model.model_number}</p>}
+
             <button type="button" onClick={() => selectPreview(model)}>
               {t("檢視")}
             </button>
-            <LibraryReference href={model.reference_url ?? undefined} />
+            <LibraryReference href={model.referenceUrl ?? undefined} />
           </li>
         ))}
       </ul>
-      {pages.length > 1 && (
-        <button
-          type="button"
-          disabled={!data}
-          onClick={() => setPages((prev) => prev.slice(0, -1))}
-        >
-          {t("上一頁")}
-        </button>
-      )}
-      {data?.next_after && (
-        <button
-          type="button"
-          onClick={() => setPages((prev) => [...prev, data.next_after!])}
-        >
-          {t("下一頁")}
-        </button>
+      {data && (
+        <Pager
+          page={page}
+          total={data.total}
+          pageSize={pageSize}
+          turn={setPage}
+          onPageSize={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
+        />
       )}
       {preview && (
         <StageRobotPreview
@@ -219,13 +228,13 @@ function StageRobotPreview({
 }) {
   const fetchView = useCallback(
     (view: OrthoView, signal: AbortSignal) =>
-      fetchPreview(model.id, view, undefined, signal),
-    [model.id],
+      fetchPreview(model.id, view, undefined, signal, model.revision),
+    [model.id, model.revision],
   );
   return (
-    <Modal title={model.model_name} close={close} className="asset-six-modal">
+    <Modal title={model.name} close={close} className="asset-six-modal">
       <BinarySixViews
-        name={model.model_name}
+        name={model.name}
         fetchView={fetchView}
         allowOverview={false}
       />
@@ -237,27 +246,40 @@ function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
   const [authorization, setAuthorization] = useState<
     "loading" | "granted" | "denied"
   >("loading");
-  const [draft, setDraft] = useState<{ id: string; published: boolean }>();
+  const [draft, setDraft] = useState<{
+    id: string;
+    revision: number;
+    published: boolean;
+  }>();
   const [issue, setIssue] = useState<QueueRequestError>();
   const [busy, setBusy] = useState(false);
   const publishRequest = useRef<AbortController>();
+  const publishKey = useRef(crypto.randomUUID());
+  const configKeys = useRef(new Map<string, string>());
   useEffect(() => () => publishRequest.current?.abort(), []);
   const adapter = useMemo<LibraryAdminAdapter>(
     () => ({
       opaqueCategoryIds: true,
       async checkAccess(signal) {
-        // Hidden taxonomy access is admin-verified server-side; no privileged headers.
-        await taxonomy.post(
-          "list",
-          { group: "robot_library.vendor", include_hidden: true, limit: 1 },
-          { signal },
+        return (
+          (
+            await postWorkshop<{ libraryAdmin: boolean }>(
+              "access/context",
+              {},
+              { signal },
+            )
+          ).libraryAdmin === true
         );
-        return true;
       },
       async searchTaxonomy(kind, query, signal) {
         const { data } = await taxonomy.post<{ items: Facet[] }>(
-          "list",
-          { group: makeGroup(kind), query, limit: 25 },
+          "query",
+          {
+            group: makeGroup(kind),
+            keyword: query || undefined,
+            page: 1,
+            pageSize: 36,
+          },
           { signal },
         );
         return data.items.map(option);
@@ -271,25 +293,39 @@ function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
           .slice(0, 55)
           .replace(/-$/u, "");
         const key = normalized || "custom-" + crypto.randomUUID();
+        const configSignature = JSON.stringify([kind, key, name]);
+        let requestId = configKeys.current.get(configSignature);
+        if (!requestId) {
+          requestId = crypto.randomUUID();
+          configKeys.current.set(configSignature, requestId);
+        }
         const { data } = await taxonomy.post<{ id: string }>(
-          "create",
-          { group: makeGroup(kind), key, display_name: name },
+          "upsert",
+          {
+            group: makeGroup(kind),
+            key,
+            displayName: name,
+            value: {},
+            requestId,
+          },
           { signal },
         );
         return { id: data.id, name };
       },
       async upload(input, signal) {
         const file = new FormData();
-        file.set("request_id", input.requestId);
-        file.set("vendor_id", input.vendorId);
-        file.set("category_id", input.category);
-        file.set("model_name", input.name);
-        if (input.referenceUrl) file.set("reference_url", input.referenceUrl);
-        file.set("model", input.file);
+        file.set("requestId", input.requestId);
+        file.set("vendorId", input.vendorId);
+        file.set("categoryId", input.category);
+        file.set("name", input.name);
+        if (input.referenceUrl) file.set("referenceUrl", input.referenceUrl);
+        file.set("mediaSha256", await sha256(input.file));
+        file.set("file", input.file);
         try {
           const { data } = await upload.post<{
             id: string;
             status: string;
+            revision: number;
             ready: boolean;
           }>("upload", file, {
             signal,
@@ -301,7 +337,11 @@ function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
             );
           }
           if (!signal.aborted) {
-            setDraft({ id: data.id, published: data.status === "published" });
+            setDraft({
+              id: data.id,
+              revision: data.revision,
+              published: data.status === "published",
+            });
           }
         } catch (error) {
           if (!signal.aborted) setIssue(toIssue(error));
@@ -334,7 +374,16 @@ function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
     setBusy(true);
     setIssue(undefined);
     try {
-      await upload.post("publish", { id: draft.id }, { signal: ctrl.signal });
+      await upload.post(
+        "visibility",
+        {
+          assetId: draft.id,
+          expectedRevision: draft.revision,
+          requestId: publishKey.current,
+          visible: true,
+        },
+        { signal: ctrl.signal },
+      );
       if (!ctrl.signal.aborted) onCancel();
     } catch (error) {
       if (!ctrl.signal.aborted) setIssue(toIssue(error));

@@ -1,0 +1,203 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+// Synthetic same-origin fixture. Deliberately not a claim about the official provider/SSO.
+const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
+await server.listen();
+const browser = await chromium.launch(
+  process.env.WORKSHOP_CHROMIUM
+    ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
+    : { channel: "chrome", headless: true },
+);
+const png64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAAAAABX3VL4AAAADElEQVR4nGP4zwAEAAUBAQC7GRCuAAAAAElFTkSuQmCC";
+const png = Buffer.from(png64, "base64");
+const calls = [];
+const decisions = [];
+const previews = [];
+let decided = false;
+let failList = false;
+const date = "2026-12-23T01:25:00Z";
+const job = {
+  jobId: "job-1",
+  name: "SINGLE-Test",
+  sourceType: "image",
+  phase: "pending_review",
+  attemptNo: 1,
+  createdBy: "NT001",
+  createdAt: date,
+  updatedAt: date,
+  canRetry: false,
+};
+try {
+  const page = await browser.newPage();
+  await page.addInitScript(() => {
+    window.workshopIdentity = { getToken: () => "test-official-token" };
+  });
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const headers = await request.allHeaders();
+    calls.push(path);
+    assert.equal(request.method(), "POST");
+    assert(path.startsWith("/api/v1/"));
+    assert(!headers["x-workshop"]);
+    const a =
+      path.startsWith("/api/v1/image/") || path.startsWith("/api/v1/video/");
+    if (a) {
+      assert(!headers.authorization);
+      assert(!headers["x-workspace-id"]);
+    } else {
+      assert.equal(headers.authorization, "Bearer test-official-token");
+      assert.equal(headers["x-workspace-id"], "team-1");
+    }
+    const ok = (data) =>
+      route.fulfill({ json: { code: 0, message: "Success", data } });
+    const body = () => request.postDataJSON();
+    if (path.endsWith("access/context"))
+      return ok({
+        actorNt: "NT001",
+        isAdmin: false,
+        workspaces: [{ id: "team-1", teamName: "Test", role: "member" }],
+        activeWorkspaceId: "team-1",
+        permissions: {
+          canRead: true,
+          canEdit: true,
+          canSubmitRegistration: true,
+        },
+        libraryAdmin: false,
+      });
+    if (path.endsWith("asset/list")) return ok({ items: [], total: 0 });
+    if (path.endsWith("image/segment")) {
+      const bytes = request.postDataBuffer();
+      const raw = bytes.toString("latin1");
+      assert(raw.includes('name="requestId"'));
+      assert(raw.includes('name="points"'));
+      assert(raw.includes("Content-Type: application/json"));
+      assert(bytes.includes(png));
+      return ok({ width: 2, height: 2, maskBase64: png64 });
+    }
+    if (path.endsWith("job/create")) {
+      const bytes = request.postDataBuffer();
+      const raw = bytes.toString("latin1");
+      assert(raw.includes('name="selection"'));
+      assert(raw.includes('name="mediaSha256"'));
+      assert(raw.includes(createHash("sha256").update(png).digest("hex")));
+      assert(bytes.includes(png));
+      assert(raw.includes('name="name"\r\n\r\nTest'));
+      return ok({ jobId: "job-1", attemptNo: 1, phase: "queued" });
+    }
+    if (path.endsWith("job/list")) {
+      assert([9, 18, 36].includes(body().pageSize));
+      if (failList)
+        return route.fulfill({
+          json: { code: 409, message: "English conflict message.", data: null },
+        });
+      return ok({
+        items: [{ ...job, phase: decided ? "saved" : "pending_review" }],
+        total: 1,
+        summary: {
+          uploading: 0,
+          upload_failed: 0,
+          queued: 0,
+          running: 0,
+          pending_review: decided ? 0 : 1,
+          failed: 0,
+          saved: decided ? 1 : 0,
+          discarded: 0,
+        },
+      });
+    }
+    if (path.endsWith("job/detail"))
+      return ok({ ...job, phase: decided ? "saved" : "pending_review" });
+    if (path.endsWith("job/preview")) {
+      const data = body();
+      assert.equal(data.jobId, "job-1");
+      assert.equal(data.attemptNo, 1);
+      previews.push(data.view);
+      return route.fulfill({ contentType: "image/png", body: png });
+    }
+    if (path.endsWith("job/decide")) {
+      const data = body();
+      assert.equal(data.jobId, "job-1");
+      assert.equal(data.attemptNo, 1);
+      assert.equal(data.action, "save");
+      assert.equal(data.name, "Test");
+      decisions.push(data.requestId);
+      if (decisions.length === 1)
+        return route.fulfill({
+          status: 503,
+          body: "Synthetic network failure",
+        });
+      decided = true;
+      return ok({ assetId: "asset-1", state: "saved", name: "SINGLE-Test" });
+    }
+    return route.fulfill({ status: 404, body: "Unexpected endpoint " + path });
+  });
+  const origin = server.resolvedUrls.local[0];
+  await page.goto(origin + "generate/image?teamId=team-1");
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "tiny.png", mimeType: "image/png", buffer: png });
+  await page.locator(".generation-photo").click();
+  await page.locator(".generation-controls button").last().click();
+  await page.locator(".generation-mask img").last().waitFor();
+  await page.locator(".model-name-control input").fill("Test");
+  await page.locator(".generation-panel button.primary").click();
+  await page.waitForURL(/\/tasks\?teamId=team-1/);
+  await page.locator(".task-center-review").click();
+  await page.waitForURL(/\/tasks\/job-1\?teamId=team-1/);
+  await page
+    .locator(".asset-six-modal .generation-controls .primary")
+    .waitFor();
+  assert.deepEqual([...new Set(previews)].sort(), [
+    "back",
+    "bottom",
+    "front",
+    "left",
+    "right",
+    "top",
+  ]);
+  await page.locator(".asset-six-modal .generation-controls .primary").click();
+  await page.locator(".workshop-api-toast.error").waitFor();
+  await page.locator(".asset-six-modal .generation-controls .primary").click();
+  await page.waitForFunction(
+    () =>
+      document.querySelector(
+        ".asset-six-modal .generation-controls .primary",
+      ) === null,
+  );
+  assert.equal(decisions.length, 2);
+  assert.equal(decisions[0], decisions[1]);
+  assert.match(decisions[0], /^[0-9a-f-]{36}$/);
+  failList = true;
+  const message = await page.evaluate(async () => {
+    const { postWorkshop } = await import("/src/shared/stage-http.ts");
+    try {
+      await postWorkshop(
+        "job/list",
+        { page: 1, pageSize: 9 },
+        { teamId: "team-1" },
+      );
+    } catch (e) {
+      return { message: e.message, severity: e.severity };
+    }
+  });
+  assert.deepEqual(message, {
+    message: "English conflict message.",
+    severity: "warning",
+  });
+  await page.locator(".workshop-api-toast.warning").waitFor();
+  assert.equal(
+    await page.locator(".workshop-api-toast.warning span").innerText(),
+    "English conflict message.",
+  );
+  assert(calls.every((path) => path.startsWith("/api/v1/")));
+  console.log(
+    "PASS: original file multipart/SHA, A no bearer, scoped C bearer, canonical POST, six PNG, stable decision retry, HTTP error and English business warning.",
+  );
+} finally {
+  await browser.close();
+  await server.close();
+}

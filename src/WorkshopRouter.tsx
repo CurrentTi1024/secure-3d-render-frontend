@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useMemo, useState } from "react";
 import {
   Navigate,
   useBlocker,
@@ -10,9 +10,10 @@ import { StageAssemblyEditor } from "./features/editor/StageAssemblyEditor";
 import { StageAssetList } from "./features/catalog/StageAssetList";
 import { QueuePreview } from "./features/generation/QueuePreview";
 import { Workshop } from "./Workshop";
-import { LegacyEditor } from "./legacy/LegacyEditor";
+import { WorkshopStageShell } from "./WorkshopStageShell";
 import { RegistrationPreview } from "./features/workbench/RegistrationPreview";
-import { request } from "./shared/request";
+import { request, requestFor, type AccessContext } from "./shared/request";
+import { postWorkshop } from "./shared/stage-http";
 import { libraryCategories } from "./shared/library-taxonomy";
 import { libraryCategoryLabel } from "./features/catalog/library-category-labels";
 import { firstPartyLibraryAdmin } from "./features/catalog/first-party-library-admin";
@@ -48,9 +49,34 @@ export function WorkshopRouter() {
   const location = useLocation(),
     navigate = useNavigate();
   const query = new URLSearchParams(location.search);
-  const queueStage =
-    import.meta.env.DEV && import.meta.env.MODE === "queue-stage";
+  const queueStage = true;
   const teamId = query.get("teamId") ?? undefined;
+  const scopedRequest = useMemo(() => requestFor(teamId), [teamId]);
+  const [access, setAccess] = useState<{
+    teamId?: string;
+    value?: AccessContext;
+    error?: string;
+  }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    void postWorkshop<AccessContext>(
+      "access/context",
+      {},
+      { teamId, signal: controller.signal },
+    )
+      .then((value) => {
+        if (!controller.signal.aborted) setAccess({ teamId, value });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted)
+          setAccess({
+            teamId,
+            error: error instanceof Error ? error.message : "Request failed.",
+          });
+      });
+    return () => controller.abort();
+  }, [teamId]);
+  const context = access?.teamId === teamId ? access?.value : undefined;
   const current = routeFor(location.pathname, query);
   const desiredLegacy = oldRoute(location.pathname, query);
   const guard = useRef({ dirty: false, busy: false });
@@ -107,18 +133,74 @@ export function WorkshopRouter() {
       />
     );
   }
-  if (current.kind === "legacy") return <LegacyEditor />;
-  if (current.kind === "registration")
-    return <RegistrationPreview request={request} query={query} />;
+  if (current.kind === "legacy") return <RouteError notFound />;
+  if (current.kind === "registration") {
+    if (!context)
+      return (
+        <main role={access?.error ? "alert" : "status"}>
+          {access?.error ?? t("載入中")}
+        </main>
+      );
+    if (!context.permissions?.canSubmitRegistration) return <RouteError />;
+    return (
+      <RegistrationPreview
+        request={scopedRequest}
+        query={query}
+        production
+        teamId={teamId}
+      />
+    );
+  }
   if (current.kind === "not-found") return <RouteError notFound />;
-  if (queueStage && current.kind === "editor") {
-    if (current.mode !== "new" || current.id || teamId !== undefined)
-      return <RouteError notFound />;
+  if (
+    context &&
+    context.workspaces.length > 1 &&
+    !teamId &&
+    !context.activeWorkspaceId
+  )
     return (
       <main className="registration-preview">
+        <h1>Choose workspace</h1>
+        {context.workspaces.map((w) => (
+          <button
+            key={w.id}
+            onClick={() => {
+              const url = new URLSearchParams(location.search);
+              url.set("teamId", w.id);
+              navigate(location.pathname + "?" + url.toString());
+            }}
+          >
+            {w.teamName}
+          </button>
+        ))}
+      </main>
+    );
+  if (queueStage && current.kind === "editor") {
+    if (!context)
+      return (
+        <main role={access?.error ? "alert" : "status"}>
+          {access?.error ?? t("載入中")}
+        </main>
+      );
+    if (!context.permissions?.canEdit) return <RouteError />;
+    return (
+      <main className="workshop-editor-v23">
         <StageAssemblyEditor
+          key={JSON.stringify([teamId, current.mode, current.id])}
+          teamId={teamId}
+          assetId={current.id}
+          mode={current.mode}
+          onGuard={editorGuard}
           back={() => move({ kind: "page", tab: "home" })}
-          onSaved={() => move({ kind: "page", tab: "assembly" })}
+          onSaved={() =>
+            move(
+              {
+                kind: "page",
+                tab: current.mode === "model" ? "single" : "assembly",
+              },
+              { saved: true },
+            )
+          }
         />
       </main>
     );
@@ -138,32 +220,23 @@ export function WorkshopRouter() {
       current.kind === "task" ||
       (current.kind === "page" && current.tab === "tasks"))
   ) {
-    const scope = new URLSearchParams();
-    const lang = query.get("lang");
-    if (lang) scope.set("lang", lang);
-    if (teamId !== undefined) scope.set("teamId", teamId);
-    function stageLink(path: string) {
-      return workshopPath(path) + (scope.size ? "?" + scope : "");
-    }
     return (
-      <main className="registration-preview">
-        <nav aria-label={t("工作臺")}>
-          <a href={stageLink("/")}>{t("返回工作臺")}</a>
-          {" · "}
-          <a href={stageLink("/tasks")}>{t("任務中心")}</a>
-          {" · "}
-          <a href={stageLink("/models")}>{t("我的模型")}</a>
-          {" · "}
-          <a href={stageLink("/models/assemblies")}>{t("組裝模型")}</a>
-          {" · "}
-          <a href={stageLink("/library")}>Robot Library</a>
-        </nav>
+      <WorkshopStageShell
+        current={current}
+        move={move}
+        context={context}
+        teamId={teamId}
+        onWorkspace={(id) => {
+          const params = new URLSearchParams(location.search);
+          if (id) params.set("teamId", id);
+          else params.delete("teamId");
+          navigate(location.pathname + "?" + params.toString());
+        }}
+      >
         {stageLibrary ? (
           <StageRobotLibrary
             key={current.kind === "admin" ? "admin" : "catalog"}
-            adminUi={
-              import.meta.env.VITE_WORKSHOP_STAGE_LIBRARY_ADMIN_UI === "1"
-            }
+            adminUi={context?.libraryAdmin === true}
             adminPage={current.kind === "admin"}
             onAdmin={() => move({ kind: "admin" })}
             onCancel={() => move({ kind: "page", tab: "library" })}
@@ -171,7 +244,18 @@ export function WorkshopRouter() {
         ) : stageAssets ? (
           <StageAssetList
             key={JSON.stringify([teamId, stageAssets])}
+            canSubmitRegistration={
+              context?.permissions?.canSubmitRegistration === true
+            }
             kind={stageAssets}
+            canWrite={context?.permissions?.canEdit === true}
+            onEdit={(id, kind) =>
+              move({
+                kind: "editor",
+                mode: kind === "assembly" ? "assembly" : "model",
+                id,
+              })
+            }
             onKindChange={(kind) => {
               if (kind !== stageAssets) move({ kind: "page", tab: kind });
             }}
@@ -179,23 +263,33 @@ export function WorkshopRouter() {
           />
         ) : (
           <QueuePreview
-            key={JSON.stringify([
-              teamId,
-              current.kind === "task" ? current.id : null,
-            ])}
+            key={teamId ?? "own"}
             teamId={teamId}
             initialJobId={current.kind === "task" ? current.id : undefined}
+            canWrite={context?.permissions?.canEdit === true}
+            onOpenJob={(id) => move({ kind: "task", id })}
+            onCloseJob={() => move({ kind: "page", tab: "tasks" })}
           />
         )}
-      </main>
+      </WorkshopStageShell>
     );
   }
 
+  if (context && !context.permissions?.canEdit) {
+    if (current.kind === "page" && current.tab === "home")
+      return (
+        <Navigate
+          to={routePath({ kind: "page", tab: "single" }) + location.search}
+          replace
+        />
+      );
+    return <RouteError />;
+  }
   return (
     <Workshop
       queueStage={queueStage}
       teamId={teamId}
-      request={request}
+      request={scopedRequest}
       libraryAdmin={libraryAdmin}
       routing={{ current, move, editorGuard }}
     />

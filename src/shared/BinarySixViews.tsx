@@ -32,8 +32,13 @@ export function BinarySixViews({
       ) {
         const view = next[0];
         const blob = await fetchView(view, controller.signal);
-        if (!controller.signal.aborted)
-          urls.set(view, URL.createObjectURL(blob));
+        if (!controller.signal.aborted) {
+          const url = URL.createObjectURL(blob);
+          urls.set(view, url);
+          const image = new Image();
+          image.src = url;
+          await image.decode();
+        }
       }
     }
     function revoke() {

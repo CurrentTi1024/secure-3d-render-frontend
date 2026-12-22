@@ -1,12 +1,14 @@
 import { isDrag, rotatePart, translate } from "./handles";
 import { JointControl } from "./JointControl";
+import { AxisInputs } from "./AxisInputs";
+import type { AssetSummary, AssetList } from "../../shared/request";
+import { nameSuffix } from "../generation/media-v23";
 import type { Control } from "../../shared/types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/locale";
 import { Modal } from "../../shared/components";
-import { modelNameSuffix } from "../../shared/model-names";
 import { SixViewGallery, type OrthoView } from "../../shared/SixViewGallery";
-import { QueueRequestError, stageHttp } from "../../shared/stage-http";
+import { QueueRequestError, postWorkshop } from "../../shared/stage-http";
 import { orthographicViews } from "../../shared/workshop-flow";
 import { QueueIssue } from "../generation/QueuePreview";
 import { StudioFrameVisual } from "./StudioFrameVisual";
@@ -24,6 +26,9 @@ type Instance = Omit<Source, "name"> & {
   positionMm: Vec;
   rotationDeg: Vec;
   scaleXYZ: Vec;
+  assetRevision: number;
+  dimensionsMm?: Vec;
+  pin?: { assemblyId: string; instanceId: string };
   parentId: string | null;
   linkId: string | null;
   joints: Record<string, number>;
@@ -32,6 +37,9 @@ type Profile = {
   assetId: string;
   source: Source["source"];
   dimensions_mm: Vec;
+  revision: number;
+  locked: boolean;
+  format: string;
   links: string[];
   controls: Control[];
 };
@@ -124,9 +132,7 @@ type Drag = {
   height: number;
   mode: "move" | "rotate";
 };
-const api = stageHttp("assemblies");
-const assets = stageHttp("assets");
-const library = stageHttp("robot-library");
+
 const zero: Vec = [0, 0, 0];
 const unit: Vec = [1, 1, 1];
 const png = (data: string) => "data:image/png;base64," + data;
@@ -171,11 +177,74 @@ function cameraReceipt(frame: Frame): Camera | undefined {
 export function StageAssemblyEditor({
   back,
   onSaved,
+  teamId,
+  assetId,
+  mode = "new",
+  onGuard,
 }: {
   back: () => void;
   onSaved: () => void;
+  teamId?: string;
+  assetId?: string;
+  mode?: "new" | "model" | "assembly";
+  onGuard?: (dirty: boolean, busy: boolean) => void;
 }) {
+  const [opened, setOpened] = useState<AssetSummary>();
+  const [opening, setOpening] = useState(Boolean(assetId));
+  const [initialSignature, setInitialSignature] = useState("");
+  const [initialName, setInitialName] = useState("");
   const [sources, setSources] = useState<Source[]>([]);
+  const [sourcePages, setSourcePages] = useState({
+    single: 1,
+    assembly: 1,
+    library: 1,
+  });
+  const [sourceMore, setSourceMore] = useState({
+    single: true,
+    assembly: true,
+    library: true,
+  });
+  const moreRequest = useRef<AbortController>();
+  async function loadMore(scope: "single" | "assembly" | "library") {
+    if (moreRequest.current) return;
+    const c = new AbortController();
+    moreRequest.current = c;
+    try {
+      const next = sourcePages[scope] + 1;
+      const data = await postWorkshop<AssetList>(
+        "asset/list",
+        { scope, page: next, pageSize: 9 },
+        { teamId, signal: c.signal },
+      );
+      if (c.signal.aborted) return;
+      setSourcePages((prev) => ({ ...prev, [scope]: next }));
+      setSourceMore((prev) => ({ ...prev, [scope]: next * 9 < data.total }));
+      setSources((prev) =>
+        Array.from(
+          new Map(
+            [
+              ...prev,
+              ...data.items
+                .filter(
+                  (item) => scope !== "assembly" || item.source === "upload",
+                )
+                .map((item) => ({
+                  assetId: item.id,
+                  name: item.name,
+                  source: (scope === "library"
+                    ? "library"
+                    : "workspace") as Source["source"],
+                })),
+            ].map((item) => [item.source + item.assetId, item]),
+          ).values(),
+        ),
+      );
+    } catch (error) {
+      if (!c.signal.aborted) setSourceIssue(issueFor(error));
+    } finally {
+      if (moreRequest.current === c) moreRequest.current = undefined;
+    }
+  }
   const [profiles, setProfiles] = useState<Record<string, Profile>>({});
   const [mount, setMount] = useState("");
   const [adding, setAdding] = useState(false);
@@ -206,48 +275,216 @@ export function StageAssemblyEditor({
     () => ({ schemaVersion: 1, instances: rows }),
     [rows],
   );
+  const sourceProfile = (
+    data: AssetSummary,
+    source: Source["source"],
+  ): Profile => ({
+    assetId: data.id,
+    source,
+    dimensions_mm: (data.dimensionsMm ?? []) as Vec,
+    revision: data.revision,
+    locked: data.locked,
+    format: data.format,
+    links: data.links ?? [],
+    controls: data.controls ?? [],
+  });
+  const sceneFor = (value: Manifest) => ({
+    schemaVersion: 1,
+    instances: value.instances.map((row) => ({
+      id: row.id,
+      assetId: row.assetId,
+      assetRevision: row.assetRevision,
+      positionMm: row.positionMm,
+      rotationDeg: row.rotationDeg,
+      dimensionsMm: row.dimensionsMm,
+      joints: row.joints,
+      parentId: row.parentId ?? undefined,
+      linkId: row.linkId ?? undefined,
+      pin: row.pin,
+    })),
+  });
+  async function requestFrame(
+    value: Manifest,
+    selectedId: string | undefined,
+    requestedView: StageView,
+    seq: number,
+    pts: Point[],
+    cam: Camera | undefined,
+    signal: AbortSignal,
+  ): Promise<Frame & Partial<PickResult>> {
+    const data = await postWorkshop<
+      Frame &
+        Partial<PickResult> & {
+          imageBase64?: string;
+          backgroundBase64?: string;
+          layerBase64?: string;
+          distanceMm?: number;
+          spanMm?: number;
+          centerMm?: Vec;
+        }
+    >(
+      "editor/frame",
+      {
+        ...(opened && mode !== "new"
+          ? { draftId: opened.id, draftRevision: opened.revision }
+          : {}),
+        scene: sceneFor(value),
+        view: requestedView === "iso" ? "orbit" : requestedView,
+        frameSeq: seq,
+        selected: selectedId || undefined,
+        points: pts,
+        interactive: pts.length === 0,
+        azimuth: cam?.azimuth ?? 45,
+        elevation: cam?.elevation ?? 30,
+        spanMm: cam?.span,
+        centerMm: cam?.center,
+      },
+      { teamId, signal, timeout: 45000 },
+    );
+    return {
+      ...data,
+      image: data.imageBase64,
+      background: data.backgroundBase64,
+      layer: data.layerBase64,
+      distance: data.distanceMm,
+      span: data.spanMm,
+      center: data.centerMm,
+      azimuth: data.azimuth ?? cam?.azimuth ?? 45,
+      elevation: data.elevation ?? cam?.elevation ?? 30,
+    };
+  }
   useEffect(() => {
-    const ctrl = new AbortController(),
-      signal = ctrl.signal;
-    const work = async (kind: "single" | "assembly"): Promise<Source[]> => {
-      const { data } = await assets.post<{
-        items: { id: string; modelName: string; source: string }[];
-      }>("list", { kind, limit: 50 }, { signal });
-      return data.items
-        .filter((item) => kind === "single" || item.source === "upload")
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const load = async (scope: "single" | "assembly" | "library") => {
+      const rows: AssetSummary[] = [];
+      for (let page = 1; page <= 1; page++) {
+        const data = await postWorkshop<AssetList>(
+          "asset/list",
+          { scope, page, pageSize: 9 },
+          { teamId, signal },
+        );
+        rows.push(...data.items);
+        if (rows.length >= data.total || !data.items.length) break;
+      }
+      return rows
+        .filter((item) => scope !== "assembly" || item.source === "upload")
         .map((item) => ({
           assetId: item.id,
-          source: "workspace" as const,
-          name: item.modelName,
+          name: item.name,
+          source: (scope === "library"
+            ? "library"
+            : "workspace") as Source["source"],
         }));
     };
-    const robot = async (): Promise<Source[]> => {
-      const { data } = await library.post<{
-        items: { id: string; model_name: string }[];
-      }>("list", { limit: 50 }, { signal });
-      return data.items.map((item) => ({
-        assetId: item.id,
-        source: "library" as const,
-        name: item.model_name,
-      }));
-    };
-    void Promise.allSettled([work("single"), work("assembly"), robot()]).then(
-      (results) => {
-        if (signal.aborted) return;
-        setSources(
-          results.flatMap((result) =>
-            result.status === "fulfilled" ? result.value : [],
-          ),
-        );
-        const failure = results.find((result) => result.status === "rejected");
-        if (failure?.status === "rejected")
-          setSourceIssue(issueFor(failure.reason));
-      },
+    void Promise.allSettled([
+      load("single"),
+      load("assembly"),
+      load("library"),
+    ]).then((results) => {
+      if (signal.aborted) return;
+      setSources((previous) =>
+        Array.from(
+          new Map(
+            [
+              ...previous,
+              ...results.flatMap((r) =>
+                r.status === "fulfilled" ? r.value : [],
+              ),
+            ].map((item) => [item.source + item.assetId, item]),
+          ).values(),
+        ),
+      );
+      const failure = results.find((r) => r.status === "rejected");
+      if (failure?.status === "rejected")
+        setSourceIssue(issueFor(failure.reason));
+    });
+    if (assetId) {
+      void postWorkshop<{
+        asset: AssetSummary;
+        scene: {
+          schemaVersion: number;
+          instances: (Omit<Instance, "source" | "scaleXYZ"> & {
+            parentId?: string | null;
+            linkId?: string | null;
+          })[];
+        };
+        sources: AssetSummary[];
+        editable: boolean;
+      }>("editor/open", { assetId }, { teamId, signal })
+        .then((data) => {
+          if (signal.aborted) return;
+          if (!data.editable) throw Error("This model cannot be edited.");
+          const details = new Map(
+            data.sources.map((source) => [source.id, source]),
+          );
+          details.set(data.asset.id, data.asset);
+          const loaded: Instance[] = data.scene.instances.map((row) => {
+            const detail = details.get(row.assetId);
+            if (!detail) throw Error("Missing source metadata.");
+            return {
+              ...row,
+              parentId: row.parentId ?? null,
+              linkId: row.linkId ?? null,
+              joints: row.joints ?? {},
+              source: detail.source === "library" ? "library" : "workspace",
+              scaleXYZ: unit,
+            };
+          });
+          const profiles = Object.fromEntries(
+            loaded.map((row) => [
+              row.id,
+              sourceProfile(details.get(row.assetId)!, row.source),
+            ]),
+          );
+          setProfiles(profiles);
+          setRows(loaded);
+          setSources((prev) =>
+            Array.from(
+              new Map(
+                [
+                  ...prev,
+                  ...Array.from(details.values()).map((source) => ({
+                    assetId: source.id,
+                    name: source.name,
+                    source: (source.source === "library"
+                      ? "library"
+                      : "workspace") as Source["source"],
+                  })),
+                ].map((item) => [item.source + item.assetId, item]),
+              ).values(),
+            ),
+          );
+          setOpened(data.asset);
+          const label =
+            mode === "new"
+              ? ""
+              : data.asset.name.replace(/^(?:SINGLE|ASSEMBLY)-/u, "");
+          setName(label);
+          setInitialName(label);
+          setInitialSignature(JSON.stringify(loaded));
+          if (loaded[0]) select(loaded[0].id);
+        })
+        .catch((error) => {
+          if (!signal.aborted) setIssue(issueFor(error));
+        })
+        .finally(() => {
+          if (!signal.aborted) setOpening(false);
+        });
+    }
+    return () => controller.abort();
+  }, [assetId, teamId, mode]);
+  useEffect(() => {
+    onGuard?.(
+      rows.length > 0 &&
+        (JSON.stringify(rows) !== initialSignature || name !== initialName),
+      saving || opening,
     );
-    return () => ctrl.abort();
-  }, []);
+    return () => onGuard?.(false, false);
+  }, [rows, name, initialSignature, initialName, saving, opening, onGuard]);
   useEffect(
     () => () => {
+      moreRequest.current?.abort();
       action.current?.abort();
       addRequest.current?.abort();
       pickRequest.current?.abort();
@@ -270,13 +507,16 @@ export function StageAssemblyEditor({
     const frameSeq = ++sequence.current;
     setWaiting(true);
     const timer = setTimeout(() => {
-      void api
-        .post<Frame>(
-          "frame",
-          { manifest, view, selected, points, frameSeq, ...camera },
-          { signal, timeout: 45000 },
-        )
-        .then(async ({ data }) => {
+      void requestFrame(
+        manifest,
+        selected,
+        view,
+        frameSeq,
+        points,
+        camera,
+        signal,
+      )
+        .then(async (data) => {
           if (signal.aborted || data.frameSeq !== frameSeq) return;
           if (points.length === 2) {
             if (
@@ -336,7 +576,7 @@ export function StageAssemblyEditor({
       ctrl.abort();
       clearTimeout(timer);
     };
-  }, [manifest, rows.length, selected, points, view, camera]);
+  }, [manifest, rows.length, selected, points, view, camera, opened, teamId]);
   useEffect(() => {
     const surface = canvas.current;
     const receipt = current?.camera;
@@ -476,16 +716,14 @@ export function StageAssemblyEditor({
     const ctrl = new AbortController();
     pickRequest.current = ctrl;
     try {
-      const { data } = await api.post<PickResult>(
-        "pick",
-        {
-          manifest: current.manifest,
-          view: current.view,
-          ...current.camera,
-          frameSeq: current.frameSeq,
-          point,
-        },
-        { signal: ctrl.signal, timeout: 45000 },
+      const data = await requestFrame(
+        current.manifest,
+        undefined,
+        current.view,
+        current.frameSeq,
+        [point],
+        current.camera,
+        ctrl.signal,
       );
       if (
         ctrl.signal.aborted ||
@@ -519,11 +757,12 @@ export function StageAssemblyEditor({
     setAdding(true);
     setIssue(undefined);
     try {
-      const { data } = await api.post<Profile>(
-        "source",
+      const detail = await postWorkshop<AssetSummary>(
+        "asset/detail",
         { assetId: source.assetId, source: source.source },
-        { signal: ctrl.signal, timeout: 45000 },
+        { teamId, signal: ctrl.signal },
       );
+      const data = sourceProfile(detail, source.source);
       if (ctrl.signal.aborted) return;
       if (
         data.assetId !== source.assetId ||
@@ -542,6 +781,7 @@ export function StageAssemblyEditor({
           positionMm: zero,
           rotationDeg: zero,
           scaleXYZ: unit,
+          assetRevision: data.revision,
           parentId: null,
           linkId: null,
           joints: {},
@@ -589,28 +829,47 @@ export function StageAssemblyEditor({
     setIssue(undefined);
     try {
       if (kind === "preview") {
-        const { data } = await api.post<{ views: Record<OrthoView, string> }>(
-          "preview",
-          { manifest },
-          { signal: ctrl.signal, timeout: 120000 },
-        );
-        if (
-          !orthographicViews.every(([view]) => validImage(data.views?.[view]))
-        )
-          throw new QueueRequestError("Invalid preview response.", "error");
-        if (!ctrl.signal.aborted) setPictures(data.views);
+        const views = {} as Record<OrthoView, string>;
+        for (const [requestedView] of orthographicViews) {
+          const data = await requestFrame(
+            manifest,
+            undefined,
+            requestedView,
+            sequence.current +
+              orthographicViews.findIndex(([v]) => v === requestedView) +
+              1,
+            [],
+            undefined,
+            ctrl.signal,
+          );
+          if (!validImage(data.image))
+            throw new QueueRequestError("Invalid preview response.", "error");
+          views[requestedView] = data.image;
+        }
+        if (!ctrl.signal.aborted) setPictures(views);
       } else {
-        const modelName = modelNameSuffix(name, "ASSEMBLY-");
-        if (!modelName) return;
-        const signature = JSON.stringify([modelName, manifest]);
+        const modelName = nameSuffix(name);
+        const targetKind = mode === "model" ? "single" : "assembly";
+        const payload = {
+          kind: targetKind,
+          ...(opened && mode !== "new"
+            ? { id: opened.id, expectedRevision: opened.revision }
+            : {}),
+          name: modelName,
+          scene: sceneFor(manifest),
+        };
+        const signature = JSON.stringify(payload);
         if (attempt.current?.signature !== signature)
           attempt.current = { id: crypto.randomUUID(), signature };
-        await api.post(
-          "save",
-          { manifest, requestId: attempt.current.id, modelName },
-          { signal: ctrl.signal, timeout: 120000 },
+        await postWorkshop(
+          "editor/save",
+          { ...payload, requestId: attempt.current.id },
+          { teamId, signal: ctrl.signal, timeout: 240000 },
         );
-        if (!ctrl.signal.aborted) onSaved();
+        if (!ctrl.signal.aborted) {
+          onGuard?.(false, false);
+          onSaved();
+        }
       }
     } catch (error) {
       if (!ctrl.signal.aborted) setIssue(issueFor(error));
@@ -647,13 +906,36 @@ export function StageAssemblyEditor({
       <div className="stage-assembly-layout">
         <aside>
           <h3>{t("選擇模型")}</h3>
+          <div className="generation-controls">
+            {(["single", "assembly", "library"] as const)
+              .filter((scope) => sourceMore[scope])
+              .map((scope) => (
+                <button
+                  key={scope}
+                  type="button"
+                  disabled={opening || saving || mode === "model"}
+                  onClick={() => void loadMore(scope)}
+                >
+                  {t("載入更多")}{" "}
+                  {scope === "library"
+                    ? "Robot Library"
+                    : t(scope === "single" ? "單體模型" : "組裝模型")}
+                </button>
+              ))}
+          </div>
           <QueueIssue issue={sourceIssue} />
           <ul>
             {sources.map((source) => (
               <li key={source.source + source.assetId}>
                 <button
                   type="button"
-                  disabled={rows.length >= 24 || saving || adding}
+                  disabled={
+                    mode === "model" ||
+                    opening ||
+                    rows.length >= 24 ||
+                    saving ||
+                    adding
+                  }
                   onClick={() => void add(source)}
                 >
                   {source.name}
@@ -836,6 +1118,23 @@ export function StageAssemblyEditor({
             ))}
           {active && profile && (
             <>
+              {!profile.locked && profile.dimensions_mm.length === 3 && (
+                <AxisInputs
+                  title={t("尺寸") + " (mm)"}
+                  values={active.dimensionsMm ?? profile.dimensions_mm}
+                  change={(value, index) => {
+                    if (value[index] <= 0.01 || value[index] > 100000) return;
+                    const base = active.dimensionsMm ?? profile.dimensions_mm;
+                    const next = profile.controls.length
+                      ? base.map((x) => (x * value[index]) / base[index])
+                      : value;
+                    updatePose((row) => ({
+                      ...row,
+                      dimensionsMm: next as Vec,
+                    }));
+                  }}
+                />
+              )}
               {profile.controls.length > 0 && (
                 <fieldset disabled={saving}>
                   <legend>{t("關節控制")}</legend>
@@ -927,11 +1226,12 @@ export function StageAssemblyEditor({
       </div>
       <footer>
         <label>
-          {t("模型名稱")} <span>ASSEMBLY-</span>
+          {t("模型名稱")}{" "}
+          <span>{mode === "model" ? "SINGLE-" : "ASSEMBLY-"}</span>
           <input
             disabled={saving}
             value={name}
-            maxLength={55}
+            maxLength={128}
             onChange={(event) => setName(event.target.value)}
           />
         </label>
@@ -944,9 +1244,7 @@ export function StageAssemblyEditor({
         </button>
         <button
           type="button"
-          disabled={
-            !rows.length || saving || !modelNameSuffix(name, "ASSEMBLY-")
-          }
+          disabled={!rows.length || saving || !name.trim()}
           onClick={() => void command("save")}
         >
           {t("儲存")}

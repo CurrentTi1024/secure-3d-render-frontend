@@ -37,7 +37,7 @@ export function readRegistrationSelection(
     !number ||
     !/^\d{1,15}$/u.test(number) ||
     !Number.isSafeInteger(version) ||
-    version < 1
+    version < 0
   )
     return;
   return { id, version };

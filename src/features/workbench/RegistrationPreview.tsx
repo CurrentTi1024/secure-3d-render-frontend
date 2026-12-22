@@ -1,3 +1,4 @@
+import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
 import { useWorkshopMedia } from "../../shared/workshop-media";
 import { workshopHref } from "../../shared/workshop-path";
 import { t } from "../../i18n/locale";
@@ -10,9 +11,13 @@ import "../../styles/registration.css";
 export function RegistrationPreview({
   request,
   query,
+  production = false,
+  teamId,
 }: {
   request: RequestFn;
   query: URLSearchParams;
+  production?: boolean;
+  teamId?: string;
 }) {
   const selection = readRegistrationSelection(query);
   const id = selection?.id,
@@ -21,7 +26,7 @@ export function RegistrationPreview({
   const [unavailable, setUnavailable] = useState(false);
   const media = useWorkshopMedia();
   useEffect(() => {
-    if (!id || !version) return;
+    if (!id || version === undefined) return;
     let canceled = false;
     setAsset(undefined);
     setUnavailable(false);
@@ -53,15 +58,24 @@ export function RegistrationPreview({
         <section className="selection-summary" aria-label={t("參賽組裝")}>
           {asset ? (
             <>
-              <img
-                src={media(
-                  "/api/preview/" +
-                    assetPath(asset.id) +
-                    "/iso?v=" +
-                    asset.version,
-                )}
-                alt=""
-              />
+              {production ? (
+                <ProtectedThumbnail
+                  assetId={asset.id}
+                  revision={asset.version}
+                  teamId={teamId}
+                  name={asset.name}
+                />
+              ) : (
+                <img
+                  src={media(
+                    "/api/preview/" +
+                      assetPath(asset.id) +
+                      "/iso?v=" +
+                      asset.version,
+                  )}
+                  alt=""
+                />
+              )}
               <div>
                 <small>
                   {t("已挑選參賽組裝 · 版本")}

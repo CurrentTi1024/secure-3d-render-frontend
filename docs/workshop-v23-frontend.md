@@ -1,0 +1,32 @@
+# Workshop V2.3 frontend integration and acceptance
+
+Branch `feat/workshop-production-v23`, based on the previously tested frontend stage and the reviewed Image2CAD API V2.3 + Workshop Platform V2.3 contracts. This branch is a release candidate, **not a PROD sign-off**.
+
+## Integration
+
+- `src/shared/stage-http.ts` is the singleton Axios instance and exact route whitelist. All actual V2.3 browser business calls are POST under `/api/v1/`. Model-provider interactive routes (`image/segment`, `video/*`) never receive the Workshop bearer or workspace selector. Worker-only reconstruction routes cannot be requested by the browser client.
+- Official-site integration: before mounting the frontend, provide an in-memory `window.workshopIdentity = { getToken: () => ... }` (or the exported `configureWorkshopIdentity` function, if embedding this module directly). The callback must return the current official bearer; no token in URLs, localStorage, demo defaults or hard-coded production credentials. When unavailable, the app rejects authenticated calls before the network. The same-origin gateway is responsible for official access control for the otherwise token-free interactive model endpoints; it must strip its cookie/token from calls to the provider.
+- `X-Workspace-Id` is explicitly taken from the authorized workspace selector, not a claim of identity. Team switching scopes queries and cancels previous requests. Admin and write controls depend on verified `access/context` permissions. The server remains authoritative.
+- HTTP non-200 is an error toast. HTTP 200 with nonzero `code` is a warning toast displaying the exact English message. Binary preview JSON errors follow the same interceptor. PNG payloads are bounded, signature-checked, decoded for six-view gallery readiness, converted to short-lived object URLs, and revoked on cleanup. No GLB/URDF download endpoint is exposed.
+- Image/media generation preserves original file bytes, media SHA-256, frozen mask and selected revision. Video preview uses browser `requestVideoFrameCallback` mediaTime normalized to its first display sample and server PTS table, not requested seek time or assumed FPS. Video propagation is explicitly confirmed and requires sixteen distinct matching masks before job creation; old/session results do not carry across a source change. Stable UUIDs are retained on upload/retry/decision uncertainty. UI task state matches the eight phases; list uses the server summary and filtered paging, details refresh independently, and active polling suspends while hidden.
+- Asset list, preview/import/rename/delete, Robot Library facet search, taxonomy creation/query, upload and visibility use canonical routes. Asset writes use revision CAS; the editor submits complete scenes with current asset revisions/pins, frameSeq, native joint presets and dimensions, and reopens saved assembly/model assets. Six preview frames are kept pixel-only. Protected thumbnail reads are lazy. Registration handoff is restricted to authorized real members; local fallback is a preview, not a registration mutation. Initial revision `0` is valid.
+- The V2.3 task/catalog/library shell reuses the approved Workshop rail/header style and the editor retains the tested pointer interaction. Standalone demo remains separate, using its deterministic fixture transport and original artwork.
+
+## Actual validation on Windows
+
+| Check | Result | Boundary |
+| --- | --- | --- |
+| `npm ci --no-audit --no-fund` | 56 packages installed | lockfile |
+| `npm run check` | Prettier, TypeScript, 30/30 unit tests passed | Includes old deterministic demo/unit fixtures and V2.3 transport rules |
+| `npm run build` | production Vite build passed | standalone and demo artifacts |
+| `node tests/e2e/v23-contract.test.mjs` | passed in real Chrome | explicit same-origin mocked contract: original image multipart bytes/SHA, no bearer on A, scoped bearer on C, six PNGs, exact UUID replay after HTTP failure, exact English 200/nonzero warning |
+| `node tests/e2e/v23-real-platform.test.mjs` | passed in real Windows Chrome | actual Vite / API / disposable PostgreSQL + MinIO + VTK Render fixture; generated GLB import, protected six-view preview, model open and calibration overwrite, assembly save and reopen, all requests POST canonical; synthetic identity only |
+
+The actual local integration command requires the explicitly disposable fixture (`WORKSHOP_V23_BROWSER_FIXTURE=1`, `WORKSHOP_V23_BROWSER_TOKEN`, `WORKSHOP_API_PORT`, `WORKSHOP_V23_BROWSER_PORT`); no production token or credential is checked in. The E2E client starts/stops its own Vite server and Chrome. The backend fixture is externally managed and must be destroyed by its owner. The final shell/registration-only changes were included in the final build/check and re-run synthetic browser test; actual platform network acceptance ran before those visual-only shell changes.
+
+## Release gates / remaining work
+
+- Real official SSO/token verifier, gateway upstream segmentation ACL, real Image2CAD/Text2CAD generation and six-view asymmetric model fixtures remain unverified. Synthetic actual-browser media test covered image only, not real video decode/dedup/propagation, nonzero PTS or VFR/edit-list cases. Run those against the deployed provider before release.
+- The real local browser E2E is GLB; native URDF/7z multi-file overwrite and joint behavior need final combined browser fixtures; server tests are tracked in the corresponding repositories. No cross-team admin or formal registration was performed in browser acceptance.
+- Historical browser scripts that assert legacy GET paths or legacy staged route payloads are not V2.3 acceptance; they require fixture migration. Full screenshot-by-screenshot v2 parity, every new static label in all 18 locales, comprehensive accessibility/mobile/Edge checks, and real K8s/prod quota/load have not been run. Existing localization unit packs pass; API error English is intentional. Do not claim 1:1 production visual parity from these tests.
+- Common config lifecycle/runtime configuration API exists server-side; this frontend exposes taxonomy query/create, library upload/publish and reference at upload. Dedicated arbitrary config CRUD/runtime administration and existing-library reference edit UI are still separate admin integration work.

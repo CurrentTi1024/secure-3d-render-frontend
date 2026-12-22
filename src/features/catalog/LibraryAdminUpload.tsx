@@ -2,7 +2,7 @@ import { ArrowLeft, FileBox, Upload } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { t } from "../../i18n/locale";
 import { WorkshopApiError } from "../../shared/request";
-import { uid } from "../../shared/workshop-flow";
+
 import {
   MODEL_FILE_ACCEPT,
   MODEL_FILE_FORMATS,
@@ -183,7 +183,7 @@ export function LibraryAdminUpload({
             attempt.current?.file !== file ||
             attempt.current.signature !== signature
           )
-            attempt.current = { file, signature, id: uid() };
+            attempt.current = { file, signature, id: crypto.randomUUID() };
           try {
             if (!(await verify(controller.signal))) return;
             // The host upload endpoint must independently enforce authorization.

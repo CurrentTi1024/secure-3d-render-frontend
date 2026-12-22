@@ -13,6 +13,7 @@ type Props = Omit<
   onChange: (value: string) => void;
   inputRef?: Ref<HTMLInputElement>;
   fieldClass?: string;
+  suffixLimit?: number;
 };
 
 export function ModelNameField({
@@ -22,6 +23,7 @@ export function ModelNameField({
   onChange,
   inputRef,
   fieldClass,
+  suffixLimit,
   ...input
 }: Props) {
   return (
@@ -43,7 +45,7 @@ export function ModelNameField({
           {...input}
           ref={inputRef}
           value={value}
-          maxLength={64 - (prefix?.length ?? 0)}
+          maxLength={suffixLimit ?? 64 - (prefix?.length ?? 0)}
           onChange={(event) => onChange(event.target.value)}
         />
       </span>

@@ -1,91 +1,113 @@
-import { binaryStagePreview } from "../../shared/stage-preview";
-import { stageHttp } from "../../shared/stage-http";
+import { postWorkshop } from "../../shared/stage-http";
+import type { OrthoView } from "../../shared/SixViewGallery";
+import type { PageSize } from "../../shared/types";
 export { QueueRequestError } from "../../shared/stage-http";
-
 export const queuePhases = [
+  "uploading",
+  "upload_failed",
   "queued",
-  "ai_running",
-  "needs_reconcile",
-  "collecting",
-  "delivered",
-  "delivery_failed",
+  "running",
+  "pending_review",
   "failed",
-  "canceled",
+  "saved",
+  "discarded",
 ] as const;
 export type QueuePhase = (typeof queuePhases)[number];
-export type QueueSource = "image_video" | "text";
-export type QueueCursor = { createdAt: string; id: string };
+export type QueueSource = "image" | "video" | "image_video" | "text";
 export type QueueJob = {
-  id: string;
-  sourceType: QueueSource;
+  jobId: string;
+  name: string;
+  sourceType: Exclude<QueueSource, "image_video">;
   phase: QueuePhase;
-  modelName: string | null;
   attemptNo: number;
+  progress?: number;
+  createdBy: string;
   createdAt: string;
   updatedAt: string;
-  assetId: string | null;
-  assetState: string | null;
+  canRetry: boolean;
+  errorCode?: string;
+  errorMessage?: string;
+  inputExpiresAt?: string;
 };
-export type QueuePage = { items: QueueJob[]; nextCursor: QueueCursor | null };
 export type QueueSummary = { pendingReview: number; active: number };
+export type QueuePage = {
+  items: QueueJob[];
+  total: number;
+  summary: Record<QueuePhase, number>;
+};
 export type QueueFilter = {
+  page: number;
+  pageSize: PageSize;
+  keyword?: string;
   sourceType?: QueueSource;
   phase?: QueuePhase;
-  search?: string;
-  limit?: number;
-  cursor?: QueueCursor;
 };
-
-const queueHttp = stageHttp("generation");
+export type JobResult = { jobId: string; attemptNo: number; phase: QueuePhase };
+export function activeCount(summary: QueuePage["summary"]) {
+  return summary.uploading + summary.queued + summary.running;
+}
 export function queueClient(teamId?: string) {
-  async function post<R>(
-    route: "list" | "status" | "summary" | "decision" | "submit" | "retry",
-    body: Record<string, unknown>,
-    signal?: AbortSignal,
-  ): Promise<R> {
-    const res = await queueHttp.post<R>(route, body, {
-      params: teamId === undefined ? undefined : { teamId },
-      signal,
-    });
-    return res.data;
-  }
+  const post = <T>(route: string, data: unknown, signal?: AbortSignal) =>
+    postWorkshop<T>(`job/${route}`, data, { teamId, signal });
   return {
     list: (filter: QueueFilter, signal?: AbortSignal) =>
       post<QueuePage>("list", filter, signal),
     status: (jobId: string, signal?: AbortSignal) =>
-      post<QueueJob>("status", { jobId }, signal),
-    summary: (signal?: AbortSignal) =>
-      post<QueueSummary>("summary", {}, signal),
+      post<QueueJob>("detail", { jobId }, signal),
+    summary: async (signal?: AbortSignal): Promise<QueueSummary> => {
+      const { summary } = await post<QueuePage>(
+        "list",
+        { page: 1, pageSize: 9 },
+        signal,
+      );
+      return {
+        pendingReview: summary.pending_review,
+        active: activeCount(summary),
+      };
+    },
     submitText: (
-      clientRequestId: string,
-      modelName: string,
+      requestId: string,
+      name: string,
       prompt: string,
-      signal: AbortSignal,
+      signal?: AbortSignal,
+    ) => post<JobResult>("text-create", { requestId, name, prompt }, signal),
+    retry: (
+      jobId: string,
+      expectedAttemptNo: number,
+      requestId: string,
+      signal?: AbortSignal,
     ) =>
-      post<{ jobId: string }>(
-        "submit",
-        { clientRequestId, sourceType: "text", modelName, prompt },
-        signal,
-      ),
-    retry: (jobId: string, expectedAttempt: number, signal: AbortSignal) =>
-      post<{ jobId: string; attemptNo: number }>(
-        "retry",
-        { jobId, expectedAttempt },
-        signal,
-      ),
+      post<JobResult>("retry", { jobId, expectedAttemptNo, requestId }, signal),
     decide: (
       jobId: string,
-      expectedAttempt: number,
+      attemptNo: number,
       action: "save" | "discard",
-      signal: AbortSignal,
+      requestId: string,
+      signal?: AbortSignal,
+      name?: string,
     ) =>
-      post<{ assetId: string; assetState: string; scaleXYZ: number[] }>(
-        "decision",
-        { jobId, expectedAttempt, action },
+      post<{ assetId: string; state: "saved" | "discarded"; name: string }>(
+        "decide",
+        {
+          jobId,
+          attemptNo,
+          action,
+          requestId,
+          ...(action === "save" && name ? { name } : {}),
+        },
         signal,
       ),
   };
 }
-
-const requestPreview = binaryStagePreview("generation");
-export const queuePreviewImage = requestPreview;
+export const queuePreviewImage = (
+  jobId: string,
+  attemptNo: number,
+  view: OrthoView,
+  teamId: string | undefined,
+  signal: AbortSignal,
+) =>
+  postWorkshop<Blob>(
+    "job/preview",
+    { jobId, attemptNo, view },
+    { teamId, signal, responseType: "blob" },
+  );

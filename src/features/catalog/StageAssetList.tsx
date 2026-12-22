@@ -1,183 +1,237 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
+import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
 import { t } from "../../i18n/locale";
-import { QueueRequestError, stageHttp } from "../../shared/stage-http";
-import { Modal } from "../../shared/components";
+import { QueueRequestError, postWorkshop } from "../../shared/stage-http";
+import { Modal, Pager } from "../../shared/components";
 import { BinarySixViews } from "../../shared/BinarySixViews";
 import type { OrthoView } from "../../shared/SixViewGallery";
-import { binaryStagePreview } from "../../shared/stage-preview";
-import { modelNameSuffix } from "../../shared/model-names";
+import type { AssetSummary, AssetList } from "../../shared/request";
+import type { PageSize } from "../../shared/types";
 import { ImportModelDialog } from "./ImportModelDialog";
 import { QueueIssue } from "../generation/QueuePreview";
+import { sha256, nameSuffix } from "../generation/media-v23";
+import { modelNameSuffix } from "../../shared/model-names";
+import { registrationDestination } from "../../shared/registration";
+import { workshopHref } from "../../shared/workshop-path";
 
 type Kind = "single" | "assembly";
-type Cursor = { updatedAt: string; id: string };
-type Asset = {
-  id: string;
-  modelName: string;
-  kind: Kind;
-  format: string;
-  source?: string;
-  previewStatus?: string;
-};
-type AssetPage = { items: Asset[]; nextCursor: Cursor | null };
-const http = stageHttp("assets");
-const fetchImportPreview = binaryStagePreview("assets");
-const fetchGeneratedPreview = binaryStagePreview("generation");
-const fetchSavedAssemblyPreview = binaryStagePreview("assemblies");
+const issueFor = (cause: unknown) =>
+  cause instanceof QueueRequestError
+    ? cause
+    : new QueueRequestError(
+        cause instanceof Error ? cause.message : "Request failed.",
+        "error",
+      );
 export function StageAssetList({
   kind,
   teamId,
   onKindChange,
+  canWrite = teamId === undefined,
+  canSubmitRegistration = false,
+  onEdit,
 }: {
   kind: Kind;
   teamId?: string;
   onKindChange: (kind: Kind) => void;
+  canWrite?: boolean;
+  canSubmitRegistration?: boolean;
+  onEdit?: (id: string, kind: Kind) => void;
 }) {
   const heading = kind === "assembly" ? t("組裝模型") : t("我的模型");
-  const [preview, setPreview] = useState<Asset>();
+  const [preview, setPreview] = useState<AssetSummary>();
   const [importOpen, openImport] = useState(false);
-  const importAttempt = useRef<{ file: File; signature: string; id: string }>();
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
-  const [cursors, setCursors] = useState<(Cursor | undefined)[]>([undefined]);
-  const [result, setResult] = useState<{ key: string; data: AssetPage }>();
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSize>(9);
+  const [refresh, reload] = useState(0);
+  const [result, setResult] = useState<{ key: string; data: AssetList }>();
   const [issue, setIssue] = useState<QueueRequestError>();
   const [loading, setLoading] = useState(true);
-  const [refresh, reload] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [rename, setRename] = useState<AssetSummary>();
+  const [name, setName] = useState("");
   const writing = useRef<AbortController>();
-  const cursor = cursors.at(-1);
-  // Never show or act on rows from the previous filter/scope while a new read is pending or failed.
-  const readKey = JSON.stringify([
-    kind,
-    teamId ?? null,
-    cursor ?? null,
-    query,
-    refresh,
-  ]);
-  const data = result?.key === readKey ? result.data : undefined;
+  const importAttempt = useRef<{ file: File; signature: string; id: string }>();
+  const mutation = useRef<{ key: string; id: string }>();
+  const key = JSON.stringify([kind, teamId, query, page, pageSize, refresh]);
+  const data = result?.key === key ? result.data : undefined;
   useEffect(() => {
-    const controller = new AbortController();
+    const c = new AbortController();
     setIssue(undefined);
     setLoading(true);
-    void http
-      .post<AssetPage>(
-        "list",
-        { kind, search: query || undefined, cursor, limit: 18 },
-        {
-          signal: controller.signal,
-          params: teamId === undefined ? undefined : { teamId },
-        },
-      )
-      .then(({ data }) => {
-        if (!controller.signal.aborted) setResult({ key: readKey, data });
+    void postWorkshop<AssetList>(
+      "asset/list",
+      { scope: kind, keyword: query || undefined, page, pageSize },
+      { teamId, signal: c.signal },
+    )
+      .then((value) => {
+        if (!c.signal.aborted) {
+          setResult({ key, data: value });
+          if (page > 1 && !value.items.length)
+            setPage(Math.max(1, Math.ceil(value.total / pageSize)));
+        }
       })
       .catch((error) => {
-        if (!controller.signal.aborted)
-          setIssue(
-            error instanceof QueueRequestError
-              ? error
-              : new QueueRequestError("Request failed.", "error"),
-          );
+        if (!c.signal.aborted) setIssue(issueFor(error));
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!c.signal.aborted) setLoading(false);
       });
-    return () => controller.abort();
-  }, [kind, teamId, cursor, query, readKey]);
+    return () => c.abort();
+  }, [key, kind, query, page, pageSize, teamId]);
   useEffect(() => () => writing.current?.abort(), []);
-  async function importFile(file: File, name: string, kind: Kind) {
-    if (teamId !== undefined || writing.current)
-      throw new QueueRequestError("Import is unavailable.", "error");
-    const prefix = kind === "assembly" ? "ASSEMBLY-" : "SINGLE-";
-    const suffix = modelNameSuffix(name, prefix);
-    const signature = JSON.stringify([kind, suffix]);
+  async function importFile(file: File, displayName: string, target: Kind) {
+    if (!canWrite || writing.current) throw Error("Import is unavailable.");
+    const suffix = nameSuffix(
+      modelNameSuffix(
+        displayName,
+        target === "assembly" ? "ASSEMBLY-" : "SINGLE-",
+      ),
+    );
+    const signature = JSON.stringify([target, suffix]);
     if (
       importAttempt.current?.file !== file ||
       importAttempt.current.signature !== signature
     )
       importAttempt.current = { file, signature, id: crypto.randomUUID() };
-    const form = new FormData();
-    form.set("request_id", importAttempt.current.id);
-    form.set("model_name", suffix);
-    form.set("kind", kind);
-    form.set("model", file);
-    const ctrl = new AbortController();
-    writing.current = ctrl;
+    const c = new AbortController();
+    writing.current = c;
     try {
-      await http.post("import", form, { signal: ctrl.signal, timeout: 120000 });
-      if (ctrl.signal.aborted) return;
-      importAttempt.current = undefined;
-      setQuery("");
-      setInput("");
-      setCursors([undefined]);
-      reload((value) => value + 1);
-      onKindChange(kind);
+      const digest = await sha256(file);
+      if (c.signal.aborted) return;
+      const form = new FormData();
+      form.append("requestId", importAttempt.current.id);
+      form.append("name", suffix);
+      form.append("kind", target);
+      form.append("mediaSha256", digest);
+      form.append("file", file);
+      await postWorkshop("asset/import", form, {
+        teamId,
+        signal: c.signal,
+        timeout: 240000,
+      });
+      if (!c.signal.aborted) {
+        importAttempt.current = undefined;
+        openImport(false);
+        setQuery("");
+        setInput("");
+        setPage(1);
+        reload((n) => n + 1);
+        onKindChange(target);
+      }
     } finally {
-      if (writing.current === ctrl) writing.current = undefined;
+      if (writing.current === c) writing.current = undefined;
     }
   }
-  async function remove(asset: Asset) {
+  async function change(asset: AssetSummary, action: "rename" | "delete") {
     if (
-      teamId !== undefined ||
+      !canWrite ||
       writing.current ||
-      loading ||
-      !data?.items.some((row) => row.id === asset.id) ||
-      !window.confirm(t("刪除模型") + "？\n" + asset.modelName)
+      !data?.items.some(
+        (row) => row.id === asset.id && row.revision === asset.revision,
+      )
     )
       return;
-    const controller = new AbortController();
-    writing.current = controller;
+    if (
+      action === "delete" &&
+      !window.confirm(t("刪除模型") + "？\n" + asset.name)
+    )
+      return;
+    const c = new AbortController();
+    writing.current = c;
     setBusy(true);
     setIssue(undefined);
     try {
-      await http.post(
-        "delete",
-        { assetId: asset.id },
-        { signal: controller.signal },
+      const newName = action === "rename" ? nameSuffix(name) : undefined;
+      const fingerprint = JSON.stringify([
+        action,
+        asset.id,
+        asset.revision,
+        newName,
+      ]);
+      if (mutation.current?.key !== fingerprint)
+        mutation.current = { key: fingerprint, id: crypto.randomUUID() };
+      await postWorkshop(
+        `asset/${action}`,
+        {
+          assetId: asset.id,
+          expectedRevision: asset.revision,
+          requestId: mutation.current.id,
+          ...(newName ? { name: newName } : {}),
+        },
+        { teamId, signal: c.signal },
       );
-      if (!controller.signal.aborted) {
-        setResult(undefined);
-        setCursors([undefined]);
-        reload((value) => value + 1);
+      if (!c.signal.aborted) {
+        mutation.current = undefined;
+        setRename(undefined);
+        setPreview(undefined);
+        reload((n) => n + 1);
       }
     } catch (error) {
-      if (!controller.signal.aborted)
-        setIssue(
-          error instanceof QueueRequestError
-            ? error
-            : new QueueRequestError("Request failed.", "error"),
-        );
+      if (!c.signal.aborted) setIssue(issueFor(error));
     } finally {
-      if (!controller.signal.aborted) {
+      if (writing.current === c) {
         writing.current = undefined;
-        setBusy(false);
+        if (!c.signal.aborted) setBusy(false);
       }
     }
   }
+  const registration = (asset: AssetSummary) =>
+    registrationDestination(
+      document
+        .querySelector('meta[name="workshop-registration-url"]')
+        ?.getAttribute("content"),
+      { id: asset.id, version: asset.revision },
+      workshopHref("/registration"),
+    );
   return (
-    <section aria-label={heading}>
-      <h2>{heading}</h2>
-      {teamId === undefined && (
-        <button type="button" disabled={busy} onClick={() => openImport(true)}>
-          {t("匯入模型")}
+    <section className="workspace-panel" aria-label={heading}>
+      <header className="workshop-page-head">
+        <h2>{heading}</h2>
+        {canWrite && (
+          <button
+            type="button"
+            className="primary"
+            disabled={busy}
+            onClick={() => openImport(true)}
+          >
+            {t("匯入模型")}
+          </button>
+        )}
+      </header>
+      <div className="generation-controls">
+        <button
+          type="button"
+          aria-pressed={kind === "single"}
+          onClick={() => onKindChange("single")}
+        >
+          {t("單體模型")}
         </button>
-      )}
+        <button
+          type="button"
+          aria-pressed={kind === "assembly"}
+          onClick={() => onKindChange("assembly")}
+        >
+          {t("組裝模型")}
+        </button>
+      </div>
       <form
-        onSubmit={(event) => {
-          event.preventDefault();
+        className="task-center-query-tools"
+        onSubmit={(e) => {
+          e.preventDefault();
           setQuery(input.trim());
-          setCursors([undefined]);
-          reload((value) => value + 1);
+          setPage(1);
         }}
       >
-        <label>
-          {t("搜尋")}{" "}
+        <label className="workspace-search">
           <input
+            type="search"
+            aria-label={t("搜索模型名稱")}
             value={input}
-            maxLength={100}
-            onChange={(event) => setInput(event.target.value)}
+            maxLength={128}
+            onChange={(e) => setInput(e.target.value)}
           />
         </label>
         <button type="submit">{t("搜尋")}</button>
@@ -185,56 +239,84 @@ export function StageAssetList({
       <QueueIssue issue={issue} />
       {loading ? (
         <p role="status">{t("載入中")}</p>
-      ) : !issue && data?.items.length === 0 ? (
+      ) : data?.items.length === 0 ? (
         <p>{t("暫無已儲存模型")}</p>
       ) : null}
-      {!loading && (
-        <ul>
-          {data?.items.map((asset) => (
-            <li key={asset.id}>
-              <strong>{asset.modelName}</strong> {asset.format}
-              {(asset.source === "upload" ||
-                asset.source === "ai" ||
-                asset.source === "assembly") &&
-                asset.previewStatus === "ready" && (
+      {data && (
+        <>
+          <ul className="library-result-list">
+            {data.items.map((asset) => (
+              <li
+                className="workspace-panel"
+                key={`${asset.id}:${asset.revision}`}
+              >
+                <ProtectedThumbnail
+                  assetId={asset.id}
+                  revision={asset.revision}
+                  teamId={teamId}
+                  name={asset.name}
+                />
+                <strong>{asset.name}</strong>
+                <p>{asset.format}</p>
+                <div className="generation-controls">
                   <button type="button" onClick={() => setPreview(asset)}>
                     {t("檢視")}
                   </button>
-                )}
-              {teamId === undefined && (
-                <button
-                  type="button"
-                  title={t("刪除模型")}
-                  aria-label={t("刪除模型") + ": " + asset.modelName}
-                  disabled={busy}
-                  onClick={() => void remove(asset)}
-                >
-                  <Trash2 size={16} />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+                  {canWrite && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onEdit?.(asset.id, kind)}
+                      >
+                        {t("編輯")}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setRename(asset);
+                          setName(
+                            modelNameSuffix(
+                              asset.name,
+                              kind === "assembly" ? "ASSEMBLY-" : "SINGLE-",
+                            ),
+                          );
+                        }}
+                      >
+                        {t("重新命名")}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        title={t("刪除模型")}
+                        aria-label={t("刪除模型") + ": " + asset.name}
+                        onClick={() => void change(asset, "delete")}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                      {kind === "assembly" && canSubmitRegistration && (
+                        <a href={registration(asset)}>{t("挑選參賽")}</a>
+                      )}
+                    </>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <Pager
+            page={page}
+            total={data.total}
+            pageSize={pageSize}
+            turn={setPage}
+            onPageSize={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
+        </>
       )}
-      {cursors.length > 1 && (
-        <button
-          disabled={loading}
-          type="button"
-          onClick={() => setCursors((prev) => prev.slice(0, -1))}
-        >
-          {t("上一頁")}
-        </button>
-      )}
-      {data?.nextCursor && (
-        <button
-          disabled={loading}
-          type="button"
-          onClick={() => setCursors((prev) => [...prev, data.nextCursor!])}
-        >
-          {t("下一頁")}
-        </button>
-      )}
-      {importOpen && teamId === undefined && (
+      {importOpen && canWrite && (
         <ImportModelDialog
           initialKind={kind}
           hideFilename
@@ -243,40 +325,61 @@ export function StageAssetList({
         />
       )}
       {preview && (
-        <ImportPreview
-          key={preview.id}
+        <AssetPreview
+          key={`${preview.id}:${preview.revision}:${teamId}`}
           asset={preview}
           teamId={teamId}
           close={() => setPreview(undefined)}
         />
       )}
+      {rename && (
+        <Modal title={t("重新命名")} close={() => setRename(undefined)}>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={128}
+          />
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void change(rename, "rename")}
+          >
+            {t("儲存")}
+          </button>
+          <QueueIssue issue={issue} />
+        </Modal>
+      )}
     </section>
   );
 }
-
-function ImportPreview({
+function AssetPreview({
   asset,
   teamId,
   close,
 }: {
-  asset: Asset;
+  asset: AssetSummary;
   teamId?: string;
   close: () => void;
 }) {
   const fetchView = useCallback(
     (view: OrthoView, signal: AbortSignal) =>
-      (asset.source === "ai"
-        ? fetchGeneratedPreview
-        : asset.source === "assembly"
-          ? fetchSavedAssemblyPreview
-          : fetchImportPreview)(asset.id, view, teamId, signal),
-    [asset.id, asset.source, teamId],
+      postWorkshop<Blob>(
+        "asset/preview",
+        {
+          assetId: asset.id,
+          source: "workspace",
+          expectedRevision: asset.revision,
+          view,
+        },
+        { teamId, signal, responseType: "blob" },
+      ),
+    [asset.id, asset.revision, teamId],
   );
   return (
-    <Modal className="asset-six-modal" title={asset.modelName} close={close}>
+    <Modal title={asset.name} close={close} className="asset-six-modal">
       <BinarySixViews
-        name={asset.modelName}
         fetchView={fetchView}
+        name={asset.name}
         allowOverview={false}
       />
     </Modal>

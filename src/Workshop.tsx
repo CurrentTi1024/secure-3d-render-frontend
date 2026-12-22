@@ -84,6 +84,9 @@ import {
   type GenerateArtwork,
 } from "./features/generation/GeneratePage";
 import { Studio } from "./features/editor/Studio";
+import { GenerateV23 } from "./features/generation/GenerateV23";
+import { sha256, nameSuffix } from "./features/generation/media-v23";
+import { postWorkshop } from "./shared/stage-http";
 import { Workbench, type ToolIntent } from "./features/workbench/Workbench";
 import { assetPath, draftFromModels, uid } from "./shared/workshop-flow";
 import "./styles/workshop.css";
@@ -226,6 +229,7 @@ export function Workshop({
     () => window.matchMedia("(max-width: 780px)").matches,
   );
   const deleteRequest = useRef<{ key: string; id: string }>();
+  const homeImport = useRef<{ file: File; key: string; id: string }>();
   const running = useRef(false),
     resultName = useRef<HTMLInputElement>(null);
   const taskRequest = useRef<{ key: string; id: string }>();
@@ -392,6 +396,25 @@ export function Workshop({
     setFormError(message);
   }
   async function upload(file: File, modelName: string, kind: ImportKind) {
+    if (queueStage) {
+      const suffix = nameSuffix(
+        modelNameSuffix(modelName, kind === "single" ? "SINGLE-" : "ASSEMBLY-"),
+      );
+      const key = JSON.stringify([kind, suffix]);
+      if (homeImport.current?.file !== file || homeImport.current.key !== key)
+        homeImport.current = { file, key, id: crypto.randomUUID() };
+      const data = new FormData();
+      data.append("requestId", homeImport.current.id);
+      data.append("kind", kind);
+      data.append("name", suffix);
+      data.append("mediaSha256", await sha256(file));
+      data.append("file", file);
+      await postWorkshop("asset/import", data, { teamId, timeout: 240000 });
+      homeImport.current = undefined;
+      go(kind);
+      await refresh();
+      return;
+    }
     const sheet = await request<Page<Asset>>("catalog?scope=single");
     const data = new FormData();
     data.set("file", file);
@@ -940,19 +963,31 @@ export function Workshop({
               )}
             </>
           )}
-          {(tab === "image" || tab === "text") && (
-            <GeneratePage
-              key={tab + (intent || "")}
-              mode={tab}
-              intent={intent}
-              request={request}
-              artwork={generationArtwork}
-              onSubmitted={() => {
-                go("tasks");
-                void refresh();
-              }}
-            />
-          )}
+          {(tab === "image" || tab === "text") &&
+            (queueStage ? (
+              <GenerateV23
+                key={tab + (intent || "") + teamId}
+                mode={tab}
+                teamId={teamId}
+                intent={intent}
+                onSubmitted={() => {
+                  go("tasks");
+                  void refresh();
+                }}
+              />
+            ) : (
+              <GeneratePage
+                key={tab + (intent || "")}
+                mode={tab}
+                intent={intent}
+                request={request}
+                artwork={generationArtwork}
+                onSubmitted={() => {
+                  go("tasks");
+                  void refresh();
+                }}
+              />
+            ))}
           {tab === "tasks" && (!detail || !("status" in detail)) && (
             <TaskCenter
               tasks={tasks}

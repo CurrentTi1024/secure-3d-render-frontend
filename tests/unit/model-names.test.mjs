@@ -78,9 +78,15 @@ test("registration handoff keeps only one selected assembly and carries its vers
     ),
     { id: "assembly-xyz", version: 3 },
   );
+  assert.deepEqual(
+    readRegistrationSelection(
+      new URLSearchParams("assemblyId=ok&assemblyVersion=0"),
+    ),
+    { id: "ok", version: 0 },
+  );
   for (const invalid of [
     "assemblyId=../other&assemblyVersion=3",
-    "assemblyId=ok&assemblyVersion=0",
+    "assemblyId=ok&assemblyVersion=-1",
     "assemblyId=ok&assemblyVersion=2.5",
     "assemblyId=ok&assemblyVersion=2e1",
   ])
