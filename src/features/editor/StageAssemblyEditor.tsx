@@ -46,7 +46,41 @@ type Frame = {
   azimuth?: number;
   elevation?: number;
 };
-type DisplayFrame = Frame & { image: string; camera?: Camera };
+type StageView = "iso" | OrthoView;
+type Manifest = { schemaVersion: number; instances: Instance[] };
+type DisplayFrame = Frame & {
+  image: string;
+  camera?: Camera;
+  manifest: Manifest;
+  view: StageView;
+  ratio?: number;
+};
+type PickResult = {
+  frameSeq: number;
+  hit: null | { instanceId: string; linkId: string | null };
+};
+function imagePoint(
+  surface: HTMLDivElement,
+  x: number,
+  y: number,
+): Point | undefined {
+  const image = surface.querySelector<HTMLImageElement>(
+    '[data-frame-bitmap="composite"]',
+  );
+  if (!image || !image.naturalWidth || !image.naturalHeight) return;
+  const box = image.getBoundingClientRect();
+  const scale = Math.min(
+    box.width / image.naturalWidth,
+    box.height / image.naturalHeight,
+  );
+  if (!scale) return;
+  const width = image.naturalWidth * scale,
+    height = image.naturalHeight * scale;
+  const px = (x - box.left - (box.width - width) / 2) / width,
+    py = (y - box.top - (box.height - height) / 2) / height;
+  if (px < 0 || py < 0 || px > 1 || py > 1) return;
+  return [px, py];
+}
 const api = stageHttp("assemblies");
 const assets = stageHttp("assets");
 const library = stageHttp("robot-library");
@@ -108,6 +142,8 @@ export function StageAssemblyEditor({
   const [view, setView] = useState<"iso" | OrthoView>("iso");
   const [camera, setCamera] = useState<Camera>();
   const canvas = useRef<HTMLDivElement>(null);
+  const pickRequest = useRef<AbortController>();
+  const pointerStart = useRef<Point>();
   const [points, setPoints] = useState<Point[]>([]);
   const [measure, setMeasure] = useState(false);
   const [distance, setDistance] = useState<number>();
@@ -121,7 +157,7 @@ export function StageAssemblyEditor({
   const action = useRef<AbortController>();
   const sequence = useRef(0);
   const attempt = useRef<{ id: string; signature: string }>();
-  const manifest = useMemo(
+  const manifest = useMemo<Manifest>(
     () => ({ schemaVersion: 1, instances: rows }),
     [rows],
   );
@@ -169,6 +205,7 @@ export function StageAssemblyEditor({
     () => () => {
       action.current?.abort();
       addRequest.current?.abort();
+      pickRequest.current?.abort();
     },
     [],
   );
@@ -214,6 +251,8 @@ export function StageAssemblyEditor({
             throw new QueueRequestError("Invalid preview response.", "error");
           const frame: DisplayFrame = {
             frameSeq,
+            manifest,
+            view,
             image: data.image,
             camera: cameraReceipt(data),
           };
@@ -221,15 +260,19 @@ export function StageAssemblyEditor({
             frame.layer = data.layer;
             frame.background = data.background;
           }
-          await Promise.all(
+          const decoded = await Promise.all(
             [frame.image, frame.layer, frame.background]
               .filter((value): value is string => Boolean(value))
-              .map((value) => {
+              .map(async (value) => {
                 const img = new Image();
                 img.src = png(value);
-                return img.decode();
+                await img.decode();
+                return img;
               }),
           );
+          const composite = decoded[0];
+          if (composite.naturalWidth && composite.naturalHeight)
+            frame.ratio = composite.naturalWidth / composite.naturalHeight;
           if (!signal.aborted) display(frame);
         })
         .catch((error) => {
@@ -269,7 +312,10 @@ export function StageAssemblyEditor({
           0.1,
           Math.min(1_000_000, receipt.span * 1.13 ** steps),
         );
-        if (span !== receipt.span) setCamera({ ...receipt, span });
+        if (span !== receipt.span) {
+          pickRequest.current?.abort();
+          setCamera({ ...receipt, span });
+        }
         steps = 0;
       }, 150);
     }
@@ -280,9 +326,60 @@ export function StageAssemblyEditor({
     };
   }, [current, measure, saving, waiting]);
   function interact() {
-    setPoints([]);
+    pickRequest.current?.abort();
+    setPoints((previous) => (previous.length ? [] : previous));
     setDistance(undefined);
     setIssue(undefined);
+  }
+  async function pick(point: Point) {
+    if (
+      waiting ||
+      measure ||
+      saving ||
+      !current?.camera ||
+      current.view !== view ||
+      current.manifest !== manifest ||
+      current.frameSeq !== sequence.current
+    )
+      return;
+    pickRequest.current?.abort();
+    const ctrl = new AbortController();
+    pickRequest.current = ctrl;
+    try {
+      const { data } = await api.post<PickResult>(
+        "pick",
+        {
+          manifest: current.manifest,
+          view: current.view,
+          ...current.camera,
+          frameSeq: current.frameSeq,
+          point,
+        },
+        { signal: ctrl.signal, timeout: 45000 },
+      );
+      if (
+        ctrl.signal.aborted ||
+        data.frameSeq !== current.frameSeq ||
+        sequence.current !== current.frameSeq
+      )
+        return;
+      if (
+        data.hit !== null &&
+        (!data.hit ||
+          !current.manifest.instances.some(
+            (row) => row.id === data.hit?.instanceId,
+          ))
+      )
+        throw new QueueRequestError("Invalid selection response.", "error");
+      const hit = data.hit?.instanceId ?? "";
+      select(hit);
+      setMount(rows.find((row) => row.id === hit)?.parentId ?? "");
+      setIssue(undefined);
+    } catch (error) {
+      if (!ctrl.signal.aborted) setIssue(issueFor(error));
+    } finally {
+      if (pickRequest.current === ctrl) pickRequest.current = undefined;
+    }
   }
   async function add(source: Source) {
     if (rows.length >= 24 || addRequest.current) return;
@@ -495,6 +592,39 @@ export function StageAssemblyEditor({
             className="stage-assembly-canvas"
             aria-busy={waiting}
             data-frame={current?.frameSeq}
+            style={current?.ratio ? { aspectRatio: current.ratio } : undefined}
+            onPointerDown={(event) => {
+              pointerStart.current =
+                event.button === 0 ? [event.clientX, event.clientY] : undefined;
+            }}
+            onPointerCancel={() => {
+              pointerStart.current = undefined;
+            }}
+            onClick={(event) => {
+              if (
+                measure ||
+                event.detail === 0 ||
+                event.shiftKey ||
+                event.altKey ||
+                event.metaKey ||
+                event.ctrlKey
+              )
+                return;
+              const start = pointerStart.current;
+              pointerStart.current = undefined;
+              if (
+                !start ||
+                Math.hypot(event.clientX - start[0], event.clientY - start[1]) >
+                  5
+              )
+                return;
+              const point = imagePoint(
+                event.currentTarget,
+                event.clientX,
+                event.clientY,
+              );
+              if (point) void pick(point);
+            }}
           >
             {current && (
               <StudioFrameVisual frame={current} highlight={!!current.layer} />
@@ -506,12 +636,11 @@ export function StageAssemblyEditor({
                 aria-label={t("量測")}
                 onClick={(event) => {
                   if (waiting && points.length === 0) return;
-                  const bounds = event.currentTarget.getBoundingClientRect();
-                  const clamp = (n: number) => Math.max(0, Math.min(1, n));
-                  const point: Point = [
-                    clamp((event.clientX - bounds.x) / bounds.width),
-                    clamp((event.clientY - bounds.y) / bounds.height),
-                  ];
+                  const surface = canvas.current;
+                  const point =
+                    surface &&
+                    imagePoint(surface, event.clientX, event.clientY);
+                  if (!point) return;
                   setPoints((current) =>
                     current.length >= 2 ? [point] : [...current, point],
                   );

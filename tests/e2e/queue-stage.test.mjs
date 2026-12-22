@@ -25,6 +25,14 @@ try {
   const imports = [];
   const importViews = [];
   const assemblyFrames = [];
+  const pickCalls = [];
+  let pickMode = "hit";
+  let releasePick;
+  const holdPick = new Promise((resolve) => {
+    releasePick = resolve;
+  });
+  const renderedFrame =
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGNQuBBwQSEAAAkXAoHFHYtXAAAAAElFTkSuQmCC";
   let releaseZoom;
   const holdZoom = new Promise((resolve) => {
     releaseZoom = resolve;
@@ -80,13 +88,29 @@ try {
             row.assetId === "assembly-upload" && row.source === "workspace",
         ),
       );
+      if (endpoint === "pick") {
+        const mode = pickMode;
+        pickCalls.push(body);
+        if (mode === "hold") await holdPick;
+        if (mode === "error") return route.fulfill({ status: 503 });
+        return ok({
+          frameSeq: body.frameSeq,
+          hit:
+            mode === "miss"
+              ? null
+              : { instanceId: body.manifest.instances[0].id, linkId: "flange" },
+        });
+      }
       if (endpoint === "frame") {
-        assert(body.manifest.instances.some((row) => row.id === body.selected));
+        assert(
+          !body.selected ||
+            body.manifest.instances.some((row) => row.id === body.selected),
+        );
         assemblyFrames.push(body);
         if (body.span) await holdZoom;
         return ok({
           frameSeq: body.frameSeq,
-          image: png.toString("base64"),
+          image: renderedFrame,
           span: body.span ?? 1000,
           center: [10, 20, 30],
           azimuth: 45,
@@ -502,6 +526,87 @@ try {
   const attached = assemblyFrames.at(-1).manifest.instances;
   assert.equal(attached[1].parentId, attached[0].id);
   assert.equal(attached[1].linkId, "flange");
+  await page.getByRole("button", { name: "量測", exact: true }).first().click();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector(".stage-assembly-canvas")
+        ?.getAttribute("aria-busy") === "false",
+  );
+  await surface.evaluate((element) => {
+    element.style.aspectRatio = "1";
+  });
+  const box = await surface.boundingBox();
+  await surface.click({ position: { x: box.width / 2, y: box.height * 0.1 } });
+  assert.equal(pickCalls.length, 0); // outside the letterboxed real image
+  pickMode = "hold";
+  const previous = page.waitForRequest((request) =>
+    request.url().endsWith("/assemblies/v1/pick"),
+  );
+  await surface.click({
+    position: { x: box.width * 0.3, y: box.height * 0.5 },
+  });
+  const oldPick = (await previous).postDataJSON();
+  assert(
+    Math.abs(oldPick.point[0] - 0.3) < 0.02 &&
+      Math.abs(oldPick.point[1] - 0.5) < 0.02,
+  );
+  assert.equal(
+    oldPick.frameSeq,
+    Number(await surface.getAttribute("data-frame")),
+  );
+  pickMode = "miss";
+  await surface.click({
+    position: { x: box.width * 0.7, y: box.height * 0.5 },
+  });
+  await page.waitForFunction(
+    () =>
+      !document.querySelector(
+        ".stage-assembly-editor aside button[aria-pressed='true']",
+      ),
+  );
+  releasePick(); // aborted earlier held hit must never revive selection
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector(".stage-assembly-canvas")
+        ?.getAttribute("aria-busy") === "false",
+  );
+  assert.equal(
+    await page
+      .getByRole("button", { name: "1. ASSEMBLY-Fab Unit", exact: true })
+      .getAttribute("aria-pressed"),
+    "false",
+  );
+  pickMode = "hit";
+  await surface.click({
+    position: { x: box.width * 0.3, y: box.height * 0.5 },
+  });
+  await page.waitForFunction(() =>
+    document
+      .querySelector(".stage-assembly-editor aside button[aria-pressed='true']")
+      ?.textContent.startsWith("1."),
+  );
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector(".stage-assembly-canvas")
+        ?.getAttribute("aria-busy") === "false",
+  );
+  pickMode = "error";
+  await surface.click({
+    position: { x: box.width * 0.4, y: box.height * 0.5 },
+  });
+  await page
+    .getByText("Request failed with status code 503", { exact: true })
+    .waitFor();
+  assert.equal(
+    await page
+      .getByRole("button", { name: "1. ASSEMBLY-Fab Unit", exact: true })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+
   await page.getByRole("button", { name: "預覽", exact: true }).click();
   await page.getByRole("dialog", { name: "六視角預覽", exact: true }).waitFor();
   await page.keyboard.press("Escape");

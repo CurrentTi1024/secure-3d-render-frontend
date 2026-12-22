@@ -74,3 +74,7 @@
 .stage-assembly-layout aside ul {
   padding-inline-start: 14px;
 }
+.stage-assembly-canvas img {
+  object-fit: contain;
+  object-position: center;
+}
