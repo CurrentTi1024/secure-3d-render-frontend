@@ -29,7 +29,23 @@ The actual local integration command requires the explicitly disposable fixture 
 - `v23-editor.test.mjs`: synthetic canonical catalog pagination, nonmodal source preview before explicit Add, native URDF joint preset, angle editing, approximate-frame badge and measurement disabled on proxy, historical assembly save/reopen, no uncaught browser errors. Editor groups own single/imported assembly sources and Robot Library category/vendor, enables load more only for additional pages.
 - `v23-workspace.test.mjs`: synthetic official admin context with no default and multiple teams: chooser blocks premature scoped requests, foreign read-only workspace denies editor access, own team enables writes; workbench import CTA reaches the canonical dialog via `/models?import=1`, preserving scope and language.
 - `v23-locales.test.mjs`: all 18 actual Chromium locale routes resolve new copy; default Taiwan zh-TW, ar-SA RTL, placeholder invariants, no page errors. Existing translations reused; local frontend notices translated, external business and HTTP messages remain verbatim.
-- Approximate frame or stored preview metadata is labeled; exact point measurements are unavailable against an explicitly simplified frame. No authoritative original model geometry is changed. Actual proxy service end-to-end still requires final Render/API integration acceptance; the frontend indicator is verified against synthetic contract responses.
+- Approximate frame or stored preview metadata is labeled; exact point measurements are unavailable against an explicitly simplified frame. No authoritative original model geometry is changed. Actual dense proxy acceptance was subsequently verified below against the final single-CPU Render container.
+
+## Dense scene actual browser acceptance (final API + Render)
+
+tests/e2e/v23-dense-real.test.mjs creates two isolated, indexed ripple-grid GLBs with 1,280,000 and 1,008,200 original triangles (each <32 MiB), imports via browser, assembles, saves and reopens. Official identity is synthetic; PostgreSQL/MinIO/Renderer are real disposable services. The final Render container had CPU limit 1, memory limit 1 GiB, inflight=1.
+
+| Operation | Original triangles | Display triangles | Actual browser wall time |
+| --- | ---: | ---: | ---: |
+| Single dense source interaction | 1,280,000 | 750,000 | 1.524 s |
+| Combined dense scene | 2,288,200 | 983,040 | 9.736 s |
+| Save dense assembly | 2,288,200 | display proxy | 4.437 s |
+
+Both prior browser uploads returned business code 0 and visible catalog cards; the resumed test reused these exact synthetic assets, avoiding repeated CPU/MinIO work. The first attempt encountered Chromium DevTools response-cache eviction on an upload >20 MiB, and a second attempt timed out waiting for a frame response. The final bounded resume passed with actual in-page XHR receipts and per-stage diagnostics; optional WORKSHOP_DENSE_REUSE=1 only resumes the latest synthetic Dense-* pair in an explicitly disposable fixture.
+
+The over-5s frame displayed localized loading feedback; original model unchanged badge and exact-measurement-disabled guidance were visible. Save and reopen preserved both exact original asset IDs, revisions and assembly pins. The saved card also labeled approximate display. No uncaught page errors; all API requests POST under /api/v1/. This is one browser scenario, not a concurrency/SLO guarantee. Cold dense scenes may take around 10s even with proxy; no instant response claim.
+
+Scene-only leaf removal allows reducing dense assemblies without deleting source assets; attached parents are protected until their children are removed. Synthetic Chromium regression identified overlapping side-panel/canvas hit areas caused by legacy global section/aside layout rules. V2.3 editor now owns its flex-column and grid tracks; the actual browser removal test passes.
 
 ## Release gates / remaining work
 

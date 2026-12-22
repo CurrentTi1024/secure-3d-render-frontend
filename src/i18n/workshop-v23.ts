@@ -20,6 +20,8 @@ export const v23Keys = [
   "上傳失敗",
   "已簡化互動顯示（原始模型未變更）",
   "請選擇大於 0 且不超過 {0} 的檔案。",
+  "簡化顯示時無法精確量測，請減少場景中的模型。",
+  "從場景移除",
 ] as const;
 type SameLength<T extends readonly unknown[]> = {
   readonly [I in keyof T]: string;
@@ -46,6 +48,8 @@ const packs = {
     "上傳失敗",
     "已簡化互動顯示（原始模型未變更）",
     "請選擇大於 0 且不超過 {0} 的檔案。",
+    "簡化顯示時無法精確量測，請減少場景中的模型。",
+    "從場景移除",
   ],
   "en-US": [
     "Prepare video",
@@ -67,6 +71,8 @@ const packs = {
     "Upload failed",
     "Simplified interactive display (original model unchanged)",
     "Choose a nonempty file no larger than {0}.",
+    "Exact measurement is unavailable in simplified display. Reduce the number of models in the scene.",
+    "Remove from scene",
   ],
   "ja-JP": [
     "動画を準備",
@@ -88,6 +94,8 @@ const packs = {
     "アップロード失敗",
     "操作用の簡略表示（元のモデルは未変更）",
     "空でない {0} 以下のファイルを選択してください。",
+    "簡略表示中は正確な計測ができません。シーン内のモデル数を減らしてください。",
+    "シーンから削除",
   ],
   "ko-KR": [
     "동영상 준비",
@@ -109,6 +117,8 @@ const packs = {
     "업로드 실패",
     "간소화된 인터랙티브 표시 (원본 모델 변경 없음)",
     "비어 있지 않은 {0} 이하 파일을 선택하세요.",
+    "간소화된 표시에서는 정확한 측정이 불가능합니다. 장면의 모델 수를 줄이세요.",
+    "장면에서 제거",
   ],
   "vi-VN": [
     "Chuẩn bị video",
@@ -130,6 +140,8 @@ const packs = {
     "Tải lên thất bại",
     "Hiển thị tương tác giản lược (mô hình gốc không thay đổi)",
     "Chọn tệp không rỗng và không quá {0}.",
+    "Không thể đo chính xác khi hiển thị giản lược. Hãy giảm số mô hình trong cảnh.",
+    "Xóa khỏi cảnh",
   ],
   "th-TH": [
     "เตรียมวิดีโอ",
@@ -151,6 +163,8 @@ const packs = {
     "อัปโหลดไม่สำเร็จ",
     "แสดงผลเพื่อโต้ตอบแบบลดรายละเอียด (โมเดลต้นฉบับไม่เปลี่ยน)",
     "เลือกไฟล์ที่ไม่ว่างและมีขนาดไม่เกิน {0}",
+    "ไม่สามารถวัดอย่างแม่นยำในมุมมองลดรายละเอียด โปรดลดจำนวนโมเดลในฉาก",
+    "นำออกจากฉาก",
   ],
   "id-ID": [
     "Siapkan video",
@@ -172,6 +186,8 @@ const packs = {
     "Unggah gagal",
     "Tampilan interaktif disederhanakan (model asli tidak berubah)",
     "Pilih berkas yang tidak kosong dan maksimal {0}.",
+    "Pengukuran presisi tidak tersedia pada tampilan sederhana. Kurangi jumlah model dalam adegan.",
+    "Hapus dari adegan",
   ],
   "hi-IN": [
     "वीडियो तैयार करें",
@@ -193,6 +209,8 @@ const packs = {
     "अपलोड विफल",
     "सरलीकृत इंटरैक्टिव दृश्य (मूल मॉडल अपरिवर्तित)",
     "खाली न हो और {0} से बड़ी न हो ऐसी फ़ाइल चुनें।",
+    "सरलीकृत दृश्य में सटीक मापन उपलब्ध नहीं है। दृश्य में मॉडल की संख्या घटाएँ।",
+    "दृश्य से हटाएँ",
   ],
   "ar-SA": [
     "تهيئة الفيديو",
@@ -214,6 +232,8 @@ const packs = {
     "فشل الرفع",
     "عرض تفاعلي مبسط (النموذج الأصلي لم يتغير)",
     "اختر ملفاً غير فارغ لا يتجاوز حجمه {0}.",
+    "القياس الدقيق غير متاح في العرض المبسط. قلّل عدد النماذج في المشهد.",
+    "إزالة من المشهد",
   ],
   "fr-FR": [
     "Préparer la vidéo",
@@ -235,6 +255,8 @@ const packs = {
     "Échec de l’envoi",
     "Affichage interactif simplifié (modèle original inchangé)",
     "Choisissez un fichier non vide de {0} maximum.",
+    "La mesure exacte est indisponible en affichage simplifié. Réduisez le nombre de modèles dans la scène.",
+    "Retirer de la scène",
   ],
   "de-DE": [
     "Video vorbereiten",
@@ -256,6 +278,8 @@ const packs = {
     "Upload fehlgeschlagen",
     "Vereinfachte interaktive Anzeige (Originalmodell unverändert)",
     "Wählen Sie eine nicht leere Datei mit maximal {0}.",
+    "In der vereinfachten Anzeige ist keine exakte Messung möglich. Reduzieren Sie die Modelle in der Szene.",
+    "Aus Szene entfernen",
   ],
   "es-ES": [
     "Preparar vídeo",
@@ -277,6 +301,8 @@ const packs = {
     "Error de carga",
     "Visualización interactiva simplificada (modelo original sin cambios)",
     "Elige un archivo no vacío de hasta {0}.",
+    "La medición exacta no está disponible en la vista simplificada. Reduce los modelos de la escena.",
+    "Quitar de la escena",
   ],
   "pt-BR": [
     "Preparar vídeo",
@@ -298,6 +324,8 @@ const packs = {
     "Falha no envio",
     "Exibição interativa simplificada (modelo original inalterado)",
     "Escolha um arquivo não vazio de até {0}.",
+    "A medição exata não está disponível na exibição simplificada. Reduza os modelos na cena.",
+    "Remover da cena",
   ],
   "it-IT": [
     "Prepara video",
@@ -319,6 +347,8 @@ const packs = {
     "Caricamento non riuscito",
     "Visualizzazione interattiva semplificata (modello originale invariato)",
     "Scegli un file non vuoto di massimo {0}.",
+    "La misurazione esatta non è disponibile nella vista semplificata. Riduci i modelli nella scena.",
+    "Rimuovi dalla scena",
   ],
   "nl-NL": [
     "Video voorbereiden",
@@ -340,6 +370,8 @@ const packs = {
     "Upload mislukt",
     "Vereenvoudigde interactieve weergave (origineel model ongewijzigd)",
     "Kies een niet-leeg bestand van maximaal {0}.",
+    "Exact meten is niet beschikbaar in de vereenvoudigde weergave. Verminder het aantal modellen in de scène.",
+    "Uit scène verwijderen",
   ],
   "pl-PL": [
     "Przygotuj wideo",
@@ -361,6 +393,8 @@ const packs = {
     "Przesyłanie nieudane",
     "Uproszczony widok interaktywny (oryginalny model bez zmian)",
     "Wybierz niepusty plik o rozmiarze do {0}.",
+    "Dokładny pomiar jest niedostępny w widoku uproszczonym. Zmniejsz liczbę modeli w scenie.",
+    "Usuń ze sceny",
   ],
   "tr-TR": [
     "Videoyu hazırla",
@@ -382,6 +416,8 @@ const packs = {
     "Yükleme başarısız",
     "Basitleştirilmiş etkileşimli görünüm (özgün model değişmedi)",
     "Boş olmayan ve en fazla {0} boyutunda bir dosya seçin.",
+    "Basitleştirilmiş görünümde kesin ölçüm yapılamaz. Sahnedeki model sayısını azaltın.",
+    "Sahneden kaldır",
   ],
   "ru-RU": [
     "Подготовить видео",
@@ -403,6 +439,8 @@ const packs = {
     "Ошибка загрузки",
     "Упрощённое интерактивное отображение (исходная модель не изменена)",
     "Выберите непустой файл размером не более {0}.",
+    "Точное измерение недоступно в упрощённом режиме. Уменьшите количество моделей в сцене.",
+    "Удалить из сцены",
   ],
 } satisfies Record<Locale, Row>;
 export const v23Messages = Object.fromEntries(

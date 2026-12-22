@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { isDrag, rotatePart, translate } from "./handles";
 import { JointControl } from "./JointControl";
 import { AxisInputs } from "./AxisInputs";
@@ -497,7 +498,7 @@ export function StageAssemblyEditor({
   }, [assetId, teamId, mode]);
   useEffect(() => {
     onGuard?.(
-      rows.length > 0 &&
+      (rows.length > 0 || Boolean(initialSignature)) &&
         (JSON.stringify(rows) !== initialSignature || name !== initialName),
       saving || opening,
     );
@@ -824,6 +825,29 @@ export function StageAssemblyEditor({
       }
     }
   }
+  function removeInstance(id: string) {
+    if (
+      mode === "model" ||
+      waiting ||
+      saving ||
+      opening ||
+      adding ||
+      rows.some((row) => row.parentId === id)
+    )
+      return;
+    setRows((current) => current.filter((row) => row.id !== id));
+    setProfiles((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+    if (selected === id) {
+      select("");
+      setMount("");
+    }
+    setMeasure(false);
+    interact();
+  }
   function updatePose(update: (row: Instance) => Instance) {
     setRows((current) =>
       current.map((row) => (row.id === selected ? update(row) : row)),
@@ -1058,7 +1082,7 @@ export function StageAssemblyEditor({
           </details>
           <ul>
             {rows.map((row, i) => (
-              <li key={row.id}>
+              <li className="stage-scene-instance" key={row.id}>
                 <button
                   type="button"
                   aria-pressed={selected === row.id}
@@ -1078,6 +1102,20 @@ export function StageAssemblyEditor({
                     )?.name
                   }
                 </button>
+                {mode !== "model" &&
+                  selected === row.id &&
+                  !rows.some((child) => child.parentId === row.id) && (
+                    <button
+                      type="button"
+                      className="stage-instance-remove"
+                      aria-label={t("從場景移除")}
+                      title={t("從場景移除")}
+                      disabled={waiting || saving || opening || adding}
+                      onClick={() => removeInstance(row.id)}
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  )}
               </li>
             ))}
           </ul>
@@ -1161,9 +1199,16 @@ export function StageAssemblyEditor({
             {current && (
               <StudioFrameVisual frame={current} highlight={!!current.layer} />
             )}
+            {waiting && (
+              <small role="status" className="stage-render-wait">
+                <span aria-hidden="true" />
+                {t("載入中…")}
+              </small>
+            )}
             {current?.approximate && (
               <small className="stage-approximate" role="status">
                 {t("已簡化互動顯示（原始模型未變更）")}
+                <span>{t("簡化顯示時無法精確量測，請減少場景中的模型。")}</span>
               </small>
             )}
             {current && measure && !current.approximate && (

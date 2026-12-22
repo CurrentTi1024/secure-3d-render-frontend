@@ -177,6 +177,12 @@ try {
   await page.waitForURL(/\/editor\/assemblies\//);
   await slider.waitFor();
   assert(Number(await slider.inputValue()) > 1);
+  await page.locator(".stage-assembly-canvas[aria-busy=false]").waitFor();
+  await page.getByRole("button", { name: "從場景移除", exact: true }).click();
+  await page
+    .locator(".stage-assembly-canvas img[data-frame-bitmap=composite]")
+    .waitFor({ state: "detached" });
+  assert.equal(await page.locator(".stage-scene-instance").count(), 0);
   assert.equal(errors.length, 0);
   assert(
     calls.some(

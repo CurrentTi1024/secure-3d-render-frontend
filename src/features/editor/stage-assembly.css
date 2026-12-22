@@ -167,3 +167,98 @@
   font-size: 13px;
   font-weight: 600;
 }
+
+.stage-render-wait {
+  position: absolute;
+  top: 12px;
+  inset-inline-end: 12px;
+  z-index: 3;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  background: #f8fbff;
+  color: #365575;
+  border: 1px solid #d5e2f2;
+  box-shadow: 0 2px 8px #29486614;
+  padding: 7px 10px;
+  border-radius: 8px;
+  pointer-events: none;
+}
+.stage-render-wait > span {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #d2e2f6;
+  border-top-color: #0e63ff;
+  border-radius: 50%;
+  animation: stage-render-spin 0.8s linear infinite;
+}
+@keyframes stage-render-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-render-wait > span {
+    animation: none;
+  }
+}
+.stage-approximate {
+  max-width: calc(100% - 24px);
+}
+.stage-approximate span {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.stage-scene-instance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.stage-instance-remove {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  opacity: 0.8;
+}
+.stage-instance-remove:hover {
+  color: #a42f35;
+  background: #fcefee;
+  opacity: 1;
+}
+.stage-scene-instance > button:first-child {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.stage-scene-instance .stage-instance-remove {
+  flex: 0 0 auto;
+  width: 28px;
+  min-width: 28px;
+  margin-inline: 0;
+}
+/* The legacy prototype applies global flex/width to section and aside. The
+   production stage has its own grid tracks; keep those legacy widths from
+   overflowing a track and intercepting neighboring canvas hit targets. */
+.stage-assembly-editor {
+  width: 100%;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.stage-assembly-layout {
+  width: 100%;
+}
+.stage-assembly-layout aside {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
