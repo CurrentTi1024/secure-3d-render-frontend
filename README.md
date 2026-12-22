@@ -110,3 +110,9 @@ zh-TW 與 en-US 涵蓋新版工作台各操作頁；另有 16 個地區語系，
 正式 Web 的匯入視窗（「我的模型」與 3D 編輯器共用）以 18 語系字典顯示所有靜態說明，檔名與固定模型前綴保留原樣。窄畫面會換行顯示完整格式及上限，不需滑鼠停留才看得到。獨立離線操作示範仍為繁體中文。
 
 Web 的固定名稱前綴為 SINGLE- 與 ASSEMBLY-。匯入時可選類型；匯入為組裝時，GLB／URDF／ZIP／7z 來源做為新組裝的一個物件，保留來源版本與 URDF 關節，但不猜測原檔的獨立裝配關係。既有歷史檔不會批次改名。
+
+### Generation queue development preview
+
+Run `npm run dev -- --mode queue-stage` and open `/tasks`. This dev-server-only switch exercises the staged PostgreSQL queue reads, not the legacy customer task view. Chrome end-to-end mock: `node tests/e2e/queue-stage.test.mjs` after `npx playwright-core install chromium` (or supply `WORKSHOP_CHROMIUM`).
+
+The workbench reads the unfiltered pending-review total and the task page reads filtered cursor pages. Reads refresh once per minute when visible and on returning to the tab; there is no browser-triggered worker sync. `?teamId=...` is forwarded as a scope request, not authorization. Normal builds do not enable this preview, and it does not wire any new mutation or upstream/official identity integration.

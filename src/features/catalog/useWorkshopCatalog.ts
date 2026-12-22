@@ -24,6 +24,7 @@ interface Options {
   vendorIds: readonly string[];
   editing: boolean;
   reviewingTask: boolean;
+  skipLegacyQueue?: boolean;
   tab: string;
   page: number;
   pageSize: PageSize;
@@ -41,6 +42,7 @@ export function useWorkshopCatalog({
   vendorIds,
   editing,
   reviewingTask,
+  skipLegacyQueue,
   tab,
   page,
   pageSize,
@@ -72,7 +74,8 @@ export function useWorkshopCatalog({
     let pending = false;
     let polling = false;
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
-    const pollEnabled = tab === "tasks" && !reviewingTask && role !== "judge";
+    const pollEnabled =
+      !skipLegacyQueue && tab === "tasks" && !reviewingTask && role !== "judge";
     const canPoll = () => active && pollEnabled && !document.hidden;
     const loadTasks = () => {
       const params = new URLSearchParams({
@@ -131,7 +134,7 @@ export function useWorkshopCatalog({
           if (active) list(data);
           return;
         }
-        if (tab === "home" || tab === "tasks") {
+        if (!skipLegacyQueue && (tab === "home" || tab === "tasks")) {
           applyTasks(await loadTasks());
           schedule();
         }
@@ -201,6 +204,7 @@ export function useWorkshopCatalog({
     tick,
     editing,
     reviewingTask,
+    skipLegacyQueue,
     role,
     request,
     turn,

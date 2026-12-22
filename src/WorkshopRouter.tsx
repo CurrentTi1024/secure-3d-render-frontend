@@ -5,6 +5,7 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
+import { QueuePreview } from "./features/generation/QueuePreview";
 import { Workshop } from "./Workshop";
 import { LegacyEditor } from "./legacy/LegacyEditor";
 import { RegistrationPreview } from "./features/workbench/RegistrationPreview";
@@ -44,6 +45,9 @@ export function WorkshopRouter() {
   const location = useLocation(),
     navigate = useNavigate();
   const query = new URLSearchParams(location.search);
+  const queueStage =
+    import.meta.env.DEV && import.meta.env.MODE === "queue-stage";
+  const teamId = query.get("teamId") ?? undefined;
   const current = routeFor(location.pathname, query);
   const desiredLegacy = oldRoute(location.pathname, query);
   const guard = useRef({ dirty: false, busy: false });
@@ -75,6 +79,8 @@ export function WorkshopRouter() {
     const nextUrl = new URL(path, "http://workshop.invalid");
     const language = query.get("lang");
     if (language) nextUrl.searchParams.set("lang", language);
+    if (queueStage && teamId !== undefined)
+      nextUrl.searchParams.set("teamId", teamId);
     const to = nextUrl.pathname + nextUrl.search;
     if (to === location.pathname + location.search && !location.hash) return;
     savedNavigation.current = !!options?.saved;
@@ -102,8 +108,35 @@ export function WorkshopRouter() {
   if (current.kind === "registration")
     return <RegistrationPreview request={request} query={query} />;
   if (current.kind === "not-found") return <RouteError notFound />;
+  if (
+    queueStage &&
+    (current.kind === "task" ||
+      (current.kind === "page" && current.tab === "tasks"))
+  ) {
+    const home = new URLSearchParams();
+    const lang = query.get("lang");
+    if (lang) home.set("lang", lang);
+    if (teamId !== undefined) home.set("teamId", teamId);
+    return (
+      <main className="registration-preview">
+        <a href={workshopPath("/") + (home.size ? "?" + home : "")}>
+          {t("返回工作臺")}
+        </a>
+        <QueuePreview
+          key={JSON.stringify([
+            teamId,
+            current.kind === "task" ? current.id : null,
+          ])}
+          teamId={teamId}
+          initialJobId={current.kind === "task" ? current.id : undefined}
+        />
+      </main>
+    );
+  }
   return (
     <Workshop
+      queueStage={queueStage}
+      teamId={teamId}
       request={request}
       libraryAdmin={libraryAdmin}
       routing={{ current, move, editorGuard }}

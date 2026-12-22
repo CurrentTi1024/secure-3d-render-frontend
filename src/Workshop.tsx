@@ -54,6 +54,10 @@ import {
   Text,
   Trash2,
 } from "lucide-react";
+import {
+  QueueIssue,
+  useQueueSummary,
+} from "./features/generation/QueuePreview";
 import { TaskCenter } from "./features/generation/TaskCenter";
 import { TaskPreview } from "./features/generation/TaskPreview";
 import {
@@ -137,6 +141,8 @@ export function Workshop({
   showSaveOnly = true,
   generationArtwork,
   routing,
+  queueStage = false,
+  teamId,
 }: {
   request: RequestFn;
   registrationHref?: string;
@@ -145,6 +151,8 @@ export function Workshop({
   showSaveOnly?: boolean;
   generationArtwork?: GenerateArtwork;
   routing?: RouteBridge;
+  queueStage?: boolean;
+  teamId?: string;
 }) {
   const route = routing?.current;
   const routeKey = route ? routePath(route) : "";
@@ -320,6 +328,7 @@ export function Workshop({
       active = false;
     };
   }, [request]);
+  const queueSummary = useQueueSummary(teamId, queueStage && tab === "home");
   const {
     assets,
     tasks,
@@ -332,6 +341,7 @@ export function Workshop({
     vendorIds,
     role,
     editing: !!draft || adminUpload || route?.kind === "editor",
+    skipLegacyQueue: queueStage,
     reviewingTask: !!detail && "status" in detail,
     tab,
     page,
@@ -889,7 +899,11 @@ export function Workshop({
             <>
               <Workbench
                 registrationHref={registrationHref}
-                waiting={tasks.items.filter((j) => j.status === "ready").length}
+                waiting={
+                  queueStage
+                    ? (queueSummary?.data?.pendingReview ?? 0)
+                    : tasks.items.filter((j) => j.status === "ready").length
+                }
                 busy={busy}
                 onImage={() => go("image")}
                 onText={(use) => go("text", use)}
@@ -903,6 +917,7 @@ export function Workshop({
                   filterBy("ready");
                 }}
               />
+              {queueStage && <QueueIssue issue={queueSummary?.issue} />}
               {assets.demo && (
                 <button
                   disabled={busy}
