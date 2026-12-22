@@ -25,6 +25,10 @@ try {
   const imports = [];
   const importViews = [];
   const assemblyFrames = [];
+  let releaseZoom;
+  const holdZoom = new Promise((resolve) => {
+    releaseZoom = resolve;
+  });
   let assemblySave;
   let savedNativeAssembly = false;
   const savedNativeViews = [];
@@ -37,7 +41,7 @@ try {
     assetId: "asset-1",
     attemptNo: 1,
   };
-  await page.route("**/api/**", (route) => {
+  await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const ok = (data, code = 0, message = "") =>
@@ -79,9 +83,14 @@ try {
       if (endpoint === "frame") {
         assert(body.manifest.instances.some((row) => row.id === body.selected));
         assemblyFrames.push(body);
+        if (body.span) await holdZoom;
         return ok({
           frameSeq: body.frameSeq,
           image: png.toString("base64"),
+          span: body.span ?? 1000,
+          center: [10, 20, 30],
+          azimuth: 45,
+          elevation: 25,
           ...(body.points.length === 2 ? { distance: 42 } : {}),
         });
       }
@@ -415,7 +424,37 @@ try {
   await page
     .getByRole("button", { name: "ASSEMBLY-Fab Unit", exact: true })
     .click();
-  await page.locator(".stage-assembly-canvas img").waitFor();
+  const surface = page.locator(".stage-assembly-canvas");
+  await surface.locator("img").waitFor();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector(".stage-assembly-canvas")
+        ?.getAttribute("aria-busy") === "false",
+  );
+  const shownBeforeZoom = await surface.getAttribute("data-frame");
+  const zoomRequest = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/assemblies/v1/frame") &&
+      request.postDataJSON().span > 0,
+  );
+  await surface.dispatchEvent("wheel", { deltaY: -100, cancelable: true });
+  const zoomBody = (await zoomRequest).postDataJSON();
+  assert(Math.abs(zoomBody.span - 1000 / 1.13) < 1e-9);
+  assert.deepEqual(zoomBody.center, [10, 20, 30]);
+  assert.equal(zoomBody.azimuth, 45);
+  assert.equal(zoomBody.elevation, 25);
+  assert.equal(await surface.getAttribute("data-frame"), shownBeforeZoom);
+  assert(await surface.locator("img").isVisible());
+  releaseZoom();
+  await page.waitForFunction(
+    (seq) =>
+      document
+        .querySelector(".stage-assembly-canvas")
+        ?.getAttribute("data-frame") === String(seq),
+    zoomBody.frameSeq,
+  );
+
   await page.getByRole("spinbutton").first().fill("25");
   await page.waitForResponse((response) =>
     response.url().endsWith("/assemblies/v1/frame"),
@@ -429,11 +468,14 @@ try {
         .querySelector(".stage-assembly-canvas")
         ?.getAttribute("aria-busy") === "false",
   );
-  await canvas.click({ position: { x: 30, y: 35 } });
-  await page.waitForResponse((response) =>
-    response.url().endsWith("/assemblies/v1/frame"),
-  );
-  await canvas.click({ position: { x: 60, y: 70 } });
+  for (const ratio of [0.25, 0.55]) {
+    const rect = await canvas.boundingBox();
+    await canvas.dispatchEvent("click", {
+      clientX: rect.x + rect.width * ratio,
+      clientY: rect.y + rect.height * ratio,
+      bubbles: true,
+    });
+  }
   await page.getByText("42.00 mm", { exact: true }).waitFor();
   assert.equal(await page.locator(".stage-assembly-line line").count(), 1);
   await page

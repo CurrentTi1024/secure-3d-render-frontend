@@ -34,14 +34,19 @@ type Profile = {
   links: string[];
   controls: Control[];
 };
+type Camera = { span: number; center: Vec; azimuth: number; elevation: number };
 type Frame = {
   frameSeq: number;
   image?: string;
   layer?: string;
   background?: string;
   distance?: number;
+  span?: number;
+  center?: Vec;
+  azimuth?: number;
+  elevation?: number;
 };
-type DisplayFrame = Frame & { image: string };
+type DisplayFrame = Frame & { image: string; camera?: Camera };
 const api = stageHttp("assemblies");
 const assets = stageHttp("assets");
 const library = stageHttp("robot-library");
@@ -56,6 +61,36 @@ const validImage = (value: unknown): value is string =>
   typeof value === "string" &&
   value.startsWith("iVBORw0KGgo") &&
   value.length <= 16 * 1024 * 1024;
+function cameraReceipt(frame: Frame): Camera | undefined {
+  const { span, center, azimuth, elevation } = frame;
+  if (
+    typeof span !== "number" ||
+    !Number.isFinite(span) ||
+    span <= 0 ||
+    span > 1000000 ||
+    !Array.isArray(center) ||
+    center.length !== 3 ||
+    !center.every(
+      (value) =>
+        typeof value === "number" &&
+        Number.isFinite(value) &&
+        Math.abs(value) <= 100000,
+    ) ||
+    typeof azimuth !== "number" ||
+    !Number.isFinite(azimuth) ||
+    Math.abs(azimuth) > 360 ||
+    typeof elevation !== "number" ||
+    !Number.isFinite(elevation) ||
+    Math.abs(elevation) > 90
+  )
+    return;
+  return {
+    span,
+    center,
+    azimuth,
+    elevation: Math.max(-89.99, Math.min(89.99, elevation)),
+  };
+}
 export function StageAssemblyEditor({
   back,
   onSaved,
@@ -71,6 +106,8 @@ export function StageAssemblyEditor({
   const [rows, setRows] = useState<Instance[]>([]);
   const [selected, select] = useState("");
   const [view, setView] = useState<"iso" | OrthoView>("iso");
+  const [camera, setCamera] = useState<Camera>();
+  const canvas = useRef<HTMLDivElement>(null);
   const [points, setPoints] = useState<Point[]>([]);
   const [measure, setMeasure] = useState(false);
   const [distance, setDistance] = useState<number>();
@@ -144,13 +181,17 @@ export function StageAssemblyEditor({
       setWaiting(false);
       return;
     }
+    if (points.length === 1) {
+      setWaiting(false);
+      return;
+    }
     const frameSeq = ++sequence.current;
     setWaiting(true);
     const timer = setTimeout(() => {
       void api
         .post<Frame>(
           "frame",
-          { manifest, view, selected, points, frameSeq },
+          { manifest, view, selected, points, frameSeq, ...camera },
           { signal, timeout: 45000 },
         )
         .then(async ({ data }) => {
@@ -171,7 +212,11 @@ export function StageAssemblyEditor({
           }
           if (!validImage(data.image))
             throw new QueueRequestError("Invalid preview response.", "error");
-          const frame: DisplayFrame = { frameSeq, image: data.image };
+          const frame: DisplayFrame = {
+            frameSeq,
+            image: data.image,
+            camera: cameraReceipt(data),
+          };
           if (validImage(data.layer) && validImage(data.background)) {
             frame.layer = data.layer;
             frame.background = data.background;
@@ -198,7 +243,42 @@ export function StageAssemblyEditor({
       ctrl.abort();
       clearTimeout(timer);
     };
-  }, [manifest, rows.length, selected, points, view]);
+  }, [manifest, rows.length, selected, points, view, camera]);
+  useEffect(() => {
+    const surface = canvas.current;
+    const receipt = current?.camera;
+    if (!surface || !receipt || measure || saving || waiting) return;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let steps = 0;
+    function zoom(event: WheelEvent) {
+      if (
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        !Number.isFinite(event.deltaY) ||
+        event.deltaY === 0 ||
+        !receipt
+      )
+        return;
+      if (event.cancelable) event.preventDefault();
+      steps = Math.min(12, Math.max(-12, steps + Math.sign(event.deltaY)));
+      clearTimeout(timeout);
+      timeout = setTimeout(() => {
+        if (!steps) return;
+        const span = Math.max(
+          0.1,
+          Math.min(1_000_000, receipt.span * 1.13 ** steps),
+        );
+        if (span !== receipt.span) setCamera({ ...receipt, span });
+        steps = 0;
+      }, 150);
+    }
+    surface.addEventListener("wheel", zoom, { passive: false });
+    return () => {
+      surface.removeEventListener("wheel", zoom);
+      clearTimeout(timeout);
+    };
+  }, [current, measure, saving, waiting]);
   function interact() {
     setPoints([]);
     setDistance(undefined);
@@ -387,6 +467,7 @@ export function StageAssemblyEditor({
               value={view}
               onChange={(event) => {
                 setView(event.target.value as typeof view);
+                setCamera(undefined);
                 interact();
               }}
             >
@@ -409,7 +490,12 @@ export function StageAssemblyEditor({
               {t("量測")}
             </button>
           </div>
-          <div className="stage-assembly-canvas" aria-busy={waiting}>
+          <div
+            ref={canvas}
+            className="stage-assembly-canvas"
+            aria-busy={waiting}
+            data-frame={current?.frameSeq}
+          >
             {current && (
               <StudioFrameVisual frame={current} highlight={!!current.layer} />
             )}
