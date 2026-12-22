@@ -1,7 +1,4 @@
-import type {
-  LibraryCategory,
-  TaxonomyOption,
-} from "../../shared/library-taxonomy";
+import type { TaxonomyOption } from "../../shared/library-taxonomy";
 
 export type LibraryTaxonomyKind = "vendor" | "category";
 
@@ -9,7 +6,7 @@ export type LibraryUpload = {
   name: string;
   manufacturer: string;
   vendorId: string;
-  category: LibraryCategory;
+  category: string;
   file: File;
   requestId: string;
   referenceUrl?: string;
@@ -17,6 +14,7 @@ export type LibraryUpload = {
 
 /** Official identity and authorization are owned by the host, not this client. */
 export interface LibraryAdminAdapter {
+  opaqueCategoryIds?: boolean;
   checkAccess(signal: AbortSignal): Promise<boolean>;
   searchTaxonomy?(
     kind: LibraryTaxonomyKind,

@@ -56,9 +56,15 @@ export function LibraryAdminUpload({
   const attempt = useRef<{ file: File; signature: string; id: string }>();
   const heading = useRef<HTMLHeadingElement>(null);
   const cleanName = modelDisplayName(name);
-  const categoryId = libraryFilterCategory(category?.id);
+  const categoryId = adapter.opaqueCategoryIds
+    ? category?.id
+    : libraryFilterCategory(category?.id);
   const valid =
-    cleanName && manufacturer?.id && categoryId !== "unclassified" && file;
+    cleanName &&
+    manufacturer?.id &&
+    categoryId &&
+    categoryId !== "unclassified" &&
+    file;
   const connected =
     typeof adapter.upload === "function" &&
     typeof adapter.searchTaxonomy === "function";
@@ -83,13 +89,17 @@ export function LibraryAdminUpload({
     [adapter],
   );
   const categorySearch = useCallback(
-    async (query: string, signal: AbortSignal) =>
-      (await adapter.searchTaxonomy!("category", query, signal))
-        .filter(({ id }) => libraryFilterCategory(id) !== "unclassified")
-        .map(({ id, name }) => ({
-          id,
-          name: libraryCategoryLabel(libraryFilterCategory(id), name),
-        })),
+    async (query: string, signal: AbortSignal) => {
+      const items = await adapter.searchTaxonomy!("category", query, signal);
+      return adapter.opaqueCategoryIds
+        ? items
+        : items
+            .filter(({ id }) => libraryFilterCategory(id) !== "unclassified")
+            .map(({ id, name }) => ({
+              id,
+              name: libraryCategoryLabel(libraryFilterCategory(id), name),
+            }));
+    },
     [adapter],
   );
 

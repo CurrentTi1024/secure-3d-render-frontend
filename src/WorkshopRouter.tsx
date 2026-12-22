@@ -5,6 +5,7 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
+import { StageRobotLibrary } from "./features/catalog/StageRobotLibrary";
 import { StageAssetList } from "./features/catalog/StageAssetList";
 import { QueuePreview } from "./features/generation/QueuePreview";
 import { Workshop } from "./Workshop";
@@ -109,6 +110,9 @@ export function WorkshopRouter() {
   if (current.kind === "registration")
     return <RegistrationPreview request={request} query={query} />;
   if (current.kind === "not-found") return <RouteError notFound />;
+  const stageLibrary =
+    current.kind === "admin" ||
+    (current.kind === "page" && current.tab === "library");
   const stageAssets =
     current.kind === "page" &&
     (current.tab === "single" || current.tab === "assembly")
@@ -116,7 +120,8 @@ export function WorkshopRouter() {
       : undefined;
   if (
     queueStage &&
-    (stageAssets ||
+    (stageLibrary ||
+      stageAssets ||
       current.kind === "task" ||
       (current.kind === "page" && current.tab === "tasks"))
   ) {
@@ -137,8 +142,19 @@ export function WorkshopRouter() {
           <a href={stageLink("/models")}>{t("我的模型")}</a>
           {" · "}
           <a href={stageLink("/models/assemblies")}>{t("組裝模型")}</a>
+          {" · "}
+          <a href={stageLink("/library")}>Robot Library</a>
         </nav>
-        {stageAssets ? (
+        {stageLibrary ? (
+          <StageRobotLibrary
+            adminUi={
+              import.meta.env.VITE_WORKSHOP_STAGE_LIBRARY_ADMIN_UI === "1"
+            }
+            adminPage={current.kind === "admin"}
+            onAdmin={() => move({ kind: "admin" })}
+            onCancel={() => move({ kind: "page", tab: "library" })}
+          />
+        ) : stageAssets ? (
           <StageAssetList
             key={JSON.stringify([teamId, stageAssets])}
             kind={stageAssets}

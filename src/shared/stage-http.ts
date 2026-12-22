@@ -9,7 +9,14 @@ export class QueueRequestError extends Error {
     this.name = "QueueRequestError";
   }
 }
-export function stageHttp(module: "generation" | "assets") {
+export function stageHttp(
+  module:
+    | "generation"
+    | "assets"
+    | "common-config"
+    | "robot-library"
+    | "robot-library-admin",
+) {
   const client = axios.create({
     baseURL: "/api/" + module + "/v1/",
     headers: { "X-Workshop": "1" },
