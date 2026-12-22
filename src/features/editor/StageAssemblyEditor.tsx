@@ -9,7 +9,10 @@ import {
   Eye,
   Search,
   Boxes,
+  Undo2,
+  Redo2,
 } from "lucide-react";
+import { newSceneHistory, sceneHistoryReducer } from "./scene-history";
 import { LengthUnitSelect } from "./LengthUnitSelect";
 import {
   fromMillimetres,
@@ -29,7 +32,7 @@ import { AxisInputs } from "./AxisInputs";
 import type { AssetSummary, AssetList } from "../../shared/request";
 import { nameSuffix } from "../generation/media-v23";
 import type { Control } from "../../shared/types";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useReducer } from "react";
 import { t } from "../../i18n/locale";
 import { Modal } from "../../shared/components";
 import { SixViewGallery, type OrthoView } from "../../shared/SixViewGallery";
@@ -267,23 +270,18 @@ export function StageAssemblyEditor({
           new Map(
             [
               ...prev,
-              ...data.items
-                .filter(
-                  (item) => scope !== "assembly" || item.source === "upload",
-                )
-                .map((item) => ({
-                  assetId: item.id,
-                  name: item.name,
-                  revision: item.revision,
-                  vendor: data.vendors?.find((v) => v.id === item.vendorId)
-                    ?.displayName,
-                  category: data.categories?.find(
-                    (v) => v.id === item.categoryId,
-                  )?.displayName,
-                  source: (scope === "library"
-                    ? "library"
-                    : "workspace") as Source["source"],
-                })),
+              ...data.items.map((item) => ({
+                assetId: item.id,
+                name: item.name,
+                revision: item.revision,
+                vendor: data.vendors?.find((v) => v.id === item.vendorId)
+                  ?.displayName,
+                category: data.categories?.find((v) => v.id === item.categoryId)
+                  ?.displayName,
+                source: (scope === "library"
+                  ? "library"
+                  : "workspace") as Source["source"],
+              })),
             ].map((item) => [item.source + item.assetId, item]),
           ).values(),
         ),
@@ -298,7 +296,18 @@ export function StageAssemblyEditor({
   const [mount, setMount] = useState("");
   const [adding, setAdding] = useState(false);
   const addRequest = useRef<AbortController>();
-  const [rows, setRows] = useState<Instance[]>([]);
+  const [history, dispatchHistory] = useReducer(
+    sceneHistoryReducer<Instance>,
+    newSceneHistory<Instance>(),
+  );
+  const rows = history.present;
+  const fieldGesture = useRef<string>();
+  function setRows(
+    update: (current: Instance[]) => Instance[],
+    group?: string,
+  ) {
+    dispatchHistory({ type: "edit", update, group });
+  }
   const [selected, select] = useState("");
   const [view, setView] = useState<"iso" | OrthoView>("iso");
   const [camera, setCamera] = useState<Camera>();
@@ -515,7 +524,7 @@ export function StageAssemblyEditor({
             ]),
           );
           setProfiles(profiles);
-          setRows(loaded);
+          dispatchHistory({ type: "reset", rows: loaded });
           setOpened(data.asset);
           const label =
             mode === "new"
@@ -1004,11 +1013,7 @@ export function StageAssemblyEditor({
     )
       return;
     setRows((current) => current.filter((row) => row.id !== id));
-    setProfiles((current) => {
-      const next = { ...current };
-      delete next[id];
-      return next;
-    });
+
     if (selected === id) {
       select("");
       setMount("");
@@ -1026,15 +1031,18 @@ export function StageAssemblyEditor({
     key: "positionMm" | "rotationDeg",
     ix: number,
     value: number,
+    group?: string,
   ) {
     if (!Number.isFinite(value)) return;
-    setRows((current) =>
-      current.map((row) => {
-        if (row.id !== selected) return row;
-        const vec = [...row[key]] as Vec;
-        vec[ix] = value;
-        return { ...row, [key]: vec };
-      }),
+    setRows(
+      (current) =>
+        current.map((row) => {
+          if (row.id !== selected) return row;
+          const vec = [...row[key]] as Vec;
+          vec[ix] = value;
+          return { ...row, [key]: vec };
+        }),
+      group,
     );
     interact();
   }
@@ -1102,6 +1110,81 @@ export function StageAssemblyEditor({
       }
     }
   }
+  // Keep profiles through undo/redo, then reclaim metadata for rows outside
+  // the bounded history. The same immutable instance ID always has one profile.
+  useEffect(() => {
+    const kept = new Set(
+      [...history.past, history.present, ...history.future].flatMap((scene) =>
+        scene.map((row) => row.id),
+      ),
+    );
+    setProfiles((previous) => {
+      const unused = Object.keys(previous).filter((id) => !kept.has(id));
+      if (!unused.length) return previous;
+      const next = { ...previous };
+      unused.forEach((id) => delete next[id]);
+      return next;
+    });
+  }, [history]);
+  const historyBlocked =
+    saving || opening || adding || waiting || importOpen || !!pictures;
+  const canUndo = !historyBlocked && history.past.length > 0;
+  const canRedo = !historyBlocked && history.future.length > 0;
+  function moveHistory(direction: "undo" | "redo") {
+    if (historyBlocked) return;
+    const target =
+      direction === "undo" ? history.past.at(-1) : history.future[0];
+    if (!target) return;
+    const next = target.find((row) => row.id === selected) ?? target[0];
+    select(next?.id ?? "");
+    setMount(next?.parentId ?? "");
+    drag.current = undefined;
+    pointerStart.current = undefined;
+    cancelClick.current = true;
+    fieldGesture.current = undefined;
+    setMeasure(false);
+    interact();
+    dispatchHistory({ type: direction });
+  }
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.altKey ||
+        !(event.ctrlKey || event.metaKey)
+      )
+        return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.closest(
+          "input,textarea,select,[contenteditable]:not([contenteditable='false'])",
+        ) ||
+          target.isContentEditable)
+      )
+        return;
+      const key = event.key.toLowerCase();
+      const direction =
+        key === "z"
+          ? event.shiftKey
+            ? "redo"
+            : "undo"
+          : key === "y" && !event.shiftKey
+            ? "redo"
+            : undefined;
+      if (
+        !direction ||
+        historyBlocked ||
+        (direction === "undo" ? !canUndo : !canRedo)
+      )
+        return;
+      event.preventDefault();
+      moveHistory(direction);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [history, historyBlocked, canUndo, canRedo, selected]);
   const active = rows.find((row) => row.id === selected);
   const profile = active ? profiles[active.id] : undefined;
   const parents = rows.filter((row) => {
@@ -1370,6 +1453,24 @@ export function StageAssemblyEditor({
             >
               <MousePointer2 size={18} />
             </button>
+            <button
+              type="button"
+              aria-label={t("復原")}
+              title={t("復原")}
+              disabled={!canUndo}
+              onClick={() => moveHistory("undo")}
+            >
+              <Undo2 size={18} />
+            </button>
+            <button
+              type="button"
+              aria-label={t("重做")}
+              title={t("重做")}
+              disabled={!canRedo}
+              onClick={() => moveHistory("redo")}
+            >
+              <Redo2 size={18} />
+            </button>
             <select
               aria-label={t("切換視角")}
               value={view}
@@ -1578,10 +1679,17 @@ export function StageAssemblyEditor({
                       max={key === "positionMm" ? 100000 : 360}
                       step="any"
                       value={value}
+                      onFocus={() => {
+                        fieldGesture.current = crypto.randomUUID();
+                      }}
+                      onBlur={() => {
+                        fieldGesture.current = undefined;
+                      }}
                       onChange={(event) => {
                         const n = event.target.valueAsNumber,
                           max = key === "positionMm" ? 100000 : 360;
-                        if (Math.abs(n) <= max) transform(key, i, n);
+                        if (Math.abs(n) <= max)
+                          transform(key, i, n, fieldGesture.current);
                       }}
                     />
                   </label>
@@ -1629,7 +1737,7 @@ export function StageAssemblyEditor({
                   <label className="stage-uniform">
                     <input
                       type="checkbox"
-                      checked={uniform || profile.controls.length > 0}
+                      checked={uniform || profile.format !== "glb"}
                       disabled={profile.format !== "glb" || saving}
                       onChange={(e) => setUniform(e.target.checked)}
                     />
