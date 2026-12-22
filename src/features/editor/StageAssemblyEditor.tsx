@@ -13,6 +13,7 @@ import {
   Redo2,
 } from "lucide-react";
 import { newSceneHistory, sceneHistoryReducer } from "./scene-history";
+import { LatestFrameQueue } from "./latest-frame-queue";
 import { LengthUnitSelect } from "./LengthUnitSelect";
 import {
   fromMillimetres,
@@ -329,6 +330,7 @@ export function StageAssemblyEditor({
   const [saving, setSaving] = useState(false);
   const action = useRef<AbortController>();
   const sequence = useRef(0);
+  const frameQueue = useRef(new LatestFrameQueue());
   const attempt = useRef<{ id: string; signature: string }>();
   const manifest = useMemo<Manifest>(
     () => ({ schemaVersion: 1, instances: rows }),
@@ -559,6 +561,7 @@ export function StageAssemblyEditor({
       addRequest.current?.abort();
       pickRequest.current?.abort();
       importRequest.current?.abort();
+      frameQueue.current.dispose();
     },
     [],
   );
@@ -578,77 +581,83 @@ export function StageAssemblyEditor({
     const frameSeq = ++sequence.current;
     setWaiting(true);
     const timer = setTimeout(() => {
-      void requestFrame(
-        manifest,
-        selected,
-        view,
-        frameSeq,
-        points,
-        camera,
-        signal,
-      )
-        .then(async (data) => {
-          if (signal.aborted || data.frameSeq !== frameSeq) return;
-          if (points.length === 2) {
-            if (
-              typeof data.distance === "number" &&
-              Number.isFinite(data.distance) &&
-              data.distance >= 0
-            )
-              setDistance(data.distance);
-            else
-              throw new QueueRequestError(
-                "Measurement is unavailable.",
-                "error",
-              );
-            return;
-          }
-          if (!validImage(data.image))
-            throw new QueueRequestError("Invalid preview response.", "error");
-          const frame: DisplayFrame = {
-            frameSeq,
-            approximate: data.approximate === true,
-            originalTriangles: data.originalTriangles,
-            renderedTriangles: data.renderedTriangles,
-            manifest,
-            view,
-            image: data.image,
-            selected: data.selected,
-            right: unitAxis(data.right) ? data.right : undefined,
-            up: unitAxis(data.up) ? data.up : undefined,
-            localRight: unitAxis(data.localRight) ? data.localRight : undefined,
-            localUp: unitAxis(data.localUp) ? data.localUp : undefined,
-            camera: cameraReceipt(data),
-          };
-          if (validImage(data.layer) && validImage(data.background)) {
-            frame.layer = data.layer;
-            frame.background = data.background;
-          }
-          const decoded = await Promise.all(
-            [frame.image, frame.layer, frame.background]
-              .filter((value): value is string => Boolean(value))
-              .map(async (value) => {
-                const img = new Image();
-                img.src = png(value);
-                await img.decode();
-                return img;
-              }),
-          );
-          const composite = decoded[0];
-          if (composite.naturalWidth && composite.naturalHeight)
-            frame.ratio = composite.naturalWidth / composite.naturalHeight;
-          if (!signal.aborted) display(frame);
-        })
-        .catch((error) => {
-          if (!signal.aborted) setIssue(issueFor(error));
-        })
-        .finally(() => {
-          if (!signal.aborted) setWaiting(false);
-        });
+      frameQueue.current.enqueue(async (requestSignal) => {
+        if (signal.aborted || requestSignal.aborted) return;
+        await requestFrame(
+          manifest,
+          selected,
+          view,
+          frameSeq,
+          points,
+          camera,
+          requestSignal,
+        )
+          .then(async (data) => {
+            if (signal.aborted || data.frameSeq !== frameSeq) return;
+            if (points.length === 2) {
+              if (
+                typeof data.distance === "number" &&
+                Number.isFinite(data.distance) &&
+                data.distance >= 0
+              )
+                setDistance(data.distance);
+              else
+                throw new QueueRequestError(
+                  "Measurement is unavailable.",
+                  "error",
+                );
+              return;
+            }
+            if (!validImage(data.image))
+              throw new QueueRequestError("Invalid preview response.", "error");
+            const frame: DisplayFrame = {
+              frameSeq,
+              approximate: data.approximate === true,
+              originalTriangles: data.originalTriangles,
+              renderedTriangles: data.renderedTriangles,
+              manifest,
+              view,
+              image: data.image,
+              selected: data.selected,
+              right: unitAxis(data.right) ? data.right : undefined,
+              up: unitAxis(data.up) ? data.up : undefined,
+              localRight: unitAxis(data.localRight)
+                ? data.localRight
+                : undefined,
+              localUp: unitAxis(data.localUp) ? data.localUp : undefined,
+              camera: cameraReceipt(data),
+            };
+            if (validImage(data.layer) && validImage(data.background)) {
+              frame.layer = data.layer;
+              frame.background = data.background;
+            }
+            const decoded = await Promise.all(
+              [frame.image, frame.layer, frame.background]
+                .filter((value): value is string => Boolean(value))
+                .map(async (value) => {
+                  const img = new Image();
+                  img.src = png(value);
+                  await img.decode();
+                  return img;
+                }),
+            );
+            const composite = decoded[0];
+            if (composite.naturalWidth && composite.naturalHeight)
+              frame.ratio = composite.naturalWidth / composite.naturalHeight;
+            if (!signal.aborted) display(frame);
+          })
+          .catch((error) => {
+            if (!signal.aborted) setIssue(issueFor(error));
+          })
+          .finally(() => {
+            if (!signal.aborted) setWaiting(false);
+          });
+      });
     }, 100);
     return () => {
-      ctrl.abort();
+      ctrl.abort(); // ignore an obsolete response, not the server's active render
       clearTimeout(timer);
+      frameQueue.current.clearPending();
     };
   }, [manifest, rows.length, selected, points, view, camera, opened, teamId]);
   useEffect(() => {

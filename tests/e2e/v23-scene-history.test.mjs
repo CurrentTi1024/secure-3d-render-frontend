@@ -38,6 +38,8 @@ const tool = {
 };
 let latest = [],
   frames = 0;
+let holdNextFrame = false,
+  releaseSlowFrame;
 const calls = [],
   errors = [];
 try {
@@ -89,6 +91,12 @@ try {
     if (path.endsWith("editor/frame")) {
       latest = body.scene.instances;
       frames++;
+      if (holdNextFrame) {
+        holdNextFrame = false;
+        await new Promise((resolve) => {
+          releaseSlowFrame = resolve;
+        });
+      }
       return ok({
         frameSeq: body.frameSeq,
         imageBase64: png,
@@ -197,7 +205,42 @@ try {
     .locator("input")
     .first();
   await position.focus();
-  for (const n of [1, 10, 100]) await position.fill(String(n));
+  // Simulate a genuinely slow backend frame. Later edits must not send
+  // another HTTP request until that frame settles, and only 100 is sent next.
+  const slowStart = frames;
+  holdNextFrame = true;
+  const firstRequest = p.waitForRequest(
+    (r) =>
+      r.url().endsWith("/api/v1/editor/frame") &&
+      r.postDataJSON().scene.instances.find((x) => x.id === toolId)
+        .positionMm[0] === 1,
+  );
+  await position.fill("1");
+  await firstRequest;
+  await p.waitForTimeout(150);
+  assert.equal(frames, slowStart + 1);
+  assert.equal(typeof releaseSlowFrame, "function");
+  await position.fill("10");
+  await p.waitForTimeout(180);
+  await position.fill("100");
+  await p.waitForTimeout(180);
+  assert.equal(frames, slowStart + 1, "no overlapping render HTTP request");
+  const lastResponse = p.waitForResponse(
+    (r) =>
+      r.url().endsWith("/api/v1/editor/frame") &&
+      r
+        .request()
+        .postDataJSON()
+        .scene.instances.find((x) => x.id === toolId).positionMm[0] === 100,
+  );
+  releaseSlowFrame();
+  await lastResponse;
+  await ready();
+  assert.equal(
+    frames,
+    slowStart + 2,
+    "only the newest pending edit is rendered",
+  );
   // Ctrl+Z in an active input must remain native, never dispatch scene history.
   const ignored = await p.evaluate(() => {
     const e = new KeyboardEvent("keydown", {
