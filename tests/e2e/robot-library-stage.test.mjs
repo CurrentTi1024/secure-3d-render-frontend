@@ -13,6 +13,31 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage();
+  await page.addInitScript(() => {
+    window.previewTracker = { created: [], revoked: [] };
+    const create = URL.createObjectURL;
+    const revoke = URL.revokeObjectURL;
+    URL.createObjectURL = (blob) => {
+      const url = create(blob);
+      window.previewTracker.created.push(url);
+      return url;
+    };
+    URL.revokeObjectURL = (url) => {
+      window.previewTracker.revoked.push(url);
+      revoke(url);
+    };
+  });
+  const previewCalls = [];
+  let previewError = false;
+  let blockPreview = false;
+  let unblockPreview;
+  const previewWait = new Promise((resolve) => {
+    unblockPreview = resolve;
+  });
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aCd0AAAAASUVORK5CYII=",
+    "base64",
+  );
   const catalog = [];
   let posted,
     created,
@@ -46,6 +71,17 @@ try {
     assert.equal(req.method(), "POST");
     assert.equal(req.headers()["x-workshop"], "1");
     const path = new URL(req.url()).pathname;
+    if (path === "/api/robot-library/v1/preview") {
+      const body = req.postDataJSON();
+      assert.equal(body.assetId, assetId);
+      previewCalls.push(body.view);
+      if (previewError) return json(null, 404, "Render view not found.");
+      if (blockPreview)
+        return previewWait
+          .then(() => route.fulfill({ contentType: "image/png", body: png }))
+          .catch(() => {});
+      return route.fulfill({ contentType: "image/png", body: png });
+    }
     if (path === "/api/robot-library/v1/list") {
       const body = req.postDataJSON();
       catalog.push(body);
@@ -62,7 +98,7 @@ try {
         ],
         next_after: null,
         vendors: body.category_id === arm.id ? [vendor] : [vendor, other],
-        categories: [arm, tool],
+        categories: body.vendor_ids.includes(other.id) ? [tool] : [arm, tool],
       });
     }
     if (path === "/api/common-config/v1/list") {
@@ -100,13 +136,73 @@ try {
   const root = server.resolvedUrls.local[0];
   await page.goto(root + "library");
   await page.getByText("Bench Arm", { exact: true }).waitFor();
+  const viewButton = page.getByRole("button", { name: "檢視", exact: true });
+  await viewButton.click();
+  const dialog = page.getByRole("dialog", { name: "Bench Arm" });
+  await dialog.waitFor();
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll("dialog img")].filter(
+        (img) => img.complete && img.naturalWidth > 0,
+      ).length === 6,
+  );
+  assert.deepEqual(
+    new Set(previewCalls),
+    new Set(["front", "back", "left", "right", "top", "bottom"]),
+  );
+  const ratio = await dialog.evaluate(
+    (el) => el.getBoundingClientRect().width / window.innerWidth,
+  );
+  assert(Math.abs(ratio - 0.8) < 0.02);
+  await dialog.getByRole("button", { name: "放大正面", exact: true }).click();
+  assert.equal(
+    await dialog.getByRole("button", { name: "顯示全部六視角" }).count(),
+    0,
+  );
+  assert.equal(await dialog.locator(".six-gallery-focused button").count(), 6);
+  await dialog
+    .locator(".six-gallery-focused")
+    .dispatchEvent("wheel", { deltaY: 90, cancelable: true });
+  await dialog
+    .getByRole("button", { name: "目前視角：背面", exact: true })
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  assert(await viewButton.evaluate((node) => node === document.activeElement));
+  const tracker = await page.evaluate(() => window.previewTracker);
+  assert.equal(tracker.revoked.length, 6);
+  assert.deepEqual(new Set(tracker.created), new Set(tracker.revoked));
+  previewError = true;
+  await viewButton.click();
+  await dialog.getByText("Render view not found.").waitFor();
+  assert.equal(await dialog.locator("img").count(), 0);
+  await page.keyboard.press("Escape");
+  previewError = false;
+  blockPreview = true;
+  const before = previewCalls.length;
+  await Promise.all([
+    page.waitForRequest("**/api/robot-library/v1/preview"),
+    viewButton.click(),
+  ]);
+  await page.keyboard.press("Escape");
+  unblockPreview();
+  assert(previewCalls.length - before <= 2);
+  await dialog.waitFor({ state: "detached" });
+
   assert.equal(
     await page
       .locator('a[href="https://example.org/robot"]')
       .getAttribute("rel"),
     "noopener noreferrer",
   );
-  await page.getByRole("button", { name: "Other Maker", exact: true }).click();
+  await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/robot-library/v1/list") &&
+        response.request().postDataJSON().vendor_ids.includes(other.id),
+    ),
+    page.getByRole("button", { name: "Other Maker", exact: true }).click(),
+  ]);
   await page.getByRole("radio", { name: "機械臂", exact: true }).click();
   await page.waitForFunction(
     () =>
@@ -156,7 +252,7 @@ try {
   await page.getByText("Request failed with status code 403").waitFor();
   assert.equal(await page.locator('input[type="file"]').count(), 0);
   console.log(
-    "Robot Library stage linked facets, UUID taxonomy, draft/upload/publish and denial passed",
+    "Robot Library stage preview, linked facets, UUID taxonomy, draft/upload/publish and denial passed",
   );
 } finally {
   await browser.close();

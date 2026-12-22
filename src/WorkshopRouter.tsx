@@ -147,6 +147,7 @@ export function WorkshopRouter() {
         </nav>
         {stageLibrary ? (
           <StageRobotLibrary
+            key={current.kind === "admin" ? "admin" : "catalog"}
             adminUi={
               import.meta.env.VITE_WORKSHOP_STAGE_LIBRARY_ADMIN_UI === "1"
             }

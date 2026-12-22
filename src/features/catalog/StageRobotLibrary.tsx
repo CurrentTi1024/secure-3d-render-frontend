@@ -1,4 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Modal } from "../../shared/components";
+import { BinarySixViews } from "../../shared/BinarySixViews";
+import type { OrthoView } from "../../shared/SixViewGallery";
+import { binaryStagePreview } from "../../shared/stage-preview";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { robotLibraryStageMessages } from "../../i18n/robot-library-stage";
 import { locale, t } from "../../i18n/locale";
 import { QueueRequestError, stageHttp } from "../../shared/stage-http";
@@ -13,6 +17,7 @@ import type {
 } from "./library-admin-contract";
 import "./library-category-filter.css";
 
+const fetchPreview = binaryStagePreview("robot-library");
 const catalog = stageHttp("robot-library");
 const taxonomy = stageHttp("common-config");
 const upload = stageHttp("robot-library-admin");
@@ -50,6 +55,7 @@ export function StageRobotLibrary({
   onAdmin: () => void;
   onCancel: () => void;
 }) {
+  const [preview, selectPreview] = useState<Model>();
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [category, selectCategory] = useState<string>();
@@ -58,6 +64,7 @@ export function StageRobotLibrary({
   const [revision, bump] = useState(0);
   const [result, setResult] = useState<{ key: string; value: Results }>();
   const [facets, setFacets] = useState<Results>();
+  const [categoryChoices, setCategoryChoices] = useState<Facet[]>([]);
   const [issue, setIssue] = useState<QueueRequestError>();
   const after = pages.at(-1);
   const readKey = JSON.stringify([search, category, vendors, after, revision]);
@@ -82,6 +89,9 @@ export function StageRobotLibrary({
         if (!signal.signal.aborted) {
           setResult({ key: readKey, value: data });
           setFacets(data);
+          // Keep category choices independent of selected vendors so a category
+          // switch is always available and can clear incompatible vendors.
+          if (!vendors.length) setCategoryChoices(data.categories);
         }
       })
       .catch((error) => {
@@ -130,7 +140,7 @@ export function StageRobotLibrary({
           value={category ?? "all"}
           options={[
             { value: "all", label: t("全部") },
-            ...(facets?.categories ?? []).map((f) => ({
+            ...categoryChoices.map((f) => ({
               value: f.id,
               label: f.display_name,
             })),
@@ -166,6 +176,9 @@ export function StageRobotLibrary({
               {model.format}
             </p>
             {model.model_number && <p>{model.model_number}</p>}
+            <button type="button" onClick={() => selectPreview(model)}>
+              {t("檢視")}
+            </button>
             <LibraryReference href={model.reference_url ?? undefined} />
           </li>
         ))}
@@ -187,9 +200,39 @@ export function StageRobotLibrary({
           {t("下一頁")}
         </button>
       )}
+      {preview && (
+        <StageRobotPreview
+          key={preview.id}
+          model={preview}
+          close={() => selectPreview(undefined)}
+        />
+      )}
     </section>
   );
 }
+function StageRobotPreview({
+  model,
+  close,
+}: {
+  model: Model;
+  close: () => void;
+}) {
+  const fetchView = useCallback(
+    (view: OrthoView, signal: AbortSignal) =>
+      fetchPreview(model.id, view, undefined, signal),
+    [model.id],
+  );
+  return (
+    <Modal title={model.model_name} close={close} className="asset-six-modal">
+      <BinarySixViews
+        name={model.model_name}
+        fetchView={fetchView}
+        allowOverview={false}
+      />
+    </Modal>
+  );
+}
+
 function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
   const [authorization, setAuthorization] = useState<
     "loading" | "granted" | "denied"

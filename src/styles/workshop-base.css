@@ -146,7 +146,8 @@
   overflow-wrap: anywhere;
 }
 .workshop dialog,
-.studio dialog {
+.studio dialog,
+.registration-preview dialog.asset-six-modal {
   padding: 0;
   border: none;
   border-radius: 18px;
@@ -732,7 +733,8 @@ dialog::backdrop {
 }
 
 .workshop dialog.asset-six-modal,
-.studio dialog.asset-six-modal {
+.studio dialog.asset-six-modal,
+.registration-preview dialog.asset-six-modal {
   width: 80vw;
   max-width: none;
   max-height: 90dvh;
@@ -913,7 +915,8 @@ dialog::backdrop {
 }
 @media (max-width: 690px) {
   .workshop dialog.asset-six-modal,
-  .studio dialog.asset-six-modal {
+  .studio dialog.asset-six-modal,
+  .registration-preview dialog.asset-six-modal {
     width: 94vw;
   }
   .six-gallery-grid {

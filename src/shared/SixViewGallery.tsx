@@ -14,6 +14,7 @@ type Props = {
   source: (view: OrthoView) => string;
   initialView?: OrthoView;
   inline?: boolean;
+  allowOverview?: boolean;
   onOpen?: (view: OrthoView) => void;
 };
 
@@ -22,6 +23,7 @@ export function SixViewGallery({
   source,
   initialView,
   inline,
+  allowOverview = true,
   onOpen,
 }: Props) {
   const [frames, setFrames] = useState<Partial<Record<OrthoView, FrameState>>>(
@@ -141,18 +143,20 @@ export function SixViewGallery({
             {activeLabel ? t(activeLabel) : t("六視角預覽")}
           </strong>
           {active ? (
-            <button
-              className="gallery-overview"
-              type="button"
-              title={t("回到六視角總覽")}
-              aria-label={t("顯示全部六視角")}
-              onClick={() => {
-                focusOnOverview.current = active;
-                setView(undefined);
-              }}
-            >
-              <Grid2X2 aria-hidden="true" />
-            </button>
+            allowOverview && (
+              <button
+                className="gallery-overview"
+                type="button"
+                title={t("回到六視角總覽")}
+                aria-label={t("顯示全部六視角")}
+                onClick={() => {
+                  focusOnOverview.current = active;
+                  setView(undefined);
+                }}
+              >
+                <Grid2X2 aria-hidden="true" />
+              </button>
+            )
           ) : (
             <small>{t("點選任一視角放大")}</small>
           )}
