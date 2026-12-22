@@ -26,6 +26,8 @@ try {
   const importViews = [];
   const assemblyFrames = [];
   let assemblySave;
+  let savedNativeAssembly = false;
+  const savedNativeViews = [];
   let pendingImport = false;
   const subject = {
     id: "job-1",
@@ -48,6 +50,11 @@ try {
       assert.equal(request.method(), "POST");
       assert.equal(request.headers()["x-workshop"], "1");
       const body = request.postDataJSON();
+      if (endpoint === "saved-preview") {
+        assert.equal(body.assetId, "normalized");
+        savedNativeViews.push(body.view);
+        return route.fulfill({ contentType: "image/png", body: png });
+      }
       if (endpoint === "source") {
         assert.deepEqual(body, {
           assetId: "assembly-upload",
@@ -93,6 +100,7 @@ try {
           return route.fulfill({ status: 503 });
         }
         assert.deepEqual(body, assemblySave);
+        savedNativeAssembly = true;
         return ok({
           assetId: "normalized",
           assetState: "saved",
@@ -137,7 +145,24 @@ try {
         if (kind === "assembly")
           return ok({
             items: [
-              { id: "assembly", modelName: "ASSEMBLY-Cell", format: "json" },
+              {
+                id: "assembly",
+                modelName: "ASSEMBLY-Cell",
+                format: "json",
+                source: "assembly",
+                previewStatus: "pending",
+              },
+              ...(savedNativeAssembly
+                ? [
+                    {
+                      id: "normalized",
+                      modelName: "ASSEMBLY-New Assembly",
+                      format: "assembly_json",
+                      source: "assembly",
+                      previewStatus: "ready",
+                    },
+                  ]
+                : []),
               ...(pendingImport
                 ? [
                     {
@@ -446,6 +471,33 @@ try {
   await page.getByRole("button", { name: "儲存", exact: true }).click();
   await page.waitForURL("**/models/assemblies");
   assert.equal(assemblySave.modelName, "New Assembly");
+  assert.equal(
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: "ASSEMBLY-Cell" })
+      .getByRole("button", { name: "檢視", exact: true })
+      .count(),
+    0,
+  );
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: "ASSEMBLY-New Assembly" })
+    .getByRole("button", { name: "檢視", exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: "ASSEMBLY-New Assembly", exact: true })
+    .waitFor();
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll("dialog img")].filter(
+        (img) => img.complete && img.naturalWidth > 0,
+      ).length === 6,
+  );
+  assert.deepEqual(
+    new Set(savedNativeViews),
+    new Set(["front", "back", "left", "right", "top", "bottom"]),
+  );
+
   console.log("Queue and saved asset stage browser contract passed");
 } finally {
   await browser.close();

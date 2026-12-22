@@ -24,6 +24,7 @@ type AssetPage = { items: Asset[]; nextCursor: Cursor | null };
 const http = stageHttp("assets");
 const fetchImportPreview = binaryStagePreview("assets");
 const fetchGeneratedPreview = binaryStagePreview("generation");
+const fetchSavedAssemblyPreview = binaryStagePreview("assemblies");
 export function StageAssetList({
   kind,
   teamId,
@@ -192,7 +193,9 @@ export function StageAssetList({
           {data?.items.map((asset) => (
             <li key={asset.id}>
               <strong>{asset.modelName}</strong> {asset.format}
-              {(asset.source === "upload" || asset.source === "ai") &&
+              {(asset.source === "upload" ||
+                asset.source === "ai" ||
+                asset.source === "assembly") &&
                 asset.previewStatus === "ready" && (
                   <button type="button" onClick={() => setPreview(asset)}>
                     {t("檢視")}
@@ -262,12 +265,11 @@ function ImportPreview({
 }) {
   const fetchView = useCallback(
     (view: OrthoView, signal: AbortSignal) =>
-      (asset.source === "ai" ? fetchGeneratedPreview : fetchImportPreview)(
-        asset.id,
-        view,
-        teamId,
-        signal,
-      ),
+      (asset.source === "ai"
+        ? fetchGeneratedPreview
+        : asset.source === "assembly"
+          ? fetchSavedAssemblyPreview
+          : fetchImportPreview)(asset.id, view, teamId, signal),
     [asset.id, asset.source, teamId],
   );
   return (
