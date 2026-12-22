@@ -15,12 +15,18 @@ try {
   const page = await browser.newPage();
   const origin = server.resolvedUrls.local[0];
   const queueCalls = [];
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aCd0AAAAASUVORK5CYII=",
+    "base64",
+  );
   let listError;
   const subject = {
     id: "job-1",
     modelName: "SINGLE-EFEM",
     phase: "delivered",
     assetState: "pending_review",
+    assetId: "asset-1",
+    attemptNo: 1,
   };
   await page.route("**/api/**", (route) => {
     const request = route.request();
@@ -47,6 +53,17 @@ try {
         return ok(null, 40, "Not available for this team.");
       return ok({ items: [subject], nextCursor: null });
     }
+    if (endpoint === "preview")
+      return route.fulfill({ contentType: "image/png", body: png });
+    if (endpoint === "decision") {
+      subject.assetState =
+        request.postDataJSON().action === "save" ? "saved" : "discarded";
+      return ok({
+        assetId: "asset-1",
+        assetState: subject.assetState,
+        scaleXYZ: [1, 1, 1],
+      });
+    }
     if (endpoint === "status") return ok(subject);
     if (endpoint === "summary") return ok({ pendingReview: 5, active: 0 });
     return route.fulfill({ status: 500 });
@@ -55,9 +72,26 @@ try {
   await page.waitForFunction(() => document.body.innerText.includes("5"));
   await page.goto(origin + "tasks?teamId=team-a");
   await page.getByRole("button", { name: "SINGLE-EFEM", exact: true }).click();
-  await page
-    .getByText("SINGLE-EFEM: pending_review", { exact: true })
-    .waitFor();
+  await page.getByText("SINGLE-EFEM: 待儲存", { exact: true }).waitFor();
+  await page.waitForFunction(
+    () =>
+      [...document.images].filter(
+        (img) =>
+          img.src.startsWith("blob:") && img.complete && img.naturalWidth > 0,
+      ).length === 6,
+  );
+  assert.equal(
+    await page.getByRole("button", { name: "儲存", exact: true }).count(),
+    0,
+  );
+  assert.equal(
+    new Set(
+      queueCalls
+        .filter((call) => call.endpoint === "preview")
+        .map((call) => call.body.view),
+    ).size,
+    6,
+  );
   assert.deepEqual(
     queueCalls.find((call) => call.endpoint === "status")?.body,
     { jobId: "job-1" },
@@ -83,6 +117,28 @@ try {
         call.team === "team-a" &&
         !Object.hasOwn(call.body, "teamId"),
     ),
+  );
+  await page.goto(origin + "tasks/job-1");
+  await page.getByRole("button", { name: "儲存", exact: true }).click();
+  await page.getByText("SINGLE-EFEM: 已儲存", { exact: true }).waitFor();
+  assert.deepEqual(
+    queueCalls.find((call) => call.endpoint === "decision")?.body,
+    { jobId: "job-1", expectedAttempt: 1, action: "save" },
+  );
+  subject.assetState = "pending_review";
+  await page.reload();
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.getByRole("button", { name: "廢棄結果", exact: true }).click();
+  assert.equal(
+    queueCalls.filter((call) => call.endpoint === "decision").length,
+    1,
+  );
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "廢棄結果", exact: true }).click();
+  await page.getByText("SINGLE-EFEM: 已廢棄", { exact: true }).waitFor();
+  assert.deepEqual(
+    queueCalls.filter((call) => call.endpoint === "decision").at(-1)?.body,
+    { jobId: "job-1", expectedAttempt: 1, action: "discard" },
   );
   listError = 200;
   await page.goto(origin + "tasks");

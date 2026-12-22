@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import { t } from "../../i18n/locale";
 import {
   queueClient,
@@ -6,13 +6,37 @@ import {
   type QueuePhase,
   QueueRequestError,
   type QueueCursor,
+  type QueueJob,
   type QueuePage,
   type QueueSummary,
   type QueueSource,
 } from "./queue-client";
 import { TASK_POLL_MS } from "./task-polling";
 import "./task-center.css";
+import { QueueSixViews } from "./QueueSixViews";
 
+const phaseLabels: Record<QueuePhase, string> = {
+  queued: "排隊中",
+  ai_running: "產生中",
+  needs_reconcile: "等待確認",
+  collecting: "收集結果",
+  delivered: "已產生",
+  delivery_failed: "結果處理失敗",
+  failed: "失敗",
+  canceled: "已取消",
+};
+const assetLabels: Record<string, string> = {
+  pending_review: "待儲存",
+  saved: "已儲存",
+  discarded: "已廢棄",
+};
+function jobLabel(job: QueueJob) {
+  return t(
+    (job.assetState && assetLabels[job.assetState]) ||
+      phaseLabels[job.phase] ||
+      "狀態未知",
+  );
+}
 type Reader<T> = (signal: AbortSignal) => Promise<T>;
 
 function useQueueRead<T>(read: Reader<T>, enabled: boolean) {
@@ -65,8 +89,12 @@ function useQueueRead<T>(read: Reader<T>, enabled: boolean) {
   return enabled && state?.read === read ? state : undefined;
 }
 
-export function useQueueSummary(teamId: string | undefined, enabled: boolean) {
-  const read = useMemo(() => queueClient(teamId).summary, [teamId]);
+export function useQueueSummary(
+  teamId: string | undefined,
+  enabled: boolean,
+  refresh = 0,
+) {
+  const read = useMemo(() => queueClient(teamId).summary, [teamId, refresh]);
   return useQueueRead<QueueSummary>(read, enabled);
 }
 
@@ -89,6 +117,7 @@ export function QueuePreview({
   initialJobId?: string;
 }) {
   const client = useMemo(() => queueClient(teamId), [teamId]);
+  const [refresh, refreshData] = useState(0);
   const [input, setInput] = useState("");
   const [filter, setFilter] = useState<{
     search?: string;
@@ -98,14 +127,14 @@ export function QueuePreview({
   }>({});
   const read = useMemo<Reader<QueuePage>>(
     () => (signal) => client.list({ ...filter, limit: 18 }, signal),
-    [client, filter],
+    [client, filter, refresh],
   );
   const state = useQueueRead(read, true);
-  const summary = useQueueSummary(teamId, true);
+  const summary = useQueueSummary(teamId, true, refresh);
   const [chosen, choose] = useState(initialJobId);
   const readStatus = useMemo(
     () => (signal: AbortSignal) => client.status(chosen!, signal),
-    [client, chosen],
+    [client, chosen, refresh],
   );
   const detail = useQueueRead(readStatus, Boolean(chosen));
   function changeFilter(next: typeof filter) {
@@ -157,12 +186,14 @@ export function QueuePreview({
           >
             <option value="">{t("全部")}</option>
             {queuePhases.map((phase) => (
-              <option key={phase}>{phase}</option>
+              <option key={phase} value={phase}>
+                {t(phaseLabels[phase])}
+              </option>
             ))}
           </select>
         </label>
         <label>
-          來源{" "}
+          {t("來源")}{" "}
           <select
             value={filter.sourceType ?? ""}
             onChange={(event) =>
@@ -192,7 +223,7 @@ export function QueuePreview({
             >
               {job.modelName ?? job.id}
             </button>{" "}
-            <span>{job.phase}</span>
+            <span>{jobLabel(job)}</span>
           </li>
         ))}
       </ul>
@@ -219,11 +250,104 @@ export function QueuePreview({
       )}
       <QueueIssue issue={detail?.issue} />
       {detail?.data && (
-        <p role="status">
-          {detail.data.modelName ?? detail.data.id}:{" "}
-          {detail.data.assetState ?? detail.data.phase}
-        </p>
+        <QueueReview
+          key={JSON.stringify([
+            detail.data.id,
+            detail.data.attemptNo,
+            detail.data.assetId,
+            detail.data.assetState,
+          ])}
+          job={detail.data}
+          teamId={teamId}
+          onDecided={() => refreshData((value) => value + 1)}
+        />
       )}
+    </section>
+  );
+}
+
+function QueueReview({
+  job,
+  teamId,
+  onDecided,
+}: {
+  job: QueueJob;
+  teamId?: string;
+  onDecided: () => void;
+}) {
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState<QueueRequestError>();
+  const active = useRef<AbortController>();
+  const showActions =
+    teamId === undefined &&
+    job.assetState === "pending_review" &&
+    Number.isSafeInteger(job.attemptNo);
+  const markReady = useCallback(() => setReady(true), []);
+  useEffect(() => () => active.current?.abort(), []);
+  async function decide(action: "save" | "discard") {
+    if (!showActions || !ready || active.current) return;
+    if (action === "discard" && !window.confirm(t("廢棄結果") + "？")) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy(true);
+    setIssue(undefined);
+    try {
+      await queueClient(teamId).decide(
+        job.id,
+        job.attemptNo,
+        action,
+        controller.signal,
+      );
+      if (!controller.signal.aborted) onDecided();
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setIssue(
+          error instanceof QueueRequestError
+            ? error
+            : new QueueRequestError("Request failed.", "error"),
+        );
+    } finally {
+      if (!controller.signal.aborted) {
+        active.current = undefined;
+        setBusy(false);
+      }
+    }
+  }
+  return (
+    <section aria-label={job.modelName ?? job.id}>
+      <p role="status">
+        {job.modelName ?? job.id}: {jobLabel(job)}
+      </p>
+      {job.assetId &&
+        job.assetState &&
+        ["pending_review", "saved"].includes(job.assetState) && (
+          <QueueSixViews
+            assetId={job.assetId}
+            name={job.modelName ?? job.id}
+            teamId={teamId}
+            onReady={markReady}
+          />
+        )}
+      {showActions && ready && (
+        <div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void decide("save")}
+          >
+            {t("儲存")}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void decide("discard")}
+          >
+            {t("廢棄結果")}
+          </button>
+        </div>
+      )}
+      <QueueIssue issue={issue} />
     </section>
   );
 }
