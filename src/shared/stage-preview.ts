@@ -1,7 +1,9 @@
 import axios from "axios";
 import { QueueRequestError, stageHttp } from "./stage-http";
 
-export function binaryStagePreview(module: "generation" | "robot-library") {
+export function binaryStagePreview(
+  module: "generation" | "robot-library" | "assets",
+) {
   const previewClient = axios.create(stageHttp(module).defaults);
   return async function previewImage(
     assetId: string,
@@ -11,7 +13,7 @@ export function binaryStagePreview(module: "generation" | "robot-library") {
   ): Promise<Blob> {
     try {
       const response = await previewClient.post<Blob>(
-        "preview",
+        module === "assets" ? "import-preview" : "preview",
         { assetId, view },
         {
           params: teamId === undefined ? undefined : { teamId },

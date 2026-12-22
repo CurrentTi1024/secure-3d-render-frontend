@@ -159,6 +159,9 @@ export function WorkshopRouter() {
           <StageAssetList
             key={JSON.stringify([teamId, stageAssets])}
             kind={stageAssets}
+            onKindChange={(kind) => {
+              if (kind !== stageAssets) move({ kind: "page", tab: kind });
+            }}
             teamId={teamId}
           />
         ) : (

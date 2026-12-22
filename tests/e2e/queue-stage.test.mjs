@@ -22,6 +22,9 @@ try {
   let listError;
   let removed = false;
   let assetDeleteCount = 0;
+  const imports = [];
+  const importViews = [];
+  let pendingImport = false;
   const subject = {
     id: "job-1",
     modelName: "SINGLE-EFEM",
@@ -42,6 +45,31 @@ try {
     if (url.pathname.startsWith("/api/assets/")) {
       assert.equal(request.method(), "POST");
       assert.equal(request.headers()["x-workshop"], "1");
+      if (endpoint === "import") {
+        assert.equal(url.searchParams.has("teamId"), false);
+        assert.match(
+          request.headers()["content-type"],
+          /^multipart\/form-data; boundary=/u,
+        );
+        const body = request.postDataBuffer().toString();
+        imports.push(body.match(/name="request_id"\s+([a-f0-9-]{36})/u)?.[1]);
+        assert.match(body, /name="model_name"\s+Fab Unit/u);
+        assert.match(body, /name="kind"\s+assembly/u);
+        if (imports.length === 1) return route.fulfill({ status: 503 });
+        pendingImport = true;
+        return ok({
+          id: "assembly-upload",
+          model_name: "ASSEMBLY-Fab Unit",
+          kind: "assembly",
+          format: "7z",
+        });
+      }
+      if (endpoint === "import-preview") {
+        const body = request.postDataJSON();
+        assert.equal(body.assetId, "assembly-upload");
+        importViews.push(body.view);
+        return route.fulfill({ contentType: "image/png", body: png });
+      }
       if (endpoint === "list") {
         const { kind, search } = request.postDataJSON();
         if (search === "error") return route.fulfill({ status: 500 });
@@ -50,6 +78,17 @@ try {
           return ok({
             items: [
               { id: "assembly", modelName: "ASSEMBLY-Cell", format: "json" },
+              ...(pendingImport
+                ? [
+                    {
+                      id: "assembly-upload",
+                      modelName: "ASSEMBLY-Fab Unit",
+                      format: "7z",
+                      source: "upload",
+                      previewStatus: "ready",
+                    },
+                  ]
+                : []),
             ],
             nextCursor: null,
           });
@@ -245,6 +284,48 @@ try {
   assert.equal(assetDeleteCount, 1);
   await page.getByRole("link", { name: "組裝模型" }).click();
   await page.getByText("ASSEMBLY-Cell", { exact: true }).waitFor();
+  await page.goto(origin + "models");
+  await page.getByRole("button", { name: "匯入模型", exact: true }).click();
+  const upload = page.getByRole("dialog", { name: "匯入模型", exact: true });
+  await upload.getByRole("radio", { name: "組裝模型", exact: true }).check();
+  await upload.locator('input[type="file"]').setInputFiles({
+    name: "opaque-archive.7z",
+    mimeType: "application/x-7z-compressed",
+    buffer: Buffer.from("fixture only"),
+  });
+  assert.equal(
+    await upload.getByText("opaque-archive.7z", { exact: true }).count(),
+    0,
+  );
+  await upload.getByRole("textbox").fill("Fab Unit");
+  await upload.getByRole("button", { name: "匯入", exact: true }).click();
+  await upload
+    .getByText("Request failed with status code 503", { exact: true })
+    .waitFor();
+  await upload.getByRole("button", { name: "匯入", exact: true }).click();
+  await page.waitForURL("**/models/assemblies");
+  await page.getByText("ASSEMBLY-Fab Unit", { exact: true }).waitFor();
+  assert(imports[0] && imports[0] === imports[1]);
+  await page.getByRole("button", { name: "檢視", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "ASSEMBLY-Fab Unit", exact: true })
+    .waitFor();
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll("dialog img")].filter(
+        (img) => img.complete && img.naturalWidth > 0,
+      ).length === 6,
+  );
+  assert.deepEqual(
+    new Set(importViews),
+    new Set(["front", "back", "left", "right", "top", "bottom"]),
+  );
+  await page.goto(origin + "models?teamId=team-b");
+  await page.getByText("SINGLE-Other Team", { exact: true }).waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "匯入模型", exact: true }).count(),
+    0,
+  );
   console.log("Queue and saved asset stage browser contract passed");
 } finally {
   await browser.close();

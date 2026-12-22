@@ -1,3 +1,4 @@
+import { QueueRequestError } from "../../shared/stage-http";
 import { t } from "../../i18n/locale";
 import { FileBox, Upload } from "lucide-react";
 import { useId, useRef, useState } from "react";
@@ -18,15 +19,20 @@ export function ImportModelDialog({
   close,
   upload,
   intoScene = false,
+  hideFilename = false,
+  initialKind = "single",
 }: {
   close: () => void;
   upload: (file: File, name: string, kind: ImportKind) => Promise<void>;
   intoScene?: boolean;
+  hideFilename?: boolean;
+  initialKind?: ImportKind;
 }) {
   const [file, selectFile] = useState<File>();
   const [name, setName] = useState("");
-  const [kind, setKind] = useState<ImportKind>("single");
+  const [kind, setKind] = useState<ImportKind>(initialKind);
   const [error, setError] = useState("");
+  const [warning, setWarning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
   const locked = useRef(false);
@@ -46,6 +52,7 @@ export function ImportModelDialog({
         : modelFileIssue(next);
     if (fileField.current) fileField.current.value = "";
     selectFile(issue ? undefined : next);
+    setWarning(false);
     setError(issue ? t(issue) : "");
     if (!issue) nameField.current?.focus();
   }
@@ -66,11 +73,15 @@ export function ImportModelDialog({
           if (locked.current || !file || !normalized) return;
           locked.current = true;
           setBusy(true);
+          setWarning(false);
           setError("");
           try {
             await upload(file, normalized, kind);
             close();
           } catch (err) {
+            setWarning(
+              err instanceof QueueRequestError && err.severity === "warning",
+            );
             setError(
               err instanceof Error ? err.message : t("匯入失敗，請重試。"),
             );
@@ -102,8 +113,12 @@ export function ImportModelDialog({
             )}
           </span>
           <div className="model-import-zone-copy">
-            <strong title={file?.name}>
-              {file?.name ?? t("拖入一個模型檔案")}
+            <strong title={hideFilename ? undefined : file?.name}>
+              {file
+                ? hideFilename
+                  ? t("模型檔案")
+                  : file.name
+                : t("拖入一個模型檔案")}
             </strong>
             <small id={formatTip}>{t(MODEL_FILE_FORMATS)}</small>
           </div>
@@ -173,7 +188,11 @@ export function ImportModelDialog({
           </p>
         </details>
         {error && (
-          <p className="model-import-error" role="alert">
+          <p
+            className="model-import-error"
+            role={warning ? "status" : "alert"}
+            data-severity={warning ? "warning" : "error"}
+          >
             {error}
           </p>
         )}
