@@ -78,3 +78,20 @@
   object-fit: contain;
   object-position: center;
 }
+/* StudioFrameVisual can provide composite, outline, object and background
+   PNGs for a selected object. Stack all of them on the same viewport. */
+.stage-assembly-canvas .studio-frame-visual img {
+  position: absolute;
+  inset: 0;
+}
+.stage-assembly-canvas .studio-frame-visual img[hidden] {
+  display: none;
+}
+.stage-assembly-canvas [data-frame-bitmap="outline"] {
+  z-index: 1;
+}
+.stage-assembly-canvas .stage-assembly-hit,
+.stage-assembly-canvas .stage-assembly-line,
+.stage-assembly-canvas output {
+  z-index: 2;
+}

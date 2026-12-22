@@ -111,6 +111,9 @@ try {
         return ok({
           frameSeq: body.frameSeq,
           image: renderedFrame,
+          ...(body.selected
+            ? { background: renderedFrame, layer: renderedFrame }
+            : {}),
           span: body.span ?? 1000,
           center: [10, 20, 30],
           azimuth: 45,
@@ -449,7 +452,23 @@ try {
     .getByRole("button", { name: "ASSEMBLY-Fab Unit", exact: true })
     .click();
   const surface = page.locator(".stage-assembly-canvas");
-  await surface.locator("img").waitFor();
+  const composite = surface.locator('[data-frame-bitmap="composite"]');
+  await composite.waitFor();
+  await surface.locator('[data-frame-bitmap="outline"]').waitFor();
+  assert.equal(
+    await surface.locator('[data-frame-bitmap="background"]').isVisible(),
+    false,
+  );
+  assert.equal(
+    await surface.locator('[data-frame-bitmap="object"]').isVisible(),
+    false,
+  );
+  assert.deepEqual(await composite.boundingBox(), await surface.boundingBox());
+  assert.deepEqual(
+    await surface.locator('[data-frame-bitmap="outline"]').boundingBox(),
+    await composite.boundingBox(),
+  );
+
   await page.waitForFunction(
     () =>
       document
@@ -469,7 +488,7 @@ try {
   assert.equal(zoomBody.azimuth, 45);
   assert.equal(zoomBody.elevation, 25);
   assert.equal(await surface.getAttribute("data-frame"), shownBeforeZoom);
-  assert(await surface.locator("img").isVisible());
+  assert(await composite.isVisible());
   releaseZoom();
   await page.waitForFunction(
     (seq) =>
