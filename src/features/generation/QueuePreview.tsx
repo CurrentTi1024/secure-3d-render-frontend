@@ -150,6 +150,14 @@ export function QueuePreview({
         </p>
       )}
       <QueueIssue issue={summary?.issue} />
+      {teamId === undefined && (
+        <QueueTextSubmit
+          onSubmitted={(id) => {
+            choose(id);
+            refreshData((value) => value + 1);
+          }}
+        />
+      )}
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -285,20 +293,27 @@ function QueueReview({
     Number.isSafeInteger(job.attemptNo);
   const markReady = useCallback(() => setReady(true), []);
   useEffect(() => () => active.current?.abort(), []);
-  async function decide(action: "save" | "discard") {
-    if (!showActions || !ready || active.current) return;
+  const canRetry =
+    teamId === undefined &&
+    ["failed", "canceled", "delivery_failed"].includes(job.phase) &&
+    Number.isSafeInteger(job.attemptNo);
+  async function decide(action: "save" | "discard" | "retry") {
+    if (
+      active.current ||
+      (action === "retry" ? !canRetry : !showActions || !ready)
+    )
+      return;
     if (action === "discard" && !window.confirm(t("廢棄結果") + "？")) return;
     const controller = new AbortController();
     active.current = controller;
     setBusy(true);
     setIssue(undefined);
     try {
-      await queueClient(teamId).decide(
-        job.id,
-        job.attemptNo,
-        action,
-        controller.signal,
-      );
+      const client = queueClient(teamId);
+      if (action === "retry")
+        await client.retry(job.id, job.attemptNo, controller.signal);
+      else
+        await client.decide(job.id, job.attemptNo, action, controller.signal);
       if (!controller.signal.aborted) onDecided();
     } catch (error) {
       if (!controller.signal.aborted)
@@ -347,7 +362,100 @@ function QueueReview({
           </button>
         </div>
       )}
+      {canRetry && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void decide("retry")}
+        >
+          {t("重新提交")}
+        </button>
+      )}
       <QueueIssue issue={issue} />
     </section>
+  );
+}
+
+function QueueTextSubmit({
+  onSubmitted,
+}: {
+  onSubmitted: (id: string) => void;
+}) {
+  const [name, setName] = useState("");
+  const [prompt, setPrompt] = useState("");
+  const [issue, setIssue] = useState<QueueRequestError>();
+  const [busy, setBusy] = useState(false);
+  const active = useRef<AbortController>();
+  const request = useRef<{ input: string; id: string }>();
+  useEffect(() => () => active.current?.abort(), []);
+  async function submit() {
+    const input = JSON.stringify([name.trim(), prompt.trim()]);
+    if (active.current || !name.trim() || !prompt.trim()) return;
+    // An uncertain response must retry the same submission ID for identical input.
+    if (request.current?.input !== input)
+      request.current = { input, id: crypto.randomUUID() };
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy(true);
+    setIssue(undefined);
+    try {
+      const result = await queueClient().submitText(
+        request.current.id,
+        name.trim(),
+        prompt.trim(),
+        controller.signal,
+      );
+      if (!controller.signal.aborted) {
+        request.current = undefined;
+        setName("");
+        setPrompt("");
+        onSubmitted(result.jobId);
+      }
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setIssue(
+          error instanceof QueueRequestError
+            ? error
+            : new QueueRequestError("Request failed.", "error"),
+        );
+    } finally {
+      if (!controller.signal.aborted) {
+        active.current = undefined;
+        setBusy(false);
+      }
+    }
+  }
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <label>
+        {t("模型名稱")} <span aria-hidden="true">SINGLE-</span>
+        <input
+          value={name}
+          required
+          maxLength={120}
+          disabled={busy}
+          onChange={(event) => setName(event.target.value)}
+        />
+      </label>
+      <label>
+        {t("描述")}{" "}
+        <textarea
+          value={prompt}
+          required
+          maxLength={16000}
+          disabled={busy}
+          onChange={(event) => setPrompt(event.target.value)}
+        />
+      </label>
+      <button type="submit" disabled={busy || !name.trim() || !prompt.trim()}>
+        {t("提交文字生成")}
+      </button>
+      <QueueIssue issue={issue} />
+    </form>
   );
 }

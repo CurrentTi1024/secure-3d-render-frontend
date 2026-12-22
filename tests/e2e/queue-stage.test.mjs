@@ -53,6 +53,17 @@ try {
         return ok(null, 40, "Not available for this team.");
       return ok({ items: [subject], nextCursor: null });
     }
+    assert.equal(request.headers()["x-workshop"], "1");
+    if (endpoint === "submit") {
+      if (queueCalls.filter((call) => call.endpoint === "submit").length === 1)
+        return route.fulfill({ status: 503 });
+      return ok({ jobId: "job-1" });
+    }
+    if (endpoint === "retry") {
+      subject.phase = "queued";
+      subject.attemptNo += 1;
+      return ok({ jobId: subject.id, attemptNo: subject.attemptNo });
+    }
     if (endpoint === "preview")
       return route.fulfill({ contentType: "image/png", body: png });
     if (endpoint === "decision") {
@@ -140,6 +151,28 @@ try {
     queueCalls.filter((call) => call.endpoint === "decision").at(-1)?.body,
     { jobId: "job-1", expectedAttempt: 1, action: "discard" },
   );
+  subject.phase = "failed";
+  subject.assetState = null;
+  subject.assetId = null;
+  await page.goto(origin + "tasks");
+  await page.getByLabel("模型名稱").fill("EFEM");
+  await page.getByLabel("描述").fill("Make a fab equipment cell");
+  await page.getByRole("button", { name: "提交文字生成" }).click();
+  await page
+    .getByText("Request failed with status code 503", { exact: true })
+    .waitFor();
+  await page.getByRole("button", { name: "提交文字生成" }).click();
+  await page.getByRole("button", { name: "重新提交", exact: true }).click();
+  await page.getByText("SINGLE-EFEM: 排隊中", { exact: true }).waitFor();
+  const submits = queueCalls.filter((call) => call.endpoint === "submit");
+  assert.equal(submits.length, 2);
+  assert.deepEqual(submits[0].body, submits[1].body);
+  assert.equal(submits[0].body.modelName, "EFEM");
+  assert.equal(submits[0].body.sourceType, "text");
+  assert.deepEqual(queueCalls.find((call) => call.endpoint === "retry").body, {
+    jobId: "job-1",
+    expectedAttempt: 1,
+  });
   listError = 200;
   await page.goto(origin + "tasks");
   await page

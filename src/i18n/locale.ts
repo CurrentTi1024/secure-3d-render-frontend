@@ -1,3 +1,4 @@
+import { generationQueueMessages } from "./generation-queue";
 import { editorToolMessages } from "./editor-tools";
 import { importMessages } from "./imports";
 import { archiveImportMessages } from "./archive-imports";
@@ -132,9 +133,11 @@ export function t(key: string, values: readonly unknown[] = []): string {
             ? more[key]
             : full && Object.hasOwn(full, key)
               ? full[key]
-              : Object.hasOwn(english, key)
-                ? english[key]
-                : key;
+              : Object.hasOwn(generationQueueMessages[locale], key)
+                ? (generationQueueMessages[locale] as Dictionary)[key]
+                : Object.hasOwn(english, key)
+                  ? english[key]
+                  : key;
   return translated.replace(/\{(\d+)\}/g, (token, pos: string) =>
     Number(pos) < values.length ? String(values[Number(pos)]) : token,
   );

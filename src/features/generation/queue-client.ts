@@ -45,6 +45,7 @@ export class QueueRequestError extends Error {
 }
 export const queueHttp = axios.create({
   baseURL: "/api/generation/v1/",
+  headers: { "X-Workshop": "1" },
   timeout: 15000,
   validateStatus: (status) => status === 200,
 });
@@ -75,7 +76,7 @@ queueHttp.interceptors.response.use(
 
 export function queueClient(teamId?: string) {
   async function post<R>(
-    route: "list" | "status" | "summary" | "decision",
+    route: "list" | "status" | "summary" | "decision" | "submit" | "retry",
     body: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<R> {
@@ -92,6 +93,23 @@ export function queueClient(teamId?: string) {
       post<QueueJob>("status", { jobId }, signal),
     summary: (signal?: AbortSignal) =>
       post<QueueSummary>("summary", {}, signal),
+    submitText: (
+      clientRequestId: string,
+      modelName: string,
+      prompt: string,
+      signal: AbortSignal,
+    ) =>
+      post<{ jobId: string }>(
+        "submit",
+        { clientRequestId, sourceType: "text", modelName, prompt },
+        signal,
+      ),
+    retry: (jobId: string, expectedAttempt: number, signal: AbortSignal) =>
+      post<{ jobId: string; attemptNo: number }>(
+        "retry",
+        { jobId, expectedAttempt },
+        signal,
+      ),
     decide: (
       jobId: string,
       expectedAttempt: number,
