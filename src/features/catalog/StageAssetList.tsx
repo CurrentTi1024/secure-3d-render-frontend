@@ -20,13 +20,22 @@ export function StageAssetList({
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
   const [cursors, setCursors] = useState<(Cursor | undefined)[]>([undefined]);
-  const [data, setData] = useState<AssetPage>();
+  const [result, setResult] = useState<{ key: string; data: AssetPage }>();
   const [issue, setIssue] = useState<QueueRequestError>();
   const [loading, setLoading] = useState(true);
   const [refresh, reload] = useState(0);
   const [busy, setBusy] = useState(false);
   const writing = useRef<AbortController>();
   const cursor = cursors.at(-1);
+  // Never show or act on rows from the previous filter/scope while a new read is pending or failed.
+  const readKey = JSON.stringify([
+    kind,
+    teamId ?? null,
+    cursor ?? null,
+    query,
+    refresh,
+  ]);
+  const data = result?.key === readKey ? result.data : undefined;
   useEffect(() => {
     const controller = new AbortController();
     setIssue(undefined);
@@ -41,7 +50,7 @@ export function StageAssetList({
         },
       )
       .then(({ data }) => {
-        if (!controller.signal.aborted) setData(data);
+        if (!controller.signal.aborted) setResult({ key: readKey, data });
       })
       .catch((error) => {
         if (!controller.signal.aborted)
@@ -55,13 +64,14 @@ export function StageAssetList({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [kind, teamId, cursor, query, refresh]);
+  }, [kind, teamId, cursor, query, readKey]);
   useEffect(() => () => writing.current?.abort(), []);
   async function remove(asset: Asset) {
     if (
       teamId !== undefined ||
       writing.current ||
       loading ||
+      !data?.items.some((row) => row.id === asset.id) ||
       !window.confirm(t("刪除模型") + "？\n" + asset.modelName)
     )
       return;
@@ -76,7 +86,7 @@ export function StageAssetList({
         { signal: controller.signal },
       );
       if (!controller.signal.aborted) {
-        setData(undefined);
+        setResult(undefined);
         setCursors([undefined]);
         reload((value) => value + 1);
       }

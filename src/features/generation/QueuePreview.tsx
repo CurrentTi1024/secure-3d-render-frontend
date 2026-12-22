@@ -257,7 +257,7 @@ export function QueuePreview({
         </button>
       )}
       <QueueIssue issue={detail?.issue} />
-      {detail?.data && (
+      {detail?.data && !detail.issue && (
         <QueueReview
           key={JSON.stringify([
             detail.data.id,

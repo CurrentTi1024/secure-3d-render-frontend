@@ -43,7 +43,8 @@ try {
       assert.equal(request.method(), "POST");
       assert.equal(request.headers()["x-workshop"], "1");
       if (endpoint === "list") {
-        const { kind } = request.postDataJSON();
+        const { kind, search } = request.postDataJSON();
+        if (search === "error") return route.fulfill({ status: 500 });
         const team = url.searchParams.get("teamId");
         if (kind === "assembly")
           return ok({
@@ -229,6 +230,15 @@ try {
     await page.getByText("SINGLE-Other Team", { exact: true }).count(),
     0,
   );
+  await page.getByLabel("搜尋").fill("error");
+  await page.getByRole("button", { name: "搜尋", exact: true }).click();
+  await page
+    .getByText("Request failed with status code 500", { exact: true })
+    .waitFor();
+  assert.equal(await page.getByRole("button", { name: /刪除模型/ }).count(), 0);
+  assert.equal(await page.getByText("SINGLE-Cell", { exact: true }).count(), 0);
+  await page.getByLabel("搜尋").clear();
+  await page.getByRole("button", { name: "搜尋", exact: true }).click();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "刪除模型: SINGLE-Cell" }).click();
   await page.getByText("暫無已儲存模型", { exact: true }).waitFor();
