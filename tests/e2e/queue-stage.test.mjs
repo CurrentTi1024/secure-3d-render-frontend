@@ -20,6 +20,8 @@ try {
     "base64",
   );
   let listError;
+  let removed = false;
+  let assetDeleteCount = 0;
   const subject = {
     id: "job-1",
     modelName: "SINGLE-EFEM",
@@ -37,6 +39,31 @@ try {
     if (url.pathname === "/api/catalog")
       return ok({ items: [], total: 0, revision: 0 });
     const endpoint = url.pathname.split("/").at(-1);
+    if (url.pathname.startsWith("/api/assets/")) {
+      assert.equal(request.method(), "POST");
+      assert.equal(request.headers()["x-workshop"], "1");
+      if (endpoint === "list") {
+        const { kind } = request.postDataJSON();
+        const team = url.searchParams.get("teamId");
+        if (kind === "assembly")
+          return ok({
+            items: [
+              { id: "assembly", modelName: "ASSEMBLY-Cell", format: "json" },
+            ],
+            nextCursor: null,
+          });
+        const model = team
+          ? { id: "other", modelName: "SINGLE-Other Team", format: "glb" }
+          : { id: "local", modelName: "SINGLE-Cell", format: "glb" };
+        return ok({ items: team || !removed ? [model] : [], nextCursor: null });
+      }
+      assert.equal(endpoint, "delete");
+      assert.equal(url.searchParams.has("teamId"), false);
+      assert.deepEqual(request.postDataJSON(), { assetId: "local" });
+      removed = true;
+      assetDeleteCount++;
+      return ok({ assetId: "local", deleted: true });
+    }
     queueCalls.push({
       endpoint,
       method: request.method(),
@@ -193,7 +220,22 @@ try {
       .getByText("Backend detail must not replace HTTP error", { exact: true })
       .count()),
   );
-  console.log("Queue stage browser contract passed");
+  await page.goto(origin + "models?teamId=team-b");
+  await page.getByText("SINGLE-Other Team", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: /刪除模型/ }).count(), 0);
+  await page.goto(origin + "models");
+  await page.getByText("SINGLE-Cell", { exact: true }).waitFor();
+  assert.equal(
+    await page.getByText("SINGLE-Other Team", { exact: true }).count(),
+    0,
+  );
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "刪除模型: SINGLE-Cell" }).click();
+  await page.getByText("暫無已儲存模型", { exact: true }).waitFor();
+  assert.equal(assetDeleteCount, 1);
+  await page.getByRole("link", { name: "組裝模型" }).click();
+  await page.getByText("ASSEMBLY-Cell", { exact: true }).waitFor();
+  console.log("Queue and saved asset stage browser contract passed");
 } finally {
   await browser.close();
   await server.close();

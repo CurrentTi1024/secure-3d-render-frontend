@@ -1,4 +1,6 @@
 import axios from "axios";
+import { QueueRequestError, stageHttp } from "../../shared/stage-http";
+export { QueueRequestError } from "../../shared/stage-http";
 
 export const queuePhases = [
   "queued",
@@ -34,46 +36,7 @@ export type QueueFilter = {
   cursor?: QueueCursor;
 };
 
-export class QueueRequestError extends Error {
-  constructor(
-    message: string,
-    readonly severity: "error" | "warning",
-  ) {
-    super(message);
-    this.name = "QueueRequestError";
-  }
-}
-export const queueHttp = axios.create({
-  baseURL: "/api/generation/v1/",
-  headers: { "X-Workshop": "1" },
-  timeout: 15000,
-  validateStatus: (status) => status === 200,
-});
-queueHttp.interceptors.response.use(
-  (response) => {
-    const envelope = response.data;
-    if (
-      !envelope ||
-      typeof envelope !== "object" ||
-      !Number.isSafeInteger(envelope.code) ||
-      typeof envelope.message !== "string" ||
-      !Object.hasOwn(envelope, "data")
-    ) {
-      throw new QueueRequestError("Invalid API response.", "error");
-    }
-    if (envelope.code !== 0)
-      throw new QueueRequestError(envelope.message, "warning");
-    return { ...response, data: envelope.data };
-  },
-  (cause: unknown) => {
-    if (axios.isCancel(cause)) throw cause;
-    throw new QueueRequestError(
-      cause instanceof Error ? cause.message : "Request failed.",
-      "error",
-    );
-  },
-);
-
+const queueHttp = stageHttp("generation");
 export function queueClient(teamId?: string) {
   async function post<R>(
     route: "list" | "status" | "summary" | "decision" | "submit" | "retry",

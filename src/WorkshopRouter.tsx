@@ -5,6 +5,7 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
+import { StageAssetList } from "./features/catalog/StageAssetList";
 import { QueuePreview } from "./features/generation/QueuePreview";
 import { Workshop } from "./Workshop";
 import { LegacyEditor } from "./legacy/LegacyEditor";
@@ -108,31 +109,55 @@ export function WorkshopRouter() {
   if (current.kind === "registration")
     return <RegistrationPreview request={request} query={query} />;
   if (current.kind === "not-found") return <RouteError notFound />;
+  const stageAssets =
+    current.kind === "page" &&
+    (current.tab === "single" || current.tab === "assembly")
+      ? current.tab
+      : undefined;
   if (
     queueStage &&
-    (current.kind === "task" ||
+    (stageAssets ||
+      current.kind === "task" ||
       (current.kind === "page" && current.tab === "tasks"))
   ) {
-    const home = new URLSearchParams();
+    const scope = new URLSearchParams();
     const lang = query.get("lang");
-    if (lang) home.set("lang", lang);
-    if (teamId !== undefined) home.set("teamId", teamId);
+    if (lang) scope.set("lang", lang);
+    if (teamId !== undefined) scope.set("teamId", teamId);
+    function stageLink(path: string) {
+      return workshopPath(path) + (scope.size ? "?" + scope : "");
+    }
     return (
       <main className="registration-preview">
-        <a href={workshopPath("/") + (home.size ? "?" + home : "")}>
-          {t("返回工作臺")}
-        </a>
-        <QueuePreview
-          key={JSON.stringify([
-            teamId,
-            current.kind === "task" ? current.id : null,
-          ])}
-          teamId={teamId}
-          initialJobId={current.kind === "task" ? current.id : undefined}
-        />
+        <nav aria-label={t("工作臺")}>
+          <a href={stageLink("/")}>{t("返回工作臺")}</a>
+          {" · "}
+          <a href={stageLink("/tasks")}>{t("任務中心")}</a>
+          {" · "}
+          <a href={stageLink("/models")}>{t("我的模型")}</a>
+          {" · "}
+          <a href={stageLink("/models/assemblies")}>{t("組裝模型")}</a>
+        </nav>
+        {stageAssets ? (
+          <StageAssetList
+            key={JSON.stringify([teamId, stageAssets])}
+            kind={stageAssets}
+            teamId={teamId}
+          />
+        ) : (
+          <QueuePreview
+            key={JSON.stringify([
+              teamId,
+              current.kind === "task" ? current.id : null,
+            ])}
+            teamId={teamId}
+            initialJobId={current.kind === "task" ? current.id : undefined}
+          />
+        )}
       </main>
     );
   }
+
   return (
     <Workshop
       queueStage={queueStage}
