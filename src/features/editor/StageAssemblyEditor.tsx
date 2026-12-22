@@ -1,3 +1,4 @@
+import { isDrag, rotatePart, translate } from "./handles";
 import { JointControl } from "./JointControl";
 import type { Control } from "../../shared/types";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -45,6 +46,11 @@ type Frame = {
   center?: Vec;
   azimuth?: number;
   elevation?: number;
+  right?: Vec;
+  up?: Vec;
+  localRight?: Vec;
+  localUp?: Vec;
+  selected?: string;
 };
 type StageView = "iso" | OrthoView;
 type Manifest = { schemaVersion: number; instances: Instance[] };
@@ -59,11 +65,7 @@ type PickResult = {
   frameSeq: number;
   hit: null | { instanceId: string; linkId: string | null };
 };
-function imagePoint(
-  surface: HTMLDivElement,
-  x: number,
-  y: number,
-): Point | undefined {
+function visibleImage(surface: HTMLDivElement) {
   const image = surface.querySelector<HTMLImageElement>(
     '[data-frame-bitmap="composite"]',
   );
@@ -76,11 +78,52 @@ function imagePoint(
   if (!scale) return;
   const width = image.naturalWidth * scale,
     height = image.naturalHeight * scale;
-  const px = (x - box.left - (box.width - width) / 2) / width,
-    py = (y - box.top - (box.height - height) / 2) / height;
+  return {
+    width,
+    height,
+    left: box.left + (box.width - width) / 2,
+    top: box.top + (box.height - height) / 2,
+  };
+}
+function imagePoint(
+  surface: HTMLDivElement,
+  x: number,
+  y: number,
+): Point | undefined {
+  const rect = visibleImage(surface);
+  if (!rect) return;
+  const px = (x - rect.left) / rect.width,
+    py = (y - rect.top) / rect.height;
   if (px < 0 || py < 0 || px > 1 || py > 1) return;
   return [px, py];
 }
+function unitAxis(value: unknown): value is Vec {
+  return (
+    Array.isArray(value) &&
+    value.length === 3 &&
+    value.every((n) => typeof n === "number" && Number.isFinite(n)) &&
+    Math.abs(Math.hypot(...value) - 1) < 0.01
+  );
+}
+function dragBasis(frame: DisplayFrame, row: Instance) {
+  const right = row.parentId === null ? frame.right : frame.localRight;
+  const up = row.parentId === null ? frame.up : frame.localUp;
+  if (
+    !right ||
+    !up ||
+    Math.abs(right.reduce((total, n, i) => total + n * up[i], 0)) > 0.01
+  )
+    return;
+  return { right, up };
+}
+type Drag = {
+  pointerId: number;
+  point: Point;
+  target: string;
+  frameSeq: number;
+  height: number;
+  mode: "move" | "rotate";
+};
 const api = stageHttp("assemblies");
 const assets = stageHttp("assets");
 const library = stageHttp("robot-library");
@@ -144,6 +187,8 @@ export function StageAssemblyEditor({
   const canvas = useRef<HTMLDivElement>(null);
   const pickRequest = useRef<AbortController>();
   const pointerStart = useRef<Point>();
+  const drag = useRef<Drag>();
+  const cancelClick = useRef(false);
   const [points, setPoints] = useState<Point[]>([]);
   const [measure, setMeasure] = useState(false);
   const [distance, setDistance] = useState<number>();
@@ -254,6 +299,11 @@ export function StageAssemblyEditor({
             manifest,
             view,
             image: data.image,
+            selected: data.selected,
+            right: unitAxis(data.right) ? data.right : undefined,
+            up: unitAxis(data.up) ? data.up : undefined,
+            localRight: unitAxis(data.localRight) ? data.localRight : undefined,
+            localUp: unitAxis(data.localUp) ? data.localUp : undefined,
             camera: cameraReceipt(data),
           };
           if (validImage(data.layer) && validImage(data.background)) {
@@ -295,6 +345,7 @@ export function StageAssemblyEditor({
     let steps = 0;
     function zoom(event: WheelEvent) {
       if (
+        drag.current ||
         event.ctrlKey ||
         event.metaKey ||
         event.shiftKey ||
@@ -330,6 +381,85 @@ export function StageAssemblyEditor({
     setPoints((previous) => (previous.length ? [] : previous));
     setDistance(undefined);
     setIssue(undefined);
+  }
+  function startPointer(event: React.PointerEvent<HTMLDivElement>) {
+    const selectedRow = rows.find((row) => row.id === selected);
+    cancelClick.current = false;
+    pointerStart.current =
+      event.button === 0 ? [event.clientX, event.clientY] : undefined;
+    if (
+      ![0, 2].includes(event.button) ||
+      measure ||
+      waiting ||
+      saving ||
+      drag.current ||
+      !current?.camera ||
+      current.manifest !== manifest ||
+      current.view !== view ||
+      current.frameSeq !== sequence.current ||
+      current.selected !== selected ||
+      !selectedRow ||
+      !dragBasis(current, selectedRow) ||
+      !imagePoint(event.currentTarget, event.clientX, event.clientY)
+    )
+      return;
+    const viewport = visibleImage(event.currentTarget);
+    if (!viewport) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = {
+      pointerId: event.pointerId,
+      point: [event.clientX, event.clientY],
+      target: selected,
+      frameSeq: current.frameSeq,
+      height: viewport.height,
+      mode: event.button === 2 || event.shiftKey ? "move" : "rotate",
+    };
+  }
+  function endPointer(event: React.PointerEvent<HTMLDivElement>) {
+    const start = drag.current;
+    if (!start || start.pointerId !== event.pointerId) return;
+    drag.current = undefined;
+    if (event.currentTarget.hasPointerCapture(event.pointerId))
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    const [dx, dy] = [
+      event.clientX - start.point[0],
+      event.clientY - start.point[1],
+    ];
+    if (!isDrag(dx, dy)) return;
+    cancelClick.current = true;
+    if (
+      measure ||
+      waiting ||
+      saving ||
+      !current?.camera ||
+      current.frameSeq !== start.frameSeq ||
+      current.frameSeq !== sequence.current ||
+      current.manifest !== manifest ||
+      current.view !== view ||
+      selected !== start.target
+    )
+      return;
+    const selectedRow = rows.find((row) => row.id === start.target);
+    const basis = selectedRow && dragBasis(current, selectedRow);
+    if (!basis || current.selected !== start.target) return;
+    const { right, up } = basis;
+    const span = current.camera.span;
+    updatePose((row) => {
+      if (start.mode === "rotate")
+        return {
+          ...row,
+          rotationDeg: rotatePart(row.rotationDeg, right, up, dx, dy) as Vec,
+        };
+      const delta = right.map(
+        (axis, i) => ((axis * dx - up[i] * dy) * span) / start.height,
+      );
+      const value = translate(row.positionMm, delta, "move");
+      if (
+        value.some((axis) => !Number.isFinite(axis) || Math.abs(axis) > 100000)
+      )
+        return row;
+      return { ...row, positionMm: value as Vec };
+    });
   }
   async function pick(point: Point) {
     if (
@@ -593,15 +723,20 @@ export function StageAssemblyEditor({
             aria-busy={waiting}
             data-frame={current?.frameSeq}
             style={current?.ratio ? { aspectRatio: current.ratio } : undefined}
-            onPointerDown={(event) => {
-              pointerStart.current =
-                event.button === 0 ? [event.clientX, event.clientY] : undefined;
-            }}
+            onContextMenu={(event) => event.preventDefault()}
+            onPointerDown={startPointer}
+            onPointerUp={endPointer}
             onPointerCancel={() => {
+              drag.current = undefined;
               pointerStart.current = undefined;
+              cancelClick.current = true;
+            }}
+            onLostPointerCapture={() => {
+              drag.current = undefined;
             }}
             onClick={(event) => {
               if (
+                cancelClick.current ||
                 measure ||
                 event.detail === 0 ||
                 event.shiftKey ||

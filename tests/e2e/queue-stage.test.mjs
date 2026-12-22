@@ -1,3 +1,4 @@
+import { rotatePart } from "../../src/features/editor/handles.ts";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
@@ -33,6 +34,12 @@ try {
   });
   const renderedFrame =
     "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGNQuBBwQSEAAAkXAoHFHYtXAAAAAElFTkSuQmCC";
+  let releaseDrag;
+  const holdDrag = new Promise((resolve) => {
+    releaseDrag = resolve;
+  });
+  let dragBlocked = false;
+  let nativeLocalAxes = true;
   let releaseZoom;
   const holdZoom = new Promise((resolve) => {
     releaseZoom = resolve;
@@ -108,6 +115,11 @@ try {
         );
         assemblyFrames.push(body);
         if (body.span) await holdZoom;
+        if (dragBlocked) await holdDrag;
+        const attached = body.manifest.instances.find(
+          (row) => row.id === body.selected,
+        )?.parentId;
+
         return ok({
           frameSeq: body.frameSeq,
           image: renderedFrame,
@@ -118,6 +130,12 @@ try {
           center: [10, 20, 30],
           azimuth: 45,
           elevation: 25,
+          selected: body.selected,
+          right: [1, 0, 0],
+          up: [0, 1, 0],
+          ...(attached && nativeLocalAxes
+            ? { localRight: [0, 1, 0], localUp: [0, 0, 1] }
+            : {}),
           ...(body.points.length === 2 ? { distance: 42 } : {}),
         });
       }
@@ -546,12 +564,128 @@ try {
   assert.equal(attached[1].parentId, attached[0].id);
   assert.equal(attached[1].linkId, "flange");
   await page.getByRole("button", { name: "量測", exact: true }).first().click();
+  async function gesture({
+    button = "left",
+    shift = false,
+    dx = 16,
+    dy = 0,
+  } = {}) {
+    const box = await composite.boundingBox();
+    const x = Math.round(box.x + box.width / 2),
+      y = Math.round(box.y + box.height / 2);
+    if (shift) await page.keyboard.down("Shift");
+    await page.mouse.move(x, y);
+    await page.mouse.down({ button });
+    await page.mouse.move(x + dx, y + dy, { steps: 3 });
+    await page.mouse.up({ button });
+    if (shift) await page.keyboard.up("Shift");
+  }
+  const settleCanvas = () =>
+    page.waitForFunction(
+      () =>
+        document
+          .querySelector(".stage-assembly-canvas")
+          ?.getAttribute("aria-busy") === "false",
+    );
+  await settleCanvas();
+  const height = (await composite.boundingBox()).height;
+  const waitAttached = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/assemblies/v1/frame") &&
+      request.postDataJSON().manifest.instances.at(-1).positionMm[1] > 0,
+  );
+  await gesture({ button: "right" });
+  const movedAttached = (await waitAttached).postDataJSON();
+  assert.deepEqual(movedAttached.manifest.instances[1].positionMm, [
+    0,
+    Math.round(((movedAttached.span * 16) / height) * 1000) / 1000,
+    0,
+  ]);
+  await settleCanvas();
+  nativeLocalAxes = false;
+  const reloadParent = page.waitForRequest((request) =>
+    request.url().endsWith("/assemblies/v1/frame"),
+  );
+  await page.getByLabel("切換視角").selectOption("front");
+  await reloadParent;
+  await settleCanvas();
+  const countBeforeUnsafe = assemblyFrames.length;
+  await gesture({ button: "right" });
+  await page.waitForTimeout(250);
+  assert.equal(assemblyFrames.length, countBeforeUnsafe);
+  const rootSelection = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/assemblies/v1/frame") &&
+      response.request().postDataJSON().selected === attached[0].id,
+  );
+  await page
+    .getByRole("button", { name: "1. ASSEMBLY-Fab Unit", exact: true })
+    .click();
+  await rootSelection;
+  await settleCanvas();
+  const oldFrame = await surface.getAttribute("data-frame");
+  dragBlocked = true;
+  const waitMoved = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/assemblies/v1/frame") &&
+      request.postDataJSON().manifest.instances[0].positionMm[0] > 25,
+  );
+  const rootHeight = (await composite.boundingBox()).height;
+  await gesture({ shift: true });
+  const moved = (await waitMoved).postDataJSON();
+  assert.deepEqual(moved.manifest.instances[0].positionMm, [
+    Math.round((25 + ((moved.span || 1000) * 16) / rootHeight) * 1000) / 1000,
+    0,
+    0,
+  ]);
+  assert.equal(await surface.getAttribute("data-frame"), oldFrame);
+  assert(await composite.isVisible());
+  dragBlocked = false;
+  releaseDrag();
   await page.waitForFunction(
-    () =>
+    (seq) =>
       document
         .querySelector(".stage-assembly-canvas")
-        ?.getAttribute("aria-busy") === "false",
+        ?.getAttribute("data-frame") === String(seq),
+    moved.frameSeq,
   );
+  await settleCanvas();
+  const waitRotate = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/assemblies/v1/frame") &&
+      request.postDataJSON().manifest.instances[0].rotationDeg.some(Boolean),
+  );
+  await gesture({ dx: 14, dy: 8 });
+  const rotated = (await waitRotate).postDataJSON();
+  assert.deepEqual(
+    rotated.manifest.instances[0].rotationDeg,
+    rotatePart([0, 0, 0], [1, 0, 0], [0, 1, 0], 14, 8),
+  );
+  assert.equal(pickCalls.length, 0);
+  await settleCanvas();
+  const cancelBefore = assemblyFrames.length;
+  const cancelBox = await composite.boundingBox();
+  const cx = Math.round(cancelBox.x + cancelBox.width / 2),
+    cy = Math.round(cancelBox.y + cancelBox.height / 2);
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 18, cy);
+  await surface.dispatchEvent("pointercancel", { pointerId: 1, bubbles: true });
+  await page.mouse.up();
+  await page.waitForTimeout(250);
+  assert.equal(assemblyFrames.length, cancelBefore);
+  assert.equal(pickCalls.length, 0);
+
+  const childSelection = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/assemblies/v1/frame") &&
+      response.request().postDataJSON().selected === attached[1].id,
+  );
+  await page
+    .getByRole("button", { name: "2. ASSEMBLY-Fab Unit", exact: true })
+    .click();
+  await childSelection;
+  await settleCanvas();
   await surface.evaluate((element) => {
     element.style.aspectRatio = "1";
   });
