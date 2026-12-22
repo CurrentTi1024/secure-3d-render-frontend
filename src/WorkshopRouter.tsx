@@ -271,6 +271,7 @@ export function WorkshopRouter() {
                 move({ kind: "page", tab: stageAssets }, { replace: true });
             }}
             canWrite={context?.permissions?.canEdit === true}
+            onStartAssembly={(id) => move({ kind: "editor", mode: "new", id })}
             onEdit={(id, kind) =>
               move({
                 kind: "editor",
@@ -291,6 +292,9 @@ export function WorkshopRouter() {
             canWrite={context?.permissions?.canEdit === true}
             onOpenJob={(id) => move({ kind: "task", id })}
             onCloseJob={() => move({ kind: "page", tab: "tasks" })}
+            onCalibrate={(id) =>
+              move({ kind: "editor", mode: "model", id }, { saved: true })
+            }
           />
         )}
       </WorkshopStageShell>

@@ -1,4 +1,28 @@
-import { X } from "lucide-react";
+import {
+  X,
+  ArrowLeft,
+  PanelLeft,
+  PanelRight,
+  Ruler,
+  MousePointer2,
+  Upload,
+  Eye,
+  Search,
+  Boxes,
+} from "lucide-react";
+import { LengthUnitSelect } from "./LengthUnitSelect";
+import {
+  fromMillimetres,
+  replaceDimension,
+  type LengthUnit,
+} from "./length-units";
+import { ModelNameField } from "../../shared/ModelNameField";
+import {
+  ImportModelDialog,
+  type ImportKind,
+} from "../catalog/ImportModelDialog";
+import { modelNameSuffix } from "../../shared/model-names";
+import { sha256 } from "../generation/media-v23";
 import { isDrag, rotatePart, translate } from "./handles";
 import { JointControl } from "./JointControl";
 import { AxisInputs } from "./AxisInputs";
@@ -28,6 +52,7 @@ type Source = {
 };
 type Instance = Pick<Source, "assetId" | "source"> & {
   id: string;
+  name?: string;
   positionMm: Vec;
   rotationDeg: Vec;
   scaleXYZ: Vec;
@@ -204,6 +229,14 @@ export function StageAssemblyEditor({
   const [initialName, setInitialName] = useState("");
   const [sources, setSources] = useState<Source[]>([]);
   const [sourcePreview, setSourcePreview] = useState<Source>();
+  const [leftCollapsed, setLeftCollapsed] = useState(false);
+  const [rightCollapsed, setRightCollapsed] = useState(false);
+  const [sourceSearch, setSourceSearch] = useState("");
+  const [dimensionUnit, setDimensionUnit] = useState<LengthUnit>("mm");
+  const [uniform, setUniform] = useState(true);
+  const [importOpen, setImportOpen] = useState(false);
+  const importAttempt = useRef<{ file: File; signature: string; id: string }>();
+  const importRequest = useRef<AbortController>();
   const [sourcePages, setSourcePages] = useState({
     single: 1,
     assembly: 1,
@@ -312,6 +345,13 @@ export function StageAssemblyEditor({
       id: row.id,
       assetId: row.assetId,
       assetRevision: row.assetRevision,
+      name:
+        row.name ||
+        sources.find(
+          (source) =>
+            source.assetId === row.assetId && source.source === row.source,
+        )?.name ||
+        t("模型名稱"),
       positionMm: row.positionMm,
       rotationDeg: row.rotationDeg,
       dimensionsMm: row.dimensionsMm,
@@ -383,20 +423,17 @@ export function StageAssemblyEditor({
       );
       if (!signal.aborted)
         setSourceMore((prev) => ({ ...prev, [scope]: data.total > 9 }));
-      return data.items
-        .filter((item) => scope !== "assembly" || item.source === "upload")
-        .map((item) => ({
-          assetId: item.id,
-          name: item.name,
-          revision: item.revision,
-          vendor: data.vendors?.find((v) => v.id === item.vendorId)
-            ?.displayName,
-          category: data.categories?.find((v) => v.id === item.categoryId)
-            ?.displayName,
-          source: (scope === "library"
-            ? "library"
-            : "workspace") as Source["source"],
-        }));
+      return data.items.map((item) => ({
+        assetId: item.id,
+        name: item.name,
+        revision: item.revision,
+        vendor: data.vendors?.find((v) => v.id === item.vendorId)?.displayName,
+        category: data.categories?.find((v) => v.id === item.categoryId)
+          ?.displayName,
+        source: (scope === "library"
+          ? "library"
+          : "workspace") as Source["source"],
+      }));
     };
     void Promise.allSettled([
       load("single"),
@@ -440,11 +477,20 @@ export function StageAssemblyEditor({
             data.sources.map((source) => [source.id, source]),
           );
           details.set(data.asset.id, data.asset);
-          const loaded: Instance[] = data.scene.instances.map((row) => {
-            const detail = details.get(row.assetId);
+          const loaded: Instance[] = data.scene.instances.map((row, index) => {
+            const detail =
+              data.sources[index]?.id === row.assetId &&
+              data.sources[index]?.revision === row.assetRevision
+                ? data.sources[index]
+                : (data.sources.find(
+                    (source) =>
+                      source.id === row.assetId &&
+                      source.revision === row.assetRevision,
+                  ) ?? (row.pin ? undefined : details.get(row.assetId)));
             if (!detail) throw Error("Missing source metadata.");
             return {
               ...row,
+              name: row.name || detail.name || t("模型名稱"),
               parentId: row.parentId ?? null,
               linkId: row.linkId ?? null,
               joints: row.joints ?? {},
@@ -453,30 +499,23 @@ export function StageAssemblyEditor({
             };
           });
           const profiles = Object.fromEntries(
-            loaded.map((row) => [
+            loaded.map((row, index) => [
               row.id,
-              sourceProfile(details.get(row.assetId)!, row.source),
+              sourceProfile(
+                (data.sources[index]?.id === row.assetId &&
+                data.sources[index]?.revision === row.assetRevision
+                  ? data.sources[index]
+                  : data.sources.find(
+                      (source) =>
+                        source.id === row.assetId &&
+                        source.revision === row.assetRevision,
+                    )) ?? details.get(row.assetId)!,
+                row.source,
+              ),
             ]),
           );
           setProfiles(profiles);
           setRows(loaded);
-          setSources((prev) =>
-            Array.from(
-              new Map(
-                [
-                  ...prev,
-                  ...Array.from(details.values()).map((source) => ({
-                    assetId: source.id,
-                    name: source.name,
-                    revision: source.revision,
-                    source: (source.source === "library"
-                      ? "library"
-                      : "workspace") as Source["source"],
-                  })),
-                ].map((item) => [item.source + item.assetId, item]),
-              ).values(),
-            ),
-          );
           setOpened(data.asset);
           const label =
             mode === "new"
@@ -510,6 +549,7 @@ export function StageAssemblyEditor({
       action.current?.abort();
       addRequest.current?.abort();
       pickRequest.current?.abort();
+      importRequest.current?.abort();
     },
     [],
   );
@@ -782,6 +822,77 @@ export function StageAssemblyEditor({
     setAdding(true);
     setIssue(undefined);
     try {
+      if (source.name.startsWith("ASSEMBLY-")) {
+        const opened = await postWorkshop<{
+          asset: AssetSummary;
+          scene: Manifest;
+          sources: AssetSummary[];
+        }>(
+          "editor/open",
+          { assetId: source.assetId },
+          { teamId, signal: ctrl.signal },
+        );
+        if (ctrl.signal.aborted) return;
+        if (
+          opened.asset.revision !== source.revision ||
+          rows.length + opened.scene.instances.length > 24
+        )
+          throw new QueueRequestError("Request failed.", "error");
+        const idMap = new Map(
+          opened.scene.instances.map((row) => [
+            row.id,
+            crypto.randomUUID().replaceAll("-", ""),
+          ]),
+        );
+        const added = opened.scene.instances.map((row, index) => {
+          const detail =
+            opened.sources[index]?.id === row.assetId &&
+            opened.sources[index]?.revision === row.assetRevision
+              ? opened.sources[index]
+              : opened.sources.find(
+                  (x) =>
+                    x.id === row.assetId && x.revision === row.assetRevision,
+                );
+          if (!detail || !row.pin)
+            throw new QueueRequestError("Invalid source metadata.", "error");
+          const nextId = idMap.get(row.id)!;
+          const parent = row.parentId ? idMap.get(row.parentId) : null;
+          if (row.parentId && !parent)
+            throw new QueueRequestError("Invalid source metadata.", "error");
+          const scope: Source["source"] =
+            detail.source === "library" ? "library" : "workspace";
+          return {
+            detail,
+            instance: {
+              ...row,
+              name: row.name || detail.name || t("模型名稱"),
+              id: nextId,
+              parentId: parent ?? null,
+              linkId: row.linkId ?? null,
+              source: scope,
+              scaleXYZ: unit,
+              joints: row.joints ?? {},
+            } as Instance,
+          };
+        });
+        if (!added.length)
+          throw new QueueRequestError("Invalid source metadata.", "error");
+        setProfiles((prev) => ({
+          ...prev,
+          ...Object.fromEntries(
+            added.map(({ detail, instance }) => [
+              instance.id,
+              sourceProfile(detail, instance.source),
+            ]),
+          ),
+        }));
+        setRows((prev) => [...prev, ...added.map((x) => x.instance)]);
+        select(added[0].instance.id);
+        setSourcePreview(undefined);
+        setMount("");
+        interact();
+        return;
+      }
       const detail = await postWorkshop<AssetSummary>(
         "asset/detail",
         { assetId: source.assetId, source: source.source },
@@ -802,6 +913,7 @@ export function StageAssemblyEditor({
         {
           assetId: source.assetId,
           source: source.source,
+          name: source.name,
           id,
           positionMm: zero,
           rotationDeg: zero,
@@ -823,6 +935,62 @@ export function StageAssemblyEditor({
         addRequest.current = undefined;
         setAdding(false);
       }
+    }
+  }
+  async function importIntoScene(
+    file: File,
+    displayName: string,
+    kind: ImportKind,
+  ) {
+    if (mode === "model" || rows.length >= 24 || importRequest.current)
+      throw Error(t("操作失敗，請重試。"));
+    const suffix = nameSuffix(
+      modelNameSuffix(
+        displayName,
+        kind === "assembly" ? "ASSEMBLY-" : "SINGLE-",
+      ),
+    );
+    const signature = JSON.stringify([kind, suffix]);
+    if (
+      importAttempt.current?.file !== file ||
+      importAttempt.current.signature !== signature
+    )
+      importAttempt.current = { file, signature, id: crypto.randomUUID() };
+    const controller = new AbortController();
+    importRequest.current = controller;
+    try {
+      const form = new FormData();
+      form.append("requestId", importAttempt.current.id);
+      form.append("name", suffix);
+      form.append("kind", kind);
+      form.append("mediaSha256", await sha256(file));
+      form.append("file", file);
+      const result = await postWorkshop<{
+        id: string;
+        name?: string;
+        revision: number;
+      }>("asset/import", form, {
+        teamId,
+        signal: controller.signal,
+        timeout: 240000,
+      });
+      if (controller.signal.aborted) return;
+      if (!result.id) throw Error(t("上傳響應缺少模型編號。"));
+      const source: Source = {
+        assetId: result.id,
+        source: "workspace",
+        name:
+          result.name ??
+          (kind === "assembly" ? "ASSEMBLY-" : "SINGLE-") + suffix,
+        revision: result.revision,
+      };
+      setSources((prev) => [...prev, source]);
+      importAttempt.current = undefined;
+      setImportOpen(false);
+      await add(source);
+    } finally {
+      if (importRequest.current === controller)
+        importRequest.current = undefined;
     }
   }
   function removeInstance(id: string) {
@@ -951,63 +1119,171 @@ export function StageAssemblyEditor({
   function sourceList(items: Source[]) {
     return (
       <ul className="stage-source-list">
-        {items.map((source) => (
-          <li key={source.source + source.assetId}>
-            <button
-              type="button"
-              aria-pressed={sourcePreview?.assetId === source.assetId}
-              disabled={mode === "model" || opening || saving}
-              onClick={() =>
-                setSourcePreview((previous) =>
-                  previous?.assetId === source.assetId ? undefined : source,
-                )
-              }
-            >
-              {source.name}
-            </button>
-            {sourcePreview?.assetId === source.assetId && (
-              <div className="stage-source-preview">
-                <ProtectedThumbnail
-                  assetId={source.assetId}
-                  revision={source.revision}
-                  source={source.source}
-                  teamId={teamId}
-                  name={source.name}
-                />
-                {[source.category, source.vendor].filter(Boolean).length >
-                  0 && (
-                  <small>
-                    {[source.category, source.vendor]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </small>
-                )}
-                <button
-                  type="button"
-                  disabled={rows.length >= 24 || adding || saving}
-                  onClick={() => void add(source)}
-                >
-                  {t("加入到場景")}
-                </button>
-              </div>
-            )}
-          </li>
-        ))}
+        {items
+          .filter((source) =>
+            source.name
+              .toLocaleLowerCase()
+              .includes(sourceSearch.trim().toLocaleLowerCase()),
+          )
+          .map((source) => (
+            <li key={source.source + source.assetId}>
+              <button
+                type="button"
+                aria-pressed={sourcePreview?.assetId === source.assetId}
+                disabled={mode === "model" || opening || saving}
+                onClick={() =>
+                  setSourcePreview((previous) =>
+                    previous?.assetId === source.assetId ? undefined : source,
+                  )
+                }
+              >
+                {source.name}
+              </button>
+              {sourcePreview?.assetId === source.assetId && (
+                <div className="stage-source-preview">
+                  <ProtectedThumbnail
+                    assetId={source.assetId}
+                    revision={source.revision}
+                    source={source.source}
+                    teamId={teamId}
+                    name={source.name}
+                  />
+                  {[source.category, source.vendor].filter(Boolean).length >
+                    0 && (
+                    <small>
+                      {[source.category, source.vendor]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                  )}
+                  <button
+                    type="button"
+                    disabled={rows.length >= 24 || adding || saving}
+                    onClick={() => void add(source)}
+                  >
+                    {t("加入到場景")}
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
       </ul>
     );
   }
   return (
     <section className="stage-assembly-editor" aria-label={t("3D 編輯器")}>
-      <header>
-        <h2>{t("3D 編輯器")}</h2>
-        <button type="button" onClick={back}>
-          {t("返回工作臺")}
-        </button>
+      <header className="stage-editor-header">
+        <div>
+          <button type="button" onClick={back}>
+            <ArrowLeft size={16} />
+            {t("返回工作臺")}
+          </button>
+          <h2>{t("3D 編輯器")}</h2>
+        </div>
+        <div className="stage-editor-header-drawers">
+          <button
+            type="button"
+            aria-label={t(
+              leftCollapsed ? "展開場景與模型庫" : "收起場景與模型庫",
+            )}
+            aria-expanded={!leftCollapsed}
+            onClick={() => setLeftCollapsed(!leftCollapsed)}
+          >
+            <PanelLeft size={18} />
+          </button>
+          <button
+            type="button"
+            aria-label={t(rightCollapsed ? "展開屬性欄" : "收起屬性欄")}
+            aria-expanded={!rightCollapsed}
+            onClick={() => setRightCollapsed(!rightCollapsed)}
+          >
+            <PanelRight size={18} />
+          </button>
+        </div>
       </header>
       <QueueIssue issue={issue} />
-      <div className="stage-assembly-layout">
-        <aside>
-          <h3>{t("選擇模型")}</h3>
+      <div
+        className={
+          "stage-assembly-layout" +
+          (leftCollapsed ? " left-collapsed" : "") +
+          (rightCollapsed ? " right-collapsed" : "")
+        }
+      >
+        <aside
+          className="stage-editor-drawer stage-left"
+          hidden={leftCollapsed}
+        >
+          <div className="stage-scene-heading">
+            <h3>{t("場景物件")}</h3>
+            <span>{rows.length}</span>
+          </div>
+          {!rows.length && (
+            <p className="stage-drawer-empty">{t("場景為空")}</p>
+          )}
+          <ul>
+            {rows.map((row, i) => (
+              <li className="stage-scene-instance" key={row.id}>
+                <button
+                  type="button"
+                  aria-pressed={selected === row.id}
+                  disabled={saving}
+                  onClick={() => {
+                    select(row.id);
+                    setMount(row.parentId ?? "");
+                    interact();
+                  }}
+                >
+                  {i + 1}.{" "}
+                  {row.name ||
+                    sources.find(
+                      (source) =>
+                        source.assetId === row.assetId &&
+                        source.source === row.source,
+                    )?.name}
+                </button>
+                {mode !== "model" &&
+                  selected === row.id &&
+                  !rows.some((child) => child.parentId === row.id) && (
+                    <button
+                      type="button"
+                      className="stage-instance-remove"
+                      aria-label={t("從場景移除")}
+                      title={t("從場景移除")}
+                      disabled={waiting || saving || opening || adding}
+                      onClick={() => removeInstance(row.id)}
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  )}
+              </li>
+            ))}
+          </ul>
+          <h3>
+            <Boxes size={17} />
+            {t("模型庫")}
+          </h3>
+          <div className="stage-left-tools">
+            <label>
+              <Search size={15} />
+              <input
+                type="search"
+                aria-label={t("搜尋模型名稱")}
+                placeholder={t("搜尋模型名稱")}
+                value={sourceSearch}
+                onChange={(e) => setSourceSearch(e.target.value)}
+              />
+            </label>
+            {mode !== "model" && (
+              <button
+                type="button"
+                disabled={saving || adding || rows.length >= 24}
+                onClick={() => setImportOpen(true)}
+              >
+                <Upload size={15} />
+                {t("匯入模型")}
+              </button>
+            )}
+          </div>
           <div className="generation-controls">
             {(["single", "assembly", "library"] as const)
               .filter((scope) => sourceMore[scope])
@@ -1080,48 +1356,20 @@ export function StageAssemblyEditor({
               );
             })}
           </details>
-          <ul>
-            {rows.map((row, i) => (
-              <li className="stage-scene-instance" key={row.id}>
-                <button
-                  type="button"
-                  aria-pressed={selected === row.id}
-                  disabled={saving}
-                  onClick={() => {
-                    select(row.id);
-                    setMount(row.parentId ?? "");
-                    interact();
-                  }}
-                >
-                  {i + 1}.{" "}
-                  {
-                    sources.find(
-                      (source) =>
-                        source.assetId === row.assetId &&
-                        source.source === row.source,
-                    )?.name
-                  }
-                </button>
-                {mode !== "model" &&
-                  selected === row.id &&
-                  !rows.some((child) => child.parentId === row.id) && (
-                    <button
-                      type="button"
-                      className="stage-instance-remove"
-                      aria-label={t("從場景移除")}
-                      title={t("從場景移除")}
-                      disabled={waiting || saving || opening || adding}
-                      onClick={() => removeInstance(row.id)}
-                    >
-                      <X size={14} aria-hidden="true" />
-                    </button>
-                  )}
-              </li>
-            ))}
-          </ul>
         </aside>
-        <div>
-          <div>
+        <div className="stage-view-column">
+          <div className="stage-editor-toolbar">
+            <button
+              type="button"
+              aria-label={t("選擇 / 環視")}
+              aria-pressed={!measure}
+              onClick={() => {
+                setMeasure(false);
+                interact();
+              }}
+            >
+              <MousePointer2 size={18} />
+            </button>
             <select
               aria-label={t("切換視角")}
               value={view}
@@ -1149,118 +1397,175 @@ export function StageAssemblyEditor({
                 interact();
               }}
             >
+              <Ruler size={18} />
               {t("量測")}
             </button>
           </div>
-          <div
-            ref={canvas}
-            className="stage-assembly-canvas"
-            aria-busy={waiting}
-            data-frame={current?.frameSeq}
-            style={current?.ratio ? { aspectRatio: current.ratio } : undefined}
-            onContextMenu={(event) => event.preventDefault()}
-            onPointerDown={startPointer}
-            onPointerUp={endPointer}
-            onPointerCancel={() => {
-              drag.current = undefined;
-              pointerStart.current = undefined;
-              cancelClick.current = true;
-            }}
-            onLostPointerCapture={() => {
-              drag.current = undefined;
-            }}
-            onClick={(event) => {
-              if (
-                cancelClick.current ||
-                measure ||
-                event.detail === 0 ||
-                event.shiftKey ||
-                event.altKey ||
-                event.metaKey ||
-                event.ctrlKey
-              )
-                return;
-              const start = pointerStart.current;
-              pointerStart.current = undefined;
-              if (
-                !start ||
-                Math.hypot(event.clientX - start[0], event.clientY - start[1]) >
-                  5
-              )
-                return;
-              const point = imagePoint(
-                event.currentTarget,
-                event.clientX,
-                event.clientY,
-              );
-              if (point) void pick(point);
-            }}
-          >
-            {current && (
-              <StudioFrameVisual frame={current} highlight={!!current.layer} />
-            )}
-            {waiting && (
-              <small role="status" className="stage-render-wait">
-                <span aria-hidden="true" />
-                {t("載入中…")}
-              </small>
-            )}
-            {current?.approximate && (
-              <small className="stage-approximate" role="status">
-                {t("已簡化互動顯示（原始模型未變更）")}
-                <span>{t("簡化顯示時無法精確量測，請減少場景中的模型。")}</span>
-              </small>
-            )}
-            {current && measure && !current.approximate && (
-              <button
-                type="button"
-                className="stage-assembly-hit"
-                aria-label={t("量測")}
-                onClick={(event) => {
-                  if (waiting && points.length === 0) return;
-                  const surface = canvas.current;
-                  const point =
-                    surface &&
-                    imagePoint(surface, event.clientX, event.clientY);
-                  if (!point) return;
-                  setPoints((current) =>
-                    current.length >= 2 ? [point] : [...current, point],
-                  );
-                }}
-              />
-            )}
-            {points.length === 2 && (
-              <svg
-                className="stage-assembly-line"
-                aria-hidden="true"
-                viewBox="0 0 100 100"
-                preserveAspectRatio="none"
-              >
-                <line
-                  x1={points[0][0] * 100}
-                  y1={points[0][1] * 100}
-                  x2={points[1][0] * 100}
-                  y2={points[1][1] * 100}
+          <div className="stage-view-surface">
+            <div
+              ref={canvas}
+              className="stage-assembly-canvas"
+              aria-busy={waiting}
+              data-frame={current?.frameSeq}
+              style={
+                current?.ratio ? { aspectRatio: current.ratio } : undefined
+              }
+              onContextMenu={(event) => event.preventDefault()}
+              onPointerDown={startPointer}
+              onPointerUp={endPointer}
+              onPointerCancel={() => {
+                drag.current = undefined;
+                pointerStart.current = undefined;
+                cancelClick.current = true;
+              }}
+              onLostPointerCapture={() => {
+                drag.current = undefined;
+              }}
+              onClick={(event) => {
+                if (
+                  cancelClick.current ||
+                  measure ||
+                  event.detail === 0 ||
+                  event.shiftKey ||
+                  event.altKey ||
+                  event.metaKey ||
+                  event.ctrlKey
+                )
+                  return;
+                const start = pointerStart.current;
+                pointerStart.current = undefined;
+                if (
+                  !start ||
+                  Math.hypot(
+                    event.clientX - start[0],
+                    event.clientY - start[1],
+                  ) > 5
+                )
+                  return;
+                const point = imagePoint(
+                  event.currentTarget,
+                  event.clientX,
+                  event.clientY,
+                );
+                if (point) void pick(point);
+              }}
+            >
+              {!rows.length && !opening && (
+                <div className="stage-editor-empty">
+                  <strong>{t("加入第一個模型")}</strong>
+                  <p>{t("從已有模型選擇，或匯入一個新模型。")}</p>
+                  <div>
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={() => {
+                        setLeftCollapsed(false);
+                        requestAnimationFrame(() =>
+                          document
+                            .querySelector<HTMLInputElement>(
+                              ".stage-left-tools input",
+                            )
+                            ?.focus(),
+                        );
+                      }}
+                    >
+                      {t("選擇模型")}
+                    </button>
+                    <button type="button" onClick={() => setImportOpen(true)}>
+                      {t("匯入模型")}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {current && (
+                <StudioFrameVisual
+                  frame={current}
+                  highlight={!!current.layer}
                 />
-              </svg>
-            )}
-            {distance !== undefined && points.length === 2 && (
-              <output
-                style={{
-                  left: (points[0][0] + points[1][0]) * 50 + "%",
-                  top: (points[0][1] + points[1][1]) * 50 + "%",
-                }}
-              >
-                {distance.toFixed(2)} mm
-              </output>
-            )}
+              )}
+              {waiting && (
+                <small role="status" className="stage-render-wait">
+                  <span aria-hidden="true" />
+                  {t("載入中…")}
+                </small>
+              )}
+              {current?.approximate && (
+                <small className="stage-approximate" role="status">
+                  {t("已簡化互動顯示（原始模型未變更）")}
+                  <span>
+                    {t("簡化顯示時無法精確量測，請減少場景中的模型。")}
+                  </span>
+                </small>
+              )}
+              {current && measure && !current.approximate && (
+                <button
+                  type="button"
+                  className="stage-assembly-hit"
+                  aria-label={t("量測")}
+                  onClick={(event) => {
+                    if (waiting && points.length === 0) return;
+                    const surface = canvas.current;
+                    const point =
+                      surface &&
+                      imagePoint(surface, event.clientX, event.clientY);
+                    if (!point) return;
+                    setPoints((current) =>
+                      current.length >= 2 ? [point] : [...current, point],
+                    );
+                  }}
+                />
+              )}
+              {points.length === 2 && (
+                <svg
+                  className="stage-assembly-line"
+                  aria-hidden="true"
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                >
+                  <line
+                    x1={points[0][0] * 100}
+                    y1={points[0][1] * 100}
+                    x2={points[1][0] * 100}
+                    y2={points[1][1] * 100}
+                  />
+                </svg>
+              )}
+              {distance !== undefined && points.length === 2 && (
+                <output
+                  style={{
+                    left: (points[0][0] + points[1][0]) * 50 + "%",
+                    top: (points[0][1] + points[1][1]) * 50 + "%",
+                  }}
+                >
+                  {distance.toFixed(2)} mm
+                </output>
+              )}
+            </div>
+          </div>
+          <div className="stage-editor-help">
+            {t("左鍵選擇／旋轉")} · {t("右鍵／Shift + 左鍵平移")} ·{" "}
+            {t("滾輪縮放")}
           </div>
         </div>
-        <aside>
+        <aside
+          className="stage-editor-drawer stage-right"
+          hidden={rightCollapsed}
+        >
           <h3>{t("模型屬性")}</h3>
+          {!active && (
+            <div className="stage-drawer-empty">
+              <MousePointer2 size={25} />
+              <p>{t("選擇場景中的模型")}</p>
+              <small>{t("檢視並調整屬性")}</small>
+            </div>
+          )}
           {active &&
             (["positionMm", "rotationDeg"] as const).map((key) => (
-              <fieldset key={key} disabled={saving}>
+              <fieldset
+                className="stage-axis-fieldset"
+                key={key}
+                disabled={saving}
+              >
                 <legend>
                   {key === "positionMm" ? t("位置 · mm") : t("旋轉")}
                 </legend>
@@ -1286,21 +1591,55 @@ export function StageAssemblyEditor({
           {active && profile && (
             <>
               {!profile.locked && profile.dimensions_mm.length === 3 && (
-                <AxisInputs
-                  title={t("尺寸") + " (mm)"}
-                  values={active.dimensionsMm ?? profile.dimensions_mm}
-                  change={(value, index) => {
-                    if (value[index] <= 0.01 || value[index] > 100000) return;
-                    const base = active.dimensionsMm ?? profile.dimensions_mm;
-                    const next = profile.controls.length
-                      ? base.map((x) => (x * value[index]) / base[index])
-                      : value;
-                    updatePose((row) => ({
-                      ...row,
-                      dimensionsMm: next as Vec,
-                    }));
-                  }}
-                />
+                <div className="stage-dimension-panel">
+                  <AxisInputs
+                    title={t("尺寸")}
+                    control={
+                      <LengthUnitSelect
+                        label={t("尺寸")}
+                        unit={dimensionUnit}
+                        change={setDimensionUnit}
+                      />
+                    }
+                    values={(active.dimensionsMm ?? profile.dimensions_mm).map(
+                      (value) => fromMillimetres(value, dimensionUnit),
+                    )}
+                    precision={6}
+                    change={(value, index) => {
+                      const base = active.dimensionsMm ?? profile.dimensions_mm;
+                      const next = replaceDimension(
+                        base,
+                        index,
+                        value[index],
+                        dimensionUnit,
+                        uniform || profile.format !== "glb",
+                      );
+                      if (
+                        next.some(
+                          (v) => !Number.isFinite(v) || v <= 0.01 || v > 100000,
+                        )
+                      )
+                        return;
+                      updatePose((row) => ({
+                        ...row,
+                        dimensionsMm: next as Vec,
+                      }));
+                    }}
+                  />
+                  <label className="stage-uniform">
+                    <input
+                      type="checkbox"
+                      checked={uniform || profile.controls.length > 0}
+                      disabled={profile.format !== "glb" || saving}
+                      onChange={(e) => setUniform(e.target.checked)}
+                    />
+                    {t(
+                      profile.controls.length
+                        ? "等比縮放（保留關節比例）"
+                        : "等比縮放",
+                    )}
+                  </label>
+                </div>
               )}
               {profile.controls.length > 0 && (
                 <fieldset disabled={saving}>
@@ -1347,13 +1686,12 @@ export function StageAssemblyEditor({
                       {parents.map((row) => (
                         <option key={row.id} value={row.id}>
                           {rows.indexOf(row) + 1}.{" "}
-                          {
+                          {row.name ||
                             sources.find(
                               (source) =>
                                 source.assetId === row.assetId &&
                                 source.source === row.source,
-                            )?.name
-                          }
+                            )?.name}
                         </option>
                       ))}
                     </select>
@@ -1391,22 +1729,24 @@ export function StageAssemblyEditor({
           )}
         </aside>
       </div>
-      <footer>
-        <label>
-          {t("模型名稱")}{" "}
-          <span>{mode === "model" ? "SINGLE-" : "ASSEMBLY-"}</span>
-          <input
-            disabled={saving}
-            value={name}
-            maxLength={128}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
+      <footer className="stage-editor-footer">
+        <ModelNameField
+          prefix={mode === "model" ? "SINGLE-" : "ASSEMBLY-"}
+          suffixLimit={128}
+          value={name}
+          disabled={saving}
+          onChange={setName}
+        />
         <button
           type="button"
           disabled={!rows.length || saving || waiting || adding || opening}
-          onClick={() => void command("preview")}
+          onClick={() => {
+            setLeftCollapsed(true);
+            setRightCollapsed(true);
+            void command("preview");
+          }}
         >
+          <Eye size={16} />
           {t("預覽")}
         </button>
         <button
@@ -1419,11 +1759,20 @@ export function StageAssemblyEditor({
             opening ||
             !name.trim()
           }
+          className="primary"
           onClick={() => void command("save")}
         >
           {t("儲存")}
         </button>
       </footer>
+      {importOpen && (
+        <ImportModelDialog
+          intoScene
+          hideFilename
+          upload={importIntoScene}
+          close={() => setImportOpen(false)}
+        />
+      )}
       {pictures && (
         <Modal
           title={t("六視角預覽")}

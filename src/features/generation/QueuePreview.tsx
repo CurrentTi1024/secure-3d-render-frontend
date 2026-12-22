@@ -1,3 +1,13 @@
+import {
+  Archive,
+  CircleAlert,
+  FileCheck2,
+  ImageOff,
+  Search,
+} from "lucide-react";
+import { SegmentedControl } from "../../shared/SegmentedControl";
+import { queuePreviewImage } from "./queue-client";
+import { TaskRobot } from "./TaskCenter";
 import { issueCopy } from "../../shared/issue-copy";
 import { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import { t } from "../../i18n/locale";
@@ -48,6 +58,85 @@ const sourceLabels = {
   text: "文字",
   image_video: "圖片／影片",
 } as const;
+
+function statusStyle(phase: QueuePhase) {
+  return phase === "pending_review"
+    ? "ready"
+    : phase === "uploading"
+      ? "running"
+      : phase === "upload_failed"
+        ? "failed"
+        : phase;
+}
+function QueueTaskThumb({ job, teamId }: { job: QueueJob; teamId?: string }) {
+  const host = useRef<HTMLSpanElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    if (!host.current) return;
+    if (!("IntersectionObserver" in window)) {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "100px" },
+    );
+    observer.observe(host.current);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!visible || !["pending_review", "saved"].includes(job.phase)) return;
+    const ctrl = new AbortController();
+    let next: string | undefined;
+    void queuePreviewImage(
+      job.jobId,
+      job.attemptNo,
+      "front",
+      teamId,
+      ctrl.signal,
+    )
+      .then((blob) => {
+        if (!ctrl.signal.aborted) {
+          next = URL.createObjectURL(blob);
+          setUrl(next);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      ctrl.abort();
+      if (next) URL.revokeObjectURL(next);
+    };
+  }, [visible, job.jobId, job.attemptNo, job.phase, teamId]);
+  const phase = statusStyle(job.phase);
+  return (
+    <span
+      ref={host}
+      className="task-center-thumb"
+      data-status={phase}
+      aria-hidden="true"
+    >
+      {url ? (
+        <img src={url} alt="" decoding="async" />
+      ) : phase === "queued" || phase === "running" ? (
+        <TaskRobot running={phase === "running"} />
+      ) : phase === "saved" ? (
+        <FileCheck2 />
+      ) : phase === "discarded" ? (
+        <Archive />
+      ) : phase === "failed" ? (
+        <CircleAlert />
+      ) : (
+        <ImageOff />
+      )}
+    </span>
+  );
+}
 type Reader<T> = (signal: AbortSignal) => Promise<T>;
 function useQueueRead<T>(
   read: Reader<T>,
@@ -128,12 +217,14 @@ export function QueuePreview({
   canWrite = teamId === undefined,
   onOpenJob,
   onCloseJob,
+  onCalibrate,
 }: {
   teamId?: string;
   initialJobId?: string;
   canWrite?: boolean;
   onOpenJob?: (id: string) => void;
   onCloseJob?: () => void;
+  onCalibrate?: (assetId: string) => void;
 }) {
   const client = useMemo(() => queueClient(teamId), [teamId]);
   const [refresh, reload] = useState(0);
@@ -175,164 +266,193 @@ export function QueuePreview({
   }
   const totals = state?.data?.summary;
   return (
-    <section className="workspace-panel task-center" aria-label={t("任務中心")}>
-      <div className="task-center-toolbar">
-        <div
-          className="task-center-filters"
-          role="group"
-          aria-label={t("任務狀態")}
-        >
-          {([undefined, ...queuePhases] as const).map((value) => (
-            <button
-              type="button"
-              key={value ?? "all"}
-              className="task-center-filter"
-              aria-pressed={phase === value}
-              onClick={() => {
-                setPhase(value);
-                setPage(1);
-              }}
-            >
-              {value ? t(phaseLabels[value]) : t("全部")}
-              {totals && (
-                <span>
-                  {value
-                    ? totals[value]
-                    : Object.values(totals).reduce((a, b) => a + b, 0)}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-        <form
-          className="task-center-query-tools"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setQuery(keyword.trim());
-            setPage(1);
-          }}
-        >
-          <label className="workspace-search task-center-search">
-            <input
-              type="search"
-              aria-label={t("搜索模型名稱")}
-              placeholder={t("搜索模型名稱")}
-              maxLength={128}
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-            />
-          </label>
-          <button type="submit">{t("搜尋")}</button>
-          <label>
-            {t("來源")}{" "}
-            <select
-              value={source ?? ""}
-              onChange={(e) => {
-                setSource(
-                  (e.target.value || undefined) as QueueSource | undefined,
-                );
-                setPage(1);
-              }}
-            >
-              <option value="">{t("全部")}</option>
-              <option value="image_video">{t("圖片／影片")}</option>
-              <option value="image">{t("圖片")}</option>
-              <option value="video">{t("影片")}</option>
-              <option value="text">{t("文字")}</option>
-            </select>
-          </label>
-        </form>
+    <div className="stage-task-page">
+      <div className="workshop-page-head">
+        <h1>{t("任務中心")}</h1>
+        <p>{t("在這裡看進度；看到「待儲存」，就可以開啟核對。")}</p>
       </div>
-      <QueueIssue issue={state?.issue} />
-      {!state?.data ? (
-        <p role="status">{t("載入中…")}</p>
-      ) : (
-        <>
-          <div className="task-table">
-            <table>
-              <thead>
-                <tr>
-                  {["模型名稱", "來源", "狀態", "操作"].map((x) => (
-                    <th key={x}>{t(x)}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {state.data.items.map((job) => (
-                  <tr key={job.jobId}>
-                    <td>{job.name}</td>
-                    <td>{t(sourceLabels[job.sourceType])}</td>
-                    <td>
-                      <span
-                        className="task-center-status"
-                        data-status={job.phase}
-                      >
-                        <span />
-                        {t(phaseLabels[job.phase])}
-                      </span>
-                      {job.progress !== undefined && (
-                        <small> {Math.round(job.progress * 100)}%</small>
-                      )}
-                      {job.errorCode && (
-                        <small className="task-center-error">
-                          {job.errorCode}
-                        </small>
-                      )}
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="task-center-review"
-                        onClick={() => open(job.jobId)}
-                      >
-                        {t(
-                          job.phase === "pending_review" ||
-                            job.phase === "saved"
-                            ? "檢視結果"
-                            : "檢視",
-                        )}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <section
+        className="workspace-panel task-center"
+        aria-label={t("任務中心")}
+      >
+        <div className="task-center-toolbar">
+          <div
+            className="task-center-filters"
+            role="group"
+            aria-label={t("任務狀態")}
+          >
+            {([undefined, ...queuePhases] as const).map((value) => (
+              <button
+                type="button"
+                key={value ?? "all"}
+                className="task-center-filter"
+                data-status={value ? statusStyle(value) : "all"}
+                aria-pressed={phase === value}
+                onClick={() => {
+                  setPhase(value);
+                  setPage(1);
+                }}
+              >
+                {value ? t(phaseLabels[value]) : t("全部")}
+                {totals && (
+                  <span>
+                    {value
+                      ? totals[value]
+                      : Object.values(totals).reduce((a, b) => a + b, 0)}
+                  </span>
+                )}
+              </button>
+            ))}
           </div>
-          <Pager
-            page={page}
-            total={state.data.total}
-            pageSize={pageSize}
-            turn={setPage}
-            onPageSize={(size) => {
-              setPageSize(size);
+          <form
+            className="task-center-query-tools"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setQuery(keyword.trim());
               setPage(1);
             }}
-          />
-        </>
-      )}
-      {chosen && (
-        <Modal
-          title={detail?.data?.name ?? t("任務中心")}
-          close={close}
-          className="asset-six-modal"
-        >
-          <QueueIssue issue={detail?.issue} />
-          {detail?.data ? (
-            <QueueReview
-              key={`${detail.data.jobId}:${detail.data.attemptNo}:${detail.data.phase}`}
-              job={detail.data}
-              teamId={teamId}
-              canWrite={canWrite}
-              onDecided={() => {
-                reload((n) => n + 1);
+          >
+            <label className="workspace-search task-center-search">
+              <Search aria-hidden="true" />
+              <input
+                type="search"
+                aria-label={t("搜索模型名稱")}
+                placeholder={t("搜索模型名稱")}
+                maxLength={128}
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+              />
+            </label>
+            <button type="submit">{t("搜尋")}</button>
+            <SegmentedControl<"all" | "image_video" | "text">
+              className="task-center-sources"
+              label={t("來源")}
+              options={[
+                { value: "all", label: t("全部") },
+                { value: "image_video", label: "Image / Video" },
+                { value: "text", label: "Text" },
+              ]}
+              value={
+                source === "text" ? "text" : source ? "image_video" : "all"
+              }
+              onChange={(value) => {
+                setSource(value === "all" ? undefined : value);
+                setPage(1);
               }}
             />
-          ) : (
-            <p role="status">{t("載入中…")}</p>
-          )}
-        </Modal>
-      )}
-    </section>
+          </form>
+        </div>
+        <QueueIssue issue={state?.issue} />
+        {!state?.data || state.data.items.length === 0 ? (
+          <div className="task-center-empty" role="status">
+            <TaskRobot running={!state?.data} />
+            <p>{t(!state?.data ? "載入中…" : "暫無此狀態的任務")}</p>
+          </div>
+        ) : (
+          <>
+            <div className="task-table">
+              <table>
+                <thead>
+                  <tr>
+                    {["模型名稱", "來源", "狀態", "操作"].map((x) => (
+                      <th key={x}>{t(x)}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {state.data.items.map((job) => (
+                    <tr key={job.jobId}>
+                      <td>
+                        <div className="task-center-model">
+                          <QueueTaskThumb
+                            key={
+                              job.jobId + ":" + job.attemptNo + ":" + job.phase
+                            }
+                            job={job}
+                            teamId={teamId}
+                          />
+                          <strong className="task-center-name">
+                            {job.name}
+                          </strong>
+                        </div>
+                      </td>
+                      <td>{t(sourceLabels[job.sourceType])}</td>
+                      <td>
+                        <span
+                          className="task-center-status"
+                          data-status={statusStyle(job.phase)}
+                        >
+                          <span />
+                          {t(phaseLabels[job.phase])}
+                        </span>
+                        {job.progress !== undefined && (
+                          <small> {Math.round(job.progress * 100)}%</small>
+                        )}
+                        {job.errorCode && (
+                          <small className="task-center-error">
+                            {job.errorCode}
+                          </small>
+                        )}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="task-center-review"
+                          onClick={() => open(job.jobId)}
+                        >
+                          {t(
+                            job.phase === "pending_review" ||
+                              job.phase === "saved"
+                              ? "檢視結果"
+                              : "檢視",
+                          )}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pager
+              page={page}
+              total={state.data.total}
+              pageSize={pageSize}
+              turn={setPage}
+              onPageSize={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
+          </>
+        )}
+        {chosen && (
+          <Modal
+            title={detail?.data?.name ?? t("任務中心")}
+            close={close}
+            className="asset-six-modal"
+          >
+            <QueueIssue issue={detail?.issue} />
+            {detail?.data ? (
+              <QueueReview
+                key={`${detail.data.jobId}:${detail.data.attemptNo}:${detail.data.phase}`}
+                job={detail.data}
+                teamId={teamId}
+                canWrite={canWrite}
+                onDecided={(assetId) => {
+                  if (assetId && onCalibrate) {
+                    onCalibrate(assetId);
+                    return;
+                  }
+                  reload((n) => n + 1);
+                }}
+              />
+            ) : (
+              <p role="status">{t("載入中…")}</p>
+            )}
+          </Modal>
+        )}
+      </section>
+    </div>
   );
 }
 function QueueReview({
@@ -344,7 +464,7 @@ function QueueReview({
   job: QueueJob;
   teamId?: string;
   canWrite: boolean;
-  onDecided: () => void;
+  onDecided: (assetId?: string) => void;
 }) {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -382,8 +502,8 @@ function QueueReview({
           requestKey.current.id,
           c.signal,
         );
-      else
-        await client.decide(
+      else {
+        const receipt = await client.decide(
           job.jobId,
           job.attemptNo,
           action,
@@ -391,6 +511,10 @@ function QueueReview({
           c.signal,
           named,
         );
+        if (!c.signal.aborted)
+          onDecided(action === "save" ? receipt.assetId : undefined);
+        return;
+      }
       if (!c.signal.aborted) onDecided();
     } catch (error) {
       if (!c.signal.aborted) setIssue(issueFor(error));
@@ -402,7 +526,7 @@ function QueueReview({
     }
   }
   return (
-    <section aria-label={job.name}>
+    <section className="stage-queue-review" aria-label={job.name}>
       <p role="status">{t(phaseLabels[job.phase])}</p>
       {job.errorMessage && <p role="alert">{job.errorMessage}</p>}
       {job.inputExpiresAt && <small>{job.inputExpiresAt}</small>}
@@ -416,7 +540,10 @@ function QueueReview({
         />
       )}
       {showActions && ready && (
-        <>
+        <div className="stage-review-decision">
+          <p>
+            {t("核對六張圖。外觀沒問題就儲存；需要設尺寸，可直接儲存並校正。")}
+          </p>
           <ModelNameField
             prefix="SINGLE-"
             suffixLimit={128}
@@ -431,17 +558,18 @@ function QueueReview({
               disabled={busy}
               onClick={() => void decide("save")}
             >
-              {t("儲存")}
+              {t("儲存並校正")}
             </button>
             <button
               type="button"
+              className="stage-discard"
               disabled={busy}
               onClick={() => void decide("discard")}
             >
               {t("廢棄結果")}
             </button>
           </div>
-        </>
+        </div>
       )}
       {canWrite && job.canRetry && (
         <button

@@ -263,3 +263,66 @@
     min-block-size: 44px;
   }
 }
+/* V2.3 decision modal uses a vertical flow; legacy section flex must not
+   collapse the six-view grid beside the name or the decision buttons. */
+.workshop .stage-task-page .task-center {
+  display: block;
+  height: auto;
+  padding: 0;
+}
+.stage-task-page .workshop-page-head {
+  margin-block-end: 20px;
+}
+.workshop .stage-task-page .task-center-filter {
+  background: var(--chip-bg);
+  color: var(--chip-fg);
+}
+.workshop .stage-task-page .task-center-toolbar {
+  align-items: center;
+}
+.workshop .stage-task-page .task-center-query-tools .task-center-search {
+  flex: 1 1 198px;
+}
+.stage-queue-review {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: auto;
+  min-width: 0;
+}
+.stage-queue-review > p[role="status"] {
+  margin: 0;
+  color: #55708e;
+  font-size: 13px;
+}
+.stage-review-decision {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 14px;
+  border-top: 1px solid #e4ebf4;
+}
+.stage-review-decision > p {
+  flex: 1 1 100%;
+  margin: 0;
+  color: #576d85;
+  font-size: 13px;
+}
+.stage-review-decision .model-name-field {
+  flex: 1 1 250px;
+}
+.stage-review-decision .generation-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.stage-review-decision .stage-discard {
+  border-color: #e2bac0;
+  color: #9b384b;
+  background: #fff9fa;
+}
+.stage-review-decision .stage-discard:hover {
+  background: #fae8ed;
+}

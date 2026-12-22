@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { Trash2, Search, Upload, Plus } from "lucide-react";
+import { SegmentedControl } from "../../shared/SegmentedControl";
+import "./stage-catalog.css";
 import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
 import { t } from "../../i18n/locale";
 import { QueueRequestError, postWorkshop } from "../../shared/stage-http";
@@ -30,6 +32,7 @@ export function StageAssetList({
   canWrite = teamId === undefined,
   canSubmitRegistration = false,
   onEdit,
+  onStartAssembly,
   initialImport = false,
   onCloseImport,
 }: {
@@ -39,11 +42,13 @@ export function StageAssetList({
   canWrite?: boolean;
   canSubmitRegistration?: boolean;
   onEdit?: (id: string, kind: Kind) => void;
+  onStartAssembly?: (id?: string) => void;
   initialImport?: boolean;
   onCloseImport?: () => void;
 }) {
   const heading = kind === "assembly" ? t("組裝模型") : t("我的模型");
   const [preview, setPreview] = useState<AssetSummary>();
+  const [selectedEntry, setSelectedEntry] = useState<AssetSummary>();
   const [importOpen, openImport] = useState(initialImport);
   function closeImport() {
     openImport(false);
@@ -175,6 +180,9 @@ export function StageAssetList({
         mutation.current = undefined;
         setRename(undefined);
         setPreview(undefined);
+        setSelectedEntry((previous) =>
+          previous?.id === asset.id ? undefined : previous,
+        );
         reload((n) => n + 1);
       }
     } catch (error) {
@@ -192,63 +200,110 @@ export function StageAssetList({
         .querySelector('meta[name="workshop-registration-url"]')
         ?.getAttribute("content"),
       { id: asset.id, version: asset.revision },
-      workshopHref("/registration"),
+      workshopHref(
+        teamId
+          ? "/registration?teamId=" + encodeURIComponent(teamId)
+          : "/registration",
+      ),
     );
   return (
-    <section className="workspace-panel" aria-label={heading}>
-      <header className="workshop-page-head">
-        <h2>{heading}</h2>
+    <section className="stage-catalog" aria-label={heading}>
+      <div className="workshop-page-head stage-catalog-heading">
+        <div>
+          <h1>{t("我的模型")}</h1>
+          <p>{t("從這裡選一個零件放進場景，或開啟之前儲存的整套組裝。")}</p>
+        </div>
         {canWrite && (
-          <button
-            type="button"
-            className="primary"
-            disabled={busy}
-            onClick={() => openImport(true)}
-          >
-            {t("匯入模型")}
-          </button>
+          <div className="stage-catalog-actions">
+            {kind === "assembly" && (
+              <button
+                type="button"
+                className="primary"
+                onClick={() => onStartAssembly?.()}
+              >
+                <Plus size={16} />
+                {t("新建組裝")}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => openImport(true)}
+            >
+              <Upload size={16} />
+              {t("匯入模型")}
+            </button>
+          </div>
         )}
-      </header>
-      <div className="generation-controls">
-        <button
-          type="button"
-          aria-pressed={kind === "single"}
-          onClick={() => onKindChange("single")}
-        >
-          {t("單體模型")}
-        </button>
-        <button
-          type="button"
-          aria-pressed={kind === "assembly"}
-          onClick={() => onKindChange("assembly")}
-        >
-          {t("組裝模型")}
-        </button>
       </div>
-      <form
-        className="task-center-query-tools"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setQuery(input.trim());
-          setPage(1);
-        }}
-      >
-        <label className="workspace-search">
-          <input
-            type="search"
-            aria-label={t("搜索模型名稱")}
-            value={input}
-            maxLength={128}
-            onChange={(e) => setInput(e.target.value)}
-          />
-        </label>
-        <button type="submit">{t("搜尋")}</button>
-      </form>
+      <div className="stage-catalog-toolbar">
+        <SegmentedControl<Kind>
+          label={t("模型類別")}
+          options={[
+            { value: "single", label: t("單體模型") },
+            { value: "assembly", label: t("組裝模型") },
+          ]}
+          value={kind}
+          onChange={onKindChange}
+        />
+        <form
+          className="stage-catalog-search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setQuery(input.trim());
+            setPage(1);
+          }}
+        >
+          <label className="workspace-search">
+            <Search aria-hidden="true" />
+            <input
+              type="search"
+              aria-label={t("搜索模型名稱")}
+              placeholder={t("搜索模型名稱")}
+              value={input}
+              maxLength={128}
+              onChange={(e) => setInput(e.target.value)}
+            />
+          </label>
+          <button type="submit">{t("搜尋")}</button>
+        </form>
+      </div>
+      {selectedEntry && kind === "assembly" && (
+        <div
+          className="entry-selection-bar"
+          role="region"
+          aria-label={t("前往複賽報名")}
+        >
+          <div className="entry-selection-info">
+            <p>
+              <span>{t("已選取 ·")} </span>
+              <strong>{selectedEntry.name}</strong>
+            </p>
+            <small>
+              {t("版本")} {selectedEntry.revision}{" "}
+              {t("· 前往報名時會帶入這個版本，不會自動送出。")}
+            </small>
+          </div>
+          <div className="entry-selection-actions">
+            <button type="button" onClick={() => setSelectedEntry(undefined)}>
+              {t("取消")}
+            </button>
+            <a className="assembly-pick" href={registration(selectedEntry)}>
+              {t("前往複賽報名")}
+            </a>
+          </div>
+        </div>
+      )}
       <QueueIssue issue={issue} />
       {loading ? (
         <p role="status">{t("載入中…")}</p>
       ) : data?.items.length === 0 ? (
-        <p>{t("暫無已儲存模型")}</p>
+        <div className="workspace-panel stage-catalog-empty">
+          <strong>{t("先找一個模型放進場景")}</strong>
+          <p>
+            {t("上傳已有檔案，或到機器人庫選一個標準模型。不會下載模型檔案。")}
+          </p>
+        </div>
       ) : null}
       {data && (
         <>
@@ -258,13 +313,34 @@ export function StageAssetList({
                 className="workspace-panel"
                 key={`${asset.id}:${asset.revision}`}
               >
-                <ProtectedThumbnail
-                  assetId={asset.id}
-                  revision={asset.revision}
-                  teamId={teamId}
-                  name={asset.name}
-                />
-                <strong>{asset.name}</strong>
+                <button
+                  type="button"
+                  className="stage-card-media"
+                  aria-label={t("預覽") + " " + asset.name}
+                  onClick={() => setPreview(asset)}
+                >
+                  <ProtectedThumbnail
+                    assetId={asset.id}
+                    revision={asset.revision}
+                    teamId={teamId}
+                    name={asset.name}
+                  />
+                </button>
+                <div className="stage-card-heading">
+                  <strong>{asset.name}</strong>
+                  {canWrite && (
+                    <button
+                      type="button"
+                      className="stage-card-delete"
+                      disabled={busy}
+                      title={t("刪除模型")}
+                      aria-label={t("刪除模型") + ": " + asset.name}
+                      onClick={() => void change(asset, "delete")}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  )}
+                </div>
                 <p>{asset.format}</p>
                 {asset.approximate === true && (
                   <small>{t("已簡化互動顯示（原始模型未變更）")}</small>
@@ -297,17 +373,24 @@ export function StageAssetList({
                       >
                         {t("重命名")}
                       </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        title={t("刪除模型")}
-                        aria-label={t("刪除模型") + ": " + asset.name}
-                        onClick={() => void change(asset, "delete")}
-                      >
-                        <Trash2 size={16} />
-                      </button>
+                      {kind === "single" && onStartAssembly && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => onStartAssembly(asset.id)}
+                        >
+                          {t("開始組裝")}
+                        </button>
+                      )}
                       {kind === "assembly" && canSubmitRegistration && (
-                        <a href={registration(asset)}>{t("挑選參賽")}</a>
+                        <button
+                          type="button"
+                          className="assembly-pick"
+                          aria-expanded={selectedEntry?.id === asset.id}
+                          onClick={() => setSelectedEntry(asset)}
+                        >
+                          {t("挑選參賽")}
+                        </button>
                       )}
                     </>
                   )}

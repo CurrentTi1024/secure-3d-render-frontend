@@ -1,0 +1,819 @@
+{
+  "fixture": "Synthetic canonical API browser fixture; not live AI/production data",
+  "desktop": [
+    {
+      "name": "home",
+      "prototype": {
+        "lang": "zh-TW",
+        "dir": "",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "建立你的 3D 工作站",
+          "先建立現場",
+          "再配機器人和工具",
+          "放進同一個場景",
+          "完成建模，前往複賽報名"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [
+          {
+            "x": 272,
+            "y": 172,
+            "width": 1111,
+            "height": 100
+          },
+          {
+            "x": 272,
+            "y": 284,
+            "width": 1111,
+            "height": 126
+          },
+          {
+            "x": 272,
+            "y": 422,
+            "width": 1111,
+            "height": 100
+          },
+          {
+            "x": 272,
+            "y": 534,
+            "width": 1111,
+            "height": 100
+          }
+        ],
+        "body": "Forma\n工作台\n生成模型\nImage/Video to CAD\nText to CAD\n查進度\n任務中心\n找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\n工作台\n建立你的 3D 工作站\n4 個步驟\n01\n先建立現場\n\n用照片或從影片擷取一格建立現場模型，也可匯入已有模型。\n\nImage/Video to CAD\n匯入現場模型\n02\n再配機器人和工具\n\n從標準庫選機械手臂與夾爪，或用文字生成；同類模型可重複新增。\n\n機械手臂\nRobot Library\nText to CAD\n夾爪／治具\nRobot Library\nText to CAD\n03\n放進同一個場景\n\n把現場、機械手臂和工具放在同一場景，調整位置與關節後儲存。\n\n開始組裝\n我的模型\n04\n完成建模，前往複賽報名\n\n可在「我的模型」挑選已儲存的組裝作品，確認後前往複賽報名。\n\n前往複賽報名\n範例 · 12 吋晶圓上料工作站\n檢視操作示範 ↗"
+      },
+      "actual": {
+        "lang": "zh-TW",
+        "dir": "ltr",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "建立你的 3D 工作站",
+          "先建立現場場景",
+          "加入機械手臂及工具",
+          "放進同一個場景",
+          "組裝完成，前往複賽報名"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [
+          {
+            "x": 272,
+            "y": 172,
+            "width": 1111,
+            "height": 103
+          },
+          {
+            "x": 272,
+            "y": 287,
+            "width": 1111,
+            "height": 127
+          },
+          {
+            "x": 272,
+            "y": 426,
+            "width": 1111,
+            "height": 103
+          },
+          {
+            "x": 272,
+            "y": 541,
+            "width": 1111,
+            "height": 103
+          }
+        ],
+        "body": "Forma\n工作臺\n建立模型\nImage/Video to CAD\nText to CAD\n查看進度\n任務中心\n尋找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\n工作臺\n繁體中文（台灣）\n建立你的 3D 工作站\n4 個步驟\n播放操作示範\n01\n先建立現場場景\n\n從照片或影片還原現場，也可直接匯入已有模型。\n\nImage/Video to CAD\n匯入現場模型\n02\n加入機械手臂及工具\n\n標準件和自製件可以一起用，同類模型可重複加入。\n\n機械手臂\nRobot Library\nText to CAD\n夾爪／治具\nRobot Library\nText to CAD\n03\n放進同一個場景\n\n擺放模型，調整關節與安裝關係，儲存組裝。\n\n開始組裝\n我的模型\n04\n組裝完成，前往複賽報名\n\n儲存組裝後，回到複賽報名頁面繼續。\n\n前往複賽報名"
+      },
+      "errors": []
+    },
+    {
+      "name": "image",
+      "prototype": {
+        "lang": "zh-TW",
+        "dir": "",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "用照片或影片做模型",
+          "1. 上傳素材，選取設備",
+          "2. 核對醒目標示區域"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作台\n生成模型\nImage/Video to CAD\nText to CAD\n查進度\n任務中心\n找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\nImage/Video to CAD\n用照片或影片做模型\n上傳一張圖，或者從影片選一幀。點選要建模的設備，再送出。\n1. 上傳素材，選取設備\n上傳圖片或影片\n還沒選照片或影片\n\n先上傳素材，或試一張潔淨室示意圖。\n\n使用範例照片\n\n在圖上點選要建模的設備，醒目標示是保留范圍。選錯可以清除重來。\n\n＋ 保留\n− 排除\n清除標記\n2. 核對醒目標示區域\n模型名稱\nSINGLE-\n分割預覽\n至少新增一個保留點\n\n送出后直接進入任務進度，完成后先看六張圖片，再決定是否儲存。\n\n確認目標並送出"
+      },
+      "actual": {
+        "lang": "zh-TW",
+        "dir": "ltr",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "用照片或影片做模型",
+          "1. 上傳素材，選取設備",
+          "2. 核對醒目標示區域"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作臺\n建立模型\nImage/Video to CAD\nText to CAD\n查看進度\n任務中心\n尋找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\nImage/Video to CAD\n繁體中文（台灣）\n用照片或影片做模型\n\n上傳一張圖，或者從影片選一幀。點一下要建模的設備，再送出。\n\n1. 上傳素材，選取設備\n上傳圖片或影片\n還沒選照片或影片\n\n先上傳素材，或試一張潔凈室示意圖。\n\n使用範例照片\n\n在圖上點一下要建模的設備，醒目標示是保留范圍。選錯可以清空重來。\n\n＋ 保留\n− 排除\n清空標記\n分割預覽\n2. 核對醒目標示區域\n模型名稱\nSINGLE-\n分割預覽\n至少加入一個保留點\n\n送出後直接進入任務進度，完成後先看六張圖片，再決定是否儲存。\n\n確認目標並送出"
+      },
+      "errors": []
+    },
+    {
+      "name": "text",
+      "prototype": {
+        "lang": "zh-TW",
+        "dir": "",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "用文字做模型",
+          "你想做什麼？",
+          "描述範例"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作台\n生成模型\nImage/Video to CAD\nText to CAD\n查進度\n任務中心\n找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\nText to CAD\n用文字做模型\n先寫用途和大概形狀。知道尺寸再填，不需要會寫專業提示詞。\n你想做什麼？\n模型名稱\nSINGLE-\n描述（尺寸可不填）\n\n填入範例\n\n送出生成任務\n描述範例\n矩形底座\n\n建議先寫主體，再寫尺寸和相對位置。生成后核對尺寸，確認無誤再儲存。\n\n範例 · 非生成結果"
+      },
+      "actual": {
+        "lang": "zh-TW",
+        "dir": "ltr",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "用文字做模型",
+          "你想做什么？",
+          "描述範例"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作臺\n建立模型\nImage/Video to CAD\nText to CAD\n查看進度\n任務中心\n尋找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\nText to CAD\n繁體中文（台灣）\n用文字做模型\n\n先寫用途和大概形狀。知道尺寸再填，不需要會寫專業提示詞。\n\n你想做什么？\n模型名稱\nSINGLE-\n描述\n填入範例\n送出產生任務\n描述範例\n\n建議先寫主體，再寫尺寸和相對位置。產生後核對尺寸，確認無誤再儲存。\n\n範例 · 非產生結果"
+      },
+      "errors": []
+    },
+    {
+      "name": "tasks-empty",
+      "prototype": {
+        "lang": "zh-TW",
+        "dir": "",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "任務中心"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作台\n生成模型\nImage/Video to CAD\nText to CAD\n查進度\n任務中心\n找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\n任務中心\n任務中心\n在這裡看進度。處理中的任務每分鐘自動更新。\n全部\n0\n排隊中\n0\n生成中\n0\n待入庫\n0\n已儲存\n0\n已捨棄\n0\n失敗\n0\n全部\nImage / Video\nText\n\n還沒有生成任務"
+      },
+      "actual": {
+        "lang": "zh-TW",
+        "dir": "ltr",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "任務中心"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作臺\n建立模型\nImage/Video to CAD\nText to CAD\n查看進度\n任務中心\n尋找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\n任務中心\n繁體中文（台灣）\n任務中心\n\n在這裡看進度；看到「待儲存」，就可以開啟核對。\n\n全部\n0\n上傳中\n0\n上傳失敗\n0\n排隊中\n0\n產生中\n0\n待儲存\n0\n失敗\n0\n已儲存\n0\n已廢棄\n0\n搜尋\n全部\nImage / Video\nText\n\n暫無此狀態的任務"
+      },
+      "errors": []
+    },
+    {
+      "name": "tasks",
+      "prototype": {
+        "lang": "zh-TW",
+        "dir": "",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "任務中心"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作台\n生成模型\nImage/Video to CAD\nText to CAD\n查進度\n任務中心\n找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\n任務中心\n任務中心\n在這裡看進度。處理中的任務每分鐘自動更新。\n全部\n0\n排隊中\n0\n生成中\n0\n待入庫\n0\n已儲存\n0\n已捨棄\n0\n失敗\n0\n全部\nImage / Video\nText\n\n還沒有生成任務"
+      },
+      "actual": {
+        "lang": "zh-TW",
+        "dir": "ltr",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "任務中心"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作臺\n建立模型\nImage/Video to CAD\nText to CAD\n查看進度\n任務中心\n尋找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\n任務中心\n繁體中文（台灣）\n任務中心\n\n在這裡看進度；看到「待儲存」，就可以開啟核對。\n\n全部\n6\n上傳中\n0\n上傳失敗\n0\n排隊中\n1\n產生中\n1\n待儲存\n1\n失敗\n1\n已儲存\n1\n已廢棄\n1\n搜尋\n全部\nImage / Video\nText\n模型名稱\t來源\t狀態\t操作\n\nSINGLE-晶圓機臺\n\t影片\t\n排隊中\t檢視\n\nSINGLE-夾爪\n\t文字\t\n產生中 45%\t檢視\n\nSINGLE-末端治具\n\t圖片\t\n待儲存\t檢視結果\n\nSINGLE-機械手臂\n\t文字\t\n已儲存\t檢視結果\n\nSINGLE-支架\n\t圖片\t\n已廢棄\t檢視\n\nSINGLE-底座\n\t文字\t\n失敗\t檢視\n第 1–6 項，共 6 項\n上一頁\n1 / 1\n下一頁\n每頁顯示\n9\n18\n36"
+      },
+      "errors": []
+    },
+    {
+      "name": "library",
+      "prototype": {
+        "lang": "zh-TW",
+        "dir": "",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "Robot Library"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作台\n生成模型\nImage/Video to CAD\nText to CAD\n查進度\n任務中心\n找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\nRobot Library\nRobot Library\n檢視標準件規格，或直接在 3D 編輯器中新增到目前場景。\n全部\n機械手臂\n夾爪\n末端工具\n靈巧手\n四足機器人\n零件\n未分類\n供應商\nRX-6\n\nURDF　·　內部示範　·　六軸機械手臂\n\n檢視 RX-6 規格\nRX Compact\n\nURDF　·　內部示範　·　四軸機械手臂\n\n檢視 RX Compact 規格\n300 mm 標準夾爪\n\nURDF　·　內部示範　·　雙夾指\n\n檢視 300 mm 標準夾爪 規格\n第 1–3 項，共 3 項\n上一頁\n1 / 1\n下一頁"
+      },
+      "actual": {
+        "lang": "zh-TW",
+        "dir": "ltr",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "Robot Library"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作臺\n建立模型\nImage/Video to CAD\nText to CAD\n查看進度\n任務中心\n尋找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\nRobot Library\n繁體中文（台灣）\nRobot Library\n\n檢視規格，從標準件開始組裝，或在 3D 編輯器中加入到現有場景。\n\n上傳標準模型\n搜尋\n全部\n機械手臂\n夾爪\n廠商\n所有廠商\nForma\nDemo\n廠商選型參考\nRX-6\n\nForma · 機械手臂 · urdf\n\n檢視\nRX Compact\n\nDemo · 機械手臂 · urdf\n\n檢視\n300 mm 標準夾爪\n\nForma · 夾爪 · urdf\n\n檢視\n第 1–3 項，共 3 項\n上一頁\n1 / 1\n下一頁\n每頁顯示\n9\n18\n36"
+      },
+      "errors": []
+    },
+    {
+      "name": "models-empty",
+      "prototype": {
+        "lang": "zh-TW",
+        "dir": "",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "我的模型"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作台\n生成模型\nImage/Video to CAD\nText to CAD\n查進度\n任務中心\n找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\n我的模型\n我的模型\n從這裡選一個零件放進場景，或開啟之前儲存的整套組裝。\n匯入模型\n單體模型　0\n組裝模型　0\n先找一個模型放進場景\n\n上傳已有檔案，或到機器人庫選一個標準模型。不會下載模型檔案。\n\n檢視標準機器人返回工作台"
+      },
+      "actual": {
+        "lang": "zh-TW",
+        "dir": "ltr",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "我的模型"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作臺\n建立模型\nImage/Video to CAD\nText to CAD\n查看進度\n任務中心\n尋找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\n我的模型\n繁體中文（台灣）\n我的模型\n\n從這裡選一個零件放進場景，或開啟之前儲存的整套組裝。\n\n匯入模型\n單體模型\n組裝模型\n搜尋\n先找一個模型放進場景\n\n上傳已有檔案，或到機器人庫選一個標準模型。不會下載模型檔案。\n\n共 0 項\n上一頁\n1 / 1\n下一頁\n每頁顯示\n9\n18\n36"
+      },
+      "errors": []
+    },
+    {
+      "name": "models",
+      "prototype": {
+        "lang": "zh-TW",
+        "dir": "",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "我的模型"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作台\n生成模型\nImage/Video to CAD\nText to CAD\n查進度\n任務中心\n找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\n我的模型\n我的模型\n從這裡選一個零件放進場景，或開啟之前儲存的整套組裝。\n匯入模型\n單體模型　0\n組裝模型　0\n先找一個模型放進場景\n\n上傳已有檔案，或到機器人庫選一個標準模型。不會下載模型檔案。\n\n檢視標準機器人返回工作台"
+      },
+      "actual": {
+        "lang": "zh-TW",
+        "dir": "ltr",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "我的模型"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作臺\n建立模型\nImage/Video to CAD\nText to CAD\n查看進度\n任務中心\n尋找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\n我的模型\n繁體中文（台灣）\n我的模型\n\n從這裡選一個零件放進場景，或開啟之前儲存的整套組裝。\n\n匯入模型\n單體模型\n組裝模型\n搜尋\nSINGLE-晶圓機臺\n\nglb\n\n檢視\n編輯\n重命名\n開始組裝\nSINGLE-晶圓夾爪\n\nurdf\n\n檢視\n編輯\n重命名\n開始組裝\n第 1–2 項，共 2 項\n上一頁\n1 / 1\n下一頁\n每頁顯示\n9\n18\n36"
+      },
+      "errors": []
+    },
+    {
+      "name": "assemblies",
+      "prototype": {
+        "lang": "zh-TW",
+        "dir": "",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "我的模型"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作台\n生成模型\nImage/Video to CAD\nText to CAD\n查進度\n任務中心\n找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\n我的模型\n我的模型\n從這裡選一個零件放進場景，或開啟之前儲存的整套組裝。\n新增組裝\n匯入模型\n單體模型　0\n組裝模型　0\n還沒有組裝草稿\n\n先新增一個場景，再從模型庫新增零件。"
+      },
+      "actual": {
+        "lang": "zh-TW",
+        "dir": "ltr",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "我的模型"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作臺\n建立模型\nImage/Video to CAD\nText to CAD\n查看進度\n任務中心\n尋找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\n我的模型\n繁體中文（台灣）\n我的模型\n\n從這裡選一個零件放進場景，或開啟之前儲存的整套組裝。\n\n新建組裝\n匯入模型\n單體模型\n組裝模型\n搜尋\nASSEMBLY-晶圓取放工作站\n\njson\n\n檢視\n編輯\n重命名\n挑選參賽\n第 1–1 項，共 1 項\n上一頁\n1 / 1\n下一頁\n每頁顯示\n9\n18\n36"
+      },
+      "errors": []
+    },
+    {
+      "name": "editor-empty",
+      "prototype": {
+        "lang": "zh-TW",
+        "dir": "",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 66,
+          "height": 980
+        },
+        "header": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "rows": [
+          {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          }
+        ],
+        "body": "T01"
+      },
+      "actual": {
+        "lang": "zh-TW",
+        "dir": "ltr",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "3D 編輯器"
+        ],
+        "rail": null,
+        "header": null,
+        "rows": [],
+        "body": "返回工作臺\n3D 編輯器\n場景物件\n0\n\n場景為空\n\n模型庫\n匯入模型\n單體模型\n組裝模型\nRobot Library\n機械手臂\nForma\nRX-6\nDemo\nRX Compact\n夾爪\nForma\n300 mm 標準夾爪\nISO\n正面\n背面\n左側\n右側\n頂部\n底部\n量測\n加入第一個模型\n\n從已有模型選擇，或匯入一個新模型。\n\n選擇模型\n匯入模型\n左鍵選擇／旋轉 · 右鍵／Shift + 左鍵平移 · 滾輪縮放\n模型屬性\n\n選擇場景中的模型\n\n檢視並調整屬性\n模型名稱\nASSEMBLY-\n預覽\n儲存"
+      },
+      "errors": []
+    },
+    {
+      "name": "editor",
+      "prototype": {
+        "lang": "zh-TW",
+        "dir": "",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 66,
+          "height": 980
+        },
+        "header": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "rows": [
+          {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          },
+          {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+          }
+        ],
+        "body": "T01"
+      },
+      "actual": {
+        "lang": "zh-TW",
+        "dir": "ltr",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "3D 編輯器"
+        ],
+        "rail": null,
+        "header": null,
+        "rows": [],
+        "body": "返回工作臺\n3D 編輯器\n場景物件\n1\n1. RX-6\n模型庫\n匯入模型\n單體模型\nSINGLE-晶圓機臺\nSINGLE-晶圓夾爪\n組裝模型\nASSEMBLY-晶圓取放工作站\nRobot Library\n機械手臂\nForma\nRX-6\nDemo\nRX Compact\n夾爪\nForma\n300 mm 標準夾爪\nISO\n正面\n背面\n左側\n右側\n頂部\n底部\n量測\n左鍵選擇／旋轉 · 右鍵／Shift + 左鍵平移 · 滾輪縮放\n模型屬性\n位置 · mm\nX\nY\nZ\n旋轉\nX\nY\nZ\n關節控制\njoint_1 · 0 °\n范圍 -179.909至179.909 °\n模型名稱\nASSEMBLY-\n預覽\n儲存"
+      },
+      "errors": []
+    },
+    {
+      "name": "library-admin",
+      "actual": {
+        "lang": "zh-TW",
+        "dir": "ltr",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "上傳標準模型"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作臺\n建立模型\nImage/Video to CAD\nText to CAD\n查看進度\n任務中心\n尋找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\nRobot Library\n繁體中文（台灣）\n上傳標準模型\n\n將標準模型加入 Robot Library，供參賽者在 3D 編輯器中使用。\n\nRobot Library\n模型名稱\n廠商\n模型類型\n參考連結 選填\n模型檔案\n拖入一個模型檔案\nGLB、URDF、ZIP 或 7z · 最大 32 MiB\n選擇檔案\n取消\n上傳標準模型"
+      },
+      "errors": []
+    },
+    {
+      "name": "six-preview",
+      "actual": {
+        "lang": "zh-TW",
+        "dir": "ltr",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "我的模型",
+          "SINGLE-晶圓機臺"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作臺\n建立模型\nImage/Video to CAD\nText to CAD\n查看進度\n任務中心\n尋找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\n我的模型\n繁體中文（台灣）\n我的模型\n\n從這裡選一個零件放進場景，或開啟之前儲存的整套組裝。\n\n匯入模型\n單體模型\n組裝模型\n搜尋\nSINGLE-晶圓機臺\n\nglb\n\n檢視\n編輯\n重命名\n開始組裝\nSINGLE-晶圓夾爪\n\nurdf\n\n檢視\n編輯\n重命名\n開始組裝\n第 1–2 項，共 2 項\n上一頁\n1 / 1\n下一頁\n每頁顯示\n9\n18\n36\nSINGLE-晶圓機臺\n六視角預覽\n點選任一視角放大\n正面\n背面\n左側\n右側\n頂部\n底部"
+      },
+      "errors": []
+    },
+    {
+      "name": "six-preview-focused",
+      "actual": {
+        "lang": "zh-TW",
+        "dir": "ltr",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "我的模型",
+          "SINGLE-晶圓機臺"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作臺\n建立模型\nImage/Video to CAD\nText to CAD\n查看進度\n任務中心\n尋找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\n我的模型\n繁體中文（台灣）\n我的模型\n\n從這裡選一個零件放進場景，或開啟之前儲存的整套組裝。\n\n匯入模型\n單體模型\n組裝模型\n搜尋\nSINGLE-晶圓機臺\n\nglb\n\n檢視\n編輯\n重命名\n開始組裝\nSINGLE-晶圓夾爪\n\nurdf\n\n檢視\n編輯\n重命名\n開始組裝\n第 1–2 項，共 2 項\n上一頁\n1 / 1\n下一頁\n每頁顯示\n9\n18\n36\nSINGLE-晶圓機臺\n背面\n正面\n左側\n右側\n頂部\n底部"
+      },
+      "errors": []
+    },
+    {
+      "name": "result-decision",
+      "actual": {
+        "lang": "zh-TW",
+        "dir": "ltr",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "任務中心",
+          "SINGLE-末端治具"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 0,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [],
+        "body": "Forma\n工作臺\n建立模型\nImage/Video to CAD\nText to CAD\n查看進度\n任務中心\n尋找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\n任務中心\n繁體中文（台灣）\n任務中心\n\n在這裡看進度；看到「待儲存」，就可以開啟核對。\n\n全部\n6\n上傳中\n0\n上傳失敗\n0\n排隊中\n1\n產生中\n1\n待儲存\n1\n失敗\n1\n已儲存\n1\n已廢棄\n1\n搜尋\n全部\nImage / Video\nText\n模型名稱\t來源\t狀態\t操作\n\nSINGLE-晶圓機臺\n\t影片\t\n排隊中\t檢視\n\nSINGLE-夾爪\n\t文字\t\n產生中 45%\t檢視\n\nSINGLE-末端治具\n\t圖片\t\n待儲存\t檢視結果\n\nSINGLE-機械手臂\n\t文字\t\n已儲存\t檢視結果\n\nSINGLE-支架\n\t圖片\t\n已廢棄\t檢視\n\nSINGLE-底座\n\t文字\t\n失敗\t檢視\n第 1–6 項，共 6 項\n上一頁\n1 / 1\n下一頁\n每頁顯示\n9\n18\n36\nSINGLE-末端治具\n\n待儲存\n\n六視角預覽\n點選任一視角放大\n正面\n背面\n左側\n右側\n頂部\n底部\n\n核對六張圖。外觀沒問題就儲存；需要設尺寸，可直接儲存並校正。\n\n模型名稱\nSINGLE-\n儲存並校正\n廢棄結果"
+      },
+      "errors": []
+    },
+    {
+      "name": "demo",
+      "actual": {
+        "lang": "zh-TW",
+        "dir": "ltr",
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "title": [
+          "建立你的 3D 工作站",
+          "先建立現場場景",
+          "加入機械手臂及工具",
+          "放進同一個場景",
+          "組裝完成，前往複賽報名"
+        ],
+        "rail": {
+          "x": 0,
+          "y": 58,
+          "width": 214,
+          "height": 980
+        },
+        "header": {
+          "x": 214,
+          "y": 58,
+          "width": 1226,
+          "height": 60
+        },
+        "rows": [
+          {
+            "x": 272,
+            "y": 231,
+            "width": 1111,
+            "height": 103
+          },
+          {
+            "x": 272,
+            "y": 346,
+            "width": 1111,
+            "height": 127
+          },
+          {
+            "x": 272,
+            "y": 485,
+            "width": 1111,
+            "height": 103
+          },
+          {
+            "x": 272,
+            "y": 600,
+            "width": 1111,
+            "height": 103
+          }
+        ],
+        "body": "操作示範 · 0 / 18\n\n準備播放 · 示範使用合成資料，不會儲存到你的專案或送出報名。\n\n播放\n上一步\n下一步\n回到第一步\n結束示範\nForma\n工作臺\n建立模型\nImage/Video to CAD\nText to CAD\n查看進度\n任務中心\n尋找模型\nRobot Library\n我的模型\n場景組裝\n3D 編輯器\nT01\nWorkshop 團隊\nRobotic Workshop 3D 建模工作站\n工作臺\n繁體中文（台灣）\n建立你的 3D 工作站\n4 個步驟\n播放操作示範\n01\n先建立現場場景\n\n從照片或影片還原現場，也可直接匯入已有模型。\n\nImage/Video to CAD\n匯入現場模型\n02\n加入機械手臂及工具\n\n標準件和自製件可以一起用，同類模型可重複加入。\n\n機械手臂\nRobot Library\nText to CAD\n夾爪／治具\nRobot Library\nText to CAD\n03\n放進同一個場景\n\n擺放模型，調整關節與安裝關係，儲存組裝。\n\n開始組裝\n我的模型\n04\n組裝完成，前往複賽報名\n\n儲存組裝後，回到複賽報名頁面繼續。\n\n前往複賽報名"
+      },
+      "errors": []
+    }
+  ],
+  "localeLayouts": {
+    "name": "locale-layouts",
+    "tested": 162,
+    "issues": []
+  }
+}

@@ -26,6 +26,9 @@ test("V2.3 envelopes unwrap zero and preserve English business warnings", () => 
     "bad",
     { code: "0", message: "Success", data: 1 },
     { code: 0, message: "Success" },
+    { code: 0, message: "Success", data: 1, extra: true },
+    { code: 0, message: 123, data: 1 },
+    { code: 1.5, message: "warning", data: null },
   ])
     assert.throws(
       () => envelope(invalid),

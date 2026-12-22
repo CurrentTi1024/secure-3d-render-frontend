@@ -89,10 +89,14 @@ export function envelope(value: unknown) {
   if (
     !value ||
     typeof value !== "object" ||
+    Object.keys(value).length !== 3 ||
+    !Object.hasOwn(value, "code") ||
     !("code" in value) ||
     !Number.isSafeInteger(value.code) ||
+    !Object.hasOwn(value, "message") ||
     !("message" in value) ||
     typeof value.message !== "string" ||
+    !Object.hasOwn(value, "data") ||
     !("data" in value)
   ) {
     throw notify(new QueueRequestError("Invalid API response.", "error"));

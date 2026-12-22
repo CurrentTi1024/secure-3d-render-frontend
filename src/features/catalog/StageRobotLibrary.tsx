@@ -1,3 +1,5 @@
+import { Search, Upload } from "lucide-react";
+import "./stage-catalog.css";
 import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
 import { Modal, Pager } from "../../shared/components";
 import { BinarySixViews } from "../../shared/BinarySixViews";
@@ -110,15 +112,24 @@ export function StageRobotLibrary({
       <p role="alert">{t("操作失敗，請重試。")}</p>
     )
   ) : (
-    <section aria-label="Robot Library">
-      <div className="workspace-panel">
-        <h2>Robot Library</h2>
+    <section className="stage-catalog" aria-label="Robot Library">
+      <div className="workshop-page-head stage-catalog-heading">
+        <div>
+          <h1>Robot Library</h1>
+          <p>
+            {t("檢視規格，從標準件開始組裝，或在 3D 編輯器中加入到現有場景。")}
+          </p>
+        </div>
         {adminUi && (
-          <button type="button" onClick={onAdmin}>
-            {t("匯入模型")}
+          <button type="button" className="primary" onClick={onAdmin}>
+            <Upload size={16} />
+            {t("上傳標準模型")}
           </button>
         )}
+      </div>
+      <div className="stage-catalog-toolbar stage-library-toolbar">
         <form
+          className="stage-catalog-search"
           onSubmit={(event) => {
             event.preventDefault();
             setSearch(query.trim());
@@ -128,9 +139,12 @@ export function StageRobotLibrary({
             bump((n) => n + 1);
           }}
         >
-          <label>
-            {t("搜尋")}{" "}
+          <label className="workspace-search">
+            <Search aria-hidden="true" />
             <input
+              type="search"
+              aria-label={t("搜尋模型名稱")}
+              placeholder={t("搜尋模型名稱")}
               value={query}
               maxLength={120}
               onChange={(event) => setQuery(event.target.value)}
@@ -155,6 +169,8 @@ export function StageRobotLibrary({
             setPage(1);
           }}
         />
+      </div>
+      <div className="stage-library-vendors">
         <VendorFilter
           choices={facets?.vendorFacets?.map(option) ?? []}
           allChoices={facets?.vendors?.map(option) ?? []}
@@ -174,12 +190,19 @@ export function StageRobotLibrary({
       <ul className="library-result-list">
         {data?.items.map((model) => (
           <li className="workspace-panel" key={model.id}>
-            <ProtectedThumbnail
-              assetId={model.id}
-              revision={model.revision}
-              source="library"
-              name={model.name}
-            />
+            <button
+              type="button"
+              className="stage-card-media"
+              aria-label={t("預覽") + " " + model.name}
+              onClick={() => selectPreview(model)}
+            >
+              <ProtectedThumbnail
+                assetId={model.id}
+                revision={model.revision}
+                source="library"
+                name={model.name}
+              />
+            </button>
             <strong>{model.name}</strong>
             <p>
               {data?.vendors?.find((v) => v.id === model.vendorId)
@@ -190,10 +213,12 @@ export function StageRobotLibrary({
               · {model.format}
             </p>
 
-            <button type="button" onClick={() => selectPreview(model)}>
-              {t("檢視")}
-            </button>
-            <LibraryReference href={model.referenceUrl ?? undefined} />
+            <div className="stage-card-actions">
+              <button type="button" onClick={() => selectPreview(model)}>
+                {t("檢視")}
+              </button>
+              <LibraryReference href={model.referenceUrl ?? undefined} />
+            </div>
           </li>
         ))}
       </ul>

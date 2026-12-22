@@ -1,0 +1,528 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { pathToFileURL } from "node:url";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+
+const output =
+  process.env.WORKSHOP_VISUAL_DIR ||
+  fs.mkdtempSync(path.join(os.tmpdir(), "workshop-v23-visual-"));
+fs.mkdirSync(output, { recursive: true });
+const ref = pathToFileURL(path.resolve("prototypes/prototype-v2.html")).href;
+const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
+await server.listen();
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+const origin = server.resolvedUrls.local[0];
+const photo = fs.readFileSync("public/demo/cleanroom-sample.png");
+const arm = fs.readFileSync("public/demo/text-arm.png"),
+  tool = fs.readFileSync("public/demo/text-tool.png");
+const preview = arm.toString("base64");
+const now = "2026-12-23T00:00:00Z";
+const facets = {
+  vendors: [
+    { id: "vendor-1", slug: "form", displayName: "Forma" },
+    { id: "vendor-2", slug: "demo", displayName: "Demo" },
+  ],
+  categories: [
+    { id: "cat-arm", slug: "arm", displayName: "機械手臂" },
+    { id: "cat-tool", slug: "gripper", displayName: "夾爪" },
+  ],
+};
+const makeAsset = (
+  id,
+  name,
+  source,
+  format = "urdf",
+  vendorId = undefined,
+  categoryId = undefined,
+) => ({
+  id,
+  name,
+  source,
+  kind: source === "assembly" ? "assembly" : "single",
+  format,
+  revision: 1,
+  dimensionsMm: [500, 350, 760],
+  calibrated: true,
+  locked: source === "library",
+  editable: source !== "library",
+  createdAt: now,
+  updatedAt: now,
+  vendorId,
+  categoryId,
+  links: ["base", "tool"],
+  controls:
+    format === "urdf"
+      ? [
+          {
+            name: "joint_1",
+            type: "revolute",
+            lower: -3.14,
+            upper: 3.14,
+            default: 0,
+          },
+        ]
+      : [],
+  jointPreset: {},
+});
+const library = [
+  makeAsset("lib-arm", "RX-6", "library", "urdf", "vendor-1", "cat-arm"),
+  makeAsset(
+    "lib-small",
+    "RX Compact",
+    "library",
+    "urdf",
+    "vendor-2",
+    "cat-arm",
+  ),
+  makeAsset(
+    "lib-tool",
+    "300 mm 標準夾爪",
+    "library",
+    "urdf",
+    "vendor-1",
+    "cat-tool",
+  ),
+];
+const single = [
+  makeAsset("single-fab", "SINGLE-晶圓機臺", "upload", "glb"),
+  makeAsset("single-tool", "SINGLE-晶圓夾爪", "ai", "urdf"),
+];
+const assembly = [
+  makeAsset("assembly", "ASSEMBLY-晶圓取放工作站", "assembly", "json"),
+];
+const jobs = [
+  "queued",
+  "running",
+  "pending_review",
+  "saved",
+  "discarded",
+  "failed",
+].map((phase, i) => ({
+  jobId: "job-" + i,
+  name:
+    "SINGLE-" + ["晶圓機臺", "夾爪", "末端治具", "機械手臂", "支架", "底座"][i],
+  sourceType: i === 0 ? "video" : i % 2 ? "text" : "image",
+  phase,
+  attemptNo: 1,
+  createdBy: "VISUAL",
+  createdAt: now,
+  updatedAt: now,
+  canRetry: phase === "failed",
+  progress: phase === "running" ? 0.45 : undefined,
+}));
+const summary = {
+  uploading: 0,
+  upload_failed: 0,
+  queued: 1,
+  running: 1,
+  pending_review: 1,
+  saved: 1,
+  discarded: 1,
+  failed: 1,
+};
+const emptySummary = Object.fromEntries(
+  Object.keys(summary).map((k) => [k, 0]),
+);
+async function actualPage(seed = true, locale = "zh-TW", width = 1440) {
+  const p = await browser.newPage({ viewport: { width, height: 980 } });
+  const mistakes = [];
+  p.on("pageerror", (e) => mistakes.push(e.message));
+  p.on("request", (r) => {
+    if (
+      new URL(r.url()).pathname.startsWith("/api/") &&
+      (!r.url().includes("/api/v1/") || r.method() !== "POST")
+    )
+      mistakes.push("Forbidden/noncanonical " + r.method() + " " + r.url());
+  });
+  await p.addInitScript(
+    () =>
+      (window.workshopIdentity = {
+        getToken: () => "synthetic-visual-fixture-only",
+      }),
+  );
+  await p.route("**/api/**", async (route) => {
+    const req = route.request(),
+      r = new URL(req.url()).pathname,
+      h = await req.allHeaders();
+    assert.equal(req.method(), "POST");
+    assert(r.startsWith("/api/v1/"));
+    const ok = (data) =>
+      route.fulfill({ json: { code: 0, message: "OK", data } });
+    const body = () => req.postDataJSON();
+    if (r.endsWith("access/context"))
+      return ok({
+        actorNt: "T01",
+        isAdmin: true,
+        workspaces: [
+          {
+            id: "visual-team",
+            teamName: "Workshop 團隊",
+            role: { canRead: true, canEdit: true, canSubmitRegistration: true },
+          },
+        ],
+        activeWorkspaceId: "visual-team",
+        permissions: {
+          canRead: true,
+          canEdit: true,
+          canSubmitRegistration: true,
+        },
+        libraryAdmin: true,
+      });
+    if (r.endsWith("asset/list")) {
+      const { scope, categoryId, vendorIds } = body();
+      let list =
+        scope === "library"
+          ? library
+          : scope === "single"
+            ? single
+            : scope === "assembly"
+              ? assembly
+              : [];
+      if (scope !== "library" && !seed) list = [];
+      const cats = scope === "library" ? facets.categories : [];
+      const vendors = scope === "library" ? facets.vendors : [];
+      if (categoryId) list = list.filter((a) => a.categoryId === categoryId);
+      const vendorFacets = vendors.filter((v) =>
+        list.some((a) => a.vendorId === v.id),
+      );
+      if (vendorIds?.length)
+        list = list.filter((a) => vendorIds.includes(a.vendorId));
+      return ok({
+        items: list,
+        total: list.length,
+        categories: cats,
+        vendors,
+        vendorFacets,
+      });
+    }
+    if (r.endsWith("asset/detail"))
+      return ok(
+        [...single, ...library, ...assembly].find(
+          (a) => a.id === body().assetId,
+        ),
+      );
+    if (r.endsWith("asset/preview"))
+      return route.fulfill({
+        contentType: "image/png",
+        body: body().assetId.includes("fab")
+          ? photo
+          : body().assetId.includes("tool")
+            ? tool
+            : arm,
+      });
+    if (r.endsWith("job/list"))
+      return ok({
+        items: seed ? jobs : [],
+        total: seed ? jobs.length : 0,
+        summary: seed ? summary : emptySummary,
+      });
+    if (r.endsWith("job/detail"))
+      return ok(jobs.find((j) => j.jobId === body().jobId));
+    if (r.endsWith("job/preview"))
+      return route.fulfill({ contentType: "image/png", body: tool });
+    if (r.endsWith("editor/frame"))
+      return ok({
+        frameSeq: body().frameSeq,
+        imageBase64: preview,
+        backgroundBase64: preview,
+        layerBase64: preview,
+        spanMm: 1200,
+        centerMm: [0, 0, 0],
+        azimuth: 45,
+        elevation: 30,
+      });
+    if (r.endsWith("editor/open"))
+      return ok({
+        asset: assembly[0],
+        scene: { schemaVersion: 1, instances: [] },
+        sources: [],
+        editable: true,
+      });
+    if (r.endsWith("config/query"))
+      return ok({
+        items:
+          body().group === "robot_library_vendor"
+            ? facets.vendors
+            : facets.categories,
+        total: 2,
+      });
+    if (r.endsWith("image/segment"))
+      return ok({
+        width: 2,
+        height: 2,
+        maskBase64:
+          "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAAAAABX3VL4AAAADElEQVR4nGP4zwAEAAUBAQC7GRCuAAAAAElFTkSuQmCC",
+      });
+    return route.fulfill({
+      status: 404,
+      body: "Unexpected synthetic API " + r,
+    });
+  });
+  return {
+    p,
+    mistakes,
+    url: (sub) =>
+      origin + sub + (sub.includes("?") ? "&" : "?") + "lang=" + locale,
+  };
+}
+async function metadata(p) {
+  return p.evaluate(() => {
+    const box = (e) => {
+      if (!e) return null;
+      let r = e.getBoundingClientRect();
+      return Object.fromEntries(
+        ["x", "y", "width", "height"].map((k) => [k, Math.round(r[k])]),
+      );
+    };
+    const rowSel = ".stepSequence .stepRow,.workbench-step";
+    return {
+      lang: document.documentElement.lang,
+      dir: document.documentElement.dir,
+      viewport: innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      title: [...document.querySelectorAll("h1,h2")]
+        .filter((e) => e.getBoundingClientRect().width > 0)
+        .map((e) => e.innerText)
+        .slice(0, 8),
+      rail: box(document.querySelector("#appSide,.workshop > .rail")),
+      header: box(document.querySelector("main > header,.workspace-crumb")),
+      rows: [...document.querySelectorAll(rowSel)].map(box),
+      body: document.body.innerText.slice(0, 700),
+    };
+  });
+}
+async function capture(p, name) {
+  await p.waitForTimeout(250);
+  await p.screenshot({
+    path: path.join(output, name + ".png"),
+    animations: "disabled",
+  });
+  return metadata(p);
+}
+const results = [];
+try {
+  for (const [name, index, route, seed] of [
+    ["home", 0, "", false],
+    ["image", 1, "generate/image", false],
+    ["text", 2, "generate/text", false],
+    ["tasks-empty", 3, "tasks", false],
+    ["tasks", 3, "tasks", true],
+    ["library", 4, "library", true],
+    ["models-empty", 5, "models", false],
+    ["models", 5, "models", true],
+    ["assemblies", 5, "models/assemblies", true],
+    ["editor-empty", 7, "editor/new", false],
+    ["editor", 7, "editor/new", true],
+  ]) {
+    const refPage = await browser.newPage({
+      viewport: { width: 1440, height: 980 },
+    });
+    const { p, mistakes, url } = await actualPage(seed);
+    const record = { name };
+    try {
+      await refPage.goto(ref);
+      if (index !== 0)
+        await refPage.locator('#appNav [data-nav="' + index + '"]').click();
+      if (name === "assemblies")
+        await refPage
+          .getByRole("button", { name: /組裝模型/ })
+          .first()
+          .click();
+      if (name.startsWith("editor")) {
+        await refPage
+          .getByRole("button", { name: "新增場景", exact: true })
+          .click();
+        await refPage.locator("#studio").waitFor();
+      }
+      record.prototype = await capture(refPage, "prototype-" + name);
+      await p.goto(url(route));
+      if (name.startsWith("editor"))
+        await p.locator(".stage-assembly-editor").waitFor();
+      else await p.locator(".workspace-pane").waitFor();
+      if (name === "editor") {
+        await p
+          .locator(".stage-source-list button")
+          .filter({ hasText: "RX-6" })
+          .click();
+        await p
+          .getByRole("button", { name: "加入到場景", exact: true })
+          .click();
+        await p
+          .locator(".stage-assembly-canvas img[data-frame-bitmap=composite]")
+          .waitFor();
+      }
+      record.actual = await capture(p, "actual-" + name);
+      record.errors = mistakes;
+    } catch (e) {
+      record.error = e.message.split("\n").slice(0, 4).join("\n");
+    } finally {
+      await refPage.close();
+      await p.close();
+    }
+    results.push(record);
+    console.log(name, record.error ?? "captured");
+  }
+  for (const [name, route, click] of [
+    ["library-admin", "library/upload", null],
+    [
+      "six-preview",
+      "models",
+      (p) =>
+        p
+          .locator(".library-result-list li")
+          .first()
+          .getByRole("button", { name: "檢視", exact: true })
+          .click(),
+    ],
+    ["result-decision", "tasks/job-2", null],
+    ["demo", "", null],
+  ]) {
+    const { p, mistakes, url } = await actualPage(true);
+    try {
+      await p.goto(url(route));
+      await p.locator(".workspace-pane").waitFor();
+      if (click) await click(p);
+      if (name === "six-preview" || name === "result-decision")
+        await p.locator(".asset-six-modal img").first().waitFor();
+      if (name === "demo") {
+        const href = await p
+          .getByRole("link", { name: /操作示範/ })
+          .getAttribute("href");
+        assert(href);
+        await p.goto(new URL(href, origin).href);
+      }
+      results.push({
+        name,
+        actual: await capture(p, "actual-" + name),
+        errors: mistakes,
+      });
+      if (name === "six-preview") {
+        await p.locator(".six-gallery-view").last().waitFor();
+        await p.getByRole("button", { name: "放大正面", exact: true }).click();
+        await p.locator(".six-gallery-focused").waitFor();
+        assert.equal(
+          await p.locator(".six-gallery-focused .six-gallery-view").count(),
+          6,
+        );
+        await p.locator(".six-gallery-focused").hover();
+        await p.mouse.wheel(0, 140);
+        await p
+          .getByRole("button", { name: "目前視角：背面", exact: true })
+          .waitFor();
+        results.push({
+          name: "six-preview-focused",
+          actual: await capture(p, "actual-six-preview-focused"),
+          errors: mistakes,
+        });
+      }
+      console.log(name, "captured");
+    } catch (e) {
+      results.push({
+        name,
+        error: e.message.split("\n").slice(0, 4).join("\n"),
+      });
+      console.log(name, e.message.split("\n")[0]);
+    } finally {
+      await p.close();
+    }
+  }
+  if (process.env.WORKSHOP_VISUAL_LOCALES === "1") {
+    const cases = [
+      "zh-TW",
+      "en-US",
+      "ja-JP",
+      "ko-KR",
+      "vi-VN",
+      "th-TH",
+      "id-ID",
+      "hi-IN",
+      "ar-SA",
+      "fr-FR",
+      "de-DE",
+      "es-ES",
+      "pt-BR",
+      "it-IT",
+      "nl-NL",
+      "pl-PL",
+      "tr-TR",
+      "ru-RU",
+    ];
+    const routes = [
+      "",
+      "generate/image",
+      "generate/text",
+      "tasks",
+      "library",
+      "library/upload",
+      "models",
+      "models/assemblies",
+      "editor/new",
+    ];
+    const issues = [];
+    for (const code of cases) {
+      const { p, mistakes, url } = await actualPage(true, code, 1280);
+      try {
+        for (const route of routes) {
+          await p.goto(url(route));
+          await p
+            .locator(
+              route === "editor/new"
+                ? ".stage-assembly-editor"
+                : ".workspace-pane",
+            )
+            .waitFor();
+          await p.waitForTimeout(60);
+          const overflow = await p.evaluate(() => {
+            const structure = [
+              ...document.querySelectorAll(
+                ".workbench-step,.generation-panel,.stage-catalog-toolbar,.stage-catalog-heading,.library-result-list,.library-result-list > li,.stage-editor-drawer,.stage-view-column,.stage-editor-footer",
+              ),
+            ].filter((el) => el.getBoundingClientRect().width > 0);
+            return {
+              page: document.documentElement.scrollWidth - innerWidth,
+              clipped: structure
+                .filter((e) => {
+                  const r = e.getBoundingClientRect();
+                  return (
+                    r.left < -1 ||
+                    r.right > innerWidth + 1 ||
+                    (e.scrollWidth - e.clientWidth > 3 &&
+                      getComputedStyle(e).overflowX === "hidden")
+                  );
+                })
+                .map((e) => e.className),
+            };
+          });
+          if (overflow.page > 1 || overflow.clipped.length)
+            issues.push({ code, route, ...overflow });
+        }
+        if (mistakes.length) issues.push({ code, mistakes });
+      } finally {
+        await p.close();
+      }
+      console.log("Locale layout", code);
+    }
+    results.push({
+      name: "locale-layouts",
+      tested: cases.length * routes.length,
+      issues,
+    });
+    if (issues.length)
+      console.log("Locale layout issues", JSON.stringify(issues));
+  }
+  fs.writeFileSync(
+    path.join(output, "screens.json"),
+    JSON.stringify(results, null, 2),
+  );
+  console.log("Synthetic visual capture:", output);
+  assert(
+    results.every((r) => !r.error && !r.errors?.length && !r.issues?.length),
+    "A visual/browser regression was detected; inspect screens.json",
+  );
+} finally {
+  await browser.close();
+  await server.close();
+}

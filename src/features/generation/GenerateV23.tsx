@@ -361,6 +361,16 @@ export function GenerateV23({
       onSubmitted();
     }
   }
+  const examplePrompt =
+    intent === "arm"
+      ? t(
+          "產生一臺用于晶圓機臺上下料的六軸機械手臂，保留底座、各關節和末端安裝法蘭，末端預留夾爪接口。",
+        )
+      : intent === "tool"
+        ? t(
+            "設計 300 mm 晶圓用雙指邊緣夾爪。夾指只接觸晶圓外緣。保留圓形安裝法蘭，包絡寬度按 325 mm 校正。",
+          )
+        : t("做一個放晶圓的支架，底座約 300 mm 寬，四角預留安裝孔。");
   const nameField = (
     <ModelNameField
       fieldClass="generation-field"
@@ -421,6 +431,7 @@ export function GenerateV23({
                 {!source ? (
                   <div className="generation-empty">
                     <strong>{t("還沒選照片或影片")}</strong>
+                    <p>{t("先上傳素材，或試一張潔凈室示意圖。")}</p>
                     <button
                       type="button"
                       onClick={() =>
@@ -554,6 +565,11 @@ export function GenerateV23({
                   )}
                 </div>
               )}
+              <p>
+                {t(
+                  "在圖上點一下要建模的設備，醒目標示是保留范圍。選錯可以清空重來。",
+                )}
+              </p>
               <div className="generation-controls">
                 <button
                   type="button"
@@ -654,6 +670,11 @@ export function GenerateV23({
                   {t("請重試同一筆分割要求，或重新選擇影片。")}
                 </p>
               )}
+              <p>
+                {t(
+                  "送出後直接進入任務進度，完成後先看六張圖片，再決定是否儲存。",
+                )}
+              </p>
               {issue && <p role="alert">{issue}</p>}
               <button
                 className="primary"
@@ -680,6 +701,23 @@ export function GenerateV23({
                   placeholder={t("例如：做一個放晶圓的支架，底座約 300 mm 寬")}
                 />
               </label>
+              <button
+                type="button"
+                className="generation-link generation-fill"
+                onClick={() => {
+                  setPrompt(examplePrompt);
+                  if (!name.trim())
+                    setName(
+                      intent === "arm"
+                        ? t("六軸機械手臂")
+                        : intent === "tool"
+                          ? t("晶圓邊緣夾爪")
+                          : t("自定義零件"),
+                    );
+                }}
+              >
+                {t("填入範例")}
+              </button>
               {maskPending && (
                 <p role="status">
                   {t("請重試同一筆分割要求，或重新選擇影片。")}

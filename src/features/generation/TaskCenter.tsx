@@ -51,7 +51,7 @@ function statusFor(task: Task): Status {
     : "unknown";
 }
 
-function TaskRobot({ running = false }: { running?: boolean }) {
+export function TaskRobot({ running = false }: { running?: boolean }) {
   return (
     <svg
       className={running ? "task-robot task-robot-live" : "task-robot"}

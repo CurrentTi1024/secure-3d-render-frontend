@@ -296,3 +296,14 @@
 .generation-page .generation-panel h2 + .model-name-field {
   margin-block-start: 20px;
 }
+.generation-page .generation-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.generation-page .generation-panel .generation-mask-label {
+  margin-block-start: 14px;
+  padding-block-start: 0;
+  border-block-start: 0;
+}

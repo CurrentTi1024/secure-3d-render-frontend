@@ -75,6 +75,50 @@ try {
         libraryAdmin: false,
       });
     if (path.endsWith("asset/list")) return ok({ items: [], total: 0 });
+    if (path.endsWith("editor/open")) {
+      assert.equal(body().assetId, "asset-1");
+      const asset = {
+        id: "asset-1",
+        name: "SINGLE-Test",
+        kind: "single",
+        source: "ai",
+        format: "glb",
+        revision: 0,
+        dimensionsMm: [120, 200, 250],
+        locked: false,
+        editable: true,
+        controls: [],
+        links: [],
+      };
+      return ok({
+        asset,
+        sources: [asset],
+        editable: true,
+        scene: {
+          schemaVersion: 1,
+          instances: [
+            {
+              id: "test-instance",
+              assetId: "asset-1",
+              assetRevision: 0,
+              name: "SINGLE-Test",
+              positionMm: [0, 0, 0],
+              rotationDeg: [0, 0, 0],
+              joints: {},
+            },
+          ],
+        },
+      });
+    }
+    if (path.endsWith("editor/frame"))
+      return ok({
+        frameSeq: body().frameSeq,
+        imageBase64: png64,
+        spanMm: 500,
+        centerMm: [0, 0, 0],
+        azimuth: 45,
+        elevation: 30,
+      });
     if (path.endsWith("image/segment")) {
       const bytes = request.postDataBuffer();
       const raw = bytes.toString("latin1");
@@ -174,6 +218,9 @@ try {
         ".asset-six-modal .generation-controls .primary",
       ) === null,
   );
+  await page.waitForURL(/\/editor\/models\/asset-1\?teamId=team-1/);
+  await page.locator(".stage-assembly-editor").waitFor();
+  await page.locator(".stage-assembly-editor .axes input").first().waitFor();
   assert.equal(decisions.length, 2);
   assert.equal(decisions[0], decisions[1]);
   assert.match(decisions[0], /^[0-9a-f-]{36}$/);
