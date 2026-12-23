@@ -11,7 +11,7 @@ const browser = await chromium.launch(
 );
 const origin = "http://127.0.0.1:" + server.httpServer.address().port;
 const png64 =
-  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFElEQVR4nGP4z8DAwMDAxMDAwMAAAAwFAgE7Az+eAAAAAElFTkSuQmCC";
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAAAAABX3VL4AAAADElEQVR4nGP4zwAEAAUBAQC7GRCuAAAAAElFTkSuQmCC";
 const calls = [],
   errors = [];
 let actor = "admin";
@@ -168,7 +168,7 @@ try {
       assert.equal(data.prompt, "Build a test support");
       return ok({ jobId: "job-foreign", attemptNo: 1, phase: "queued" });
     }
-    if (path.endsWith("job/status")) {
+    if (path.endsWith("job/detail")) {
       assert.equal(selected, "foreign-one");
       assert.equal(data.jobId, "job-foreign");
       return ok({
@@ -203,6 +203,7 @@ try {
               assetId: asset.id,
               assetRevision: asset.revision,
               name: asset.name,
+              dimensionsMm: [100, 100, 100],
               positionMm: [0, 0, 0],
               rotationDeg: [0, 0, 0],
               joints: {},
@@ -286,7 +287,7 @@ try {
   await job;
   await page.waitForURL(/\/tasks\?/u);
 
-  const status = waitForApi("job/status", "foreign-one");
+  const status = waitForApi("job/detail", "foreign-one");
   await goto("/tasks/job-foreign", "foreign-one");
   await status;
   await scope.selectOption("owned-two");
@@ -297,7 +298,7 @@ try {
   );
   assert(
     !calls.some(
-      (c) => c.path.endsWith("job/status") && c.selected === "owned-two",
+      (c) => c.path.endsWith("job/detail") && c.selected === "owned-two",
     ),
   );
 
@@ -310,7 +311,7 @@ try {
   await rename.getByRole("button", { name: "Save", exact: true }).click();
   await renamedResponse;
   await rename.waitFor({ state: "detached" });
-  await page.getByText("Renamed by admin", { exact: true }).waitFor();
+  await page.getByText("SINGLE-Renamed by admin", { exact: true }).waitFor();
 
   const open = waitForApi("editor/open", "foreign-one");
   await goto("/editor/models/single-foreign-one", "foreign-one");
@@ -353,6 +354,7 @@ try {
   await goto("/models/assemblies", "owned-two");
   await page.locator("button.assembly-pick").click();
   const ownEntry = page.locator("a.assembly-pick");
+  await ownEntry.waitFor();
   assert.equal(
     new URL(await ownEntry.getAttribute("href"), origin).searchParams.get(
       "teamId",
