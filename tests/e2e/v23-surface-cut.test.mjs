@@ -124,7 +124,20 @@ try {
         ...(feature === undefined ? {} : { features: { surfaceCut: feature } }),
       });
     if (path.endsWith("job/list"))
-      return ok({items:[],total:0,summary:{uploading:0,upload_failed:0,queued:0,running:0,pending_review:0,failed:0,saved:0,discarded:0}});
+      return ok({
+        items: [],
+        total: 0,
+        summary: {
+          uploading: 0,
+          upload_failed: 0,
+          queued: 0,
+          running: 0,
+          pending_review: 0,
+          failed: 0,
+          saved: 0,
+          discarded: 0,
+        },
+      });
     if (path.endsWith("asset/list"))
       return ok({
         items: body.scope === "single" ? [model()] : [],
@@ -511,7 +524,10 @@ try {
   const beforeAdmin = count("surface-cut-capability");
   await open();
   await p.locator(".workspace-admin-badge").waitFor();
-  assert.match(await p.locator(".workspace-admin-badge").innerText(), /ADMIN-FIXTURE/);
+  assert.match(
+    await p.locator(".workspace-admin-badge").innerText(),
+    /ADMIN-FIXTURE/,
+  );
   assert.equal(await trigger.count(), 0);
   assert.equal(count("surface-cut-capability"), beforeAdmin);
   feature = true;
@@ -519,17 +535,27 @@ try {
   await enter();
   const cancelled = count("surface-cut-cancel");
   await previewButton.click();
-  await p.waitForFunction(() => !document.querySelector(".surface-cut-modal .primary")?.disabled);
-  await dialog.getByRole("button", { name: "\u53d6\u6d88", exact: true }).click();
-  await dialog.waitFor({state:"detached"});
-  assert.equal(count("surface-cut-cancel"),cancelled+1);
-  assert.equal(count("surface-cut-apply"),2);
-  await p.goto(base+"/?teamId=team&lang=en-US");
+  await p.waitForFunction(
+    () => !document.querySelector(".surface-cut-modal .primary")?.disabled,
+  );
+  await dialog
+    .getByRole("button", { name: "\u53d6\u6d88", exact: true })
+    .click();
+  await dialog.waitFor({ state: "detached" });
+  assert.equal(count("surface-cut-cancel"), cancelled + 1);
+  assert.equal(count("surface-cut-apply"), 2);
+  await p.goto(base + "/?teamId=team&lang=en-US");
   const registration = p.locator(".workbench-step[data-step='04']");
   await registration.waitFor();
-  assert.equal(await registration.locator("a").count(),0);
-  assert.match(await registration.innerText(),/Only team members can register/);
-  assert.equal(await p.getByRole("combobox",{name:"Workshop team"}).inputValue(), "team");
+  assert.equal(await registration.locator("a").count(), 0);
+  assert.match(
+    await registration.innerText(),
+    /Only team members can register/,
+  );
+  assert.equal(
+    await p.getByRole("combobox", { name: "Workshop team" }).inputValue(),
+    "team",
+  );
   assert.equal(count("editor/save"), 0);
   assert(!calls.some((c) => /derive|download|render\//.test(c.path)));
   assert.deepEqual(errors, []);

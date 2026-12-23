@@ -46,8 +46,15 @@ try {
     if (url.pathname.startsWith("/api/"))
       requests.push({ path: url.pathname, method: r.method() });
     if (/\/api\/v1\/(access\/context|editor\/)/u.test(url.pathname)) {
-      const headers=r.headers();
-      if (headers.authorization !== "Bearer " + token || headers["x-workspace-id"] !== team || headers["x-role"] || headers["x-workshop"] || headers["x-workshop-role"]) authorityViolations.push(url.pathname);
+      const headers = r.headers();
+      if (
+        headers.authorization !== "Bearer " + token ||
+        headers["x-workspace-id"] !== team ||
+        headers["x-role"] ||
+        headers["x-workshop"] ||
+        headers["x-workshop-role"]
+      )
+        authorityViolations.push(url.pathname);
     }
   });
   page.on("response", (r) => {
@@ -68,19 +75,26 @@ try {
     "?teamId=" +
     encodeURIComponent(team) +
     "&lang=zh-TW";
-  const access = page.waitForResponse(r=>r.url().endsWith("/access/context"), {timeout:120000});
+  const access = page.waitForResponse(
+    (r) => r.url().endsWith("/access/context"),
+    { timeout: 120000 },
+  );
   await page.goto(url);
   const context = await (await access).json();
-  assert.equal(context.code,0);
-  assert.equal(context.data.activeWorkspaceId,team);
-  assert.equal(context.data.permissions.canEdit,true);
-  assert.equal(context.data.features?.surfaceCut,true);
-  if(expectedAdmin) {
-    assert.equal(context.data.isAdmin,true);
-    assert.equal(context.data.actorNt,expectedAdmin);
-    assert.equal(context.data.permissions.canSubmitRegistration,false);
+  assert.equal(context.code, 0);
+  assert.equal(context.data.activeWorkspaceId, team);
+  assert.equal(context.data.permissions.canEdit, true);
+  assert.equal(context.data.features?.surfaceCut, true);
+  if (expectedAdmin) {
+    assert.equal(context.data.isAdmin, true);
+    assert.equal(context.data.actorNt, expectedAdmin);
+    assert.equal(context.data.permissions.canSubmitRegistration, false);
     await page.locator(".workspace-admin-badge").waitFor();
-    assert((await page.locator(".workspace-admin-badge").innerText()).includes(expectedAdmin));
+    assert(
+      (await page.locator(".workspace-admin-badge").innerText()).includes(
+        expectedAdmin,
+      ),
+    );
   }
   const trigger = page.getByRole("button", { name: "移除表面", exact: true });
   await trigger.waitFor({ timeout: 120000 });
@@ -185,13 +199,19 @@ try {
     animations: "disabled",
   });
   if (expectedAdmin) {
-    await page.goto("http://127.0.0.1:"+webPort+"/?teamId="+encodeURIComponent(team)+"&lang=en-US");
-    const step4=page.locator(".workbench-step[data-step='04']");
+    await page.goto(
+      "http://127.0.0.1:" +
+        webPort +
+        "/?teamId=" +
+        encodeURIComponent(team) +
+        "&lang=en-US",
+    );
+    const step4 = page.locator(".workbench-step[data-step='04']");
     await step4.waitFor();
-    assert.equal(await step4.locator("a").count(),0);
-    assert.match(await step4.innerText(),/Only team members can register/);
+    assert.equal(await step4.locator("a").count(), 0);
+    assert.match(await step4.innerText(), /Only team members can register/);
   }
-  assert.deepEqual(authorityViolations,[]);
+  assert.deepEqual(authorityViolations, []);
   assert(requests.every((r) => r.method === "POST"));
   assert(!requests.some((r) => /derive|download|\/render\//.test(r.path)));
   assert.deepEqual([...browserOrigins], ["http://127.0.0.1:" + webPort]);
