@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/locale";
 import {
   projectCutBox,
@@ -24,12 +24,25 @@ export function CutRegionPicker({
   selected?: CutBounds;
   choose: (box: CutBounds) => void;
 }) {
+  const svg = useRef<SVGSVGElement>(null);
   const start = useRef<Point>();
   const pointer = useRef<number>();
   const [drag, setDrag] = useState<[Point, Point]>();
   const usable = !!projectCutBox(view, [0.35, 0.35], [0.65, 0.65], bounds);
   const rectangle =
     drag ?? (selected && cutSchematicRect(view, selected, bounds));
+  useEffect(() => {
+    // A keyboard action may start a request or change direction while the
+    // mouse is captured. Abandon that old gesture instead of applying it to
+    // the newly locked controls or a different coordinate projection.
+    const id = pointer.current;
+    if (id === undefined) return;
+    start.current = undefined;
+    pointer.current = undefined;
+    setDrag(undefined);
+    if (svg.current?.hasPointerCapture(id))
+      svg.current.releasePointerCapture(id);
+  }, [view, bounds, disabled]);
   function point(event: React.PointerEvent<SVGSVGElement>): Point {
     const rect = event.currentTarget.getBoundingClientRect();
     return [
@@ -40,7 +53,7 @@ export function CutRegionPicker({
   function finish(event: React.PointerEvent<SVGSVGElement>) {
     if (!start.current || pointer.current !== event.pointerId) return;
     const box = projectCutBox(view, start.current, point(event), bounds);
-    if (box) choose(box);
+    if (box && !disabled && usable) choose(box);
     start.current = undefined;
     pointer.current = undefined;
     setDrag(undefined);
@@ -49,6 +62,7 @@ export function CutRegionPicker({
     <div className="surface-cut-picker">
       <small>{t("模型範圍示意・拖曳選取（非實際影像）")}</small>
       <svg
+        ref={svg}
         aria-label={t("模型範圍示意・拖曳選取（非實際影像）")}
         data-testid="surface-cut-region"
         viewBox={`0 0 ${W} ${H}`}
@@ -69,16 +83,18 @@ export function CutRegionPicker({
           setDrag([start.current, start.current]);
         }}
         onPointerMove={(e) => {
-          if (start.current && pointer.current === e.pointerId)
+          if (!disabled && start.current && pointer.current === e.pointerId)
             setDrag([start.current, point(e)]);
         }}
         onPointerUp={finish}
-        onPointerCancel={() => {
+        onPointerCancel={(e) => {
+          if (pointer.current !== e.pointerId) return;
           start.current = undefined;
           pointer.current = undefined;
           setDrag(undefined);
         }}
-        onLostPointerCapture={() => {
+        onLostPointerCapture={(e) => {
+          if (pointer.current !== e.pointerId) return;
           start.current = undefined;
           pointer.current = undefined;
           setDrag(undefined);

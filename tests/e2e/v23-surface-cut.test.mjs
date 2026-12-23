@@ -288,6 +288,32 @@ try {
       .inputValue(),
     "-0.408",
   );
+  // Changing projection while the pointer is captured must not reinterpret
+  // coordinates picked in the previous orthographic view.
+  const priorX = await dialog
+    .getByRole("spinbutton", { name: "X 最小值", exact: true })
+    .inputValue();
+  await p.mouse.move(
+    region.x + region.width * 0.3,
+    region.y + region.height * 0.3,
+  );
+  await p.mouse.down();
+  await dialog
+    .getByRole("group", { name: "裁切方向" })
+    .getByRole("button", { name: "左側", exact: true })
+    .focus();
+  await p.keyboard.press("Enter");
+  await p.mouse.move(
+    region.x + region.width * 0.7,
+    region.y + region.height * 0.7,
+  );
+  await p.mouse.up();
+  assert.equal(
+    await dialog
+      .getByRole("spinbutton", { name: "X 最小值", exact: true })
+      .inputValue(),
+    priorX,
+  );
   await p.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
   await enter();
@@ -358,6 +384,50 @@ try {
   await dialog.waitFor({ state: "detached" });
   assert.equal(count("surface-cut-apply"), 0);
   assert.equal(count("surface-cut-cancel"), 2);
+  // A real active pointer gesture can overlap a keyboard-triggered preview.
+  // The displayed coordinates must stay bound to the server's preview recipe.
+  holdPreview = true;
+  await enter();
+  const raceRegion = await dialog
+    .getByTestId("surface-cut-region")
+    .boundingBox();
+  assert(raceRegion);
+  await p.mouse.move(
+    raceRegion.x + raceRegion.width * 0.2,
+    raceRegion.y + raceRegion.height * 0.3,
+  );
+  await p.mouse.down();
+  await previewButton.focus();
+  await p.keyboard.press("Enter");
+  await p.waitForFunction(
+    () => document.querySelector(".surface-cut-preview-button")?.disabled,
+  );
+  await p.mouse.move(
+    raceRegion.x + raceRegion.width * 0.8,
+    raceRegion.y + raceRegion.height * 0.7,
+  );
+  await p.mouse.up();
+  assert.equal(
+    await dialog
+      .getByRole("spinbutton", { name: "X 最小值", exact: true })
+      .inputValue(),
+    "-0.2",
+    "an in-flight preview must not be relabeled by an overlapping pointer gesture",
+  );
+  assert.equal(typeof release, "function");
+  release();
+  holdPreview = false;
+  await dialog.getByRole("img", { name: "裁切結果" }).waitFor();
+  await p.waitForFunction(
+    () => !document.querySelector(".surface-cut-modal .primary")?.disabled,
+  );
+  await dialog
+    .getByRole("spinbutton", { name: "X 最小值", exact: true })
+    .fill("-0.3");
+  assert(await apply.isDisabled());
+  assert.equal(await dialog.getByRole("img", { name: "裁切結果" }).count(), 0);
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  await dialog.waitFor({ state: "detached" });
   malformed = true;
   await enter();
   await previewButton.click();
