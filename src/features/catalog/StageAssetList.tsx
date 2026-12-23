@@ -29,7 +29,7 @@ export function StageAssetList({
   kind,
   teamId,
   onKindChange,
-  canWrite = teamId === undefined,
+  canWrite = false,
   canSubmitRegistration = false,
   onEdit,
   onStartAssembly,
@@ -166,7 +166,11 @@ export function StageAssetList({
       ]);
       if (mutation.current?.key !== fingerprint)
         mutation.current = { key: fingerprint, id: crypto.randomUUID() };
-      await postWorkshop(
+      const receipt = await postWorkshop<{
+        id: string;
+        revision: number;
+        deleted?: boolean;
+      }>(
         `asset/${action}`,
         {
           assetId: asset.id,
@@ -176,6 +180,14 @@ export function StageAssetList({
         },
         { teamId, signal: c.signal },
       );
+      if (
+        !receipt ||
+        receipt.id !== asset.id ||
+        !Number.isSafeInteger(receipt.revision) ||
+        receipt.revision <= asset.revision ||
+        (action === "delete" && receipt.deleted !== true)
+      )
+        throw new QueueRequestError("Invalid asset mutation receipt.", "error");
       if (!c.signal.aborted) {
         mutation.current = undefined;
         setRename(undefined);
@@ -186,7 +198,16 @@ export function StageAssetList({
         reload((n) => n + 1);
       }
     } catch (error) {
-      if (!c.signal.aborted) setIssue(issueFor(error));
+      if (!c.signal.aborted) {
+        const value = issueFor(error);
+        setIssue(value);
+        if (value.code === 409) {
+          setRename(undefined);
+          setPreview(undefined);
+          setSelectedEntry(undefined);
+          reload((n) => n + 1);
+        }
+      }
     } finally {
       if (writing.current === c) {
         writing.current = undefined;

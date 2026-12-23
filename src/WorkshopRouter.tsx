@@ -264,7 +264,12 @@ export function WorkshopRouter() {
       >
         {stageLibrary ? (
           <StageRobotLibrary
-            key={current.kind === "admin" ? "admin" : "catalog"}
+            key={JSON.stringify([
+              current.kind === "admin" ? "admin" : "catalog",
+              teamId,
+              context.actorNt,
+              context.libraryAdmin,
+            ])}
             adminUi={context?.libraryAdmin === true}
             adminPage={current.kind === "admin"}
             onAdmin={() => move({ kind: "admin" })}

@@ -1,4 +1,4 @@
-import { Search, Upload } from "lucide-react";
+import { Search, Upload, Eye, EyeOff } from "lucide-react";
 import "./stage-catalog.css";
 import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
 import { Modal, Pager } from "../../shared/components";
@@ -6,7 +6,10 @@ import { BinarySixViews } from "../../shared/BinarySixViews";
 import type { PreviewView } from "../../shared/SixViewGallery";
 import { binaryStagePreview } from "../../shared/stage-preview";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { robotLibraryStageMessages } from "../../i18n/robot-library-stage";
+import {
+  robotLibraryStageMessages,
+  libraryVisibilityMessages,
+} from "../../i18n/robot-library-stage";
 import { locale, t } from "../../i18n/locale";
 import {
   QueueRequestError,
@@ -41,6 +44,57 @@ function toIssue(error: unknown) {
     ? error
     : new QueueRequestError("Request failed.", "error");
 }
+type VisibilityReceipt = {
+  id: string;
+  revision: number;
+  visible: boolean;
+  status: "published" | "unlisted";
+  ready: boolean;
+};
+function knownVisibility(model: Pick<Model, "visible" | "status">) {
+  return (
+    typeof model.visible === "boolean" &&
+    model.status === (model.visible ? "published" : "unlisted")
+  );
+}
+function validRevision(value: number) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+async function verifyAdmin(signal: AbortSignal) {
+  return (
+    (
+      await postWorkshop<{ libraryAdmin: boolean }>(
+        "access/context",
+        {},
+        { signal },
+      )
+    ).libraryAdmin === true
+  );
+}
+async function changeVisibility(
+  assetId: string,
+  revision: number,
+  visible: boolean,
+  requestId: string,
+  signal: AbortSignal,
+) {
+  const { data } = await upload.post<VisibilityReceipt>(
+    "visibility",
+    { assetId, expectedRevision: revision, visible, requestId },
+    { signal, timeout: 240000 },
+  );
+  if (
+    !data ||
+    data.id !== assetId ||
+    !validRevision(data.revision) ||
+    data.revision <= revision ||
+    data.visible !== visible ||
+    !knownVisibility(data) ||
+    data.ready !== true
+  )
+    throw new QueueRequestError("Invalid library visibility receipt.", "error");
+  return data;
+}
 export function StageRobotLibrary({
   adminUi,
   adminPage,
@@ -53,6 +107,18 @@ export function StageRobotLibrary({
   onCancel: () => void;
 }) {
   const [preview, selectPreview] = useState<Model>();
+  const [includeUnlisted, setIncludeUnlisted] = useState(false);
+  const privateSelection = useRef(false);
+  privateSelection.current = includeUnlisted;
+  const [adminVerified, setAdminVerified] = useState(false);
+  const [confirmVisibility, setConfirmVisibility] = useState<Model>();
+  const [visibilityBusy, setVisibilityBusy] = useState(false);
+  const visibilityRequest = useRef<AbortController>();
+  const visibilityAttempt = useRef<{ signature: string; id: string }>();
+  const adminRequest = useRef<AbortController>();
+  const adminAllowed = adminVerified;
+  const privateList = adminAllowed && includeUnlisted;
+  const copy = libraryVisibilityMessages[locale];
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [category, selectCategory] = useState<string>();
@@ -65,7 +131,121 @@ export function StageRobotLibrary({
   const [categoryChoices, setCategoryChoices] = useState<Facet[]>([]);
   const [issue, setIssue] = useState<QueueRequestError>();
 
+  function clearCatalogScope() {
+    selectPreview(undefined);
+    setConfirmVisibility(undefined);
+    selectCategory(undefined);
+    selectVendors([]);
+    setPage(1);
+    setResult(undefined);
+    setFacets(undefined);
+    setCategoryChoices([]);
+  }
+  function loseAdmin() {
+    setAdminVerified(false);
+    setIncludeUnlisted(false);
+    if (privateSelection.current) {
+      clearCatalogScope();
+      bump((n) => n + 1);
+    }
+  }
+  useEffect(() => {
+    if (adminPage) return;
+    const check = () => {
+      adminRequest.current?.abort();
+      const controller = new AbortController();
+      adminRequest.current = controller;
+      // Hide private contents until authority is freshly observed.
+      if (privateSelection.current) {
+        selectPreview(undefined);
+        setConfirmVisibility(undefined);
+        visibilityRequest.current?.abort();
+        setVisibilityBusy(false);
+        setResult(undefined);
+        setFacets(undefined);
+        setCategoryChoices([]);
+      }
+      setAdminVerified(false);
+      void verifyAdmin(controller.signal)
+        .then((allowed) => {
+          if (!controller.signal.aborted) {
+            if (allowed) setAdminVerified(true);
+            else loseAdmin();
+          }
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) loseAdmin();
+        });
+    };
+    check();
+    const focused = () => {
+      if (document.visibilityState === "visible") check();
+    };
+    window.addEventListener("focus", focused);
+    document.addEventListener("visibilitychange", focused);
+    return () => {
+      adminRequest.current?.abort();
+      visibilityRequest.current?.abort();
+      window.removeEventListener("focus", focused);
+      document.removeEventListener("visibilitychange", focused);
+    };
+  }, [adminUi, adminPage]);
+  async function submitVisibility() {
+    const model = confirmVisibility;
+    if (
+      !adminAllowed ||
+      !privateList ||
+      !model ||
+      !knownVisibility(model) ||
+      visibilityRequest.current
+    )
+      return;
+    const ctrl = new AbortController();
+    visibilityRequest.current = ctrl;
+    setVisibilityBusy(true);
+    setIssue(undefined);
+    const desired = !model.visible;
+    const signature = JSON.stringify([model.id, model.revision, desired]);
+    if (visibilityAttempt.current?.signature !== signature)
+      visibilityAttempt.current = { signature, id: crypto.randomUUID() };
+    try {
+      if (!(await verifyAdmin(ctrl.signal))) {
+        if (!ctrl.signal.aborted) loseAdmin();
+        return;
+      }
+      if (ctrl.signal.aborted) return;
+      await changeVisibility(
+        model.id,
+        model.revision,
+        desired,
+        visibilityAttempt.current.id,
+        ctrl.signal,
+      );
+      if (!ctrl.signal.aborted) {
+        visibilityAttempt.current = undefined;
+        setConfirmVisibility(undefined);
+        selectPreview(undefined);
+        bump((n) => n + 1);
+      }
+    } catch (error) {
+      if (!ctrl.signal.aborted) {
+        const value = toIssue(error);
+        setIssue(value);
+        if ([401, 403].includes(value.code)) loseAdmin();
+        else if (value.code === 409) {
+          setConfirmVisibility(undefined);
+          bump((n) => n + 1);
+        }
+      }
+    } finally {
+      if (visibilityRequest.current === ctrl) {
+        visibilityRequest.current = undefined;
+        setVisibilityBusy(false);
+      }
+    }
+  }
   const readKey = JSON.stringify([
+    privateList,
     search,
     category,
     vendors,
@@ -83,6 +263,7 @@ export function StageRobotLibrary({
         "list",
         {
           scope: "library",
+          ...(privateList ? { includeUnlisted: true } : {}),
           keyword: search || undefined,
           categoryId: category,
           vendorIds: vendors.length ? vendors : undefined,
@@ -93,7 +274,20 @@ export function StageRobotLibrary({
       )
       .then(({ data }) => {
         if (!signal.signal.aborted) {
+          if (
+            data.items.some((row) =>
+              privateList
+                ? !knownVisibility(row)
+                : row.visible === false || row.status === "unlisted",
+            )
+          )
+            throw new QueueRequestError(
+              "Invalid library list response.",
+              "error",
+            );
           setResult({ key: readKey, value: data });
+          if (page > 1 && data.items.length === 0)
+            setPage(Math.max(1, Math.ceil(data.total / pageSize)));
           setFacets(data);
           // Keep category choices independent of selected vendors so a category
           // switch is always available and can clear incompatible vendors.
@@ -101,16 +295,25 @@ export function StageRobotLibrary({
         }
       })
       .catch((error) => {
-        if (!signal.signal.aborted) setIssue(toIssue(error));
+        if (!signal.signal.aborted) {
+          const value = toIssue(error);
+          setIssue(value);
+          if (privateList && [401, 403].includes(value.code)) loseAdmin();
+        }
       });
     return () => signal.abort();
-  }, [adminPage, page, pageSize, category, readKey, search, vendors]);
+  }, [
+    adminPage,
+    page,
+    pageSize,
+    category,
+    readKey,
+    search,
+    vendors,
+    privateList,
+  ]);
   return adminPage ? (
-    adminUi ? (
-      <StageRobotAdmin onCancel={onCancel} />
-    ) : (
-      <p role="alert">{t("操作失敗，請重試。")}</p>
-    )
+    <StageRobotAdmin onCancel={onCancel} />
   ) : (
     <section className="stage-catalog" aria-label="Robot Library">
       <div className="workshop-page-head stage-catalog-heading">
@@ -120,7 +323,7 @@ export function StageRobotLibrary({
             {t("檢視規格，從標準件開始組裝，或在 3D 編輯器中加入到現有場景。")}
           </p>
         </div>
-        {adminUi && (
+        {adminAllowed && (
           <button type="button" className="primary" onClick={onAdmin}>
             <Upload size={16} />
             {t("上傳標準模型")}
@@ -146,7 +349,7 @@ export function StageRobotLibrary({
               aria-label={t("搜尋模型名稱")}
               placeholder={t("搜尋模型名稱")}
               value={query}
-              maxLength={120}
+              maxLength={128}
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
@@ -177,12 +380,25 @@ export function StageRobotLibrary({
           selected={vendors}
           loading={!data && !issue}
           onChange={(ids) => {
-            if (ids.length > 32 || !data) return;
+            if (ids.length > 100 || !data) return;
             selectVendors(ids);
             setPage(1);
           }}
         />
         <ManufacturerLineups />
+        {adminAllowed && (
+          <label className="stage-library-visibility-filter">
+            <input
+              type="checkbox"
+              checked={includeUnlisted}
+              onChange={(event) => {
+                clearCatalogScope();
+                setIncludeUnlisted(event.target.checked);
+              }}
+            />
+            {copy[0]}
+          </label>
+        )}
       </div>
       <QueueIssue issue={issue} />
       {!data && !issue && <p role="status">{t("載入中…")}</p>}
@@ -202,9 +418,24 @@ export function StageRobotLibrary({
                 source="library"
                 name={model.name}
                 availableViews={model.availableViews}
+                includeUnlisted={privateList}
               />
             </button>
-            <strong>{model.name}</strong>
+            <div className="stage-library-card-title">
+              <strong>{model.name}</strong>
+              {privateList && knownVisibility(model) && (
+                <span
+                  className={
+                    "stage-library-status " +
+                    (model.visible ? "published" : "unlisted")
+                  }
+                >
+                  {model.visible
+                    ? copy[1]
+                    : robotLibraryStageMessages[locale][0]}
+                </span>
+              )}
+            </div>
             <p>
               {data?.vendors?.find((v) => v.id === model.vendorId)
                 ?.displayName ?? model.vendorId}{" "}
@@ -220,6 +451,20 @@ export function StageRobotLibrary({
               </button>
               <LibraryReference href={model.referenceUrl ?? undefined} />
             </div>
+            {privateList && knownVisibility(model) && (
+              <button
+                className="stage-library-visibility-action"
+                type="button"
+                onClick={() => setConfirmVisibility(model)}
+              >
+                {model.visible ? (
+                  <EyeOff size={15} aria-hidden="true" />
+                ) : (
+                  <Eye size={15} aria-hidden="true" />
+                )}
+                {model.visible ? copy[2] : robotLibraryStageMessages[locale][1]}
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -235,12 +480,49 @@ export function StageRobotLibrary({
           }}
         />
       )}
-      {preview && (
+      {preview && (!includeUnlisted || privateList) && (
         <StageRobotPreview
-          key={preview.id + ":" + preview.revision}
+          key={preview.id + ":" + preview.revision + ":" + privateList}
           model={preview}
+          includeUnlisted={privateList}
+          onDenied={loseAdmin}
           close={() => selectPreview(undefined)}
         />
+      )}
+      {confirmVisibility && privateList && (
+        <Modal
+          title={
+            confirmVisibility.visible
+              ? copy[2]
+              : robotLibraryStageMessages[locale][1]
+          }
+          close={() => {
+            if (!visibilityBusy) setConfirmVisibility(undefined);
+          }}
+          className="delete-resume-modal"
+        >
+          <p className="stage-visibility-model">{confirmVisibility.name}</p>
+          <QueueIssue issue={issue} />
+          <div className="stage-visibility-confirm">
+            <button
+              type="button"
+              disabled={visibilityBusy}
+              onClick={() => setConfirmVisibility(undefined)}
+            >
+              {t("取消")}
+            </button>
+            <button
+              type="button"
+              disabled={visibilityBusy}
+              className="primary"
+              onClick={() => void submitVisibility()}
+            >
+              {confirmVisibility.visible
+                ? copy[2]
+                : robotLibraryStageMessages[locale][1]}
+            </button>
+          </div>
+        </Modal>
       )}
     </section>
   );
@@ -248,23 +530,94 @@ export function StageRobotLibrary({
 function StageRobotPreview({
   model,
   close,
+  includeUnlisted = false,
+  onDenied,
 }: {
-  model: Model;
+  model: Pick<Model, "id" | "revision" | "name" | "availableViews">;
   close: () => void;
+  includeUnlisted?: boolean;
+  onDenied?: () => void;
 }) {
+  const [detail, setDetail] = useState<Model>();
+  const [issue, setIssue] = useState<QueueRequestError>();
+  const current = includeUnlisted ? detail : model;
+  const callbacks = useRef({ onDenied, close });
+  callbacks.current = { onDenied, close };
+  useEffect(() => {
+    if (!includeUnlisted) return;
+    const ctrl = new AbortController();
+    void postWorkshop<Model>(
+      "asset/detail",
+      { assetId: model.id, source: "library", includeUnlisted: true },
+      { signal: ctrl.signal },
+    )
+      .then((data) => {
+        if (ctrl.signal.aborted) return;
+        if (
+          data.id !== model.id ||
+          data.revision !== model.revision ||
+          !knownVisibility(data)
+        )
+          throw new QueueRequestError(
+            "Library model has changed. Reload the list.",
+            "warning",
+            409,
+          );
+        setDetail(data);
+      })
+      .catch((error) => {
+        if (!ctrl.signal.aborted) {
+          const value = toIssue(error);
+          if ([401, 403].includes(value.code)) {
+            callbacks.current.onDenied?.();
+            callbacks.current.close();
+          } else setIssue(value);
+        }
+      });
+    return () => ctrl.abort();
+  }, [model.id, model.revision, includeUnlisted]);
   const fetchView = useCallback(
-    (view: PreviewView, signal: AbortSignal) =>
-      fetchPreview(model.id, view, undefined, signal, model.revision),
-    [model.id, model.revision],
+    async (view: PreviewView, signal: AbortSignal) => {
+      try {
+        return await fetchPreview(
+          model.id,
+          view,
+          undefined,
+          signal,
+          model.revision,
+          includeUnlisted,
+        );
+      } catch (error) {
+        if (
+          includeUnlisted &&
+          error instanceof QueueRequestError &&
+          [401, 403].includes(error.code)
+        ) {
+          callbacks.current.onDenied?.();
+          callbacks.current.close();
+        }
+        throw error;
+      }
+    },
+    [model.id, model.revision, includeUnlisted],
   );
   return (
-    <Modal title={model.name} close={close} className="asset-six-modal">
-      <BinarySixViews
-        name={model.name}
-        availableViews={model.availableViews}
-        fetchView={fetchView}
-        allowOverview={false}
-      />
+    <Modal
+      title={current?.name || model.name}
+      close={close}
+      className="asset-six-modal"
+    >
+      <QueueIssue issue={issue} />
+      {current ? (
+        <BinarySixViews
+          name={current.name}
+          availableViews={current.availableViews}
+          fetchView={fetchView}
+          allowOverview={false}
+        />
+      ) : (
+        !issue && <p role="status">{t("載入中…")}</p>
+      )}
     </Modal>
   );
 }
@@ -276,8 +629,10 @@ function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
   const [draft, setDraft] = useState<{
     id: string;
     revision: number;
+    name: string;
     published: boolean;
   }>();
+  const [reviewDraft, setReviewDraft] = useState(false);
   const [issue, setIssue] = useState<QueueRequestError>();
   const [busy, setBusy] = useState(false);
   const publishRequest = useRef<AbortController>();
@@ -319,7 +674,13 @@ function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
           .replace(/^-|-$/g, "")
           .slice(0, 55)
           .replace(/-$/u, "");
-        const key = normalized || "custom-" + crypto.randomUUID();
+        const key =
+          normalized ||
+          "custom-" +
+            (await sha256(new Blob([name.normalize("NFC").trim()]))).slice(
+              0,
+              40,
+            );
         const configSignature = JSON.stringify([kind, key, name]);
         let requestId = configKeys.current.get(configSignature);
         if (!requestId) {
@@ -356,8 +717,15 @@ function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
             ready: boolean;
           }>("upload", file, {
             signal,
+            timeout: 240000,
           });
-          if (data.ready !== true || typeof data.id !== "string" || !data.id) {
+          if (
+            data.ready !== true ||
+            typeof data.id !== "string" ||
+            !data.id ||
+            !validRevision(data.revision) ||
+            data.status !== "unlisted"
+          ) {
             throw new QueueRequestError(
               "Invalid library upload receipt.",
               "error",
@@ -367,7 +735,8 @@ function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
             setDraft({
               id: data.id,
               revision: data.revision,
-              published: data.status === "published",
+              name: input.name,
+              published: false,
             });
           }
         } catch (error) {
@@ -379,20 +748,36 @@ function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
     [],
   );
   useEffect(() => {
-    const ctrl = new AbortController();
-    void adapter
-      .checkAccess(ctrl.signal)
-      .then((allowed) => {
-        if (!ctrl.signal.aborted)
-          setAuthorization(allowed ? "granted" : "denied");
-      })
-      .catch((error) => {
-        if (!ctrl.signal.aborted) {
-          setIssue(toIssue(error));
-          setAuthorization("denied");
-        }
-      });
-    return () => ctrl.abort();
+    let ctrl: AbortController;
+    const check = () => {
+      ctrl?.abort();
+      ctrl = new AbortController();
+      const c = ctrl;
+      setReviewDraft(false);
+      void adapter
+        .checkAccess(c.signal)
+        .then((allowed) => {
+          if (!c.signal.aborted)
+            setAuthorization(allowed ? "granted" : "denied");
+        })
+        .catch((error) => {
+          if (!c.signal.aborted) {
+            setIssue(toIssue(error));
+            setAuthorization("denied");
+          }
+        });
+    };
+    check();
+    const focused = () => {
+      if (document.visibilityState === "visible") check();
+    };
+    window.addEventListener("focus", focused);
+    document.addEventListener("visibilitychange", focused);
+    return () => {
+      ctrl?.abort();
+      window.removeEventListener("focus", focused);
+      document.removeEventListener("visibilitychange", focused);
+    };
   }, [adapter]);
   async function publish() {
     if (!draft || draft.published || publishRequest.current) return;
@@ -401,19 +786,55 @@ function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
     setBusy(true);
     setIssue(undefined);
     try {
-      await upload.post(
-        "visibility",
-        {
-          assetId: draft.id,
-          expectedRevision: draft.revision,
-          requestId: publishKey.current,
-          visible: true,
-        },
-        { signal: ctrl.signal },
+      if (!(await verifyAdmin(ctrl.signal))) {
+        if (!ctrl.signal.aborted) setAuthorization("denied");
+        return;
+      }
+      if (ctrl.signal.aborted) return;
+      await changeVisibility(
+        draft.id,
+        draft.revision,
+        true,
+        publishKey.current,
+        ctrl.signal,
       );
       if (!ctrl.signal.aborted) onCancel();
     } catch (error) {
-      if (!ctrl.signal.aborted) setIssue(toIssue(error));
+      if (!ctrl.signal.aborted) {
+        const value = toIssue(error);
+        setIssue(value);
+        if ([401, 403].includes(value.code)) setAuthorization("denied");
+        else if (value.code === 409) {
+          try {
+            const actual = await postWorkshop<Model>(
+              "asset/detail",
+              { assetId: draft.id, source: "library", includeUnlisted: true },
+              { signal: ctrl.signal },
+            );
+            if (
+              !ctrl.signal.aborted &&
+              actual.id === draft.id &&
+              validRevision(actual.revision) &&
+              knownVisibility(actual)
+            ) {
+              if (actual.revision !== draft.revision)
+                publishKey.current = crypto.randomUUID();
+              setDraft({
+                id: actual.id,
+                name: actual.name,
+                revision: actual.revision,
+                published: actual.visible === true,
+              });
+            }
+          } catch (cause) {
+            if (!ctrl.signal.aborted) {
+              const actual = toIssue(cause);
+              setIssue(actual);
+              if ([401, 403].includes(actual.code)) setAuthorization("denied");
+            }
+          }
+        }
+      }
     } finally {
       if (!ctrl.signal.aborted) {
         publishRequest.current = undefined;
@@ -425,22 +846,54 @@ function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
     <>
       <QueueIssue issue={issue} />
       {authorization !== "granted" ? (
-        authorization === "loading" && <p role="status">{t("載入中…")}</p>
+        authorization === "loading" ? (
+          <p role="status">{t("載入中…")}</p>
+        ) : (
+          <p role="alert">{t("操作失敗，請重試。")}</p>
+        )
       ) : draft ? (
         <section className="workspace-panel">
           <h2>{t("已儲存")}</h2>
-          {!draft.published && <p>{robotLibraryStageMessages[locale][0]}</p>}
-          <button type="button" disabled={busy} onClick={onCancel}>
-            {t("返回")}
-          </button>
-          {!draft.published && (
+          <p>
+            <span
+              className={
+                "stage-library-status " +
+                (draft.published ? "published" : "unlisted")
+              }
+            >
+              {draft.published
+                ? libraryVisibilityMessages[locale][1]
+                : robotLibraryStageMessages[locale][0]}
+            </span>
+          </p>
+          <div className="stage-visibility-confirm">
             <button
               type="button"
               disabled={busy}
-              onClick={() => void publish()}
+              onClick={() => setReviewDraft(true)}
             >
-              {robotLibraryStageMessages[locale][1]}
+              {t("檢視")}
             </button>
+            <button type="button" disabled={busy} onClick={onCancel}>
+              {t("返回")}
+            </button>
+            {!draft.published && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void publish()}
+              >
+                {robotLibraryStageMessages[locale][1]}
+              </button>
+            )}
+          </div>
+          {reviewDraft && (
+            <StageRobotPreview
+              model={draft}
+              includeUnlisted
+              close={() => setReviewDraft(false)}
+              onDenied={() => setAuthorization("denied")}
+            />
           )}
         </section>
       ) : (

@@ -9,6 +9,7 @@ export function binaryStagePreview(
     teamId: string | undefined,
     signal: AbortSignal,
     revision?: number,
+    includeUnlisted = false,
   ): Promise<Blob> => {
     if (module === "generation") {
       if (!Number.isSafeInteger(revision) || revision! < 1)
@@ -26,6 +27,9 @@ export function binaryStagePreview(
         view,
         source: module === "robot-library" ? "library" : "workspace",
         expectedRevision: revision,
+        ...(module === "robot-library" && includeUnlisted
+          ? { includeUnlisted: true }
+          : {}),
       },
       { teamId, signal, responseType: "blob" },
     );

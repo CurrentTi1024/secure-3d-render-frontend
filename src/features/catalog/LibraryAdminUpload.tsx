@@ -223,7 +223,7 @@ export function LibraryAdminUpload({
             <label>
               {t("模型名稱")}
               <input
-                maxLength={64}
+                maxLength={adapter.opaqueCategoryIds ? 256 : 64}
                 required
                 disabled={busy}
                 value={name}

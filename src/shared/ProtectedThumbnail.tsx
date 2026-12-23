@@ -9,6 +9,7 @@ export function ProtectedThumbnail({
   teamId,
   name,
   availableViews,
+  includeUnlisted = false,
 }: {
   assetId: string;
   revision: number;
@@ -16,12 +17,20 @@ export function ProtectedThumbnail({
   teamId?: string;
   name: string;
   availableViews?: readonly PreviewView[];
+  includeUnlisted?: boolean;
 }) {
   const host = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
   const [entry, setEntry] = useState<{ key: string; url: string }>();
   const previewView = availablePreviewViews(availableViews)[0]?.[0];
-  const key = JSON.stringify([assetId, revision, source, teamId, previewView]);
+  const key = JSON.stringify([
+    assetId,
+    revision,
+    source,
+    teamId,
+    previewView,
+    includeUnlisted,
+  ]);
   useEffect(() => {
     const target = host.current;
     if (!target) return;
@@ -53,6 +62,9 @@ export function ProtectedThumbnail({
         source,
         view: previewView,
         thumbnail: true,
+        ...(source === "library" && includeUnlisted
+          ? { includeUnlisted: true }
+          : {}),
       },
       { teamId, signal: c.signal, responseType: "blob" },
     )
@@ -67,7 +79,16 @@ export function ProtectedThumbnail({
       c.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [visible, key, assetId, revision, source, teamId, previewView]);
+  }, [
+    visible,
+    key,
+    assetId,
+    revision,
+    source,
+    teamId,
+    previewView,
+    includeUnlisted,
+  ]);
   return (
     <span ref={host} className="protected-thumbnail">
       {entry?.key === key ? (

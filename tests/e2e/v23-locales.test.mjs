@@ -97,7 +97,17 @@ try {
         "已切換至精確顯示，請重新點選。",
         "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。",
       ];
-      return keys.map((k) => [k, t(k, [16])]);
+      const { libraryVisibilityMessages } =
+        await import("/src/i18n/robot-library-stage.ts");
+      const { locale } = await import("/src/i18n/locale.ts");
+      const entries = keys.map((k) => [k, t(k, [16])]);
+      entries.push(
+        ...libraryVisibilityMessages["zh-TW"].map((key, index) => [
+          key,
+          libraryVisibilityMessages[locale][index],
+        ]),
+      );
+      return entries;
     });
     assert.equal(await page.locator("html").getAttribute("lang"), code);
     assert.equal(

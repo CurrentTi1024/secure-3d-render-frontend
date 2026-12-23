@@ -1,0 +1,312 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+import { framePng } from "./fixtures/render-frame.mjs";
+const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
+await server.listen();
+const browser = await chromium.launch(
+  process.env.WORKSHOP_CHROMIUM
+    ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
+    : { channel: "chrome", headless: true },
+);
+const calls = [],
+  errors = [];
+const date = "2026-12-24T00:00:00Z";
+const vendor = { id: "vendor1", slug: "maker", displayName: "Maker" };
+const category = { id: "category1", slug: "arm", displayName: "Arm" };
+const models = [
+  { id: "public-arm", name: "Public arm", visible: true, revision: 1 },
+  { id: "private-arm", name: "Private arm", visible: false, revision: 0 },
+];
+let admin = true,
+  failVisibility = true,
+  failUpload = true;
+const assemble = (m, priv) => ({
+  id: m.id,
+  name: m.name,
+  revision: m.revision,
+  source: "library",
+  kind: "single",
+  format: "glb",
+  vendorId: vendor.id,
+  categoryId: category.id,
+  locked: true,
+  editable: false,
+  calibrated: true,
+  createdAt: date,
+  updatedAt: date,
+  dimensionsMm: [10, 20, 30],
+  availableViews: ["front", "back", "left", "right", "top", "bottom", "iso"],
+  ...(priv
+    ? { visible: m.visible, status: m.visible ? "published" : "unlisted" }
+    : {}),
+});
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 960 },
+  });
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    window.workshopIdentity = { getToken: () => "library-role-fixture" };
+  });
+  await page.route("**/api/**", async (route) => {
+    const req = route.request(),
+      path = new URL(req.url()).pathname;
+    assert.equal(req.method(), "POST");
+    assert.equal(req.headers().authorization, "Bearer library-role-fixture");
+    const multipart = path.endsWith("library/upload");
+    const body = multipart
+      ? req.postDataBuffer().toString("latin1")
+      : req.postDataJSON();
+    calls.push({ path, body });
+    const ok = (data) =>
+      route.fulfill({ json: { code: 0, message: "Success", data } });
+    const err = (code, message) =>
+      route.fulfill({ json: { code, message, data: null } });
+    if (path.endsWith("access/context"))
+      return ok({
+        actorNt: "fixture",
+        isAdmin: admin,
+        libraryAdmin: admin,
+        activeWorkspaceId: "team",
+        workspaces: [
+          {
+            id: "team",
+            teamName: "Team",
+            role: {
+              canRead: true,
+              canEdit: true,
+              canSubmitRegistration: !admin,
+            },
+          },
+        ],
+        permissions: {
+          canRead: true,
+          canEdit: true,
+          canSubmitRegistration: !admin,
+        },
+      });
+    if (path.endsWith("asset/list")) {
+      if (body.includeUnlisted && !admin) return err(403, "Forbidden");
+      const list = models.filter((m) => body.includeUnlisted || m.visible);
+      return ok({
+        items: list.map((m) => assemble(m, body.includeUnlisted)),
+        total: list.length,
+        page: body.page,
+        pageSize: body.pageSize,
+        vendors: [vendor],
+        vendorFacets: [vendor],
+        categories: [category],
+      });
+    }
+    if (path.endsWith("asset/detail")) {
+      const m = models.find((m) => m.id === body.assetId);
+      if (!m || (!m.visible && !body.includeUnlisted))
+        return err(404, "Not found");
+      if (body.includeUnlisted && !admin) return err(403, "Forbidden");
+      assert.equal(body.source, "library");
+      return ok({
+        ...assemble(m, body.includeUnlisted),
+        controls: [],
+        links: [],
+        jointPreset: {},
+      });
+    }
+    if (path.endsWith("asset/preview")) {
+      const m = models.find((m) => m.id === body.assetId);
+      if (!m || (!m.visible && !body.includeUnlisted))
+        return err(404, "Not found");
+      if (body.includeUnlisted && !admin) return err(403, "Forbidden");
+      assert.equal(body.expectedRevision, m.revision);
+      assert.equal(body.source, "library");
+      return route.fulfill({
+        contentType: "image/png",
+        body: Buffer.from(framePng, "base64"),
+      });
+    }
+    if (path.endsWith("library/visibility")) {
+      assert(admin);
+      if (failVisibility) {
+        failVisibility = false;
+        return route.fulfill({
+          status: 503,
+          json: { code: 503, message: "Busy", data: null },
+        });
+      }
+      const m = models.find((m) => m.id === body.assetId);
+      assert.equal(m.revision, body.expectedRevision);
+      m.visible = body.visible;
+      m.revision++;
+      return ok({
+        id: m.id,
+        revision: m.revision,
+        visible: m.visible,
+        status: m.visible ? "published" : "unlisted",
+        ready: true,
+      });
+    }
+    if (path.endsWith("config/query"))
+      return ok({
+        items: body.group === "vendor" ? [vendor] : [category],
+        total: 1,
+      });
+    if (path.endsWith("library/upload")) {
+      assert(admin);
+      assert.match(body, /name="mediaSha256"\r\n\r\n[0-9a-f]{64}/);
+      assert.match(body, /name="name"\r\n\r\nNew arm/);
+      if (failUpload) {
+        failUpload = false;
+        return err(503, "Upload retry");
+      }
+      models.push({
+        id: "new-arm",
+        name: "New arm",
+        visible: false,
+        revision: 0,
+      });
+      return ok({
+        id: "new-arm",
+        revision: 0,
+        status: "unlisted",
+        ready: true,
+      });
+    }
+    return err(404, "Unexpected " + path);
+  });
+  const origin = server.resolvedUrls.local[0];
+  await page.goto(origin + "library?lang=en-US");
+  const filter = page.getByRole("checkbox", {
+    name: "Include unpublished models",
+  });
+  await filter.waitFor();
+  await page.getByText("Public arm", { exact: true }).waitFor();
+  assert.equal(await page.getByText("Private arm", { exact: true }).count(), 0);
+  assert(!calls.some((c) => c.body?.includeUnlisted));
+  await filter.check();
+  const privateCard = page
+    .locator(".library-result-list li")
+    .filter({ hasText: "Private arm" });
+  await privateCard.waitFor();
+  await privateCard.getByText("Not published yet", { exact: true }).waitFor();
+  await privateCard.locator(".protected-thumbnail img").waitFor();
+  // Explicitly authorized hidden-model thumbnail and detail/full view.
+  await privateCard.getByRole("button", { name: "View", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Private arm" });
+  await preview.waitFor();
+  await preview.locator("img").last().waitFor();
+  assert.equal(await preview.locator("img").count(), 7);
+  assert(
+    calls.some(
+      (c) =>
+        c.path.endsWith("asset/detail") &&
+        c.body.assetId === "private-arm" &&
+        c.body.includeUnlisted === true,
+    ),
+  );
+  assert(
+    calls.some(
+      (c) =>
+        c.path.endsWith("asset/preview") &&
+        c.body.assetId === "private-arm" &&
+        c.body.thumbnail === true &&
+        c.body.includeUnlisted === true,
+    ),
+  );
+  assert.equal(
+    calls.filter(
+      (c) =>
+        c.path.endsWith("asset/preview") &&
+        c.body.assetId === "private-arm" &&
+        !c.body.thumbnail &&
+        c.body.includeUnlisted === true,
+    ).length,
+    7,
+  );
+  await page.keyboard.press("Escape");
+  await privateCard
+    .getByRole("button", { name: "Publish", exact: true })
+    .click();
+  let dialog = page.getByRole("dialog", { name: "Publish" });
+  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+  await dialog.waitFor({ state: "detached" });
+  await privateCard.getByText("Published", { exact: true }).waitFor();
+  const visibilityCalls = calls.filter((c) =>
+    c.path.endsWith("library/visibility"),
+  );
+  assert.equal(visibilityCalls.length, 2);
+  assert.equal(
+    visibilityCalls[0].body.requestId,
+    visibilityCalls[1].body.requestId,
+  );
+  assert.equal(visibilityCalls[1].body.expectedRevision, 0);
+  await privateCard
+    .getByRole("button", { name: "Unpublish", exact: true })
+    .click();
+  dialog = page.getByRole("dialog", { name: "Unpublish" });
+  await dialog.getByRole("button", { name: "Unpublish", exact: true }).click();
+  await dialog.waitFor({ state: "detached" });
+  await privateCard.getByText("Not published yet", { exact: true }).waitFor();
+  assert.equal(
+    calls.filter((c) => c.path.endsWith("library/visibility")).at(-1).body
+      .expectedRevision,
+    1,
+  );
+  await filter.uncheck();
+  await privateCard.waitFor({ state: "detached" });
+  await filter.check();
+  await privateCard.waitFor();
+  await privateCard.getByRole("button", { name: "View", exact: true }).click();
+  await preview.waitFor();
+  // Role loss while privileged view is open: remove modal/card/filter and don't leak old facets.
+  admin = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await preview.waitFor({ state: "detached" });
+  await filter.waitFor({ state: "detached" });
+  await privateCard.waitFor({ state: "detached" });
+  await page.getByText("Public arm", { exact: true }).waitFor();
+  const ordinaryCallsStart = calls.length;
+  await page.getByRole("button", { name: "Maker", exact: true }).click();
+  await page.getByText("Public arm", { exact: true }).waitFor();
+  assert(!calls.slice(ordinaryCallsStart).some((c) => c.body?.includeUnlisted));
+  // Reacts to role recovery without inventing admin identity.
+  admin = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await filter.waitFor();
+  await page.locator(".stage-catalog-heading > button").click();
+  await page.locator(".library-admin-form").waitFor();
+  const form = page.locator(".library-admin-form");
+  await form.locator("input").first().fill("New arm");
+  await form.getByRole("combobox").nth(0).fill("Mak");
+  await form.getByRole("option", { name: "Maker", exact: true }).click();
+  await form.getByRole("combobox").nth(1).fill("Ar");
+  await form.getByRole("option", { name: "Arm", exact: true }).click();
+  await form.locator('input[type="file"]').setInputFiles({
+    name: "sample.glb",
+    mimeType: "model/gltf-binary",
+    buffer: Buffer.from("glTFfixture"),
+  });
+  await form.locator("button[type=submit]").click();
+  await form.locator("button[type=submit]").click();
+  await page.getByText("Not published yet", { exact: true }).waitFor();
+  const uploads = calls.filter((c) => c.path.endsWith("library/upload"));
+  assert.equal(uploads.length, 2);
+  const uploadId = (s) => s.match(/name="requestId"\r\n\r\n([^\r]+)/)[1];
+  assert.equal(uploadId(uploads[0].body), uploadId(uploads[1].body));
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  const created = page.getByRole("dialog", { name: "New arm" });
+  await created.waitFor();
+  await created.locator("img").last().waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.waitForURL(/\/library\?lang=en-US$/);
+  await page.getByText("New arm", { exact: true }).waitFor();
+  assert.equal(errors.length, 0);
+  assert(!calls.some((c) => /registration|signup/i.test(c.path)));
+  console.log(
+    "PASS Stage4: actual Chromium privileged scope, seven views, publication CAS + idempotent retries and post-upload inspection, role loss/gain and ordinary isolation.",
+  );
+} finally {
+  await browser.close();
+  await server.close();
+}

@@ -18,6 +18,8 @@ export type AssetSummary = {
   categoryId?: string;
   vendorId?: string;
   referenceUrl?: string;
+  visible?: boolean;
+  status?: "published" | "unlisted";
   links?: string[];
   controls?: Asset["controls"];
   jointPreset?: Record<string, number>;
