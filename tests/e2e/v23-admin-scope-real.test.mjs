@@ -244,18 +244,22 @@ try {
   }
   if (f.judgeToken) {
     const judge = await authenticate(f.judgeToken);
+    // Unlike the synthetic read-only roster judge, this fixture intentionally
+    // provides a judge with no roster membership and no delegated read scope.
+    const judgeContext = response(judge, "/access/context", foreignId);
     await judge.goto(url("/models", foreignId));
-    await judge.getByRole("heading", { name: "My models" }).waitFor();
+    assert.equal((await judgeContext).status(), 403);
+    await judge.getByRole("alert").waitFor();
     assert.equal(
       await judge
         .getByRole("button", { name: "Import model", exact: true })
         .count(),
       0,
     );
+    const editorContext = response(judge, "/access/context", foreignId);
     await judge.goto(url("/editor/models/" + foreignAssetId, foreignId));
-    await judge
-      .getByRole("heading", { name: "Something went wrong. Try again." })
-      .waitFor();
+    assert.equal((await editorContext).status(), 403);
+    await judge.getByRole("alert").waitFor();
     await judge.close();
   }
   assert.deepEqual(violations, []);
