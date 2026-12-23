@@ -67,8 +67,16 @@ try {
   await page.goto(origin + "models?lang=en-US");
   await page.getByRole("heading", { name: "Select team" }).waitFor();
   assert(calls.every((c) => c.path.endsWith("access/context")));
+  const assetListFor = (team) =>
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname.endsWith("asset/list") &&
+        response.request().headers()["x-workspace-id"] === team,
+    );
+  const foreignAssets = assetListFor("foreign-one");
   await page.getByRole("button", { name: "Foreign", exact: true }).click();
   await page.waitForURL(/teamId=foreign-one/);
+  await foreignAssets;
   await page.getByRole("heading", { name: "My models" }).waitFor();
   assert.equal(
     await page
@@ -86,10 +94,12 @@ try {
       (c) => c.path.endsWith("asset/list") && c.selected === "foreign-one",
     ),
   );
+  const ownedAssets = assetListFor("owned-two");
   await page
     .getByRole("combobox", { name: "Workshop team" })
     .selectOption("owned-two");
   await page.waitForURL(/teamId=owned-two/);
+  await ownedAssets;
   await page
     .getByRole("button", { name: "Import model", exact: true })
     .waitFor();
