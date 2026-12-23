@@ -1,5 +1,8 @@
 export const editorToolMessages = {
   "en-US": {
+    "已切換至精確顯示，請重新點選。": "Exact display ready. Click again.",
+    "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
+      "Click the canvas or Measure to request exact display; you can also select from the scene list.",
     "4 個步驟": "4 steps",
     尺寸: "Dimensions",
     尺寸單位: "Dimension unit",
@@ -8,6 +11,10 @@ export const editorToolMessages = {
     載入更多: "Load more",
   },
   "ja-JP": {
+    "已切換至精確顯示，請重新點選。":
+      "精密表示に切り替えました。もう一度クリックしてください。",
+    "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
+      "キャンバスまたは計測をクリックして精密表示に切り替えるか、シーン一覧からモデルを選択できます。",
     "4 個步驟": "4 ステップ",
     尺寸: "寸法",
     尺寸單位: "寸法単位",
@@ -16,6 +23,10 @@ export const editorToolMessages = {
     載入更多: "さらに読み込む",
   },
   "ko-KR": {
+    "已切換至精確顯示，請重新點選。":
+      "정밀 표시로 전환했습니다. 다시 클릭하세요.",
+    "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
+      "캔버스 또는 측정을 클릭해 정밀 표시로 전환하거나 장면 목록에서 모델을 선택하세요.",
     "4 個步驟": "4단계",
     尺寸: "치수",
     尺寸單位: "치수 단위",
@@ -24,6 +35,10 @@ export const editorToolMessages = {
     載入更多: "더 불러오기",
   },
   "vi-VN": {
+    "已切換至精確顯示，請重新點選。":
+      "Đã chuyển sang hiển thị chính xác. Hãy nhấp lại.",
+    "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
+      "Nhấp vào khung vẽ hoặc Đo để chuyển sang hiển thị chính xác; cũng có thể chọn mô hình từ danh sách cảnh.",
     "4 個步驟": "4 bước",
     尺寸: "Kích thước",
     尺寸單位: "Đơn vị kích thước",
@@ -32,6 +47,10 @@ export const editorToolMessages = {
     載入更多: "Tải thêm",
   },
   "th-TH": {
+    "已切換至精確顯示，請重新點選。":
+      "เปลี่ยนเป็นการแสดงผลแบบแม่นยำแล้ว โปรดคลิกอีกครั้ง",
+    "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
+      "คลิกพื้นที่แสดงผลหรือวัดเพื่อเปลี่ยนเป็นมุมมองแม่นยำ หรือเลือกโมเดลจากรายการฉาก",
     "4 個步驟": "4 ขั้นตอน",
     尺寸: "ขนาด",
     尺寸單位: "หน่วยขนาด",
@@ -40,6 +59,9 @@ export const editorToolMessages = {
     載入更多: "โหลดเพิ่ม",
   },
   "id-ID": {
+    "已切換至精確顯示，請重新點選。": "Tampilan presisi siap. Klik lagi.",
+    "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
+      "Klik kanvas atau Ukur untuk beralih ke tampilan presisi; model juga dapat dipilih dari daftar adegan.",
     "4 個步驟": "4 langkah",
     尺寸: "Dimensi",
     尺寸單位: "Satuan dimensi",
@@ -48,6 +70,9 @@ export const editorToolMessages = {
     載入更多: "Muat lebih banyak",
   },
   "hi-IN": {
+    "已切換至精確顯示，請重新點選。": "सटीक दृश्य तैयार है। फिर से क्लिक करें।",
+    "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
+      "सटीक दृश्य के लिए कैनवास या माप पर क्लिक करें; मॉडल दृश्य सूची से भी चुन सकते हैं।",
     "4 個步驟": "4 चरण",
     尺寸: "आयाम",
     尺寸單位: "आयाम की इकाई",
@@ -56,6 +81,9 @@ export const editorToolMessages = {
     載入更多: "और लोड करें",
   },
   "ar-SA": {
+    "已切換至精確顯示，請重新點選。": "العرض الدقيق جاهز. انقر مرة أخرى.",
+    "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
+      "انقر على اللوحة أو القياس لعرض دقيق؛ يمكنك أيضًا تحديد النموذج من قائمة المشهد.",
     "4 個步驟": "٤ خطوات",
     尺寸: "الأبعاد",
     尺寸單位: "وحدة الأبعاد",
@@ -64,6 +92,10 @@ export const editorToolMessages = {
     載入更多: "تحميل المزيد",
   },
   "fr-FR": {
+    "已切換至精確顯示，請重新點選。":
+      "Affichage précis prêt. Cliquez à nouveau.",
+    "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
+      "Cliquez sur la zone d’affichage ou Mesurer pour passer à l’affichage précis ; vous pouvez aussi sélectionner le modèle dans la liste de scène.",
     "4 個步驟": "4 étapes",
     尺寸: "Dimensions",
     尺寸單位: "Unité des dimensions",
@@ -72,6 +104,10 @@ export const editorToolMessages = {
     載入更多: "Afficher plus",
   },
   "de-DE": {
+    "已切換至精確顯示，請重新點選。":
+      "Exakte Ansicht bereit. Klicken Sie erneut.",
+    "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
+      "Klicken Sie auf die Zeichenfläche oder Messen für die exakte Ansicht; Modelle lassen sich auch in der Szenenliste auswählen.",
     "4 個步驟": "4 Schritte",
     尺寸: "Abmessungen",
     尺寸單位: "Einheit für Abmessungen",
@@ -80,6 +116,9 @@ export const editorToolMessages = {
     載入更多: "Mehr laden",
   },
   "es-ES": {
+    "已切換至精確顯示，請重新點選。": "Vista exacta lista. Haz clic de nuevo.",
+    "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
+      "Haz clic en el lienzo o en Medir para cambiar a la vista exacta; también puedes seleccionar modelos en la lista de escena.",
     "4 個步驟": "4 pasos",
     尺寸: "Dimensiones",
     尺寸單位: "Unidad de dimensiones",
@@ -88,6 +127,9 @@ export const editorToolMessages = {
     載入更多: "Cargar más",
   },
   "pt-BR": {
+    "已切換至精確顯示，請重新點選。": "Vista exata pronta. Clique novamente.",
+    "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
+      "Clique na área de visualização ou em Medir para a vista exata; também é possível selecionar o modelo na lista da cena.",
     "4 個步驟": "4 etapas",
     尺寸: "Dimensões",
     尺寸單位: "Unidade das dimensões",
@@ -96,6 +138,9 @@ export const editorToolMessages = {
     載入更多: "Carregar mais",
   },
   "it-IT": {
+    "已切換至精確顯示，請重新點選。": "Vista esatta pronta. Fai di nuovo clic.",
+    "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
+      "Fai clic sull’area di visualizzazione o su Misura per la vista esatta; puoi anche scegliere il modello dall’elenco della scena.",
     "4 個步驟": "4 passaggi",
     尺寸: "Dimensioni",
     尺寸單位: "Unità delle dimensioni",
@@ -104,6 +149,9 @@ export const editorToolMessages = {
     載入更多: "Carica altro",
   },
   "nl-NL": {
+    "已切換至精確顯示，請重新點選。": "Exacte weergave gereed. Klik opnieuw.",
+    "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
+      "Klik op het canvas of Meten voor de exacte weergave; selecteer desgewenst het model in de scènelijst.",
     "4 個步驟": "4 stappen",
     尺寸: "Afmetingen",
     尺寸單位: "Eenheid voor afmetingen",
@@ -112,6 +160,10 @@ export const editorToolMessages = {
     載入更多: "Meer laden",
   },
   "pl-PL": {
+    "已切換至精確顯示，請重新點選。":
+      "Dokładny widok gotowy. Kliknij ponownie.",
+    "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
+      "Kliknij obszar roboczy lub Zmierz, aby przełączyć na dokładny widok; model można też wybrać z listy sceny.",
     "4 個步驟": "4 kroki",
     尺寸: "Wymiary",
     尺寸單位: "Jednostka wymiarów",
@@ -120,6 +172,9 @@ export const editorToolMessages = {
     載入更多: "Wczytaj więcej",
   },
   "tr-TR": {
+    "已切換至精確顯示，請重新點選。": "Hassas görünüm hazır. Tekrar tıklayın.",
+    "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
+      "Hassas görünüm için tuvale veya Ölç düğmesine tıklayın; modeli sahne listesinden de seçebilirsiniz.",
     "4 個步驟": "4 adım",
     尺寸: "Boyutlar",
     尺寸單位: "Boyut birimi",
@@ -128,6 +183,10 @@ export const editorToolMessages = {
     載入更多: "Daha fazla yükle",
   },
   "ru-RU": {
+    "已切換至精確顯示，請重新點選。":
+      "Точное отображение готово. Нажмите ещё раз.",
+    "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
+      "Нажмите на холст или «Измерить» для точного отображения; модель также можно выбрать в списке сцены.",
     "4 個步驟": "4 шага",
     尺寸: "Размеры",
     尺寸單位: "Единица размеров",

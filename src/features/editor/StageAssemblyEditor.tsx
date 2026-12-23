@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { newSceneHistory, sceneHistoryReducer } from "./scene-history";
 import { LatestFrameQueue } from "./latest-frame-queue";
+import { containedRasterRect, normalizedRasterPoint } from "./frame-geometry";
 import { LengthUnitSelect } from "./LengthUnitSelect";
 import {
   fromMillimetres,
@@ -38,7 +39,14 @@ import type {
 import { WorkspaceScopeControl } from "../../shared/WorkspaceScopeControl";
 import { nameSuffix } from "../generation/media-v23";
 import type { Control } from "../../shared/types";
-import { useEffect, useMemo, useRef, useState, useReducer } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useReducer,
+} from "react";
 import { t } from "../../i18n/locale";
 import { Modal } from "../../shared/components";
 import { SixViewGallery, type OrthoView } from "../../shared/SixViewGallery";
@@ -87,6 +95,7 @@ type Profile = {
 };
 type Camera = { span: number; center: Vec; azimuth: number; elevation: number };
 type Frame = {
+  view?: StageView;
   frameSeq: number;
   approximate?: boolean;
   originalTriangles?: number;
@@ -105,13 +114,16 @@ type Frame = {
   localUp?: Vec;
   selected?: string;
 };
-type StageView = "iso" | OrthoView;
+type StageView = "iso" | "orbit" | OrthoView;
 type Manifest = { schemaVersion: number; instances: Instance[] };
 type DisplayFrame = Frame & {
   image: string;
   camera?: Camera;
   manifest: Manifest;
   view: StageView;
+  canonicalView: StageView;
+  intent: object;
+  baseIntent: object;
   ratio?: number;
 };
 type PickResult = {
@@ -123,20 +135,11 @@ function visibleImage(surface: HTMLDivElement) {
     '[data-frame-bitmap="composite"]',
   );
   if (!image || !image.naturalWidth || !image.naturalHeight) return;
-  const box = image.getBoundingClientRect();
-  const scale = Math.min(
-    box.width / image.naturalWidth,
-    box.height / image.naturalHeight,
+  return containedRasterRect(
+    image.getBoundingClientRect(),
+    image.naturalWidth,
+    image.naturalHeight,
   );
-  if (!scale) return;
-  const width = image.naturalWidth * scale,
-    height = image.naturalHeight * scale;
-  return {
-    width,
-    height,
-    left: box.left + (box.width - width) / 2,
-    top: box.top + (box.height - height) / 2,
-  };
 }
 function imagePoint(
   surface: HTMLDivElement,
@@ -145,10 +148,7 @@ function imagePoint(
 ): Point | undefined {
   const rect = visibleImage(surface);
   if (!rect) return;
-  const px = (x - rect.left) / rect.width,
-    py = (y - rect.top) / rect.height;
-  if (px < 0 || py < 0 || px > 1 || py > 1) return;
-  return [px, py];
+  return normalizedRasterPoint(rect, x, y);
 }
 function unitAxis(value: unknown): value is Vec {
   return (
@@ -194,29 +194,29 @@ function cameraReceipt(frame: Frame): Camera | undefined {
   if (
     typeof span !== "number" ||
     !Number.isFinite(span) ||
-    span <= 0 ||
-    span > 1000000 ||
+    span < 0.01 ||
+    span > 10_000_000 ||
     !Array.isArray(center) ||
     center.length !== 3 ||
     !center.every(
       (value) =>
         typeof value === "number" &&
         Number.isFinite(value) &&
-        Math.abs(value) <= 100000,
+        Math.abs(value) <= 10_000_000,
     ) ||
     typeof azimuth !== "number" ||
     !Number.isFinite(azimuth) ||
     Math.abs(azimuth) > 360 ||
     typeof elevation !== "number" ||
     !Number.isFinite(elevation) ||
-    Math.abs(elevation) > 90
+    Math.abs(elevation) > 89.99
   )
     return;
   return {
     span,
     center,
     azimuth,
-    elevation: Math.max(-89.99, Math.min(89.99, elevation)),
+    elevation,
   };
 }
 export function StageAssemblyEditor({
@@ -329,6 +329,16 @@ export function StageAssemblyEditor({
   const cancelClick = useRef(false);
   const [points, setPoints] = useState<Point[]>([]);
   const [measure, setMeasure] = useState(false);
+  const anchor = useRef<DisplayFrame>();
+  const [exactIntent, setExactIntent] = useState<DisplayFrame>();
+  const [retryGeneration, setRetryGeneration] = useState(0);
+  const [overlayRect, setOverlayRect] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  }>();
+  const [precisionNotice, setPrecisionNotice] = useState(false);
   const [distance, setDistance] = useState<number>();
   const [current, display] = useState<DisplayFrame>();
   const [name, setName] = useState("");
@@ -346,6 +356,64 @@ export function StageAssemblyEditor({
     () => ({ schemaVersion: 1, instances: rows }),
     [rows],
   );
+  const baseIntent = useMemo(
+    () => ({ manifest, selected, view, camera, opened, teamId }),
+    [manifest, selected, view, camera, opened, teamId],
+  );
+  const exact =
+    exactIntent?.manifest === manifest &&
+    exactIntent.view === view &&
+    exactIntent.selected === selected &&
+    exactIntent.baseIntent === baseIntent
+      ? exactIntent
+      : undefined;
+  const intent = useMemo(
+    () => ({ baseIntent, exact, retryGeneration }),
+    [baseIntent, exact, retryGeneration],
+  );
+  const latest = useRef(intent);
+  const shown = useRef<DisplayFrame>();
+  const mounted = useRef(true);
+  useLayoutEffect(() => {
+    latest.current = intent;
+    setWaiting(Boolean(rows.length));
+    pickRequest.current?.abort();
+    anchor.current = undefined;
+    setPoints([]);
+    setDistance(undefined);
+    setPrecisionNotice(false);
+  }, [intent]);
+  useLayoutEffect(() => {
+    shown.current = current;
+  }, [current]);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      shown.current = undefined;
+      pickRequest.current?.abort();
+      frameQueue.current.dispose();
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const surface = canvas.current;
+    if (!surface || !current) return;
+    const update = () => {
+      const rect = visibleImage(surface);
+      const box = surface.getBoundingClientRect();
+      if (rect)
+        setOverlayRect({
+          left: rect.left - box.left,
+          top: rect.top - box.top,
+          width: rect.width,
+          height: rect.height,
+        });
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(surface);
+    update();
+    return () => observer.disconnect();
+  }, [current]);
   const sourceProfile = (
     data: AssetSummary,
     source: Source["source"],
@@ -390,6 +458,7 @@ export function StageAssemblyEditor({
     pts: Point[],
     cam: Camera | undefined,
     signal: AbortSignal,
+    exactDisplay = false,
   ): Promise<Frame & Partial<PickResult>> {
     const data = await postWorkshop<
       Frame &
@@ -408,11 +477,12 @@ export function StageAssemblyEditor({
           ? { draftId: opened.id, draftRevision: opened.revision }
           : {}),
         scene: sceneFor(value),
-        view: requestedView === "iso" ? "orbit" : requestedView,
+        view: requestedView,
         frameSeq: seq,
         selected: selectedId || undefined,
         points: pts,
         interactive: pts.length === 0,
+        ...(exactDisplay ? { exactDisplay: true } : {}),
         azimuth: cam?.azimuth ?? 45,
         elevation: cam?.elevation ?? 30,
         spanMm: cam?.span,
@@ -428,8 +498,6 @@ export function StageAssemblyEditor({
       distance: data.distanceMm,
       span: data.spanMm,
       center: data.centerMm,
-      azimuth: data.azimuth ?? cam?.azimuth ?? 45,
-      elevation: data.elevation ?? cam?.elevation ?? 30,
     };
   }
   useEffect(() => {
@@ -495,20 +563,12 @@ export function StageAssemblyEditor({
         .then((data) => {
           if (signal.aborted) return;
           if (!data.editable) throw Error("This model cannot be edited.");
-          const details = new Map(
-            data.sources.map((source) => [source.id, source]),
-          );
-          details.set(data.asset.id, data.asset);
           const loaded: Instance[] = data.scene.instances.map((row, index) => {
             const detail =
               data.sources[index]?.id === row.assetId &&
               data.sources[index]?.revision === row.assetRevision
                 ? data.sources[index]
-                : (data.sources.find(
-                    (source) =>
-                      source.id === row.assetId &&
-                      source.revision === row.assetRevision,
-                  ) ?? (row.pin ? undefined : details.get(row.assetId)));
+                : undefined;
             if (!detail) throw Error("Missing source metadata.");
             return {
               ...row,
@@ -523,17 +583,7 @@ export function StageAssemblyEditor({
           const profiles = Object.fromEntries(
             loaded.map((row, index) => [
               row.id,
-              sourceProfile(
-                (data.sources[index]?.id === row.assetId &&
-                data.sources[index]?.revision === row.assetRevision
-                  ? data.sources[index]
-                  : data.sources.find(
-                      (source) =>
-                        source.id === row.assetId &&
-                        source.revision === row.assetRevision,
-                    )) ?? details.get(row.assetId)!,
-                row.source,
-              ),
+              sourceProfile(data.sources[index], row.source),
             ]),
           );
           setProfiles(profiles);
@@ -576,16 +626,14 @@ export function StageAssemblyEditor({
     },
     [],
   );
+  // Each render intent owns one replacement; native work remains serialized.
   useEffect(() => {
-    const ctrl = new AbortController(),
-      signal = ctrl.signal;
-    setDistance(undefined);
+    const ctrl = new AbortController();
+    const signal = ctrl.signal;
+    const live = () =>
+      mounted.current && !signal.aborted && latest.current === intent;
     if (!rows.length) {
       display(undefined);
-      setWaiting(false);
-      return;
-    }
-    if (points.length === 1) {
       setWaiting(false);
       return;
     }
@@ -593,88 +641,147 @@ export function StageAssemblyEditor({
     setWaiting(true);
     const timer = setTimeout(() => {
       frameQueue.current.enqueue(async (requestSignal) => {
-        if (signal.aborted || requestSignal.aborted) return;
-        await requestFrame(
-          manifest,
-          selected,
-          view,
-          frameSeq,
-          points,
-          camera,
-          requestSignal,
-        )
-          .then(async (data) => {
-            if (signal.aborted || data.frameSeq !== frameSeq) return;
-            if (points.length === 2) {
-              if (
-                typeof data.distance === "number" &&
-                Number.isFinite(data.distance) &&
-                data.distance >= 0
-              )
-                setDistance(data.distance);
-              else
-                throw new QueueRequestError(
-                  "Measurement is unavailable.",
-                  "error",
-                );
-              return;
-            }
-            if (!validImage(data.image))
-              throw new QueueRequestError("Invalid preview response.", "error");
-            const frame: DisplayFrame = {
-              frameSeq,
-              approximate: data.approximate === true,
-              originalTriangles: data.originalTriangles,
-              renderedTriangles: data.renderedTriangles,
+        if (!live() || requestSignal.aborted) return;
+        try {
+          const invoke = () =>
+            requestFrame(
               manifest,
-              view,
-              image: data.image,
-              selected: data.selected,
-              right: unitAxis(data.right) ? data.right : undefined,
-              up: unitAxis(data.up) ? data.up : undefined,
-              localRight: unitAxis(data.localRight)
-                ? data.localRight
-                : undefined,
-              localUp: unitAxis(data.localUp) ? data.localUp : undefined,
-              camera: cameraReceipt(data),
-            };
-            if (validImage(data.layer) && validImage(data.background)) {
-              frame.layer = data.layer;
-              frame.background = data.background;
-            }
-            const decoded = await Promise.all(
-              [frame.image, frame.layer, frame.background]
-                .filter((value): value is string => Boolean(value))
-                .map(async (value) => {
-                  const img = new Image();
-                  img.src = png(value);
-                  await img.decode();
-                  return img;
-                }),
+              selected,
+              exact?.canonicalView ?? (view === "iso" ? "orbit" : view),
+              frameSeq,
+              [],
+              exact?.camera ?? camera,
+              requestSignal,
+              Boolean(exact),
             );
-            const composite = decoded[0];
-            if (composite.naturalWidth && composite.naturalHeight)
-              frame.ratio = composite.naturalWidth / composite.naturalHeight;
-            if (!signal.aborted) display(frame);
-          })
-          .catch((error) => {
-            if (!signal.aborted) setIssue(issueFor(error));
-          })
-          .finally(() => {
-            if (!signal.aborted) setWaiting(false);
-          });
+          let data: Frame;
+          try {
+            data = await invoke();
+          } catch (error) {
+            if (
+              !live() ||
+              !(error instanceof QueueRequestError) ||
+              error.code !== 503
+            )
+              throw error;
+            await new Promise((resolve) =>
+              setTimeout(
+                resolve,
+                Math.min(
+                  2000,
+                  Math.max(error.retryAfterMs ?? 0, 250 + Math.random() * 500),
+                ),
+              ),
+            );
+            if (!live() || requestSignal.aborted) return;
+            data = await invoke();
+          }
+          if (!live()) return;
+          const receipt = cameraReceipt(data);
+          const canonicalView = data.view;
+          if (
+            data.frameSeq !== frameSeq ||
+            !receipt ||
+            !canonicalView ||
+            ![
+              "iso",
+              "orbit",
+              "front",
+              "back",
+              "left",
+              "right",
+              "top",
+              "bottom",
+            ].includes(canonicalView) ||
+            !validImage(data.image) ||
+            typeof data.approximate !== "boolean" ||
+            !Number.isSafeInteger(data.originalTriangles) ||
+            !Number.isSafeInteger(data.renderedTriangles) ||
+            data.renderedTriangles! <= 0 ||
+            data.originalTriangles! < data.renderedTriangles! ||
+            data.originalTriangles! > 3_000_000 ||
+            data.approximate !==
+              data.renderedTriangles! < data.originalTriangles! ||
+            (exact &&
+              (data.approximate || data.originalTriangles! > 1_500_000)) ||
+            (!exact && data.renderedTriangles! > 1_000_000)
+          )
+            throw new QueueRequestError("Invalid preview response.", "error");
+          const frame: DisplayFrame = {
+            frameSeq,
+            approximate: data.approximate,
+            originalTriangles: data.originalTriangles,
+            renderedTriangles: data.renderedTriangles,
+            manifest,
+            view,
+            canonicalView,
+            intent,
+            baseIntent,
+            image: data.image,
+            selected: data.selected ?? "",
+            right: unitAxis(data.right) ? data.right : undefined,
+            up: unitAxis(data.up) ? data.up : undefined,
+            localRight: unitAxis(data.localRight) ? data.localRight : undefined,
+            localUp: unitAxis(data.localUp) ? data.localUp : undefined,
+            camera: receipt,
+          };
+          if (
+            (data.layer !== undefined || data.background !== undefined) &&
+            (!validImage(data.layer) || !validImage(data.background))
+          )
+            throw new QueueRequestError("Invalid preview response.", "error");
+          if (validImage(data.layer) && validImage(data.background)) {
+            frame.layer = data.layer;
+            frame.background = data.background;
+          }
+          await Promise.all(
+            [frame.image, frame.layer, frame.background]
+              .filter((value): value is string => Boolean(value))
+              .map(async (value) => {
+                const img = new Image();
+                img.src = png(value);
+                await img.decode();
+                if (img.naturalWidth !== 1000 || img.naturalHeight !== 700)
+                  throw new QueueRequestError(
+                    "Invalid preview response.",
+                    "error",
+                  );
+              }),
+          );
+          frame.ratio = 1000 / 700;
+          if (!live()) return;
+          display(frame);
+          setIssue(undefined);
+          if (exact) setPrecisionNotice(true);
+        } catch (error) {
+          if (live()) {
+            setIssue(issueFor(error));
+            // Exact capacity failure deliberately leaves the approximate raster available.
+            // A list selection or scene edit creates a fresh ordinary display intent.
+          }
+        } finally {
+          if (live()) setWaiting(false);
+        }
       });
     }, 100);
     return () => {
-      ctrl.abort(); // ignore an obsolete response, not the server's active render
+      ctrl.abort();
       clearTimeout(timer);
       frameQueue.current.clearPending();
     };
-  }, [manifest, rows.length, selected, points, view, camera, opened, teamId]);
+  }, [intent]);
   useEffect(() => {
     const surface = canvas.current;
     const receipt = current?.camera;
-    if (!surface || !receipt || measure || saving || waiting) return;
+    if (
+      !surface ||
+      !receipt ||
+      measure ||
+      saving ||
+      waiting ||
+      current?.baseIntent !== baseIntent
+    )
+      return;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let steps = 0;
     function zoom(event: WheelEvent) {
@@ -694,8 +801,8 @@ export function StageAssemblyEditor({
       timeout = setTimeout(() => {
         if (!steps) return;
         const span = Math.max(
-          0.1,
-          Math.min(1_000_000, receipt.span * 1.13 ** steps),
+          0.01,
+          Math.min(10_000_000, receipt.span * 1.13 ** steps),
         );
         if (span !== receipt.span) {
           pickRequest.current?.abort();
@@ -709,9 +816,15 @@ export function StageAssemblyEditor({
       surface.removeEventListener("wheel", zoom);
       clearTimeout(timeout);
     };
-  }, [current, measure, saving, waiting]);
-  function interact() {
-    pickRequest.current?.abort();
+  }, [current, measure, saving, waiting, baseIntent]);
+  function interact(resetExact = true) {
+    if (pickRequest.current) {
+      pickRequest.current.abort();
+      setWaiting(false);
+    }
+    if (resetExact) setExactIntent(undefined);
+    setPrecisionNotice(false);
+    anchor.current = undefined;
     setPoints((previous) => (previous.length ? [] : previous));
     setDistance(undefined);
     setIssue(undefined);
@@ -730,7 +843,7 @@ export function StageAssemblyEditor({
       !current?.camera ||
       current.manifest !== manifest ||
       current.view !== view ||
-      current.frameSeq !== sequence.current ||
+      current.baseIntent !== baseIntent ||
       current.selected !== selected ||
       !selectedRow ||
       !dragBasis(current, selectedRow) ||
@@ -767,7 +880,7 @@ export function StageAssemblyEditor({
       saving ||
       !current?.camera ||
       current.frameSeq !== start.frameSeq ||
-      current.frameSeq !== sequence.current ||
+      current.baseIntent !== baseIntent ||
       current.manifest !== manifest ||
       current.view !== view ||
       selected !== start.target
@@ -795,53 +908,120 @@ export function StageAssemblyEditor({
       return { ...row, positionMm: value as Vec };
     });
   }
-  async function pick(point: Point) {
+  function requestExact(frame: DisplayFrame) {
+    if (waiting || saving || frame.baseIntent !== baseIntent || !frame.camera)
+      return;
+    setIssue(undefined);
+    setExactIntent(frame);
+    setRetryGeneration((value) => value + 1);
+  }
+  function precise(point: Point, measuring: boolean) {
     if (
       waiting ||
-      measure ||
       saving ||
       !current?.camera ||
-      current.view !== view ||
-      current.manifest !== manifest ||
-      current.frameSeq !== sequence.current
+      current.baseIntent !== baseIntent
     )
       return;
+    if (current.approximate) {
+      requestExact(current);
+      return; // Never replay the proxy pixel on the exact geometry.
+    }
+    if (current.intent !== intent) return;
+    const frame = current;
+    if (measuring && (points.length !== 1 || anchor.current !== frame)) {
+      anchor.current = frame;
+      setPoints([point]);
+      setDistance(undefined);
+      setPrecisionNotice(false);
+      return;
+    }
+    const pts = measuring ? [points[0], point] : [point];
     pickRequest.current?.abort();
     const ctrl = new AbortController();
     pickRequest.current = ctrl;
-    try {
-      const data = await requestFrame(
-        current.manifest,
-        undefined,
-        current.view,
-        current.frameSeq,
-        [point],
-        current.camera,
-        ctrl.signal,
-      );
-      if (
-        ctrl.signal.aborted ||
-        data.frameSeq !== current.frameSeq ||
-        sequence.current !== current.frameSeq
-      )
-        return;
-      if (
-        data.hit !== null &&
-        (!data.hit ||
-          !current.manifest.instances.some(
-            (row) => row.id === data.hit?.instanceId,
-          ))
-      )
-        throw new QueueRequestError("Invalid selection response.", "error");
-      const hit = data.hit?.instanceId ?? "";
-      select(hit);
-      setMount(rows.find((row) => row.id === hit)?.parentId ?? "");
-      setIssue(undefined);
-    } catch (error) {
-      if (!ctrl.signal.aborted) setIssue(issueFor(error));
-    } finally {
-      if (pickRequest.current === ctrl) pickRequest.current = undefined;
-    }
+    setWaiting(true);
+    setPrecisionNotice(false);
+    if (measuring) setPoints(pts);
+    const live = () =>
+      mounted.current &&
+      !ctrl.signal.aborted &&
+      latest.current === intent &&
+      shown.current === frame;
+    frameQueue.current.enqueue(async (requestSignal) => {
+      if (!live() || requestSignal.aborted) return;
+      try {
+        const invoke = () =>
+          requestFrame(
+            frame.manifest,
+            undefined,
+            frame.canonicalView,
+            frame.frameSeq,
+            pts,
+            frame.camera,
+            requestSignal,
+          );
+        let data: Frame & Partial<PickResult>;
+        try {
+          data = await invoke();
+        } catch (error) {
+          if (
+            !live() ||
+            !(error instanceof QueueRequestError) ||
+            error.code !== 503
+          )
+            throw error;
+          await new Promise((resolve) =>
+            setTimeout(
+              resolve,
+              Math.min(
+                2000,
+                Math.max(error.retryAfterMs ?? 0, 250 + Math.random() * 500),
+              ),
+            ),
+          );
+          if (!live() || requestSignal.aborted) return;
+          data = await invoke();
+        }
+        if (!live()) return;
+        if (data.frameSeq !== frame.frameSeq)
+          throw new QueueRequestError("Invalid preview response.", "error");
+        if (measuring) {
+          if (
+            typeof data.distance !== "number" ||
+            !Number.isFinite(data.distance) ||
+            data.distance < 0
+          )
+            throw new QueueRequestError("Measurement is unavailable.", "error");
+          setDistance(data.distance);
+        } else {
+          if (
+            data.hit !== null &&
+            (!data.hit ||
+              !frame.manifest.instances.some(
+                (row) => row.id === data.hit?.instanceId,
+              ))
+          )
+            throw new QueueRequestError("Invalid selection response.", "error");
+          const hit = data.hit?.instanceId ?? "";
+          select(hit);
+          setMount(rows.find((row) => row.id === hit)?.parentId ?? "");
+        }
+        setIssue(undefined);
+      } catch (error) {
+        if (live()) {
+          setIssue(issueFor(error));
+          if (measuring) {
+            setPoints([]);
+            setDistance(undefined);
+            anchor.current = undefined;
+          }
+        }
+      } finally {
+        if (live()) setWaiting(false);
+        if (pickRequest.current === ctrl) pickRequest.current = undefined;
+      }
+    });
   }
   async function add(source: Source) {
     if (rows.length >= 24 || addRequest.current) return;
@@ -878,10 +1058,7 @@ export function StageAssemblyEditor({
             opened.sources[index]?.id === row.assetId &&
             opened.sources[index]?.revision === row.assetRevision
               ? opened.sources[index]
-              : opened.sources.find(
-                  (x) =>
-                    x.id === row.assetId && x.revision === row.assetRevision,
-                );
+              : undefined;
           if (!detail || !row.pin)
             throw new QueueRequestError("Invalid source metadata.", "error");
           const nextId = idMap.get(row.id)!;
@@ -931,6 +1108,7 @@ export function StageAssemblyEditor({
       if (ctrl.signal.aborted) return;
       if (
         data.assetId !== source.assetId ||
+        data.revision !== source.revision ||
         data.source !== source.source ||
         !Array.isArray(data.controls) ||
         !Array.isArray(data.links)
@@ -1080,7 +1258,7 @@ export function StageAssemblyEditor({
           const data = await requestFrame(
             manifest,
             undefined,
-            requestedView,
+            requestedView === "iso" ? "orbit" : requestedView,
             sequence.current +
               previewViews.findIndex(([v]) => v === requestedView) +
               1,
@@ -1472,7 +1650,7 @@ export function StageAssemblyEditor({
               aria-pressed={!measure}
               onClick={() => {
                 setMeasure(false);
-                interact();
+                interact(false);
               }}
             >
               <MousePointer2 size={18} />
@@ -1513,13 +1691,12 @@ export function StageAssemblyEditor({
             </select>
             <button
               type="button"
-              disabled={
-                saving || !current || (!measure && current.approximate === true)
-              }
+              disabled={saving || waiting || !current}
               aria-pressed={measure}
               onClick={() => {
                 setMeasure(!measure);
-                interact();
+                interact(false);
+                if (!measure && current?.approximate) requestExact(current);
               }}
             >
               <Ruler size={18} />
@@ -1572,7 +1749,7 @@ export function StageAssemblyEditor({
                   event.clientX,
                   event.clientY,
                 );
-                if (point) void pick(point);
+                if (point) precise(point, false);
               }}
             >
               {!rows.length && !opening && (
@@ -1614,57 +1791,73 @@ export function StageAssemblyEditor({
                   {t("載入中…")}
                 </small>
               )}
+              {precisionNotice && (
+                <small className="stage-approximate" role="status">
+                  {t("已切換至精確顯示，請重新點選。")}
+                </small>
+              )}
               {current?.approximate && (
                 <small className="stage-approximate" role="status">
                   {t("已簡化互動顯示（原始模型未變更）")}
                   <span>
-                    {t("簡化顯示時無法精確量測，請減少場景中的模型。")}
+                    {t(
+                      "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。",
+                    )}
                   </span>
                 </small>
               )}
-              {current && measure && !current.approximate && (
+              {current && measure && (
                 <button
                   type="button"
                   className="stage-assembly-hit"
                   aria-label={t("量測")}
                   onClick={(event) => {
-                    if (waiting && points.length === 0) return;
+                    if (waiting) return;
                     const surface = canvas.current;
                     const point =
                       surface &&
                       imagePoint(surface, event.clientX, event.clientY);
                     if (!point) return;
-                    setPoints((current) =>
-                      current.length >= 2 ? [point] : [...current, point],
-                    );
+                    precise(point, true);
                   }}
                 />
               )}
-              {points.length === 2 && (
-                <svg
-                  className="stage-assembly-line"
-                  aria-hidden="true"
-                  viewBox="0 0 100 100"
-                  preserveAspectRatio="none"
-                >
-                  <line
-                    x1={points[0][0] * 100}
-                    y1={points[0][1] * 100}
-                    x2={points[1][0] * 100}
-                    y2={points[1][1] * 100}
-                  />
-                </svg>
-              )}
-              {distance !== undefined && points.length === 2 && (
-                <output
-                  style={{
-                    left: (points[0][0] + points[1][0]) * 50 + "%",
-                    top: (points[0][1] + points[1][1]) * 50 + "%",
-                  }}
-                >
-                  {distance.toFixed(2)} mm
-                </output>
-              )}
+              {points.length === 2 &&
+                overlayRect &&
+                current?.intent === intent && (
+                  <svg
+                    className="stage-assembly-line"
+                    style={{ ...overlayRect, right: "auto", bottom: "auto" }}
+                    aria-hidden="true"
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                  >
+                    <line
+                      x1={points[0][0] * 100}
+                      y1={points[0][1] * 100}
+                      x2={points[1][0] * 100}
+                      y2={points[1][1] * 100}
+                    />
+                  </svg>
+                )}
+              {distance !== undefined &&
+                points.length === 2 &&
+                overlayRect &&
+                current?.intent === intent && (
+                  <output
+                    style={{
+                      left:
+                        overlayRect.left +
+                        ((points[0][0] + points[1][0]) * overlayRect.width) / 2,
+                      top:
+                        overlayRect.top +
+                        ((points[0][1] + points[1][1]) * overlayRect.height) /
+                          2,
+                    }}
+                  >
+                    {distance.toFixed(2)} mm
+                  </output>
+                )}
             </div>
           </div>
           <div className="stage-editor-help">

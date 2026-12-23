@@ -94,6 +94,8 @@ try {
         ...v23Keys,
         ...Object.keys(previewMessages["zh-TW"]),
         ...Object.keys(textFormatMessages["zh-TW"]),
+        "已切換至精確顯示，請重新點選。",
+        "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。",
       ];
       return keys.map((k) => [k, t(k, [16])]);
     });

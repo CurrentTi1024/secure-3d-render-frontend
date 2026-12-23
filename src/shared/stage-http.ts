@@ -11,15 +11,18 @@ export class WorkshopApiError extends Error {
 export class QueueRequestError extends WorkshopApiError {
   readonly severity: "error" | "warning";
   readonly origin: "client" | "business" | "http";
+  readonly retryAfterMs?: number;
   constructor(
     message: string,
     severity: "error" | "warning",
     code = 0,
     origin: "client" | "business" | "http" = "client",
+    retryAfterMs?: number,
   ) {
     super(message, code);
     this.severity = severity;
     this.origin = origin;
+    this.retryAfterMs = retryAfterMs;
     this.name = "QueueRequestError";
   }
 }
@@ -152,6 +155,13 @@ client.interceptors.response.use(
         "error",
         axios.isAxiosError(cause) ? cause.response?.status : undefined,
         "http",
+        axios.isAxiosError(cause) &&
+          /^\d+$/.test(String(cause.response?.headers["retry-after"]))
+          ? Math.min(
+              2000,
+              Number(cause.response?.headers["retry-after"]) * 1000,
+            )
+          : undefined,
       ),
     );
   },

@@ -1,3 +1,4 @@
+import { framePng } from "./fixtures/render-frame.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
@@ -28,6 +29,11 @@ let rig = {
   jointPreset: { hinge: 0.4 },
 };
 let assembly, scene;
+let refuseExact = true,
+  busyExact = true,
+  holdMeasurement = false,
+  releaseMeasurement,
+  failSave = true;
 const calls = [],
   errors = [];
 try {
@@ -83,23 +89,65 @@ try {
         contentType: "image/png",
         body: Buffer.from(png64, "base64"),
       });
-    if (path.endsWith("editor/frame"))
+    if (path.endsWith("editor/frame")) {
+      if (body.exactDisplay && refuseExact) {
+        refuseExact = false;
+        return route.fulfill({
+          json: { code: 422, message: "Exact capacity exceeded", data: null },
+        });
+      }
+      if (body.exactDisplay && busyExact) {
+        busyExact = false;
+        return route.fulfill({
+          status: 503,
+          headers: { "Retry-After": "0" },
+          json: { code: 503, message: "Busy", data: null },
+        });
+      }
+      if (body.points.length === 2 && holdMeasurement) {
+        holdMeasurement = false;
+        await new Promise((resolve) => {
+          releaseMeasurement = resolve;
+        });
+      }
       return ok(
         body.points.length === 2
           ? { frameSeq: body.frameSeq, distanceMm: 25.5, calibrated: true }
           : {
               frameSeq: body.frameSeq,
-              imageBase64: png64,
-              approximate: body.scene.instances.some(
+              imageBase64: framePng,
+              view: body.view,
+              originalTriangles: body.scene.instances.some(
                 (row) => row.joints?.hinge > 1,
-              ),
+              )
+                ? 1200000
+                : 100000,
+              renderedTriangles: body.scene.instances.some(
+                (row) => row.joints?.hinge > 1,
+              )
+                ? body.exactDisplay
+                  ? 1200000
+                  : 900000
+                : 100000,
+              approximate:
+                !body.exactDisplay &&
+                body.scene.instances.some((row) => row.joints?.hinge > 1),
               spanMm: 500,
-              centerMm: [0, 0, 0],
+              centerMm: [10, 20, 30],
+              selected: body.selected ?? "",
               azimuth: 45,
               elevation: 30,
             },
       );
+    }
     if (path.endsWith("editor/save")) {
+      if (failSave) {
+        failSave = false;
+        return route.fulfill({
+          status: 503,
+          json: { code: 503, message: "Busy", data: null },
+        });
+      }
       assert.equal(body.kind, "assembly");
       assert.equal(body.scene.instances[0].assetRevision, 1);
       assert(body.scene.instances[0].joints.hinge > 1);
@@ -163,12 +211,100 @@ try {
       .includes("°"),
   );
   await page.locator(".stage-approximate").waitFor();
-  assert(
-    await page.getByRole("button", { name: "量測", exact: true }).isDisabled(),
+  const ruler = page.locator(".stage-editor-toolbar button").last();
+  assert.equal(await ruler.isDisabled(), false);
+  await ruler.click();
+  await page.locator(".stage-assembly-canvas[aria-busy=false]").waitFor();
+  assert.equal(
+    await page.locator(".stage-approximate").count(),
+    1,
+    "failed exact keeps approximate raster",
   );
+  assert(
+    await page.locator(".stage-scene-instance button").first().isEnabled(),
+    "list selection remains available",
+  );
+  const bitmapBefore = await page
+    .locator('[data-frame-bitmap="composite"]')
+    .boundingBox();
+  await page.mouse.click(
+    bitmapBefore.x + bitmapBefore.width * 0.5,
+    bitmapBefore.y + bitmapBefore.height * 0.5,
+  );
+  await page.locator(".stage-assembly-canvas[aria-busy=false]").waitFor();
+  assert.equal(
+    calls.filter((c) => c.path.endsWith("editor/frame") && c.body.exactDisplay)
+      .length,
+    3,
+    "one explicit capacity attempt and one busy retry only",
+  );
+  assert(
+    !calls.some(
+      (c) => c.path.endsWith("editor/frame") && c.body.points.length > 0,
+    ),
+    "proxy pixel never replayed",
+  );
+  const exact = calls.find(
+    (c) => c.path.endsWith("editor/frame") && c.body.exactDisplay,
+  );
+  assert(exact, "precision mode requested explicit exact display");
+  assert.equal(exact.body.spanMm, 500);
+  assert.deepEqual(exact.body.centerMm, [10, 20, 30]);
+  assert.equal(exact.body.view, "orbit");
+  const bitmap = page.locator('[data-frame-bitmap="composite"]');
+  const rect = await bitmap.boundingBox();
+  await page.mouse.click(rect.x + rect.width * 0.3, rect.y + rect.height * 0.4);
+  await page.mouse.click(rect.x + rect.width * 0.7, rect.y + rect.height * 0.6);
+  await page.locator(".stage-assembly-canvas output").waitFor();
+  assert.equal(
+    await page.locator(".stage-assembly-canvas output").innerText(),
+    "25.50 mm",
+  );
+  const measurement = calls.find(
+    (c) => c.path.endsWith("editor/frame") && c.body.points.length === 2,
+  );
+  assert(measurement);
+  assert.equal(measurement.body.spanMm, 500);
+  assert.deepEqual(measurement.body.centerMm, [10, 20, 30]);
+  assert.equal(measurement.body.view, "orbit");
+  assert.equal(measurement.body.exactDisplay, undefined);
+  assert.equal(await page.locator(".stage-assembly-line line").count(), 1);
+  await page.mouse.click(rect.x + rect.width * 0.3, rect.y + rect.height * 0.4);
+  holdMeasurement = true;
+  await page.mouse.click(rect.x + rect.width * 0.7, rect.y + rect.height * 0.6);
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector(".stage-assembly-canvas")
+        .getAttribute("aria-busy") === "true",
+  );
+  while (!releaseMeasurement)
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  await page.locator(".stage-editor-toolbar select").selectOption("front");
+  releaseMeasurement();
+  await page.locator(".stage-assembly-canvas[aria-busy=false]").waitFor();
+  assert.equal(
+    await page.locator(".stage-assembly-canvas output").count(),
+    0,
+    "late measurement cannot reappear on changed camera",
+  );
+  await ruler.click();
   await page.locator(".stage-assembly-editor footer input").fill("NativeScene");
-  await page.locator(".stage-assembly-editor footer button").last().click();
+  const saveButton = page
+    .locator(".stage-assembly-editor footer button")
+    .last();
+  await saveButton.click();
+  await saveButton.waitFor({ state: "visible" });
+  await page.waitForFunction(
+    () =>
+      !document.querySelector(".stage-assembly-editor footer button:last-child")
+        .disabled,
+  );
+  await saveButton.click();
   await page.waitForURL(/\/models\/assemblies$/);
+  const saves = calls.filter((c) => c.path.endsWith("editor/save"));
+  assert.equal(saves.length, 2);
+  assert.equal(saves[0].body.requestId, saves[1].body.requestId);
   await page
     .locator(".library-result-list li")
     .filter({ hasText: "ASSEMBLY-NativeScene" })

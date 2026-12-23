@@ -1,3 +1,4 @@
+import { framePng } from "./fixtures/render-frame.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
@@ -169,7 +170,11 @@ try {
       checkScene(payload.scene.instances, payload.scene.instances.length / 2);
       return ok({
         frameSeq: payload.frameSeq,
-        imageBase64: png64,
+        imageBase64: framePng,
+        view: payload.view,
+        originalTriangles: 10,
+        renderedTriangles: 10,
+        approximate: false,
         spanMm: 500,
         centerMm: [0, 0, 0],
         azimuth: 45,

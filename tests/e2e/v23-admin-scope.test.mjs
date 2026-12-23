@@ -1,3 +1,4 @@
+import { framePng } from "./fixtures/render-frame.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
@@ -215,7 +216,11 @@ try {
     if (path.endsWith("editor/frame"))
       return ok({
         frameSeq: data.frameSeq,
-        imageBase64: png64,
+        imageBase64: framePng,
+        view: data.view,
+        originalTriangles: 10,
+        renderedTriangles: 10,
+        approximate: false,
         spanMm: 500,
         centerMm: [0, 0, 0],
         azimuth: 45,

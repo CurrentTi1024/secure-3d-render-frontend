@@ -1,3 +1,4 @@
+import { framePng } from "./fixtures/render-frame.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
@@ -103,7 +104,11 @@ try {
       }
       return ok({
         frameSeq: body.frameSeq,
-        imageBase64: png,
+        imageBase64: framePng,
+        view: body.view,
+        originalTriangles: 10,
+        renderedTriangles: 10,
+        approximate: false,
         spanMm: 500,
         centerMm: [0, 0, 0],
         azimuth: 45,
