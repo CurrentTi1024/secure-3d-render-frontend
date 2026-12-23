@@ -6,7 +6,11 @@ import { createServer } from "vite";
 // per-component metadata, existing assembly pins, and named linked instances.
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+const browser = await chromium.launch(
+  process.env.WORKSHOP_CHROMIUM
+    ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
+    : { channel: "chrome", headless: true },
+);
 const ids = {
   assembly: "00000000-0000-4000-8000-000000000001",
   arm: "00000000-0000-4000-8000-000000000002",

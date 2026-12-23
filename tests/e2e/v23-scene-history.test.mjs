@@ -4,7 +4,11 @@ import { createServer } from "vite";
 
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+const browser = await chromium.launch(
+  process.env.WORKSHOP_CHROMIUM
+    ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
+    : { channel: "chrome", headless: true },
+);
 const png =
   "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAAAAABX3VL4AAAADElEQVR4nGP4zwAEAAUBAQC7GRCuAAAAAElFTkSuQmCC";
 const common = {

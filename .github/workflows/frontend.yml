@@ -30,12 +30,14 @@ jobs:
           fi
           "$executable" --version
           printf 'WORKSHOP_CHROMIUM=%s\n' "$executable" >> "$GITHUB_ENV"
-      - run: npm run test:routing
-      - run: node tests/e2e/archive-import.test.mjs
-      - run: node tests/e2e/catalog-vendors.test.mjs
-      - run: node tests/e2e/studio-vendors.test.mjs
-      - run: node tests/e2e/studio-selection-outline.test.mjs
-      - run: node tests/e2e/library-admin-first-party.test.mjs
+      # V2.3 first-party contracts are all canonical POST. Historical v2 fixture
+      # scripts still assert removed routes; keep them as history, not main CI.
+      - run: node tests/e2e/v23-contract.test.mjs
+      - run: node tests/e2e/v23-editor.test.mjs
+      - run: node tests/e2e/v23-workspace.test.mjs
+      - run: node tests/e2e/v23-locales.test.mjs
+      - run: node tests/e2e/v23-nested-assembly.test.mjs
+      - run: node tests/e2e/v23-scene-history.test.mjs
       - name: Verify the built demo playback
         shell: bash
         run: |

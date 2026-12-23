@@ -60,3 +60,7 @@ The earlier 100ms debounce aborted a superseded browser request, but that could 
 - 38/38 unit tests and production TypeScript/Vite build passed, including 100 submitted pending edits collapsed to one, stale pending cancel, and failure/unmount recovery.
 - Actual Chromium with a deterministic slow HTTP fixture: user typed X=1 (response held), then 10 and 100, waiting beyond the debounce period each time. Only the X=1 HTTP request arrived while the response was held; after release, only X=100 arrived. No overlapping frame requests. Existing slider/pointer/rotation/attachment/undo/redo sequence passed (31 frame requests), no API mutation or unexpected route.
 - This test uses synthetic PNG and backend responses, not a formal website/production throughput claim. Actual Render mixed native/GLB capacity is measured separately.
+
+## 2026-12-23 main baseline decision
+
+The user approved publishing the tested V2.3 candidate to main first, then continuing remaining optimizations. This is code publication, not deployment or acceptance of the official website. Live SSO/roster, gateway, upstream AI, registration sandbox, website integration and target capacity/operational checks remain mandatory for PROD. GLB editing study remains an independent Render branch. Main CI uses the V2.3 canonical POST browser fixtures; historical V2 scripts are retained as historical, not falsely accepted against the new protocol.
