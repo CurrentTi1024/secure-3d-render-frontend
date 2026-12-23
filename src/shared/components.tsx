@@ -81,11 +81,13 @@ export function Modal({
   close,
   children,
   className,
+  closeDisabled = false,
 }: {
   title: string;
   close: () => void;
   children: React.ReactNode;
   className?: string;
+  closeDisabled?: boolean;
 }) {
   const element = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -107,16 +109,21 @@ export function Modal({
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault();
-        close();
+        if (!closeDisabled) close();
       }}
       onClick={(e) => {
-        if (e.target === element.current) close();
+        if (!closeDisabled && e.target === element.current) close();
       }}
     >
       <div className="detail">
         <div className="line">
           <h2>{title}</h2>
-          <button ref={closeButton} aria-label={t("關閉預覽")} onClick={close}>
+          <button
+            disabled={closeDisabled}
+            ref={closeButton}
+            aria-label={t("關閉預覽")}
+            onClick={close}
+          >
             <X />
           </button>
         </div>

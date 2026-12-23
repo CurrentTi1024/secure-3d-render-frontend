@@ -11,6 +11,7 @@ import {
   Boxes,
   Undo2,
   Redo2,
+  BoxSelect,
 } from "lucide-react";
 import { newSceneHistory, sceneHistoryReducer } from "./scene-history";
 import { LatestFrameQueue } from "./latest-frame-queue";
@@ -42,6 +43,8 @@ import { orthographicViews } from "../../shared/workshop-flow";
 import { QueueIssue } from "../generation/QueuePreview";
 import { StudioFrameVisual } from "./StudioFrameVisual";
 import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
+import { SurfaceCutDialog } from "./SurfaceCutDialog";
+import { cutCapability, type CutBounds } from "./surface-cut";
 import "./stage-assembly.css";
 
 type Vec = [number, number, number];
@@ -218,6 +221,7 @@ export function StageAssemblyEditor({
   teamId,
   assetId,
   mode = "new",
+  surfaceCutEnabled = false,
   onGuard,
 }: {
   back: () => void;
@@ -225,6 +229,7 @@ export function StageAssemblyEditor({
   teamId?: string;
   assetId?: string;
   mode?: "new" | "model" | "assembly";
+  surfaceCutEnabled?: boolean;
   onGuard?: (dirty: boolean, busy: boolean) => void;
 }) {
   const [opened, setOpened] = useState<AssetSummary>();
@@ -328,6 +333,9 @@ export function StageAssemblyEditor({
   const [sourceIssue, setSourceIssue] = useState<QueueRequestError>();
   const [waiting, setWaiting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [cutOpen, setCutOpen] = useState(false);
+  const [cutBusy, setCutBusy] = useState(false);
+  const [cutGate, setCutGate] = useState<{ key: string; bounds?: CutBounds }>();
   const action = useRef<AbortController>();
   const sequence = useRef(0);
   const frameQueue = useRef(new LatestFrameQueue());
@@ -548,12 +556,23 @@ export function StageAssemblyEditor({
   }, [assetId, teamId, mode]);
   useEffect(() => {
     onGuard?.(
-      (rows.length > 0 || Boolean(initialSignature)) &&
-        (JSON.stringify(rows) !== initialSignature || name !== initialName),
-      saving || opening,
+      cutOpen ||
+        ((rows.length > 0 || Boolean(initialSignature)) &&
+          (JSON.stringify(rows) !== initialSignature || name !== initialName)),
+      saving || opening || cutBusy,
     );
     return () => onGuard?.(false, false);
-  }, [rows, name, initialSignature, initialName, saving, opening, onGuard]);
+  }, [
+    rows,
+    name,
+    initialSignature,
+    initialName,
+    saving,
+    opening,
+    cutOpen,
+    cutBusy,
+    onGuard,
+  ]);
   useEffect(
     () => () => {
       moreRequest.current?.abort();
@@ -1136,7 +1155,13 @@ export function StageAssemblyEditor({
     });
   }, [history]);
   const historyBlocked =
-    saving || opening || adding || waiting || importOpen || !!pictures;
+    saving ||
+    opening ||
+    adding ||
+    waiting ||
+    importOpen ||
+    !!pictures ||
+    cutOpen;
   const canUndo = !historyBlocked && history.past.length > 0;
   const canRedo = !historyBlocked && history.future.length > 0;
   function moveHistory(direction: "undo" | "redo") {
@@ -1196,6 +1221,51 @@ export function StageAssemblyEditor({
   }, [history, historyBlocked, canUndo, canRedo, selected]);
   const active = rows.find((row) => row.id === selected);
   const profile = active ? profiles[active.id] : undefined;
+  // The standalone, persisted asset is the only safe mutation target; never
+  // replace an assembly instance, pinned revision, protected library model, or dirty draft.
+  const cutEligible =
+    surfaceCutEnabled &&
+    mode === "model" &&
+    !!opened &&
+    opened.kind === "single" &&
+    opened.format === "glb" &&
+    opened.editable &&
+    !opened.locked &&
+    (opened.source === "ai" || opened.source === "upload") &&
+    rows.length === 1 &&
+    rows[0].assetId === opened.id &&
+    rows[0].assetRevision === opened.revision &&
+    rows[0].source === "workspace" &&
+    !rows[0].pin &&
+    rows[0].parentId === null;
+  const cutKey = cutEligible
+    ? JSON.stringify([teamId, opened!.id, opened!.revision])
+    : "";
+  const cutReady =
+    cutEligible && !!current && !waiting && current.manifest === manifest;
+  useEffect(() => {
+    if (!cutReady || !opened || cutGate?.key === cutKey) return;
+    const ctrl = new AbortController();
+    void postWorkshop<unknown>(
+      "editor/surface-cut-capability",
+      { assetId: opened.id, expectedRevision: opened.revision },
+      { teamId, signal: ctrl.signal },
+    )
+      .then((value) => {
+        if (!ctrl.signal.aborted) {
+          const bounds = cutCapability(value);
+          setCutGate({ key: cutKey, bounds });
+        }
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setCutGate({ key: cutKey });
+      });
+    return () => ctrl.abort();
+  }, [cutKey, cutReady, cutGate?.key, opened, teamId]);
+  const cutBounds =
+    cutEligible && cutGate?.key === cutKey ? cutGate.bounds : undefined;
+  const cutDirty =
+    JSON.stringify(rows) !== initialSignature || name !== initialName;
   const parents = rows.filter((row) => {
     if (row.id === selected || !profiles[row.id]?.links.length) return false;
     for (let parent = row.parentId; parent; ) {
@@ -1758,6 +1828,30 @@ export function StageAssemblyEditor({
                   </label>
                 </div>
               )}
+              {cutBounds && active.assetId === opened?.id && (
+                <div className="surface-cut-trigger">
+                  <button
+                    type="button"
+                    disabled={
+                      cutDirty ||
+                      saving ||
+                      opening ||
+                      waiting ||
+                      adding ||
+                      cutOpen
+                    }
+                    onClick={() => {
+                      if (!cutDirty && cutBounds) setCutOpen(true);
+                    }}
+                  >
+                    <BoxSelect size={17} />
+                    {t("移除表面")}
+                  </button>
+                  {cutDirty && (
+                    <small>{t("先儲存目前的修改，再移除表面。")}</small>
+                  )}
+                </div>
+              )}
               {profile.controls.length > 0 && (
                 <fieldset disabled={saving}>
                   <legend>{t("關節控制")}</legend>
@@ -1882,6 +1976,24 @@ export function StageAssemblyEditor({
           {t("儲存")}
         </button>
       </footer>
+      {cutOpen && cutBounds && opened && (
+        <SurfaceCutDialog
+          assetId={opened.id}
+          revision={opened.revision}
+          name={opened.name}
+          bounds={cutBounds}
+          teamId={teamId}
+          onBusy={setCutBusy}
+          close={() => {
+            setCutOpen(false);
+            setCutBusy(false);
+          }}
+          onSaved={() => {
+            onGuard?.(false, false);
+            onSaved();
+          }}
+        />
+      )}
       {importOpen && (
         <ImportModelDialog
           intoScene

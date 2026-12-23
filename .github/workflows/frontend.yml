@@ -38,6 +38,7 @@ jobs:
       - run: node tests/e2e/v23-locales.test.mjs
       - run: node tests/e2e/v23-nested-assembly.test.mjs
       - run: node tests/e2e/v23-scene-history.test.mjs
+      - run: node tests/e2e/v23-surface-cut.test.mjs
       - name: Verify the built demo playback
         shell: bash
         run: |

@@ -1,6 +1,7 @@
 import { v23Messages } from "./workshop-v23";
 import { generationQueueMessages } from "./generation-queue";
 import { editorToolMessages } from "./editor-tools";
+import { surfaceCutMessages } from "./surface-cut";
 import { importMessages } from "./imports";
 import { archiveImportMessages } from "./archive-imports";
 import { west } from "./core-west";
@@ -121,6 +122,7 @@ export function t(key: string, values: readonly unknown[] = []): string {
       : {
           ...importMessages[locale],
           ...editorToolMessages[locale],
+          ...surfaceCutMessages[locale],
           ...archiveImportMessages[locale],
         };
   const translated =

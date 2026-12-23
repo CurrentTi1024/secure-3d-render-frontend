@@ -44,6 +44,7 @@ export type AccessContext = {
   activeWorkspaceId?: string | null;
   permissions: WorkspacePermissions;
   libraryAdmin: boolean;
+  features?: { surfaceCut?: boolean };
 };
 export const toAsset = (item: AssetSummary): Asset => ({
   id: item.id,

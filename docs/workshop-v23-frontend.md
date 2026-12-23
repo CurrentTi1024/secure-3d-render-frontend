@@ -64,3 +64,7 @@ The earlier 100ms debounce aborted a superseded browser request, but that could 
 ## 2026-12-23 main baseline decision
 
 The user approved publishing the tested V2.3 candidate to main first, then continuing remaining optimizations. This is code publication, not deployment or acceptance of the official website. Live SSO/roster, gateway, upstream AI, registration sandbox, website integration and target capacity/operational checks remain mandatory for PROD. GLB editing study remains an independent Render branch. Main CI uses the V2.3 canonical POST browser fixtures; historical V2 scripts are retained as historical, not falsely accepted against the new protocol.
+
+## Independent surface-edit candidate (not main)
+
+See [surface-cut-frontend-20261223.md](surface-cut-frontend-20261223.md) for protected, explicitly gated static GLB surface-window editing, orthographic authored bounds selection, same-camera original/result PNG pair (ISO review default), and actual disposable end-to-end browser evidence. No production feature enablement or arbitrary solid Boolean release.

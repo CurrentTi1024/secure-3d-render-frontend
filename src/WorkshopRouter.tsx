@@ -205,6 +205,7 @@ export function WorkshopRouter() {
           teamId={teamId}
           assetId={current.id}
           mode={current.mode}
+          surfaceCutEnabled={context.features?.surfaceCut === true}
           onGuard={editorGuard}
           back={() => move({ kind: "page", tab: "home" })}
           onSaved={() =>
