@@ -200,11 +200,8 @@ export function StageAssetList({
         .querySelector('meta[name="workshop-registration-url"]')
         ?.getAttribute("content"),
       { id: asset.id, version: asset.revision },
-      workshopHref(
-        teamId
-          ? "/registration?teamId=" + encodeURIComponent(teamId)
-          : "/registration",
-      ),
+      workshopHref("/registration"),
+      teamId,
     );
   return (
     <section className="stage-catalog" aria-label={heading}>

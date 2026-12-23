@@ -20,6 +20,8 @@ import "../../styles/workbench-art.css";
 export type ToolIntent = "arm" | "tool";
 type Props = {
   registrationHref?: string;
+  canSubmitRegistration: boolean;
+  teamId?: string;
   waiting: number;
   recent?: string;
   busy: boolean;
@@ -245,21 +247,28 @@ export function Workbench(p: Props) {
           title={t("組裝完成，前往複賽報名")}
           summary={t("儲存組裝後，回到複賽報名頁面繼續。")}
         >
-          <a
-            className="workbench-registration-link"
-            href={registrationDestination(
-              p.registrationHref ??
-                document
-                  .querySelector('meta[name="workshop-registration-url"]')
-                  ?.getAttribute("content"),
-              undefined,
-              workshopHref("/registration"),
-            )}
-          >
-            <ClipboardCheck aria-hidden="true" />
-            {t("前往複賽報名")}
-            <ArrowUpRight aria-hidden="true" />
-          </a>
+          {p.canSubmitRegistration ? (
+            <a
+              className="workbench-registration-link"
+              href={registrationDestination(
+                p.registrationHref ??
+                  document
+                    .querySelector('meta[name="workshop-registration-url"]')
+                    ?.getAttribute("content"),
+                undefined,
+                workshopHref("/registration"),
+                p.teamId,
+              )}
+            >
+              <ClipboardCheck aria-hidden="true" />
+              {t("前往複賽報名")}
+              <ArrowUpRight aria-hidden="true" />
+            </a>
+          ) : (
+            <span className="workspace-registration-restricted" role="note">
+              {t("僅隊伍成員可報名")}
+            </span>
+          )}
         </Step>
       </ol>
     </>

@@ -41,11 +41,13 @@ export function GenerateV23({
   teamId,
   onSubmitted,
   intent,
+  onBusy,
 }: {
   mode: "image" | "text";
   teamId?: string;
   onSubmitted: () => void;
   intent?: "arm" | "tool";
+  onBusy?: (busy: boolean) => void;
 }) {
   const [name, setName] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -63,6 +65,10 @@ export function GenerateV23({
   const [selection, setSelection] = useState<VideoSelection>();
   const [batch, setBatch] = useState<MaskBatch>();
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    onBusy?.(busy);
+  }, [busy, onBusy]);
+  useEffect(() => () => onBusy?.(false), [onBusy]);
   const [maskPending, setMaskPending] = useState(false);
   const imageDimensions = useRef<{ width: number; height: number }>();
   const [issue, setIssue] = useState("");

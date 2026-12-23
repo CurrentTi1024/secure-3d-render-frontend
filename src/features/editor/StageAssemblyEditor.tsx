@@ -30,7 +30,12 @@ import { sha256 } from "../generation/media-v23";
 import { isDrag, rotatePart, translate } from "./handles";
 import { JointControl } from "./JointControl";
 import { AxisInputs } from "./AxisInputs";
-import type { AssetSummary, AssetList } from "../../shared/request";
+import type {
+  AssetSummary,
+  AssetList,
+  AccessContext,
+} from "../../shared/request";
+import { WorkspaceScopeControl } from "../../shared/WorkspaceScopeControl";
 import { nameSuffix } from "../generation/media-v23";
 import type { Control } from "../../shared/types";
 import { useEffect, useMemo, useRef, useState, useReducer } from "react";
@@ -216,6 +221,7 @@ export function StageAssemblyEditor({
   back,
   onSaved,
   teamId,
+  workspaceContext,
   assetId,
   mode = "new",
   onGuard,
@@ -223,6 +229,7 @@ export function StageAssemblyEditor({
   back: () => void;
   onSaved: () => void;
   teamId?: string;
+  workspaceContext?: AccessContext;
   assetId?: string;
   mode?: "new" | "model" | "assembly";
   onGuard?: (dirty: boolean, busy: boolean) => void;
@@ -1272,6 +1279,9 @@ export function StageAssemblyEditor({
           </button>
           <h2>{t("3D 編輯器")}</h2>
         </div>
+        {workspaceContext?.isAdmin && (
+          <WorkspaceScopeControl context={workspaceContext} />
+        )}
         <div className="stage-editor-header-drawers">
           <button
             type="button"

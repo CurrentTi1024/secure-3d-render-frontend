@@ -74,7 +74,11 @@ export function requestFor(teamId?: string): RequestFn {
       );
       return {
         ...access,
-        role: access.permissions?.canEdit ? "member" : "judge",
+        role: access.permissions?.canEdit
+          ? access.isAdmin
+            ? "admin"
+            : "member"
+          : "judge",
       } as T;
     }
     if (path.startsWith("catalog?")) {

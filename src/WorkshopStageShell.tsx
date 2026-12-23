@@ -14,6 +14,10 @@ import {
 import { t } from "./i18n/locale";
 import { LocaleSelect } from "./i18n/LocaleSelect";
 import type { AccessContext } from "./shared/request";
+import {
+  WorkspaceScopeControl,
+  workspaceName,
+} from "./shared/WorkspaceScopeControl";
 import type {
   WorkshopRoute,
   RouteBridge,
@@ -26,14 +30,12 @@ export function WorkshopStageShell({
   current,
   move,
   context,
-  teamId,
   onWorkspace,
 }: {
   children: ReactNode;
   current: WorkshopRoute;
   move: RouteBridge["move"];
   context?: AccessContext;
-  teamId?: string;
   onWorkspace: (id: string) => void;
 }) {
   const [compact, setCompact] = useState(
@@ -140,9 +142,7 @@ export function WorkshopStageShell({
         <div className="rail-team">
           <span aria-hidden="true">{context?.actorNt?.slice(0, 3) ?? "—"}</span>
           <strong>
-            {context?.workspaces.find(
-              (w) => w.id === (teamId ?? context.activeWorkspaceId),
-            )?.teamName ?? t("Workshop 團隊")}
+            {context ? workspaceName(context) : t("Workshop 團隊")}
           </strong>
         </div>
       </div>
@@ -152,21 +152,11 @@ export function WorkshopStageShell({
           <strong>{t("Robotic Workshop 3D 建模工作站")}</strong>
           <ChevronRight aria-hidden="true" />
           <span>{title}</span>
-          {context && context.workspaces.length > 1 && (
-            <label>
-              <select
-                aria-label={t("Workshop 團隊")}
-                value={teamId ?? context.activeWorkspaceId ?? ""}
-                onChange={(e) => onWorkspace(e.target.value)}
-              >
-                <option value="">{t("選擇隊伍")}</option>
-                {context.workspaces.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.teamName}
-                  </option>
-                ))}
-              </select>
-            </label>
+          {context && (
+            <WorkspaceScopeControl
+              context={context}
+              onWorkspace={onWorkspace}
+            />
           )}
           <LocaleSelect blocked={false} />
         </header>
