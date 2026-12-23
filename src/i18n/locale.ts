@@ -1,4 +1,5 @@
 import { v23Messages } from "./workshop-v23";
+import { workspaceScopeMessages } from "./workspace-scope";
 import { generationQueueMessages } from "./generation-queue";
 import { editorToolMessages } from "./editor-tools";
 import { surfaceCutMessages } from "./surface-cut";
@@ -124,6 +125,7 @@ export function t(key: string, values: readonly unknown[] = []): string {
           ...editorToolMessages[locale],
           ...surfaceCutMessages[locale],
           ...archiveImportMessages[locale],
+          ...workspaceScopeMessages[locale],
         };
   const translated =
     locale === defaultLocale

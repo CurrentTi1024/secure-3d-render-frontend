@@ -150,6 +150,28 @@ export function WorkshopRouter() {
   const globalLibrary =
     current.kind === "admin" ||
     (current.kind === "page" && current.tab === "library");
+  // Explicit URL scope must agree with the authorization response. Never
+  // allow another team's editor state or requests to survive a scope switch.
+  if (!globalLibrary && teamId && context.activeWorkspaceId !== teamId)
+    return <RouteError />;
+  function switchWorkspace(id: string, preserveDestination = false) {
+    if (id && !context?.workspaces.some((workspace) => workspace.id === id))
+      return;
+    const params = new URLSearchParams();
+    const lang = query.get("lang");
+    if (lang) params.set("lang", lang);
+    if (id) params.set("teamId", id);
+    const path = preserveDestination
+      ? location.pathname
+      : current.kind === "task"
+        ? routePath({ kind: "page", tab: "tasks" })
+        : current.kind === "page"
+          ? routePath({ kind: "page", tab: current.tab })
+          : current.kind === "admin"
+            ? routePath({ kind: "admin" })
+            : routePath({ kind: "page", tab: "home" });
+    navigate(path + (params.size ? "?" + params.toString() : ""));
+  }
   if (
     !globalLibrary &&
     !context.activeWorkspaceId &&
@@ -159,20 +181,17 @@ export function WorkshopRouter() {
       <main className="registration-preview">
         <h1>{t("選擇隊伍")}</h1>
         {context.workspaces.map((w) => (
-          <button
-            key={w.id}
-            onClick={() => {
-              const url = new URLSearchParams(location.search);
-              url.set("teamId", w.id);
-              navigate(location.pathname + "?" + url.toString());
-            }}
-          >
+          <button key={w.id} onClick={() => switchWorkspace(w.id, true)}>
             {w.teamName}
           </button>
         ))}
       </main>
     );
-  if (!globalLibrary && !context.permissions?.canRead) return <RouteError />;
+  if (
+    !globalLibrary &&
+    (!context.activeWorkspaceId || !context.permissions?.canRead)
+  )
+    return <RouteError />;
   if (current.kind === "registration") {
     if (!context)
       return (
@@ -203,6 +222,7 @@ export function WorkshopRouter() {
         <StageAssemblyEditor
           key={JSON.stringify([teamId, current.mode, current.id])}
           teamId={teamId}
+          workspaceContext={context}
           assetId={current.id}
           mode={current.mode}
           surfaceCutEnabled={context.features?.surfaceCut === true}
@@ -241,13 +261,7 @@ export function WorkshopRouter() {
         current={current}
         move={move}
         context={context}
-        teamId={teamId}
-        onWorkspace={(id) => {
-          const params = new URLSearchParams(location.search);
-          if (id) params.set("teamId", id);
-          else params.delete("teamId");
-          navigate(location.pathname + "?" + params.toString());
-        }}
+        onWorkspace={switchWorkspace}
       >
         {stageLibrary ? (
           <StageRobotLibrary
@@ -314,8 +328,11 @@ export function WorkshopRouter() {
   }
   return (
     <Workshop
+      key={JSON.stringify([teamId, context.activeWorkspaceId])}
       queueStage={queueStage}
       teamId={teamId}
+      workspaceAccess={context}
+      onWorkspace={switchWorkspace}
       request={scopedRequest}
       libraryAdmin={libraryAdmin}
       routing={{ current, move, editorGuard }}

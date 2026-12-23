@@ -68,3 +68,25 @@ The user approved publishing the tested V2.3 candidate to main first, then conti
 ## Independent surface-edit candidate (not main)
 
 See [surface-cut-frontend-20261223.md](surface-cut-frontend-20261223.md) for protected, explicitly gated static GLB surface-window editing, orthographic authored bounds selection, same-camera original/result PNG pair (ISO review default), and actual disposable end-to-end browser evidence. No production feature enablement or arbitrary solid Boolean release.
+
+## 2026-12-23: delegated administrator team operations and registration boundary
+
+The official backend remains authoritative for identity, active-roster membership and permissions. An administrator who is also a verified member of a team may act and register for that team under the ordinary member rules. For any other active roster team, the administrator must explicitly choose the team; the URL carries its ID and canonical POST uses `X-Workspace-Id` with the actual administrator bearer. Scope selection is not impersonation and does not grant registration authority. The official roster's lack of membership/authority fails closed. Global Robot Library administration is separate.
+
+| Screen | Authorized admin working on another team | Registration |
+| --- | --- | --- |
+| Workbench and task generation | Actual selected team and acting admin are visible; generation and task operations remain enabled on `canEdit` | Step 4 shows the restriction, not an actionable registration link |
+| My models / assembly | Authorized import, rename, edit, delete and assembly operations | No assembly selection/handoff button unless `canSubmitRegistration` |
+| Editor | Shows actual target team and actor; native frame/save uses scoped authorization | No implied registration permission |
+| Official registration handoff | Own verified member only; explicit team ID and assembly revision retained when selected | Website must independently enforce actual member permission |
+
+Changing scopes remounts scoped workbench and catalog state, cancels previous in-flight queries, clears prior task detail/selection and starts the new team's drafts afresh. The scope selector never picks an arbitrary foreign team. All new copy has 18 locale entries. A 390×844 built-browser check initially found the app's historical mobile header CSS hiding the administrator badge; the badge is now visibly within the viewport alongside the scope selector and locale control.
+
+Validation from isolated Windows worktree (application code at `7391eef170d9b864d5ff4e03019db3e8e94cc4ce`; real test at `4bb9353d334cab3173b42ac22543a64c16a42d29`):
+
+- Prettier, TypeScript, 40/40 unit checks, Vite production build passed.
+- Built Edge Chromium synthetic role matrix passed: explicit admin target, unchanged actual bearer, no implicit foreign scope, scope-switch draft and task reset, target generation/name/editor operations, global Robot Library, foreign registration denied, actual own membership allowed, ordinary member default and a server-authorized read-only role. Canonical 18-locale browser gate and mobile viewport check passed.
+- Real built Edge Chromium opt-in `tests/e2e/v23-admin-scope-real.test.mjs`: 2.225 s measured after browser launch, 35 canonical POSTs, using actual disposable PostgreSQL/MinIO/Render and API `a685ad68e56a19a0a3954d2b150014b208647d93`. Render local image ID: `sha256:48247a7b1a3cead371de2a82bb6fc1c9c92480925978297af156ee95ea7357cb`. Last run queued a text job for the foreign team with actual admin audit, renamed that team's synthetic fixture asset from revision 2 to 3, opened actual protected 1000×700 PNG, switched teams and rejected foreign registration, allowed own registration link, verified member default and unauthorized non-roster judge (business error HTTP 200 with nonzero code). No private binary response or external browser traffic. The fixture owner directly checked that all three test-run generation rows were scoped to the foreign team with the actual authenticated admin and the original member asset's last mutation actor remained the admin, then removed three containers and volumes, no OOM.
+- Real AI workers and upstream generation were intentionally disabled; the test proves job submission and audit, not AI completion. Official website SSO, roster availability, host registration authorization, and production deployment remain separate release checks. The synthetic authorized read-only judge and the real unauthorized non-roster judge are distinct policy scenarios, not contradictory permissions.
+
+The real gate is opt-in, requires an explicitly disposable, loopback-only fixture file, and must never target a real user team or environment.

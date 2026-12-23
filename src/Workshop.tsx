@@ -2,6 +2,11 @@ import { useWorkshopMedia } from "./shared/workshop-media";
 import { t } from "./i18n/locale";
 import { LocaleSelect } from "./i18n/LocaleSelect";
 import {
+  WorkspaceScopeControl,
+  workspaceName,
+} from "./shared/WorkspaceScopeControl";
+import type { AccessContext } from "./shared/request";
+import {
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -146,6 +151,8 @@ export function Workshop({
   routing,
   queueStage = false,
   teamId,
+  workspaceAccess,
+  onWorkspace,
 }: {
   request: RequestFn;
   registrationHref?: string;
@@ -156,13 +163,26 @@ export function Workshop({
   routing?: RouteBridge;
   queueStage?: boolean;
   teamId?: string;
+  workspaceAccess?: AccessContext;
+  onWorkspace?: (id: string) => void;
 }) {
   const route = routing?.current;
   const routeKey = route ? routePath(route) : "";
   const preparedRoute = useRef("");
   const retainedEditor = useRef("");
   const [routeFailure, setRouteFailure] = useState("");
-  const [role, setRole] = useState("");
+  const [legacyRole, setRole] = useState("");
+  const role = workspaceAccess
+    ? workspaceAccess.permissions?.canEdit
+      ? workspaceAccess.isAdmin
+        ? "admin"
+        : "member"
+      : "judge"
+    : legacyRole;
+  // Generation/edit authorization and registration authorization are distinct.
+  const canSubmitRegistration = queueStage
+    ? workspaceAccess?.permissions?.canSubmitRegistration === true
+    : role !== "judge";
   const [tab, setTab] = useState<Tab>(
       route?.kind === "page"
         ? route.tab
@@ -225,6 +245,7 @@ export function Workshop({
     [notice, setNotice] = useState(""),
     [tick, reload] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [generationBusy, setGenerationBusy] = useState(false);
   const [compact, setCompact] = useState(
     () => window.matchMedia("(max-width: 780px)").matches,
   );
@@ -286,6 +307,7 @@ export function Workshop({
           ?.getAttribute("content"),
       { id: asset.id, version: asset.version },
       workshopHref("/registration"),
+      teamId,
     );
   }
   function revealTask(job: Task) {
@@ -320,6 +342,7 @@ export function Workshop({
     }
   }
   useEffect(() => {
+    if (workspaceAccess) return;
     let active = true;
     request<{ role: string }>("access")
       .then((data) => {
@@ -331,7 +354,7 @@ export function Workshop({
     return () => {
       active = false;
     };
-  }, [request]);
+  }, [request, workspaceAccess]);
   const queueSummary = useQueueSummary(teamId, queueStage && tab === "home");
   const {
     assets,
@@ -768,8 +791,14 @@ export function Workshop({
           </div>
         </nav>
         <div className="rail-team">
-          <span aria-hidden="true">T01</span>
-          <strong>{t("Workshop 團隊")}</strong>
+          <span aria-hidden="true">
+            {workspaceAccess?.actorNt?.slice(0, 3) ?? "T01"}
+          </span>
+          <strong>
+            {workspaceAccess
+              ? workspaceName(workspaceAccess)
+              : t("Workshop 團隊")}
+          </strong>
         </div>
       </div>
       <div className="workspace-pane">
@@ -780,7 +809,14 @@ export function Workshop({
           </strong>
           <ChevronRight aria-hidden="true" />
           <span>{detail && "status" in detail ? t("產生結果") : title}</span>
-          <LocaleSelect blocked={busy} />
+          {workspaceAccess && (
+            <WorkspaceScopeControl
+              context={workspaceAccess}
+              onWorkspace={onWorkspace}
+              disabled={busy || generationBusy}
+            />
+          )}
+          <LocaleSelect blocked={busy || generationBusy} />
         </header>
         <main className="content" aria-busy={(!adminUpload && loading) || busy}>
           {importOpen && (
@@ -870,7 +906,7 @@ export function Workshop({
               )}
             </div>
           )}
-          {tab === "assembly" && selectedEntry && (
+          {tab === "assembly" && canSubmitRegistration && selectedEntry && (
             <div
               role="region"
               id="workshop-registration-selection"
@@ -922,6 +958,8 @@ export function Workshop({
             <>
               <Workbench
                 registrationHref={registrationHref}
+                canSubmitRegistration={canSubmitRegistration}
+                teamId={teamId}
                 waiting={
                   queueStage
                     ? (queueSummary?.data?.pendingReview ?? 0)
@@ -978,6 +1016,7 @@ export function Workshop({
                 mode={tab}
                 teamId={teamId}
                 intent={intent}
+                onBusy={setGenerationBusy}
                 onSubmitted={() => {
                   go("tasks");
                   void refresh();
@@ -1154,22 +1193,24 @@ export function Workshop({
                             {tab === "library" && (
                               <LibraryReference href={a.referenceUrl} />
                             )}
-                            {tab === "assembly" && a.editable && (
-                              <button
-                                type="button"
-                                id={"assembly-pick-" + a.id}
-                                className="assembly-pick"
-                                aria-expanded={selectedEntry?.id === a.id}
-                                aria-controls={
-                                  selectedEntry?.id === a.id
-                                    ? "workshop-registration-selection"
-                                    : undefined
-                                }
-                                onClick={() => selectEntry({ ...a })}
-                              >
-                                {t("挑選參賽")}
-                              </button>
-                            )}
+                            {tab === "assembly" &&
+                              a.editable &&
+                              canSubmitRegistration && (
+                                <button
+                                  type="button"
+                                  id={"assembly-pick-" + a.id}
+                                  className="assembly-pick"
+                                  aria-expanded={selectedEntry?.id === a.id}
+                                  aria-controls={
+                                    selectedEntry?.id === a.id
+                                      ? "workshop-registration-selection"
+                                      : undefined
+                                  }
+                                  onClick={() => selectEntry({ ...a })}
+                                >
+                                  {t("挑選參賽")}
+                                </button>
+                              )}
                             {tab === "single" && (
                               <button
                                 disabled={busy}
@@ -1406,18 +1447,20 @@ export function Workshop({
                     {detail.editable ? t("編輯組裝") : t("尺寸校正")}
                   </button>
                 ) : null}
-                {detail.editable && tab === "assembly" && (
-                  <button
-                    type="button"
-                    className="assembly-pick"
-                    onClick={() => {
-                      closeDetail();
-                      selectEntry({ ...detail });
-                    }}
-                  >
-                    {t("挑選參賽")}
-                  </button>
-                )}
+                {detail.editable &&
+                  tab === "assembly" &&
+                  canSubmitRegistration && (
+                    <button
+                      type="button"
+                      className="assembly-pick"
+                      onClick={() => {
+                        closeDetail();
+                        selectEntry({ ...detail });
+                      }}
+                    >
+                      {t("挑選參賽")}
+                    </button>
+                  )}
                 {(tab === "library" || !detail.editable) && (
                   <button
                     className="primary"

@@ -35,6 +35,7 @@ jobs:
       - run: node tests/e2e/v23-contract.test.mjs
       - run: node tests/e2e/v23-editor.test.mjs
       - run: node tests/e2e/v23-workspace.test.mjs
+      - run: node tests/e2e/v23-admin-scope.test.mjs
       - run: node tests/e2e/v23-locales.test.mjs
       - run: node tests/e2e/v23-nested-assembly.test.mjs
       - run: node tests/e2e/v23-scene-history.test.mjs
