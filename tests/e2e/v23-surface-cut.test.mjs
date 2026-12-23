@@ -53,7 +53,8 @@ function fixturePng(cut = false) {
 const png = fixturePng(),
   cutPng = fixturePng(true);
 const assetId = "22222222-1234-1234-1234-123456789abc";
-let feature = false,
+let admin = false,
+  feature = false,
   capability = true,
   format = "glb",
   source = "upload",
@@ -100,8 +101,8 @@ try {
       route.fulfill({ json: { code: 0, message: "OK", data } });
     if (path.endsWith("access/context"))
       return ok({
-        actorNt: "fixture",
-        isAdmin: false,
+        actorNt: admin ? "ADMIN-FIXTURE" : "fixture",
+        isAdmin: admin,
         workspaces: [
           {
             id: "team",
@@ -109,7 +110,7 @@ try {
             role: {
               canRead: true,
               canEdit: editable,
-              canSubmitRegistration: editable,
+              canSubmitRegistration: editable && !admin,
             },
           },
         ],
@@ -117,11 +118,13 @@ try {
         permissions: {
           canRead: true,
           canEdit: editable,
-          canSubmitRegistration: editable,
+          canSubmitRegistration: editable && !admin,
         },
-        libraryAdmin: false,
-        features: { surfaceCut: feature },
+        libraryAdmin: admin,
+        ...(feature === undefined ? {} : { features: { surfaceCut: feature } }),
       });
+    if (path.endsWith("job/list"))
+      return ok({items:[],total:0,summary:{uploading:0,upload_failed:0,queued:0,running:0,pending_review:0,failed:0,saved:0,discarded:0}});
     if (path.endsWith("asset/list"))
       return ok({
         items: body.scope === "single" ? [model()] : [],
@@ -499,6 +502,34 @@ try {
   await p.waitForURL("**/models?*");
   assert.equal(count("surface-cut-apply"), 2);
   assert.equal(revision, 2);
+  // The independent GLB feature coexists with the verified admin policy.
+  // A delegated admin is still the real actor, keeps explicit team scope, and
+  // cannot submit the target team's registration even when cutting is enabled.
+  admin = true;
+  holdApply = false;
+  feature = undefined;
+  const beforeAdmin = count("surface-cut-capability");
+  await open();
+  await p.locator(".workspace-admin-badge").waitFor();
+  assert.match(await p.locator(".workspace-admin-badge").innerText(), /ADMIN-FIXTURE/);
+  assert.equal(await trigger.count(), 0);
+  assert.equal(count("surface-cut-capability"), beforeAdmin);
+  feature = true;
+  await open();
+  await enter();
+  const cancelled = count("surface-cut-cancel");
+  await previewButton.click();
+  await p.waitForFunction(() => !document.querySelector(".surface-cut-modal .primary")?.disabled);
+  await dialog.getByRole("button", { name: "\u53d6\u6d88", exact: true }).click();
+  await dialog.waitFor({state:"detached"});
+  assert.equal(count("surface-cut-cancel"),cancelled+1);
+  assert.equal(count("surface-cut-apply"),2);
+  await p.goto(base+"/?teamId=team&lang=en-US");
+  const registration = p.locator(".workbench-step[data-step='04']");
+  await registration.waitFor();
+  assert.equal(await registration.locator("a").count(),0);
+  assert.match(await registration.innerText(),/Only team members can register/);
+  assert.equal(await p.getByRole("combobox",{name:"Workshop team"}).inputValue(), "team");
   assert.equal(count("editor/save"), 0);
   assert(!calls.some((c) => /derive|download|render\//.test(c.path)));
   assert.deepEqual(errors, []);
