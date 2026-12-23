@@ -7,6 +7,8 @@ import { prefixedModelName } from "../../shared/model-names";
 import { ModelNameField } from "../../shared/ModelNameField";
 import { uid } from "../../shared/workshop-flow";
 import { previewFixtureKind, previewFixtureNote } from "./preview-fixture";
+import { TextFormatField } from "./TextFormatField";
+import { validateTextPrompt, type TextFormat } from "./text-prompt";
 import "./generation.css";
 
 type Point = { x: number; y: number; positive: boolean };
@@ -76,6 +78,8 @@ export function GeneratePage({
     media ? (artwork?.imageName ?? t("機臺重建")) : example[2],
   );
   const [prompt, setPrompt] = useState("");
+  const [format, setFormat] = useState<TextFormat>("glb");
+  const textPrompt = validateTextPrompt(prompt);
   const [source, setSource] = useState<Source>();
   const [frame, setFrame] = useState("");
   const [seconds, setSeconds] = useState(0);
@@ -195,8 +199,8 @@ export function GeneratePage({
       setError(t("請先標記要保留的設備，並核對分割預覽。"));
       return;
     }
-    if (!media && !prompt.trim()) {
-      setError(t("請先描述你想產生的模型。"));
+    if (!media && textPrompt.issue) {
+      setError(t(textPrompt.issue));
       return;
     }
     submitLock.current = true;
@@ -206,7 +210,9 @@ export function GeneratePage({
       const payload = {
         kind: mode,
         name: normalized,
-        ...(media ? { mask: mask!.mask } : { prompt: prompt.trim() }),
+        ...(media
+          ? { mask: mask!.mask }
+          : { prompt: textPrompt.value, options: { format } }),
       };
       const signature = JSON.stringify(payload);
       if (requestKey.current?.signature !== signature)
@@ -528,7 +534,7 @@ export function GeneratePage({
               <label className="generation-field">
                 {t("描述")}
                 <textarea
-                  maxLength={4000}
+                  aria-invalid={!!prompt && !!textPrompt.issue}
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
                   placeholder={
@@ -538,6 +544,10 @@ export function GeneratePage({
                   }
                 />
               </label>
+              {prompt && textPrompt.issue && (
+                <p role="alert">{t(textPrompt.issue)}</p>
+              )}
+              <TextFormatField format={format} onChange={setFormat} />
               {error && <p role="alert">{error}</p>}
               <p className="generation-fill">
                 <button
@@ -545,6 +555,7 @@ export function GeneratePage({
                   className="generation-link"
                   onClick={() => {
                     setPrompt(example[1]);
+                    setFormat(intent ? "urdf" : "glb");
                     if (!name.trim()) setName(example[2]);
                   }}
                 >

@@ -89,7 +89,12 @@ try {
       await prepareLanguage();
       const { v23Keys } = await import("/src/i18n/workshop-v23.ts");
       const { previewMessages } = await import("/src/i18n/preview-views.ts");
-      const keys = [...v23Keys, ...Object.keys(previewMessages["zh-TW"])];
+      const { textFormatMessages } = await import("/src/i18n/text-format.ts");
+      const keys = [
+        ...v23Keys,
+        ...Object.keys(previewMessages["zh-TW"]),
+        ...Object.keys(textFormatMessages["zh-TW"]),
+      ];
       return keys.map((k) => [k, t(k, [16])]);
     });
     assert.equal(await page.locator("html").getAttribute("lang"), code);

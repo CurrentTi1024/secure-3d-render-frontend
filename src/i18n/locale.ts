@@ -1,3 +1,4 @@
+import { textFormatMessages } from "./text-format";
 import { previewMessages } from "./preview-views";
 import { v23Messages } from "./workshop-v23";
 import { workspaceScopeMessages } from "./workspace-scope";
@@ -126,6 +127,7 @@ export function t(key: string, values: readonly unknown[] = []): string {
           ...archiveImportMessages[locale],
           ...workspaceScopeMessages[locale],
           ...(previewMessages[locale] as Dictionary),
+          ...(textFormatMessages[locale] as Dictionary),
         };
   const translated =
     locale === defaultLocale

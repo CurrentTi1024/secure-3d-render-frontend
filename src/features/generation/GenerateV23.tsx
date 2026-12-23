@@ -4,7 +4,10 @@ import { t } from "../../i18n/locale";
 import { ModelNameField } from "../../shared/ModelNameField";
 import { workshopPath } from "../../shared/workshop-path";
 import { issueCopy } from "../../shared/issue-copy";
-import { QueueRequestError, postWorkshop } from "../../shared/stage-http";
+import { QueueRequestError } from "../../shared/stage-http";
+import { queueClient } from "./queue-client";
+import { validateTextPrompt, type TextFormat } from "./text-prompt";
+import { TextFormatField } from "./TextFormatField";
 import {
   imageSegment,
   videoUpload,
@@ -51,6 +54,8 @@ export function GenerateV23({
 }) {
   const [name, setName] = useState("");
   const [prompt, setPrompt] = useState("");
+  const [format, setFormat] = useState<TextFormat>("glb");
+  const textPrompt = validateTextPrompt(prompt);
   const [file, setFile] = useState<File>();
   const [source, setSource] = useState("");
   const [video, setVideo] = useState(false);
@@ -325,17 +330,16 @@ export function GenerateV23({
   async function submit(signal: AbortSignal) {
     const normalized = nameSuffix(name);
     if (mode === "text") {
-      if (!prompt.trim()) throw new Error(t("請先描述你想產生的模型。"));
-      await postWorkshop(
-        "job/text-create",
-        {
-          requestId: createKey(
-            JSON.stringify(["text", normalized, prompt.trim()]),
-          ),
-          name: normalized,
-          prompt: prompt.trim(),
-        },
-        { signal, teamId },
+      const validated = validateTextPrompt(prompt);
+      if (validated.issue) throw new Error(t(validated.issue));
+      await queueClient(teamId).submitText(
+        createKey(
+          JSON.stringify(["text", normalized, validated.value, format]),
+        ),
+        normalized,
+        validated.value,
+        format,
+        signal,
       );
     } else {
       const frozen = video ? selection : mask;
@@ -701,17 +705,22 @@ export function GenerateV23({
               <label className="generation-field">
                 {t("描述")}
                 <textarea
-                  maxLength={16000}
+                  aria-invalid={!!prompt && !!textPrompt.issue}
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
                   placeholder={t("例如：做一個放晶圓的支架，底座約 300 mm 寬")}
                 />
               </label>
+              {prompt && textPrompt.issue && (
+                <p role="alert">{t(textPrompt.issue)}</p>
+              )}
+              <TextFormatField format={format} onChange={setFormat} />
               <button
                 type="button"
                 className="generation-link generation-fill"
                 onClick={() => {
                   setPrompt(examplePrompt);
+                  setFormat(intent ? "urdf" : "glb");
                   if (!name.trim())
                     setName(
                       intent === "arm"
@@ -733,7 +742,7 @@ export function GenerateV23({
               <button
                 className="primary"
                 type="button"
-                disabled={!name.trim() || !prompt.trim()}
+                disabled={!name.trim() || !!textPrompt.issue}
                 onClick={() => void run(submit)}
               >
                 <Send />

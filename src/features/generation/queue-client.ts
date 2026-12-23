@@ -1,6 +1,7 @@
 import { postWorkshop } from "../../shared/stage-http";
 import type { PreviewView } from "../../shared/SixViewGallery";
 import type { PageSize } from "../../shared/types";
+import type { TextFormat } from "./text-prompt";
 export { QueueRequestError } from "../../shared/stage-http";
 export const queuePhases = [
   "uploading",
@@ -70,8 +71,14 @@ export function queueClient(teamId?: string) {
       requestId: string,
       name: string,
       prompt: string,
+      format: TextFormat = "glb",
       signal?: AbortSignal,
-    ) => post<JobResult>("text-create", { requestId, name, prompt }, signal),
+    ) =>
+      post<JobResult>(
+        "text-create",
+        { requestId, name, prompt, options: { format } },
+        signal,
+      ),
     retry: (
       jobId: string,
       expectedAttemptNo: number,
