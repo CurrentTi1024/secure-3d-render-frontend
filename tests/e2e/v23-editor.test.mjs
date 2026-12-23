@@ -136,7 +136,7 @@ try {
               centerMm: [10, 20, 30],
               selected: body.selected ?? "",
               azimuth: 45,
-              elevation: 30,
+              elevation: body.elevation,
             },
       );
     }
@@ -289,6 +289,23 @@ try {
     "late measurement cannot reappear on changed camera",
   );
   await ruler.click();
+  const beforeGallery = calls.length;
+  await page.locator(".stage-assembly-editor footer button").first().click();
+  await page.locator("dialog.asset-six-modal").waitFor();
+  const gallery = calls
+    .slice(beforeGallery)
+    .filter((c) => c.path.endsWith("editor/frame"));
+  assert.equal(gallery.length, 7);
+  assert.deepEqual(
+    gallery.map((c) => c.body.view),
+    ["front", "back", "left", "right", "top", "bottom", "orbit"],
+  );
+  const iso = gallery.at(-1).body;
+  assert.equal(iso.azimuth, 45);
+  assert(Math.abs(iso.elevation - 35.264389682754654) < 1e-8);
+  assert.equal(exact.body.elevation, 30, "editor orbit remains legacy 30°");
+  await page.keyboard.press("Escape");
+  await page.locator("dialog.asset-six-modal").waitFor({ state: "detached" });
   await page.locator(".stage-assembly-editor footer input").fill("NativeScene");
   const saveButton = page
     .locator(".stage-assembly-editor footer button")

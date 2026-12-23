@@ -459,6 +459,7 @@ export function StageAssemblyEditor({
     cam: Camera | undefined,
     signal: AbortSignal,
     exactDisplay = false,
+    galleryIso = false,
   ): Promise<Frame & Partial<PickResult>> {
     const data = await postWorkshop<
       Frame &
@@ -484,7 +485,9 @@ export function StageAssemblyEditor({
         interactive: pts.length === 0,
         ...(exactDisplay ? { exactDisplay: true } : {}),
         azimuth: cam?.azimuth ?? 45,
-        elevation: cam?.elevation ?? 30,
+        elevation:
+          cam?.elevation ??
+          (galleryIso ? (Math.atan(1 / Math.sqrt(2)) * 180) / Math.PI : 30),
         spanMm: cam?.span,
         centerMm: cam?.center,
       },
@@ -1255,23 +1258,45 @@ export function StageAssemblyEditor({
         const views = {} as Record<PreviewView, string>;
         let approximate = false;
         for (const [requestedView] of previewViews) {
+          if (
+            ctrl.signal.aborted ||
+            !mounted.current ||
+            latest.current !== intent
+          )
+            return;
+          const frameSeq = ++sequence.current;
+          const canonical = requestedView === "iso" ? "orbit" : requestedView;
           const data = await requestFrame(
             manifest,
             undefined,
-            requestedView === "iso" ? "orbit" : requestedView,
-            sequence.current +
-              previewViews.findIndex(([v]) => v === requestedView) +
-              1,
+            canonical,
+            frameSeq,
             [],
             undefined,
             ctrl.signal,
+            false,
+            requestedView === "iso",
           );
-          if (!validImage(data.image))
+          if (
+            data.frameSeq !== frameSeq ||
+            data.view !== canonical ||
+            !cameraReceipt(data) ||
+            !validImage(data.image)
+          )
+            throw new QueueRequestError("Invalid preview response.", "error");
+          const img = new Image();
+          img.src = png(data.image);
+          await img.decode();
+          if (img.naturalWidth !== 1000 || img.naturalHeight !== 700)
             throw new QueueRequestError("Invalid preview response.", "error");
           views[requestedView] = data.image;
           approximate ||= data.approximate === true;
         }
-        if (!ctrl.signal.aborted) {
+        if (
+          !ctrl.signal.aborted &&
+          mounted.current &&
+          latest.current === intent
+        ) {
           setPicturesApproximate(approximate);
           setPictures(views);
         }
@@ -1676,6 +1701,7 @@ export function StageAssemblyEditor({
             <select
               aria-label={t("切換視角")}
               value={view}
+              disabled={saving}
               onChange={(event) => {
                 setView(event.target.value as typeof view);
                 setCamera(undefined);
