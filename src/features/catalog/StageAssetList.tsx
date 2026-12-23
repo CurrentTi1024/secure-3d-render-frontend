@@ -321,6 +321,7 @@ export function StageAssetList({
                     revision={asset.revision}
                     teamId={teamId}
                     name={asset.name}
+                    availableViews={asset.availableViews}
                   />
                 </button>
                 <div className="stage-card-heading">

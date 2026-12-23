@@ -64,6 +64,7 @@ export function RegistrationPreview({
                   revision={asset.version}
                   teamId={teamId}
                   name={asset.name}
+                  availableViews={asset.availableViews}
                 />
               ) : (
                 <img

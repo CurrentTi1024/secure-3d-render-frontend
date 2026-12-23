@@ -201,6 +201,7 @@ export function StageRobotLibrary({
                 revision={model.revision}
                 source="library"
                 name={model.name}
+                availableViews={model.availableViews}
               />
             </button>
             <strong>{model.name}</strong>

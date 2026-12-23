@@ -19,6 +19,7 @@ let held = false;
 let release;
 let failIso = false;
 const requestViews = [];
+const assetViews = [];
 try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
@@ -75,7 +76,36 @@ try {
         },
       });
     if (path.endsWith("job/detail")) return ok(job);
-    if (path.endsWith("asset/list")) return ok({ items: [], total: 0 });
+    if (path.endsWith("asset/list")) {
+      const { scope } = request.postDataJSON();
+      const model = {
+        id: scope === "library" ? "library-test" : "asset-test",
+        kind: scope === "assembly" ? "assembly" : "single",
+        source: scope === "library" ? "library" : "ai",
+        name: "Views Fixture",
+        format: "glb",
+        revision: 0,
+        calibrated: true,
+        locked: scope === "library",
+        editable: scope !== "library",
+        dimensionsMm: [100, 100, 100],
+        createdAt: job.createdAt,
+        updatedAt: job.updatedAt,
+        availableViews,
+      };
+      return ok({
+        items: [model],
+        total: 1,
+        vendors: [],
+        categories: [],
+        vendorFacets: [],
+      });
+    }
+    if (path.endsWith("asset/preview")) {
+      const { source, view } = request.postDataJSON();
+      assetViews.push({ source, view });
+      return route.fulfill({ contentType: "image/png", body: png });
+    }
     if (path.endsWith("job/preview")) {
       const { view } = request.postDataJSON();
       requestViews.push(view);
@@ -145,6 +175,16 @@ try {
   await view.last().waitFor();
   assert.equal(await view.count(), 6);
   assert(!requestViews.includes("iso"));
+  availableViews = [];
+  requestViews.length = 0;
+  await open();
+  await page.locator("dialog").getByText("暫無預覽", { exact: true }).waitFor();
+  assert.equal(await view.count(), 0);
+  assert.equal(
+    await page.locator("dialog .generation-controls .primary").count(),
+    0,
+  );
+  assert.deepEqual(requestViews, []);
   availableViews = seven;
   failIso = true;
   await open();
@@ -174,8 +214,28 @@ try {
   release();
   held = false;
   assert.equal(await page.locator("dialog.asset-six-modal").count(), 0);
+  for (const [route, backendSource] of [
+    ["models", "workspace"],
+    ["models/assemblies", "workspace"],
+    ["library", "library"],
+  ]) {
+    for (const expected of [seven, ortho]) {
+      availableViews = expected;
+      assetViews.length = 0;
+      await page.goto(origin + route + "?teamId=team-1");
+      await page.locator(".stage-card-media").first().click();
+      await view.last().waitFor();
+      assert.equal(await view.count(), expected.length, route);
+      assert.deepEqual(
+        [...new Set(assetViews.map((item) => item.view))].sort(),
+        expected.slice().sort(),
+        route,
+      );
+      assert(assetViews.every((item) => item.source === backendSource));
+    }
+  }
   console.log(
-    "PASS: seven images, legacy six, 80% modal, scroll wrap, responsive portrait/landscape, unavailable image retry, stale in-flight close.",
+    "PASS: catalog single/assembly/library 7/6 actual requests; seven images, legacy six, authoritative empty, 80% modal, scroll wrap, responsive portrait/landscape, unavailable image retry, stale in-flight close.",
   );
 } finally {
   await browser.close();

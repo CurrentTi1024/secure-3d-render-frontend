@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { postWorkshop } from "./stage-http";
+import { availablePreviewViews, type PreviewView } from "./preview-views";
 /** Browser receives only an authorized thumbnail, never the private model object. */
 export function ProtectedThumbnail({
   assetId,
@@ -7,17 +8,20 @@ export function ProtectedThumbnail({
   source = "workspace",
   teamId,
   name,
+  availableViews,
 }: {
   assetId: string;
   revision: number;
   source?: "workspace" | "library";
   teamId?: string;
   name: string;
+  availableViews?: readonly PreviewView[];
 }) {
   const host = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
   const [entry, setEntry] = useState<{ key: string; url: string }>();
-  const key = JSON.stringify([assetId, revision, source, teamId]);
+  const previewView = availablePreviewViews(availableViews)[0]?.[0];
+  const key = JSON.stringify([assetId, revision, source, teamId, previewView]);
   useEffect(() => {
     const target = host.current;
     if (!target) return;
@@ -38,7 +42,7 @@ export function ProtectedThumbnail({
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || !previewView) return;
     const c = new AbortController();
     let url: string | undefined;
     void postWorkshop<Blob>(
@@ -47,7 +51,7 @@ export function ProtectedThumbnail({
         assetId,
         expectedRevision: revision,
         source,
-        view: "front",
+        view: previewView,
         thumbnail: true,
       },
       { teamId, signal: c.signal, responseType: "blob" },
@@ -63,7 +67,7 @@ export function ProtectedThumbnail({
       c.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [visible, key, assetId, revision, source, teamId]);
+  }, [visible, key, assetId, revision, source, teamId, previewView]);
   return (
     <span ref={host} className="protected-thumbnail">
       {entry?.key === key ? (

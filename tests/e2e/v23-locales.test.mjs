@@ -88,7 +88,9 @@ try {
       const { t, prepareLanguage } = await import("/src/i18n/locale.ts");
       await prepareLanguage();
       const { v23Keys } = await import("/src/i18n/workshop-v23.ts");
-      return v23Keys.map((k) => [k, t(k, [16])]);
+      const { previewMessages } = await import("/src/i18n/preview-views.ts");
+      const keys = [...v23Keys, ...Object.keys(previewMessages["zh-TW"])];
+      return keys.map((k) => [k, t(k, [16])]);
     });
     assert.equal(await page.locator("html").getAttribute("lang"), code);
     assert.equal(
@@ -102,7 +104,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: V2.3 new localized keys resolve in all 18 actual browser locales; default zh-TW and RTL correct; no page errors.",
+    "PASS: V2.3 and V2.4 new localized keys resolve in all 18 actual browser locales; default zh-TW and RTL correct; no page errors.",
   );
 } finally {
   await browser.close();

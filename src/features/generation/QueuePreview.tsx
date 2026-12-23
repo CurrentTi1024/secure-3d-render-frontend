@@ -72,7 +72,15 @@ function statusStyle(phase: QueuePhase) {
 function QueueTaskThumb({ job, teamId }: { job: QueueJob; teamId?: string }) {
   const host = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
-  const [url, setUrl] = useState<string>();
+  const [entry, setEntry] = useState<{ key: string; url: string }>();
+  const previewView = availablePreviewViews(job.availableViews)[0]?.[0];
+  const previewKey = JSON.stringify([
+    teamId,
+    job.jobId,
+    job.attemptNo,
+    job.phase,
+    previewView,
+  ]);
   useEffect(() => {
     if (!host.current) return;
     if (!("IntersectionObserver" in window)) {
@@ -92,20 +100,25 @@ function QueueTaskThumb({ job, teamId }: { job: QueueJob; teamId?: string }) {
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
-    if (!visible || !["pending_review", "saved"].includes(job.phase)) return;
+    if (
+      !visible ||
+      !previewView ||
+      !["pending_review", "saved"].includes(job.phase)
+    )
+      return;
     const ctrl = new AbortController();
     let next: string | undefined;
     void queuePreviewImage(
       job.jobId,
       job.attemptNo,
-      "front",
+      previewView,
       teamId,
       ctrl.signal,
     )
       .then((blob) => {
         if (!ctrl.signal.aborted) {
           next = URL.createObjectURL(blob);
-          setUrl(next);
+          setEntry({ key: previewKey, url: next });
         }
       })
       .catch(() => {});
@@ -113,7 +126,15 @@ function QueueTaskThumb({ job, teamId }: { job: QueueJob; teamId?: string }) {
       ctrl.abort();
       if (next) URL.revokeObjectURL(next);
     };
-  }, [visible, job.jobId, job.attemptNo, job.phase, teamId]);
+  }, [
+    visible,
+    job.jobId,
+    job.attemptNo,
+    job.phase,
+    teamId,
+    previewView,
+    previewKey,
+  ]);
   const phase = statusStyle(job.phase);
   return (
     <span
@@ -122,8 +143,8 @@ function QueueTaskThumb({ job, teamId }: { job: QueueJob; teamId?: string }) {
       data-status={phase}
       aria-hidden="true"
     >
-      {url ? (
-        <img src={url} alt="" decoding="async" />
+      {previewView && entry?.key === previewKey ? (
+        <img src={entry.url} alt="" decoding="async" />
       ) : phase === "queued" || phase === "running" ? (
         <TaskRobot running={phase === "running"} />
       ) : phase === "saved" ? (

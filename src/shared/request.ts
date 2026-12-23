@@ -60,6 +60,7 @@ export const toAsset = (item: AssetSummary): Asset => ({
   referenceUrl: item.referenceUrl,
   links: item.links,
   controls: item.controls,
+  availableViews: item.availableViews,
 });
 export function requestFor(teamId?: string): RequestFn {
   return async function request<T>(

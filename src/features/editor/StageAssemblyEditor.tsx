@@ -59,6 +59,7 @@ type Source = {
   revision: number;
   vendor?: string;
   category?: string;
+  availableViews?: PreviewView[];
 };
 type Instance = Pick<Source, "assetId" | "source"> & {
   id: string;
@@ -283,6 +284,7 @@ export function StageAssemblyEditor({
                 assetId: item.id,
                 name: item.name,
                 revision: item.revision,
+                availableViews: item.availableViews,
                 vendor: data.vendors?.find((v) => v.id === item.vendorId)
                   ?.displayName,
                 category: data.categories?.find((v) => v.id === item.categoryId)
@@ -446,6 +448,7 @@ export function StageAssemblyEditor({
         assetId: item.id,
         name: item.name,
         revision: item.revision,
+        availableViews: item.availableViews,
         vendor: data.vendors?.find((v) => v.id === item.vendorId)?.displayName,
         category: data.categories?.find((v) => v.id === item.categoryId)
           ?.displayName,
@@ -1247,6 +1250,7 @@ export function StageAssemblyEditor({
                     source={source.source}
                     teamId={teamId}
                     name={source.name}
+                    availableViews={source.availableViews}
                   />
                   {[source.category, source.vendor].filter(Boolean).length >
                     0 && (
