@@ -33,11 +33,22 @@ try {
     viewport: { width: 1440, height: 900 },
   });
   const requests = [],
+    responses = [],
+    browserOrigins = new Set(),
     errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("request", (r) => {
-    if (new URL(r.url()).pathname.startsWith("/api/"))
-      requests.push({ path: new URL(r.url()).pathname, method: r.method() });
+    const url = new URL(r.url());
+    if (url.protocol === "http:" || url.protocol === "https:")
+      browserOrigins.add(url.origin);
+    if (url.pathname.startsWith("/api/"))
+      requests.push({ path: url.pathname, method: r.method() });
+  });
+  page.on("response", (r) => {
+    responses.push({
+      path: new URL(r.url()).pathname,
+      contentType: r.headers()["content-type"] || "",
+    });
   });
   await page.addInitScript(
     (t) => (window.workshopIdentity = { getToken: () => t }),
@@ -81,11 +92,35 @@ try {
   assert.equal(result.data.revision, revision);
   assert.equal(result.data.view, "iso");
   assert.notEqual(result.data.sourcePreviewPng, result.data.previewPng);
+  const pngSizes = [result.data.sourcePreviewPng, result.data.previewPng].map(
+    (value) => {
+      assert.equal(typeof value, "string");
+      const bytes = Buffer.from(value, "base64");
+      assert.equal(bytes.toString("base64"), value);
+      assert(bytes.length > 24 && bytes.length <= 3 * 1024 * 1024);
+      assert.deepEqual(
+        bytes.subarray(0, 8),
+        Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+      );
+      assert.equal(bytes.readUInt32BE(8), 13);
+      assert.equal(bytes.toString("ascii", 12, 16), "IHDR");
+      assert.equal(bytes.readUInt32BE(16), 1000);
+      assert.equal(bytes.readUInt32BE(20), 700);
+      return bytes.length;
+    },
+  );
+  assert(pngSizes[0] + pngSizes[1] <= 3.5 * 1024 * 1024);
   const apply = dialog.getByRole("button", { name: "確認並儲存" });
   await apply.waitFor();
   await page.waitForFunction(
     () => !document.querySelector(".surface-cut-modal .primary")?.disabled,
+    undefined,
     { timeout: 120000 },
+  );
+  const resultImage = dialog.locator(".surface-cut-raster img");
+  assert.equal(
+    await resultImage.getAttribute("src"),
+    "data:image/png;base64," + result.data.previewPng,
   );
   await page.screenshot({
     path: ".local/surface-cut-real-preview.png",
@@ -93,11 +128,19 @@ try {
   });
   await dialog.getByRole("button", { name: "裁切前", exact: true }).click();
   assert(await apply.isDisabled());
+  assert.equal(
+    await resultImage.getAttribute("src"),
+    "data:image/png;base64," + result.data.sourcePreviewPng,
+  );
   await page.screenshot({
     path: ".local/surface-cut-real-source-preview.png",
     animations: "disabled",
   });
   await dialog.getByRole("button", { name: "裁切後", exact: true }).click();
+  assert.equal(
+    await resultImage.getAttribute("src"),
+    "data:image/png;base64," + result.data.previewPng,
+  );
   const applyPromise = page.waitForResponse(
     (r) => r.url().endsWith("/editor/surface-cut-apply"),
     { timeout: 120000 },
@@ -106,7 +149,7 @@ try {
   const saved = await (await applyPromise).json();
   assert.equal(saved.code, 0, saved.message);
   assert.equal(saved.data.id, asset);
-  assert(saved.data.revision > revision);
+  assert.equal(saved.data.revision, revision + 1);
   await page.waitForURL("**/models?*", { timeout: 120000 });
   const openPromise = page.waitForResponse(
     (r) => r.url().endsWith("/editor/open"),
@@ -124,9 +167,21 @@ try {
   });
   assert(requests.every((r) => r.method === "POST"));
   assert(!requests.some((r) => /derive|download|\/render\//.test(r.path)));
+  assert.deepEqual([...browserOrigins], ["http://127.0.0.1:" + webPort]);
+  assert(
+    !responses.some(
+      (r) =>
+        /\.(glb|gltf|urdf|zip)$/iu.test(r.path) ||
+        /(?:model|application)\/(?:gltf|gltf-binary|octet-stream|zip)/iu.test(
+          r.contentType,
+        ),
+    ),
+  );
   assert.deepEqual(errors, []);
   console.log(
     JSON.stringify({
+      previewSourceBytes: pngSizes[0],
+      previewResultBytes: pngSizes[1],
       assetRevisionBefore: revision,
       assetRevisionAfter: saved.data.revision,
       sourceFaces: result.data.sourceFaces,
