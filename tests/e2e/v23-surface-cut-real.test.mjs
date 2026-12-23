@@ -10,6 +10,7 @@ const token = process.env.WORKSHOP_CUT_BROWSER_TOKEN,
   team = process.env.WORKSHOP_CUT_BROWSER_TEAM,
   asset = process.env.WORKSHOP_CUT_BROWSER_ASSET;
 const revision = Number(process.env.WORKSHOP_CUT_BROWSER_REVISION);
+const expectedAdmin = process.env.WORKSHOP_CUT_BROWSER_ADMIN_NT;
 const cutter = JSON.parse(process.env.WORKSHOP_CUT_BROWSER_BOX || "null");
 assert(Number.isInteger(apiPort) && apiPort > 1024 && apiPort < 65536);
 assert(Number.isInteger(webPort) && webPort > 1024 && webPort < 65536);
@@ -35,7 +36,8 @@ try {
   const requests = [],
     responses = [],
     browserOrigins = new Set(),
-    errors = [];
+    errors = [],
+    authorityViolations = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("request", (r) => {
     const url = new URL(r.url());
@@ -62,7 +64,20 @@ try {
     "?teamId=" +
     encodeURIComponent(team) +
     "&lang=zh-TW";
+  const access = page.waitForResponse(r=>r.url().endsWith("/access/context"), {timeout:120000});
   await page.goto(url);
+  const context = await (await access).json();
+  assert.equal(context.code,0);
+  assert.equal(context.data.activeWorkspaceId,team);
+  assert.equal(context.data.permissions.canEdit,true);
+  assert.equal(context.data.features?.surfaceCut,true);
+  if(expectedAdmin) {
+    assert.equal(context.data.isAdmin,true);
+    assert.equal(context.data.actorNt,expectedAdmin);
+    assert.equal(context.data.permissions.canSubmitRegistration,false);
+    await page.locator(".workspace-admin-badge").waitFor();
+    assert((await page.locator(".workspace-admin-badge").innerText()).includes(expectedAdmin));
+  }
   const trigger = page.getByRole("button", { name: "移除表面", exact: true });
   await trigger.waitFor({ timeout: 120000 });
   await page.screenshot({
@@ -165,6 +180,14 @@ try {
     path: ".local/surface-cut-real-after.png",
     animations: "disabled",
   });
+  if (expectedAdmin) {
+    await page.goto("http://127.0.0.1:"+webPort+"/?teamId="+encodeURIComponent(team)+"&lang=en-US");
+    const step4=page.locator(".workbench-step[data-step='04']");
+    await step4.waitFor();
+    assert.equal(await step4.locator("a").count(),0);
+    assert.match(await step4.innerText(),/Only team members can register/);
+  }
+  assert.deepEqual(authorityViolations,[]);
   assert(requests.every((r) => r.method === "POST"));
   assert(!requests.some((r) => /derive|download|\/render\//.test(r.path)));
   assert.deepEqual([...browserOrigins], ["http://127.0.0.1:" + webPort]);
@@ -189,6 +212,7 @@ try {
       apiRequests: requests.length,
       browserErrors: errors.length,
       modelDownloads: 0,
+      delegatedAdminScopeVerified: Boolean(expectedAdmin),
     }),
   );
 } finally {
