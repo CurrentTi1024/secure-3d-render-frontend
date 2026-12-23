@@ -42,7 +42,10 @@ export function SurfaceCutDialog({
   const [view, setView] = useState<CutView>("front");
   const [reviewView, setReviewView] = useState<CutPreviewView>("iso");
   const [showBefore, setShowBefore] = useState(false);
-  const [receipt, setReceipt] = useState<CutReceipt>();
+  const [previewed, setPreviewed] = useState<{
+    receipt: CutReceipt;
+    recipe: string;
+  }>();
   const [imageReady, setImageReady] = useState(false);
   const [status, setStatus] = useState<
     "idle" | "preview" | "apply" | "cancel" | "uncertain"
@@ -54,6 +57,12 @@ export function SurfaceCutDialog({
   const resultPanel = useRef<HTMLElement>(null);
   const inFlight = useRef(false);
   const box = cutBox(min, max, bounds);
+  // The API receipt binds the server recipe. A preview can only be shown or
+  // applied while the controls still represent the exact requested recipe.
+  const recipe = box
+    ? JSON.stringify([box.min, box.max, reviewView])
+    : undefined;
+  const receipt = previewed?.recipe === recipe ? previewed?.receipt : undefined;
   const expired = !!receipt && Date.parse(receipt.expiresAt) <= now;
   const busy =
     status === "preview" || status === "apply" || status === "cancel";
@@ -119,7 +128,7 @@ export function SurfaceCutDialog({
     );
   }
   function clearDisplay() {
-    setReceipt(undefined);
+    setPreviewed(undefined);
     setImageReady(false);
     setShowBefore(false);
     setIssue(undefined);
@@ -148,7 +157,7 @@ export function SurfaceCutDialog({
     setStatus("idle");
   }
   async function preview() {
-    if (!box || inFlight.current || uncertain) return;
+    if (!box || !recipe || inFlight.current || uncertain) return;
     inFlight.current = true;
     const ctrl = new AbortController();
     controller.current = ctrl;
@@ -174,7 +183,7 @@ export function SurfaceCutDialog({
       if (!next)
         throw new QueueRequestError("Invalid preview response.", "error");
       intent.current = next;
-      setReceipt(next);
+      setPreviewed({ receipt: next, recipe });
       setNow(Date.now());
     } catch (error) {
       if (!ctrl.signal.aborted) issueFor(error);
@@ -285,7 +294,7 @@ export function SurfaceCutDialog({
                   type="button"
                   aria-pressed={view === id}
                   onClick={() => {
-                    if (view !== id) {
+                    if (!inFlight.current && !uncertain && view !== id) {
                       setView(id);
                     }
                   }}
@@ -301,6 +310,7 @@ export function SurfaceCutDialog({
             selected={box}
             disabled={busy || uncertain}
             choose={(value) => {
+              if (inFlight.current || uncertain) return;
               setMin(value.min.map((n) => String(Number(n.toFixed(9)))));
               setMax(value.max.map((n) => String(Number(n.toFixed(9)))));
               clearDisplay();
@@ -393,7 +403,11 @@ export function SurfaceCutDialog({
                     type="button"
                     aria-pressed={reviewView === id}
                     onClick={() => {
-                      if (reviewView !== id) {
+                      if (
+                        !inFlight.current &&
+                        !uncertain &&
+                        reviewView !== id
+                      ) {
                         setReviewView(id);
                         clearDisplay();
                       }
