@@ -147,7 +147,11 @@ export function Preview({
 
   return (
     <Modal title={item.name} close={close} className="asset-six-modal">
-      <SixViewGallery name={item.name} source={image} />
+      <SixViewGallery
+        name={item.name}
+        source={image}
+        availableViews={item.availableViews}
+      />
       {(!task || children) && (
         <footer className="asset-preview-footer">
           {!task && (

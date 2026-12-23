@@ -48,7 +48,7 @@ export const checkpoints: readonly Checkpoint[] = [
     route: page("image"),
   },
   {
-    title: "機臺六視角：放大正面，切換左側",
+    title: "機臺多視角：放大正面，切換左側",
     note: "放大一張、切換一次，再關閉大圖。",
     route: task("demo-image"),
     focus: ".task-preview",
@@ -72,7 +72,7 @@ export const checkpoints: readonly Checkpoint[] = [
     route: page("text"),
   },
   {
-    title: "夾爪六視角：查看夾指與安裝面",
+    title: "夾爪多視角：查看夾指與安裝面",
     note: "放大一張、切換一次，再回到總覽。",
     route: task("demo-text"),
     focus: ".task-preview",

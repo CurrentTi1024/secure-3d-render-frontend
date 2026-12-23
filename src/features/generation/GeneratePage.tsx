@@ -505,7 +505,7 @@ export function GeneratePage({
               )}
               <p>
                 {t(
-                  "送出後直接進入任務進度，完成後先看六張圖片，再決定是否儲存。",
+                  "送出後直接進入任務進度，完成後先檢視各個視角，再決定是否儲存。",
                 )}
               </p>
               {error && <p role="alert">{error}</p>}

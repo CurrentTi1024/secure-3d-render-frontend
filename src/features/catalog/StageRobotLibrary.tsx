@@ -3,7 +3,7 @@ import "./stage-catalog.css";
 import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
 import { Modal, Pager } from "../../shared/components";
 import { BinarySixViews } from "../../shared/BinarySixViews";
-import type { OrthoView } from "../../shared/SixViewGallery";
+import type { PreviewView } from "../../shared/SixViewGallery";
 import { binaryStagePreview } from "../../shared/stage-preview";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { robotLibraryStageMessages } from "../../i18n/robot-library-stage";
@@ -236,7 +236,7 @@ export function StageRobotLibrary({
       )}
       {preview && (
         <StageRobotPreview
-          key={preview.id}
+          key={preview.id + ":" + preview.revision}
           model={preview}
           close={() => selectPreview(undefined)}
         />
@@ -252,7 +252,7 @@ function StageRobotPreview({
   close: () => void;
 }) {
   const fetchView = useCallback(
-    (view: OrthoView, signal: AbortSignal) =>
+    (view: PreviewView, signal: AbortSignal) =>
       fetchPreview(model.id, view, undefined, signal, model.revision),
     [model.id, model.revision],
   );
@@ -260,6 +260,7 @@ function StageRobotPreview({
     <Modal title={model.name} close={close} className="asset-six-modal">
       <BinarySixViews
         name={model.name}
+        availableViews={model.availableViews}
         fetchView={fetchView}
         allowOverview={false}
       />

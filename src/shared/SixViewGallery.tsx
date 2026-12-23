@@ -1,9 +1,12 @@
 import { t } from "../i18n/locale";
 import { Grid2X2, Maximize2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { orthographicViews } from "./workshop-flow";
-
-export type OrthoView = (typeof orthographicViews)[number][0];
+import {
+  availablePreviewViews,
+  adjacentPreviewView,
+  type PreviewView,
+} from "./preview-views";
+export type { OrthoView, PreviewView } from "./preview-views";
 
 type FrameState = "loaded" | "failed" | "retrying";
 const WHEEL_IDLE_MS = 170;
@@ -11,39 +14,46 @@ const WHEEL_DEAD_ZONE_PX = 24;
 
 type Props = {
   name: string;
-  source: (view: OrthoView) => string;
-  initialView?: OrthoView;
+  availableViews?: readonly PreviewView[];
+  source: (view: PreviewView) => string;
+  initialView?: PreviewView;
   inline?: boolean;
   allowOverview?: boolean;
-  onOpen?: (view: OrthoView) => void;
+  onOpen?: (view: PreviewView) => void;
 };
 
 export function SixViewGallery({
   name,
+  availableViews,
   source,
   initialView,
   inline,
   allowOverview = true,
   onOpen,
 }: Props) {
-  const [frames, setFrames] = useState<Partial<Record<OrthoView, FrameState>>>(
-    {},
-  );
+  const [frames, setFrames] = useState<
+    Partial<Record<PreviewView, FrameState>>
+  >({});
   const [view, setView] = useState(initialView);
-  const [attempts, setAttempts] = useState<Partial<Record<OrthoView, number>>>(
-    {},
-  );
+  const [attempts, setAttempts] = useState<
+    Partial<Record<PreviewView, number>>
+  >({});
   const gallery = useRef<HTMLDivElement>(null);
-  const focusOnOverview = useRef<OrthoView>();
-  const buttons = useRef<Partial<Record<OrthoView, HTMLButtonElement | null>>>(
-    {},
-  );
+  const focusOnOverview = useRef<PreviewView>();
+  const buttons = useRef<
+    Partial<Record<PreviewView, HTMLButtonElement | null>>
+  >({});
+  const views = availablePreviewViews(availableViews);
+  const ids = views.map(([id]) => id);
+  const viewKey = ids.join(",");
+  const seven = ids.includes("iso");
+  const labelKey = seven ? "多視角預覽" : "六視角預覽";
   const prioritized = initialView
     ? [
-        ...orthographicViews.filter(([id]) => id === initialView),
-        ...orthographicViews.filter(([id]) => id !== initialView),
+        ...views.filter(([id]) => id === initialView),
+        ...views.filter(([id]) => id !== initialView),
       ]
-    : orthographicViews;
+    : views;
   // At most two unanswered image requests; settle each before queuing its successor.
   const requested = new Set(
     prioritized.slice(0, 2 + Object.keys(frames).length).map(([id]) => id),
@@ -51,16 +61,16 @@ export function SixViewGallery({
   const canRetry =
     [...requested].filter((id) => !frames[id] || frames[id] === "retrying")
       .length < 2;
-  const active = inline ? undefined : view;
-  const activeLabel = orthographicViews.find(([id]) => id === active)?.[1];
+  const active = inline || !view || !ids.includes(view) ? undefined : view;
+  const activeLabel = views.find(([id]) => id === active)?.[1];
   const enlarged = !!active;
 
-  function settle(id: OrthoView, state: FrameState) {
+  function settle(id: PreviewView, state: FrameState) {
     setFrames((current) =>
       current[id] === state ? current : { ...current, [id]: state },
     );
   }
-  function retry(id: OrthoView) {
+  function retry(id: PreviewView) {
     if (!canRetry || frames[id] !== "failed") return;
     setAttempts((current) => ({ ...current, [id]: (current[id] ?? 0) + 1 }));
     settle(id, "retrying");
@@ -125,30 +135,29 @@ export function SixViewGallery({
       moved = true;
       setView((current) => {
         if (!current) return current;
-        const index = orthographicViews.findIndex(([id]) => id === current);
-        const count = orthographicViews.length;
-        return orthographicViews[(index + step + count) % count][0];
+        return adjacentPreviewView(ids, current, step);
       });
     }
 
     surface.addEventListener("wheel", wheel, { passive: false });
     return () => surface.removeEventListener("wheel", wheel);
-  }, [enlarged]);
+  }, [enlarged, viewKey]);
 
+  if (!ids.length) return <p role="status">{t("暫無預覽")}</p>;
   return (
     <div className={"six-gallery" + (inline ? " six-gallery-inline" : "")}>
       {!inline && (
         <div className="six-gallery-head">
           <strong aria-live="polite">
-            {activeLabel ? t(activeLabel) : t("六視角預覽")}
+            {activeLabel ? t(activeLabel) : t(labelKey)}
           </strong>
           {active ? (
             allowOverview && (
               <button
                 className="gallery-overview"
                 type="button"
-                title={t("回到六視角總覽")}
-                aria-label={t("顯示全部六視角")}
+                title={t(seven ? "顯示所有視角" : "回到六視角總覽")}
+                aria-label={t(seven ? "顯示所有視角" : "顯示全部六視角")}
                 onClick={() => {
                   focusOnOverview.current = active;
                   setView(undefined);
@@ -164,11 +173,15 @@ export function SixViewGallery({
       )}
       <div
         ref={gallery}
-        className={"six-gallery-grid" + (active ? " six-gallery-focused" : "")}
+        className={
+          "six-gallery-grid" +
+          (seven ? " seven-gallery-grid" : "") +
+          (active ? " six-gallery-focused" : "")
+        }
         role="group"
-        aria-label={active ? t("切換視角") : t("六視角預覽")}
+        aria-label={active ? t("切換視角") : t(labelKey)}
       >
-        {orthographicViews.map(([id, label]) => {
+        {views.map(([id, label]) => {
           const selected = active === id;
           const state = frames[id];
           const baseURL = source(id);

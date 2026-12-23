@@ -1,37 +1,47 @@
 import { issueCopy } from "./issue-copy";
 import { useEffect, useState } from "react";
 import { t } from "../i18n/locale";
-import { SixViewGallery, type OrthoView } from "./SixViewGallery";
-import { orthographicViews } from "./workshop-flow";
+import { SixViewGallery, type PreviewView } from "./SixViewGallery";
+import { availablePreviewViews } from "./preview-views";
 import { QueueRequestError } from "./stage-http";
 
-export function BinarySixViews({
+type Props = {
+  fetchView: (view: PreviewView, signal: AbortSignal) => Promise<Blob>;
+  name: string;
+  availableViews?: readonly PreviewView[];
+  allowOverview?: boolean;
+  onReady?: () => void;
+};
+
+export function BinarySixViews(props: Props) {
+  const ids = availablePreviewViews(props.availableViews).map(([id]) => id);
+  if (!ids.length) return <p role="status">{t("暫無預覽")}</p>;
+  return <BinaryViewsSession key={ids.join(",")} {...props} ids={ids} />;
+}
+
+function BinaryViewsSession({
   fetchView,
   name,
   allowOverview,
   onReady,
-}: {
-  fetchView: (view: OrthoView, signal: AbortSignal) => Promise<Blob>;
-  name: string;
-  allowOverview?: boolean;
-  onReady?: () => void;
-}) {
+  ids,
+}: Props & { ids: PreviewView[] }) {
   // The parent remounts this component when team/asset/attempt changes so a
   // previously authorized object URL cannot be used in the new selection.
-  const [images, setImages] = useState<Record<OrthoView, string>>();
+  const [images, setImages] = useState<Partial<Record<PreviewView, string>>>();
   const [issue, setIssue] = useState<QueueRequestError>();
   const [attempt, retry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    const urls = new Map<OrthoView, string>();
-    const entries = [...orthographicViews];
+    const urls = new Map<PreviewView, string>();
+    const entries = [...ids];
     async function worker() {
       for (
         let next = entries.shift();
         next && !controller.signal.aborted;
         next = entries.shift()
       ) {
-        const view = next[0];
+        const view = next;
         const blob = await fetchView(view, controller.signal);
         if (!controller.signal.aborted) {
           const url = URL.createObjectURL(blob);
@@ -49,7 +59,9 @@ export function BinarySixViews({
     void Promise.all([worker(), worker()])
       .then(() => {
         if (!controller.signal.aborted) {
-          setImages(Object.fromEntries(urls) as Record<OrthoView, string>);
+          setImages(
+            Object.fromEntries(urls) as Partial<Record<PreviewView, string>>,
+          );
           onReady?.();
         }
       })
@@ -90,8 +102,9 @@ export function BinarySixViews({
   return (
     <SixViewGallery
       name={name}
+      availableViews={ids}
       allowOverview={allowOverview}
-      source={(view) => images[view]}
+      source={(view) => images[view] ?? ""}
     />
   );
 }

@@ -450,7 +450,7 @@ export function Workshop({
     await refresh();
     setNotice(
       kind === "single"
-        ? t("模型已匯入。可檢視六個視角、校正尺寸或開始組裝。")
+        ? t("模型已匯入。可檢視各個視角、校正尺寸或開始組裝。")
         : t("組裝模型已匯入。"),
     );
   }
@@ -1324,7 +1324,7 @@ export function Workshop({
                     <h2>{t("檢查產生結果")}</h2>
                     <p>
                       {t(
-                        "核對六張圖。外觀沒問題就儲存；需要設尺寸，可直接儲存並校正。",
+                        "核對所有視角。外觀沒問題就儲存；需要設尺寸，可直接儲存並校正。",
                       )}
                     </p>
                     <details className="task-result-details">

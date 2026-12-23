@@ -1,5 +1,5 @@
 import { postWorkshop } from "../../shared/stage-http";
-import type { OrthoView } from "../../shared/SixViewGallery";
+import type { PreviewView } from "../../shared/SixViewGallery";
 import type { PageSize } from "../../shared/types";
 export { QueueRequestError } from "../../shared/stage-http";
 export const queuePhases = [
@@ -28,6 +28,7 @@ export type QueueJob = {
   errorCode?: string;
   errorMessage?: string;
   inputExpiresAt?: string;
+  availableViews?: PreviewView[];
 };
 export type QueueSummary = { pendingReview: number; active: number };
 export type QueuePage = {
@@ -102,7 +103,7 @@ export function queueClient(teamId?: string) {
 export const queuePreviewImage = (
   jobId: string,
   attemptNo: number,
-  view: OrthoView,
+  view: PreviewView,
   teamId: string | undefined,
   signal: AbortSignal,
 ) =>

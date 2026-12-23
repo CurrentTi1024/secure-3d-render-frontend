@@ -1,5 +1,7 @@
 import type { LibraryFilterCategory, TaxonomyOption } from "./library-taxonomy";
 
+import type { PreviewView } from "./preview-views";
+
 export type RequestFn = <T = unknown>(
   path: string,
   body?: unknown,
@@ -28,6 +30,7 @@ export type Asset = {
   links?: string[];
   controls?: Control[];
   editable: boolean;
+  availableViews?: PreviewView[];
 };
 export type Part = {
   id: string;
@@ -57,6 +60,7 @@ export type Task = {
   kind: string;
   error?: string;
   stage: string;
+  availableViews?: PreviewView[];
   previewAssetId?: string;
   previewAssetVersion?: number;
 };

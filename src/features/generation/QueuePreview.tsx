@@ -28,6 +28,7 @@ import { Pager, Modal } from "../../shared/components";
 import { ModelNameField } from "../../shared/ModelNameField";
 import { nameSuffix } from "./media-v23";
 import { QueueSixViews } from "./QueueSixViews";
+import { availablePreviewViews } from "../../shared/preview-views";
 import "./task-center.css";
 const phaseLabels: Record<QueuePhase, string> = {
   uploading: "上傳中",
@@ -434,7 +435,11 @@ export function QueuePreview({
             <QueueIssue issue={detail?.issue} />
             {detail?.data ? (
               <QueueReview
-                key={`${detail.data.jobId}:${detail.data.attemptNo}:${detail.data.phase}`}
+                key={`${teamId ?? ""}:${detail.data.jobId}:${detail.data.attemptNo}:${detail.data.phase}:${availablePreviewViews(
+                  detail.data.availableViews,
+                )
+                  .map(([id]) => id)
+                  .join(",")}`}
                 job={detail.data}
                 teamId={teamId}
                 canWrite={canWrite}
@@ -466,13 +471,17 @@ function QueueReview({
   canWrite: boolean;
   onDecided: (assetId?: string) => void;
 }) {
-  const [ready, setReady] = useState(false);
+  const viewKey = availablePreviewViews(job.availableViews)
+    .map(([id]) => id)
+    .join(",");
+  const [readyKey, setReadyKey] = useState("");
+  const ready = !!viewKey && readyKey === viewKey;
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState<QueueRequestError>();
   const [name, setName] = useState(job.name.replace(/^SINGLE-/u, ""));
   const active = useRef<AbortController>();
   const requestKey = useRef<{ key: string; id: string }>();
-  const markReady = useCallback(() => setReady(true), []);
+  const markReady = useCallback(() => setReadyKey(viewKey), [viewKey]);
   useEffect(() => () => active.current?.abort(), []);
   const showActions =
     canWrite && job.phase === "pending_review" && job.attemptNo > 0;
@@ -537,12 +546,15 @@ function QueueReview({
           teamId={teamId}
           name={job.name}
           onReady={markReady}
+          availableViews={job.availableViews}
         />
       )}
       {showActions && ready && (
         <div className="stage-review-decision">
           <p>
-            {t("核對六張圖。外觀沒問題就儲存；需要設尺寸，可直接儲存並校正。")}
+            {t(
+              "核對所有視角。外觀沒問題就儲存；需要設尺寸，可直接儲存並校正。",
+            )}
           </p>
           <ModelNameField
             prefix="SINGLE-"

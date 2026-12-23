@@ -1,5 +1,6 @@
 export { WorkshopApiError } from "./stage-http";
 import type { Asset, Draft, Page, RequestFn } from "./types";
+import type { PreviewView } from "./preview-views";
 import { postWorkshop } from "./stage-http";
 export type AssetSummary = {
   id: string;
@@ -23,6 +24,7 @@ export type AssetSummary = {
   approximate?: boolean;
   originalTriangles?: number;
   renderedTriangles?: number;
+  availableViews?: PreviewView[];
 };
 export type Facet = { id: string; slug: string; displayName: string };
 export type AssetList = {

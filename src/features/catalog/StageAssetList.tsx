@@ -7,7 +7,7 @@ import { t } from "../../i18n/locale";
 import { QueueRequestError, postWorkshop } from "../../shared/stage-http";
 import { Modal, Pager } from "../../shared/components";
 import { BinarySixViews } from "../../shared/BinarySixViews";
-import type { OrthoView } from "../../shared/SixViewGallery";
+import type { PreviewView } from "../../shared/SixViewGallery";
 import type { AssetSummary, AssetList } from "../../shared/request";
 import type { PageSize } from "../../shared/types";
 import { ImportModelDialog } from "./ImportModelDialog";
@@ -453,7 +453,7 @@ function AssetPreview({
   close: () => void;
 }) {
   const fetchView = useCallback(
-    (view: OrthoView, signal: AbortSignal) =>
+    (view: PreviewView, signal: AbortSignal) =>
       postWorkshop<Blob>(
         "asset/preview",
         {
@@ -474,6 +474,7 @@ function AssetPreview({
       <BinarySixViews
         fetchView={fetchView}
         name={asset.name}
+        availableViews={asset.availableViews}
         allowOverview={false}
       />
     </Modal>

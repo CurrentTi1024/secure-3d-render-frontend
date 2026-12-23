@@ -3,6 +3,7 @@ import {
   fabExampleNames,
   fabExampleView,
 } from "./fab-example-art.mjs";
+import { previewViews } from "../shared/preview-views.ts";
 import type { Asset, Draft, Part, RequestFn, Task } from "../shared/types";
 import type { WorkshopMediaResolver } from "../shared/workshop-media";
 
@@ -10,7 +11,12 @@ const pngPrefix = "data:image/png;base64,";
 const blank =
   pngPrefix +
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aCd0AAAAASUVORK5CYII=";
-const base = { version: 1, locked: false, editable: false };
+const base = {
+  version: 1,
+  locked: false,
+  editable: false,
+  availableViews: previewViews.map(([id]) => id),
+};
 const machine: Asset = {
   ...base,
   id: "demo-machine",
@@ -32,6 +38,7 @@ const gripper: Asset = {
 const arm: Asset = {
   ...base,
   id: "demo-arm",
+  availableViews: previewViews.filter(([id]) => id !== "iso").map(([id]) => id),
   name: fabExampleNames.arm,
   source: "library",
   locked: true,
@@ -65,6 +72,7 @@ const job = (id: string, saved = false): Task => ({
   name: taskAsset(id).name,
   status: saved ? "saved" : "ready",
   stage: "ready",
+  availableViews: previewViews.map(([id]) => id),
   ...(saved
     ? { previewAssetId: taskAsset(id).id, previewAssetVersion: 1 }
     : {}),

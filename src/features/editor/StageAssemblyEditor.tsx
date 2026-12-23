@@ -44,6 +44,7 @@ import { Modal } from "../../shared/components";
 import { SixViewGallery, type OrthoView } from "../../shared/SixViewGallery";
 import { QueueRequestError, postWorkshop } from "../../shared/stage-http";
 import { orthographicViews } from "../../shared/workshop-flow";
+import { previewViews, type PreviewView } from "../../shared/preview-views";
 import { QueueIssue } from "../generation/QueuePreview";
 import { StudioFrameVisual } from "./StudioFrameVisual";
 import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
@@ -329,7 +330,7 @@ export function StageAssemblyEditor({
   const [distance, setDistance] = useState<number>();
   const [current, display] = useState<DisplayFrame>();
   const [name, setName] = useState("");
-  const [pictures, setPictures] = useState<Record<OrthoView, string>>();
+  const [pictures, setPictures] = useState<Record<PreviewView, string>>();
   const [picturesApproximate, setPicturesApproximate] = useState(false);
   const [issue, setIssue] = useState<QueueRequestError>();
   const [sourceIssue, setSourceIssue] = useState<QueueRequestError>();
@@ -1070,15 +1071,15 @@ export function StageAssemblyEditor({
     setIssue(undefined);
     try {
       if (kind === "preview") {
-        const views = {} as Record<OrthoView, string>;
+        const views = {} as Record<PreviewView, string>;
         let approximate = false;
-        for (const [requestedView] of orthographicViews) {
+        for (const [requestedView] of previewViews) {
           const data = await requestFrame(
             manifest,
             undefined,
             requestedView,
             sequence.current +
-              orthographicViews.findIndex(([v]) => v === requestedView) +
+              previewViews.findIndex(([v]) => v === requestedView) +
               1,
             [],
             undefined,
@@ -1902,7 +1903,7 @@ export function StageAssemblyEditor({
       )}
       {pictures && (
         <Modal
-          title={t("六視角預覽")}
+          title={t("多視角預覽")}
           className="asset-six-modal"
           close={() => setPictures(undefined)}
         >
@@ -1913,6 +1914,7 @@ export function StageAssemblyEditor({
             allowOverview={false}
             name={name}
             source={(view) => png(pictures[view])}
+            availableViews={previewViews.map(([id]) => id)}
           />
         </Modal>
       )}

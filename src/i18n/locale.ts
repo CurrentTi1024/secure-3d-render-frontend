@@ -1,3 +1,4 @@
+import { previewMessages } from "./preview-views";
 import { v23Messages } from "./workshop-v23";
 import { workspaceScopeMessages } from "./workspace-scope";
 import { generationQueueMessages } from "./generation-queue";
@@ -124,6 +125,7 @@ export function t(key: string, values: readonly unknown[] = []): string {
           ...editorToolMessages[locale],
           ...archiveImportMessages[locale],
           ...workspaceScopeMessages[locale],
+          ...(previewMessages[locale] as Dictionary),
         };
   const translated =
     locale === defaultLocale

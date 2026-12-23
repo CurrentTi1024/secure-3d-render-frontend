@@ -66,7 +66,7 @@ try {
         .waitFor();
       assert.equal(
         await workspace.locator(".task-result-grid .six-gallery-view").count(),
-        6,
+        7,
       );
       assert.equal(
         await demo

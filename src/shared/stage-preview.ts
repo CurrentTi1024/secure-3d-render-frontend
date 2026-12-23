@@ -1,11 +1,11 @@
 import { postWorkshop } from "./stage-http";
-import type { OrthoView } from "./SixViewGallery";
+import type { PreviewView } from "./SixViewGallery";
 export function binaryStagePreview(
   module: "generation" | "robot-library" | "assets" | "assemblies",
 ) {
   return (
     assetId: string,
-    view: OrthoView,
+    view: PreviewView,
     teamId: string | undefined,
     signal: AbortSignal,
     revision?: number,
