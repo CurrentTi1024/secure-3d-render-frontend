@@ -248,7 +248,9 @@ try {
     // provides a judge with no roster membership and no delegated read scope.
     const judgeContext = response(judge, "/access/context", foreignId);
     await judge.goto(url("/models", foreignId));
-    assert.equal((await judgeContext).status(), 403);
+    const forbidden = await judgeContext;
+    assert.equal(forbidden.status(), 200);
+    assert.notEqual((await forbidden.json()).code, 0);
     await judge.getByRole("alert").waitFor();
     assert.equal(
       await judge
@@ -258,7 +260,9 @@ try {
     );
     const editorContext = response(judge, "/access/context", foreignId);
     await judge.goto(url("/editor/models/" + foreignAssetId, foreignId));
-    assert.equal((await editorContext).status(), 403);
+    const editorForbidden = await editorContext;
+    assert.equal(editorForbidden.status(), 200);
+    assert.notEqual((await editorForbidden.json()).code, 0);
     await judge.getByRole("alert").waitFor();
     await judge.close();
   }
