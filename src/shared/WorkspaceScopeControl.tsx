@@ -46,12 +46,12 @@ export function WorkspaceScopeControl({
         </span>
       )}
       {context.isAdmin && (
-        <small
+        <span
           className="workspace-admin-badge"
           title={t("管理員操作：{0}", [context.actorNt])}
         >
           {t("管理員操作：{0}", [context.actorNt])}
-        </small>
+        </span>
       )}
     </div>
   );

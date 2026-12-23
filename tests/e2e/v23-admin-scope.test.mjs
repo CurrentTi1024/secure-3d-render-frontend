@@ -256,6 +256,28 @@ try {
   assert.equal(await step4.locator("a").count(), 0);
   assert.match(await step4.innerText(), /Only team members can register/u);
 
+  // The administrative context stays readable on a compact touchscreen.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const selectorBounds = await scope.boundingBox();
+  const badgeBounds = await badge.boundingBox();
+  const languageBounds = await page
+    .locator(".workshop-locale-button")
+    .boundingBox();
+  for (const [label, box] of [
+    ["team selector", selectorBounds],
+    ["admin badge", badgeBounds],
+    ["language selector", languageBounds],
+  ]) {
+    assert(
+      box &&
+        box.x >= 0 &&
+        box.x + box.width <= 390 &&
+        box.y >= 0 &&
+        box.y + box.height < 210,
+      label + " must remain in viewport",
+    );
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   // Switching while drafting clears the old team's draft and intent state.
   await page
     .locator(".rail-links")
