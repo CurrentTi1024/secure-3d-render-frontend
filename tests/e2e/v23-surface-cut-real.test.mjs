@@ -198,6 +198,67 @@ try {
     path: ".local/surface-cut-real-after.png",
     animations: "disabled",
   });
+  // Normal six-view asset inspection must survive the committed cut revision.
+  const views = ["front", "back", "left", "right", "top", "bottom"];
+  await page.goto(
+    "http://127.0.0.1:" +
+      webPort +
+      "/models?teamId=" +
+      encodeURIComponent(team) +
+      "&lang=en-US",
+  );
+  const card = page
+    .locator(".library-result-list li")
+    .filter({ hasText: opened.data.asset.name });
+  await card.waitFor({ timeout: 120000 });
+  const viewResponses = views.map((view) =>
+    page.waitForResponse(
+      (r) => {
+        if (!r.url().endsWith("/asset/preview")) return false;
+        const body = r.request().postDataJSON();
+        return (
+          body.assetId === asset &&
+          body.expectedRevision === saved.data.revision &&
+          body.view === view
+        );
+      },
+      { timeout: 120000 },
+    ),
+  );
+  await card.locator(".stage-card-media").click();
+  const gallery = page.locator(".asset-six-modal .six-gallery-grid");
+  await gallery.waitFor({ timeout: 120000 });
+  await page.waitForFunction(
+    () => {
+      const images = [
+        ...document.querySelectorAll(".asset-six-modal .six-gallery-grid img"),
+      ];
+      return (
+        images.length === 6 &&
+        images.every(
+          (image) =>
+            image.complete && image.naturalWidth > 0 && image.naturalHeight > 0,
+        )
+      );
+    },
+    undefined,
+    { timeout: 120000 },
+  );
+  const actualViews = await Promise.all(viewResponses);
+  for (const r of actualViews) {
+    assert.equal(r.status(), 200);
+    assert.match(r.headers()["content-type"], /^image\/png/i);
+    assert.deepEqual(
+      (await r.body()).subarray(0, 8),
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    );
+    assert.equal(r.request().headers()["x-workspace-id"], team);
+    assert.equal(r.request().headers().authorization, "Bearer " + token);
+  }
+  await page.screenshot({
+    path: ".local/surface-cut-real-six-views.png",
+    animations: "disabled",
+  });
   if (expectedAdmin) {
     await page.goto(
       "http://127.0.0.1:" +
@@ -237,6 +298,7 @@ try {
       browserErrors: errors.length,
       modelDownloads: 0,
       delegatedAdminScopeVerified: Boolean(expectedAdmin),
+      sixOrthographicPngs: actualViews.length,
     }),
   );
 } finally {
