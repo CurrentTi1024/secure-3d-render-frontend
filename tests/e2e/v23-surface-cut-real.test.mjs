@@ -45,6 +45,10 @@ try {
       browserOrigins.add(url.origin);
     if (url.pathname.startsWith("/api/"))
       requests.push({ path: url.pathname, method: r.method() });
+    if (/\/api\/v1\/(access\/context|editor\/)/u.test(url.pathname)) {
+      const headers=r.headers();
+      if (headers.authorization !== "Bearer " + token || headers["x-workspace-id"] !== team || headers["x-role"] || headers["x-workshop"] || headers["x-workshop-role"]) authorityViolations.push(url.pathname);
+    }
   });
   page.on("response", (r) => {
     responses.push({
