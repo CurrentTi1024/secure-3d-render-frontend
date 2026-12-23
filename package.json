@@ -15,7 +15,9 @@
     "format": "prettier --write src tests vite.config.ts",
     "format:check": "prettier --check src tests vite.config.ts",
     "check": "npm run format:check && npm run typecheck && npm test",
-    "test:routing": "node tests/e2e/routing.test.mjs"
+    "test:routing": "node tests/e2e/routing.test.mjs",
+    "test:stage4:browser": "node tests/e2e/v24-library-visibility.test.mjs",
+    "test:stage4:real": "node tests/e2e/v24-library-real.test.mjs"
   },
   "dependencies": {
     "axios": "1.22.0",
