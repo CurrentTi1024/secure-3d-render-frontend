@@ -66,3 +66,5 @@ The independent surface feature incorporates verified Admin main `e065898bb1d007
 - Screenshot evidence is local-only in ignored `.local/surface-cut-real-{before,source-preview,preview,after,six-views}.png`. Test closes Vite and Chromium; API owner independently controls disposable service cleanup and actor/audit ledger verification.
 
 This independent branch does not alter the production/main feature gate. Shipping or enabling surface editing needs explicit final authorization, target environment validation and the previously documented production safeguards.
+
+**Evidence boundary:** the real browser verified actual authenticated actor, selected scope, permission and one successful revisioned commit through HTTP. The fixture's post-stop PostgreSQL ledger/auditor query did not execute successfully in that run, so an independently observed stored `requested_by`/mutation actor row is **not** claimed from this browser evidence. A separate real database check remains required before promotion.
