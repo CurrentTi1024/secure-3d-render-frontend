@@ -66,7 +66,8 @@ let admin = false,
   expired = false,
   failApply = false,
   holdApply = false;
-let release, releaseApply;
+let release, releaseApply, releaseSource, holdSourceView;
+let badSource = false;
 const calls = [],
   errors = [];
 const model = () => ({
@@ -192,11 +193,64 @@ try {
         boundsMinM: [-1, 0, -0.4],
         boundsMaxM: [1, 2, 0.4],
       });
+    if (path.endsWith("surface-cut-source")) {
+      assert.equal(body.assetId, assetId);
+      assert.equal(body.expectedRevision, revision);
+      const index = ["front", "back", "left", "right", "top", "bottom"].indexOf(
+        body.view,
+      );
+      assert(index >= 0);
+      if (holdSourceView === body.view)
+        await new Promise((r) => (releaseSource = r));
+      return ok({
+        assetId,
+        revision: badSource ? revision - 1 : revision,
+        view: body.view,
+        projectionId: String(index).repeat(64),
+        width: 1000,
+        height: 700,
+        spanM: 3.25,
+        centerM: [0, 1, 0],
+        right:
+          index === 1
+            ? [-1, 0, 0]
+            : index === 2
+              ? [0, 0, 1]
+              : index === 3
+                ? [0, 0, -1]
+                : [1, 0, 0],
+        up: index === 4 ? [0, 0, -1] : index === 5 ? [0, 0, 1] : [0, 1, 0],
+        depthMaxMm: index < 2 ? 800 : 2000,
+        imagePng: png,
+        boundsMinM: [-1, 0, -0.4],
+        boundsMaxM: [1, 2, 0.4],
+      }).catch(() => {}); // A deliberately superseded source may have been aborted.
+    }
     if (path.endsWith("surface-cut-preview")) {
       assert.equal(body.assetId, assetId);
       assert.equal(body.expectedRevision, revision);
-      assert.deepEqual(body.cutterMinM, [-0.2, 0.5, -0.5]);
-      assert.deepEqual(body.cutterMaxM, [0.2, 1.5, 0.5]);
+      const index = ["front", "back", "left", "right", "top", "bottom"].indexOf(
+        body.selectionView,
+      );
+      assert(index >= 0);
+      assert.equal(body.projectionId, String(index).repeat(64));
+      const max = index < 2 ? 800 : 2000;
+      assert(
+        typeof body.depthMm === "number" &&
+          body.depthMm >= 0.1 &&
+          body.depthMm <= max,
+      );
+      assert.equal(typeof body.through, "boolean");
+      if (body.through) assert.equal(body.depthMm, max);
+      assert(
+        ["rectangle", "ellipse", "polygon"].includes(body.selection.shape),
+      );
+      const flat =
+        body.selection.shape === "polygon"
+          ? body.selection.points.flat()
+          : body.selection.bbox;
+      assert(flat.every((n) => typeof n === "number" && n >= 0 && n <= 1));
+      assert(!("cutterMinM" in body));
       if (holdPreview) await new Promise((r) => (release = r));
       return ok({
         previewId: randomUUID(),
@@ -209,8 +263,9 @@ try {
         sourcePreviewPng: png,
         expiresAt: new Date(Date.now() + (expired ? 300 : 60000)).toISOString(),
         anchorCompensationM: [0, 0, 0],
-      });
+      }).catch(() => {});
     }
+
     if (path.endsWith("surface-cut-cancel")) return ok({ cancelled: true });
     if (path.endsWith("surface-cut-apply")) {
       assert.equal(body.assetId, assetId);
@@ -229,31 +284,62 @@ try {
   const url = base + "/editor/models/" + assetId + "?teamId=team&lang=zh-TW";
   const trigger = p.getByRole("button", { name: "移除表面", exact: true });
   const dialog = p.getByRole("dialog", { name: "移除表面", exact: true });
-  const apply = dialog.getByRole("button", { name: "確認並儲存" });
-  const previewButton = dialog.getByRole("button", {
-    name: "預覽",
-    exact: true,
-  });
+  const apply = dialog.getByTestId("cut-apply"),
+    previewButton = dialog.getByTestId("cut-preview");
+  const close = () =>
+    dialog.getByRole("button", { name: "取消", exact: true }).click();
   const count = (suffix) => calls.filter((c) => c.path.endsWith(suffix)).length;
+  const latest = () =>
+    calls.filter((c) => c.path.endsWith("surface-cut-preview")).at(-1).body;
+  const point = async (u, v) =>
+    dialog.getByTestId("surface-cut-region").evaluate(
+      (el, [u, v]) => {
+        const q = el.createSVGPoint();
+        q.x = u * 1000;
+        q.y = v * 700;
+        const m = q.matrixTransform(el.getScreenCTM());
+        return [m.x, m.y];
+      },
+      [u, v],
+    );
+  const clickPoint = async (u, v) => p.mouse.click(...(await point(u, v)));
+  async function drag(u, v, a, b, shift = false) {
+    const start = await point(u, v),
+      end = await point(a, b);
+    if (shift) await p.keyboard.down("Shift");
+    await p.mouse.move(...start);
+    await p.mouse.down();
+    await p.mouse.move(...end, { steps: 8 });
+    await p.mouse.up();
+    if (shift) await p.keyboard.up("Shift");
+  }
   async function open() {
     await p.goto(url);
     await p.locator('[data-frame-bitmap="composite"]').waitFor();
   }
-  async function enter() {
+  async function openedDialog() {
     await trigger.click();
     await dialog.waitFor();
-    for (const [axis, min, max] of [
-      ["X", "-0.2", "0.2"],
-      ["Y", "0.5", "1.5"],
-      ["Z", "-0.5", "0.5"],
-    ]) {
+    await dialog.getByTestId("surface-cut-source-image").waitFor();
+  }
+  async function enter() {
+    await openedDialog();
+    await drag(0.3, 0.35, 0.55, 0.68);
+    assert(!(await previewButton.isDisabled()));
+  }
+  async function ready() {
+    await p.waitForFunction(
+      () => !document.querySelector('[data-testid="cut-apply"]')?.disabled,
+    );
+  }
+  async function runPreview() {
+    await previewButton.click();
+    await ready();
+    assert(
       await dialog
-        .getByRole("spinbutton", { name: axis + " 最小值", exact: true })
-        .fill(min);
-      await dialog
-        .getByRole("spinbutton", { name: axis + " 最大值", exact: true })
-        .fill(max);
-    }
+        .getByRole("img", { name: "裁切結果", exact: true })
+        .isVisible(),
+    );
   }
   await open();
   assert.equal(await trigger.count(), 0);
@@ -292,74 +378,69 @@ try {
   await p.waitForFunction(
     () => !document.querySelector(".surface-cut-trigger button")?.disabled,
   );
-  await trigger.click();
-  await dialog.waitFor();
-  await dialog
-    .getByRole("button", { name: "置中裁切範圍", exact: true })
-    .click();
-  assert(!(await previewButton.isDisabled()));
-  const region = await dialog.getByTestId("surface-cut-region").boundingBox();
-  await p.mouse.move(
-    region.x + region.width * 0.25,
-    region.y + region.height * 0.25,
-  );
-  await p.mouse.down();
-  await p.mouse.move(
-    region.x + region.width * 0.65,
-    region.y + region.height * 0.75,
-    { steps: 6 },
-  );
-  await p.mouse.up();
-  assert(!(await previewButton.isDisabled()));
+  await openedDialog();
   assert.equal(
-    await dialog
-      .getByRole("spinbutton", { name: "Z 最小值", exact: true })
-      .inputValue(),
-    "-0.408",
+    await dialog.getByTestId("surface-cut-source-image").getAttribute("href"),
+    "data:image/png;base64," + png,
   );
-  // Changing projection while the pointer is captured must not reinterpret
-  // coordinates picked in the previous orthographic view.
-  const priorX = await dialog
-    .getByRole("spinbutton", { name: "X 最小值", exact: true })
-    .inputValue();
-  await p.mouse.move(
-    region.x + region.width * 0.3,
-    region.y + region.height * 0.3,
-  );
+  // Real DOM CTM avoids letterbox regions: click inside left visual padding if present.
+  const svg = await dialog.getByTestId("surface-cut-region").boundingBox(),
+    corner = await point(0, 0);
+  if (corner[0] - svg.x > 3)
+    await p.mouse.click(svg.x + 2, svg.y + svg.height / 2);
+  assert(await previewButton.isDisabled());
+  await drag(0.25, 0.25, 0.65, 0.75);
+  assert(!(await previewButton.isDisabled()));
+  // Change source view during a captured pointer gesture; old capture must not commit.
+  const start = await point(0.3, 0.3),
+    end = await point(0.7, 0.7);
+  await p.mouse.move(...start);
   await p.mouse.down();
-  await dialog
-    .getByRole("group", { name: "裁切方向" })
-    .getByRole("button", { name: "左側", exact: true })
-    .focus();
+  await dialog.getByTestId("cut-view-back").focus();
   await p.keyboard.press("Enter");
-  await p.mouse.move(
-    region.x + region.width * 0.7,
-    region.y + region.height * 0.7,
-  );
+  await p.mouse.move(...end);
   await p.mouse.up();
-  assert.equal(
-    await dialog
-      .getByRole("spinbutton", { name: "X 最小值", exact: true })
-      .inputValue(),
-    priorX,
-  );
-  await p.keyboard.press("Escape");
+  await dialog.getByTestId("surface-cut-source-image").waitFor();
+  assert(await previewButton.isDisabled());
+  await close();
   await dialog.waitFor({ state: "detached" });
-  await enter();
-  assert(await apply.isDisabled());
-  await previewButton.click();
-  await dialog.getByRole("img", { name: "裁切結果" }).waitFor();
+  // Delayed front source must never replace the newer back source.
+  holdSourceView = "front";
+  await trigger.click();
   await p.waitForFunction(() =>
-    [...document.querySelectorAll(".surface-cut-modal button")].some(
-      (b) => b.textContent?.includes("確認並儲存") && !b.disabled,
-    ),
+    document.querySelector('[data-testid="cut-view-back"]'),
   );
-  assert.equal(
-    calls.filter((c) => c.path.endsWith("surface-cut-preview")).at(-1).body
-      .view,
-    "iso",
+  while (!releaseSource) await p.waitForTimeout(10);
+  await dialog.getByTestId("cut-view-back").click();
+  await dialog.getByTestId("surface-cut-source-image").waitFor();
+  releaseSource();
+  releaseSource = undefined;
+  holdSourceView = undefined;
+  await drag(0.3, 0.3, 0.55, 0.65);
+  await runPreview();
+  assert.equal(latest().selectionView, "back");
+  assert.equal(latest().projectionId, "1".repeat(64));
+  await close();
+  await dialog.waitFor({ state: "detached" });
+  badSource = true;
+  await trigger.click();
+  await dialog.getByRole("button", { name: "重新載入影像" }).waitFor();
+  assert(await previewButton.isDisabled());
+  badSource = false;
+  await dialog.getByRole("button", { name: "重新載入影像" }).click();
+  await dialog.getByTestId("surface-cut-source-image").waitFor();
+  await drag(0.3, 0.35, 0.55, 0.68);
+  const initialPreview = count("surface-cut-preview");
+  assert(await apply.isDisabled());
+  await runPreview();
+  assert.equal(latest().view, "iso");
+  assert.equal(latest().selection.shape, "rectangle");
+  assert.equal(latest().through, false);
+  assert.deepEqual(
+    latest().selection.bbox.map((n) => Math.round(n * 100) / 100),
+    [0.3, 0.35, 0.55, 0.68],
   );
-  await dialog.getByRole("button", { name: "裁切前", exact: true }).click();
+  await dialog.getByTestId("cut-before").click();
   assert(await apply.isDisabled());
   assert.equal(
     await dialog
@@ -367,7 +448,7 @@ try {
       .getAttribute("src"),
     "data:image/png;base64," + png,
   );
-  await dialog.getByRole("button", { name: "裁切後", exact: true }).click();
+  await dialog.getByTestId("cut-after").click();
   assert.equal(
     await dialog
       .getByRole("img", { name: "裁切結果", exact: true })
@@ -377,85 +458,132 @@ try {
   assert.equal(count("surface-cut-apply"), 0);
   const footerBox = await dialog.locator(".surface-cut-footer").boundingBox();
   assert(footerBox.y + footerBox.height <= 900);
-  const desktopBox = await dialog.boundingBox();
-  assert(desktopBox.height < 900);
+  assert((await dialog.boundingBox()).height < 900);
+  await p.screenshot({
+    path: ".local/surface-cut-browser.png",
+    animations: "disabled",
+  });
+  await dialog.getByTestId("cut-tool-ellipse").click();
+  assert(await apply.isDisabled());
+  await drag(0.25, 0.3, 0.68, 0.58);
+  await runPreview();
+  assert.equal(latest().selection.shape, "ellipse");
+  const ellipse = latest().selection.bbox;
+  assert(
+    Math.abs(
+      (ellipse[2] - ellipse[0]) * 1000 - (ellipse[3] - ellipse[1]) * 700,
+    ) > 70,
+  );
+  await dialog.getByTestId("cut-clear").click();
+  await drag(0.3, 0.3, 0.6, 0.52, true);
+  await runPreview();
+  let circle = latest().selection.bbox;
+  assert(
+    Math.abs((circle[2] - circle[0]) * 1000 - (circle[3] - circle[1]) * 700) <
+      0.01,
+  );
+  await dialog.getByTestId("cut-clear").click();
+  await dialog.getByTestId("cut-circle-lock").click();
+  await drag(0.3, 0.3, 0.62, 0.6);
+  await runPreview();
+  circle = latest().selection.bbox;
+  assert(
+    Math.abs((circle[2] - circle[0]) * 1000 - (circle[3] - circle[1]) * 700) <
+      0.01,
+  );
+  await dialog.getByTestId("cut-through").click();
+  assert(await apply.isDisabled());
+  await runPreview();
+  assert.equal(latest().through, true);
+  assert.equal(latest().depthMm, 800);
+  await dialog.getByTestId("cut-tool-polygon").click();
+  assert(await previewButton.isDisabled());
+  assert(await apply.isDisabled());
+  for (const pt of [
+    [0.3, 0.3],
+    [0.7, 0.3],
+    [0.7, 0.45],
+    [0.45, 0.45],
+    [0.45, 0.65],
+    [0.3, 0.65],
+  ])
+    await clickPoint(...pt);
+  await dialog.getByTestId("cut-poly-undo").click();
+  await clickPoint(0.3, 0.65);
+  await dialog.getByTestId("cut-poly-finish").click();
+  await runPreview();
+  assert.equal(latest().selection.shape, "polygon");
+  assert.equal(latest().selection.points.length, 6);
   await p.setViewportSize({ width: 390, height: 760 });
   assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
   await dialog.locator(".surface-cut-footer").scrollIntoViewIfNeeded();
   assert(await apply.isVisible());
-  const beforeWheel = count("surface-cut-preview");
+  const mobile = await apply.boundingBox();
+  assert(mobile.y + mobile.height <= 760);
+  const wheel = count("surface-cut-preview");
   await p.mouse.move(180, 500);
   await p.mouse.wheel(0, -300);
   await p.waitForTimeout(100);
-  assert.equal(count("surface-cut-preview"), beforeWheel);
-  const mobileButton = await apply.boundingBox();
-  assert(mobileButton.y + mobileButton.height <= 760);
+  assert.equal(count("surface-cut-preview"), wheel);
   await p.screenshot({
     path: ".local/surface-cut-mobile.png",
     animations: "disabled",
   });
   await p.setViewportSize({ width: 1440, height: 900 });
-  await dialog.locator(".surface-cut-footer").scrollIntoViewIfNeeded();
-  await p.screenshot({
-    path: ".local/surface-cut-browser.png",
-    animations: "disabled",
-  });
-  await dialog
-    .locator(".surface-cut-review")
-    .getByRole("button", { name: "背面", exact: true })
-    .click();
+  await dialog.getByTestId("cut-review-back").click();
   assert(await apply.isDisabled());
   assert.equal(await dialog.getByRole("img", { name: "裁切結果" }).count(), 0);
-  await previewButton.click();
-  await dialog.getByRole("img", { name: "裁切結果" }).waitFor();
-  assert.equal(count("surface-cut-cancel"), 1);
-  await dialog.getByRole("button", { name: "取消", exact: true }).click();
-  await dialog.waitFor({ state: "detached" });
-  assert.equal(count("surface-cut-apply"), 0);
-  assert.equal(count("surface-cut-cancel"), 2);
-  // A real active pointer gesture can overlap a keyboard-triggered preview.
-  // The displayed coordinates must stay bound to the server's preview recipe.
-  holdPreview = true;
-  await enter();
-  const raceRegion = await dialog
-    .getByTestId("surface-cut-region")
-    .boundingBox();
-  assert(raceRegion);
-  await p.mouse.move(
-    raceRegion.x + raceRegion.width * 0.2,
-    raceRegion.y + raceRegion.height * 0.3,
+  await runPreview();
+  assert.equal(latest().view, "back");
+  assert.equal(latest().selection.shape, "polygon");
+  await dialog.getByTestId("cut-clear").click();
+  for (const pt of [
+    [0.3, 0.3],
+    [0.65, 0.65],
+    [0.65, 0.3],
+    [0.3, 0.65],
+  ])
+    await clickPoint(...pt);
+  assert(
+    await dialog
+      .getByRole("alert")
+      .filter({ hasText: "輪廓線不可交叉" })
+      .isVisible(),
   );
+  assert(await previewButton.isDisabled());
+  await close();
+  await dialog.waitFor({ state: "detached" });
+  assert(count("surface-cut-preview") > initialPreview + 6);
+  assert.equal(count("surface-cut-apply"), 0);
+  // Active pointer gesture blocks all preview and save operations, rather than re-labeling a receipt.
+  await enter();
+  const beforeRace = count("surface-cut-preview");
+  const a = await point(0.2, 0.3);
+  await p.mouse.move(...a);
   await p.mouse.down();
   await previewButton.focus();
   await p.keyboard.press("Enter");
-  await p.waitForFunction(
-    () => document.querySelector(".surface-cut-preview-button")?.disabled,
-  );
-  await p.mouse.move(
-    raceRegion.x + raceRegion.width * 0.8,
-    raceRegion.y + raceRegion.height * 0.7,
-  );
+  assert(await previewButton.isDisabled());
+  assert.equal(count("surface-cut-preview"), beforeRace);
+  const z = await point(0.8, 0.7);
+  await p.mouse.move(...z);
   await p.mouse.up();
-  assert.equal(
-    await dialog
-      .getByRole("spinbutton", { name: "X 最小值", exact: true })
-      .inputValue(),
-    "-0.2",
-    "an in-flight preview must not be relabeled by an overlapping pointer gesture",
-  );
-  assert.equal(typeof release, "function");
+  holdPreview = true;
+  await previewButton.click();
+  while (!release) await p.waitForTimeout(10);
+  assert(await apply.isDisabled());
+  await p.mouse.move(...a);
+  await p.mouse.down();
+  await p.mouse.move(...z);
+  await p.mouse.up();
   release();
   holdPreview = false;
-  await dialog.getByRole("img", { name: "裁切結果" }).waitFor();
-  await p.waitForFunction(
-    () => !document.querySelector(".surface-cut-modal .primary")?.disabled,
-  );
-  await dialog
-    .getByRole("spinbutton", { name: "X 最小值", exact: true })
-    .fill("-0.3");
+  release = undefined;
+  await ready();
+  assert.equal(latest().selection.shape, "rectangle");
+  await dialog.getByTestId("cut-through").click();
   assert(await apply.isDisabled());
-  assert.equal(await dialog.getByRole("img", { name: "裁切結果" }).count(), 0);
-  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  await close();
   await dialog.waitFor({ state: "detached" });
   malformed = true;
   await enter();
@@ -463,36 +591,34 @@ try {
   await p.waitForTimeout(350);
   assert(await apply.isDisabled());
   assert.equal(await dialog.getByRole("img", { name: "裁切結果" }).count(), 0);
-  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  await close();
   malformed = false;
   stale = true;
   await enter();
   await previewButton.click();
   await p.waitForTimeout(350);
   assert(await apply.isDisabled());
-  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  await close();
   stale = false;
   expired = true;
   await enter();
   await previewButton.click();
   await p.waitForTimeout(1000);
   assert(await apply.isDisabled());
-  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  await close();
   expired = false;
   holdPreview = true;
   await enter();
   await previewButton.click();
-  await p.waitForFunction(
-    () => document.querySelector(".surface-cut-preview-button")?.disabled,
-  );
-  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  while (!release) await p.waitForTimeout(10);
+  await close();
   await dialog.waitFor({ state: "detached" });
-  release?.();
+  release();
   holdPreview = false;
+  release = undefined;
   failApply = true;
   await enter();
-  await previewButton.click();
-  await dialog.getByRole("img", { name: "裁切結果" }).waitFor();
+  await runPreview();
   await apply.click();
   await dialog
     .getByRole("alert")
@@ -501,20 +627,16 @@ try {
   assert.equal(count("surface-cut-apply"), 1);
   await dialog.getByRole("button", { name: "我的模型", exact: true }).click();
   await p.waitForURL("**/models?*");
-  ((failApply = false), (holdApply = false));
+  failApply = false;
   await open();
-  await trigger.waitFor();
   await enter();
-  await previewButton.click();
-  await dialog.getByRole("img", { name: "裁切結果" }).waitFor();
+  await runPreview();
   holdApply = true;
   await apply.evaluate((el) => {
     el.click();
     el.click();
   });
-  await p.waitForFunction(
-    () => document.querySelector(".surface-cut-modal .primary")?.disabled,
-  );
+  while (!releaseApply) await p.waitForTimeout(10);
   await p.keyboard.press("Escape");
   assert(await dialog.isVisible());
   assert(
@@ -522,17 +644,13 @@ try {
       .getByRole("button", { name: "關閉預覽", exact: true })
       .isDisabled(),
   );
-  await p.waitForTimeout(100);
   assert.equal(count("surface-cut-apply"), 2);
   releaseApply();
-  await p.waitForURL("**/models?*");
-  assert.equal(count("surface-cut-apply"), 2);
-  assert.equal(revision, 2);
-  // The independent GLB feature coexists with the verified admin policy.
-  // A delegated admin is still the real actor, keeps explicit team scope, and
-  // cannot submit the target team's registration even when cutting is enabled.
-  admin = true;
   holdApply = false;
+  await p.waitForURL("**/models?*");
+  assert.equal(revision, 2);
+  // Admin cannot register on behalf of a delegated team; source route keeps same scope guard.
+  admin = true;
   feature = undefined;
   const beforeAdmin = count("surface-cut-capability");
   await open();
@@ -547,16 +665,10 @@ try {
   await open();
   await enter();
   const cancelled = count("surface-cut-cancel");
-  await previewButton.click();
-  await p.waitForFunction(
-    () => !document.querySelector(".surface-cut-modal .primary")?.disabled,
-  );
-  await dialog
-    .getByRole("button", { name: "\u53d6\u6d88", exact: true })
-    .click();
+  await runPreview();
+  await close();
   await dialog.waitFor({ state: "detached" });
   assert.equal(count("surface-cut-cancel"), cancelled + 1);
-  assert.equal(count("surface-cut-apply"), 2);
   await p.goto(base + "/?teamId=team&lang=en-US");
   const registration = p.locator(".workbench-step[data-step='04']");
   await registration.waitFor();
@@ -574,31 +686,25 @@ try {
   await p.locator('[data-frame-bitmap="composite"]').waitFor();
   const pinnedStart = calls.length;
   await enter();
-  await previewButton.click();
-  await p.waitForFunction(
-    () => !document.querySelector(".surface-cut-modal .primary")?.disabled,
-  );
-  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  await runPreview();
+  await close();
   await dialog.waitFor({ state: "detached" });
-  for (const call of calls
+  const pinned = calls
     .slice(pinnedStart)
-    .filter((c) => c.path.includes("surface-cut-"))) {
+    .filter((c) => c.path.includes("surface-cut-"));
+  assert(pinned.some((c) => c.path.endsWith("surface-cut-source")));
+  assert(pinned.some((c) => c.path.endsWith("surface-cut-preview")));
+  assert(pinned.some((c) => c.path.endsWith("surface-cut-cancel")));
+  for (const call of pinned) {
     assert.equal(call.explicit, undefined);
     assert.equal(call.pinned, "team");
   }
-  assert(
-    calls
-      .slice(pinnedStart)
-      .some((c) => c.path.endsWith("surface-cut-preview")),
-  );
-  assert(
-    calls.slice(pinnedStart).some((c) => c.path.endsWith("surface-cut-cancel")),
-  );
+  assert.equal(count("surface-cut-apply"), 2);
   assert.equal(count("editor/save"), 0);
   assert(!calls.some((c) => /derive|download|render\//.test(c.path)));
   assert.deepEqual(errors, []);
   console.log(
-    "Built surface-cut browser fixture passed: role/feature/format/source/dirty gating, preview-only, stale/malformed/expiry/cancel, uncertain save, successful apply; no model download.",
+    "Built surface-cut browser fixture passed: exact raster/letterbox/source races; rectangle, ellipse/circle, concave polygon, depth/through, preview staleness, role/feature/format/source/dirty gating, mobile, expiry/malformed response, cancel and uncertain/successful apply; no model binary.",
   );
 } finally {
   await browser.close();

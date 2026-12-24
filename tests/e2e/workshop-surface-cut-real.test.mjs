@@ -102,16 +102,96 @@ try {
     path: ".local/surface-cut-real-before.png",
     animations: "disabled",
   });
+  const sourcePromise = page.waitForResponse(
+    (r) => r.url().endsWith("/editor/surface-cut-source"),
+    { timeout: 120000 },
+  );
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "移除表面", exact: true });
-  for (const [i, axis] of ["X", "Y", "Z"].entries()) {
-    await dialog
-      .getByRole("spinbutton", { name: axis + " 最小值", exact: true })
-      .fill(String(cutter.min[i]));
-    await dialog
-      .getByRole("spinbutton", { name: axis + " 最大值", exact: true })
-      .fill(String(cutter.max[i]));
+  const sourceResponse = await sourcePromise;
+  assert.equal(sourceResponse.status(), 200);
+  const sourceResult = await sourceResponse.json();
+  assert.equal(sourceResult.code, 0, sourceResult.message);
+  const projection = sourceResult.data;
+  assert.equal(projection.assetId, asset);
+  assert.equal(projection.revision, revision);
+  assert.equal(projection.view, "front");
+  assert.match(projection.projectionId, /^[a-f0-9]{64}$/);
+  assert.equal(projection.width, 1000);
+  assert.equal(projection.height, 700);
+  const sourceImage = dialog.getByTestId("surface-cut-source-image");
+  await sourceImage.waitFor({ timeout: 120000 });
+  assert.equal(
+    await sourceImage.getAttribute("href"),
+    "data:image/png;base64," + projection.imagePng,
+  );
+  // Legacy fixture provides authored cutter bounds; derive the user-facing raster rectangle
+  // using exact server projection (not the object's AABB-relative image proportions).
+  const corners = (lo, hi) =>
+    [lo[0], hi[0]].flatMap((x) =>
+      [lo[1], hi[1]].flatMap((y) => [lo[2], hi[2]].map((z) => [x, y, z])),
+    );
+  const dot = (a, b) => a.reduce((sum, x, i) => sum + x * b[i], 0);
+  const project = (p) => {
+    const centered = p.map((x, i) => x - projection.centerM[i]);
+    return [
+      0.5 + dot(centered, projection.right) / ((projection.spanM * 1000) / 700),
+      0.5 - dot(centered, projection.up) / projection.spanM,
+    ];
+  };
+  const pts = corners(cutter.min, cutter.max).map(project);
+  const box = [
+    Math.min(...pts.map((p) => p[0])),
+    Math.min(...pts.map((p) => p[1])),
+    Math.max(...pts.map((p) => p[0])),
+    Math.max(...pts.map((p) => p[1])),
+  ].map((n) => Math.max(0, Math.min(1, n)));
+  const pixel = async (u, v) =>
+    dialog.getByTestId("surface-cut-region").evaluate(
+      (el, [u, v]) => {
+        const q = el.createSVGPoint();
+        q.x = u * 1000;
+        q.y = v * 700;
+        const p = q.matrixTransform(el.getScreenCTM());
+        return [p.x, p.y];
+      },
+      [u, v],
+    );
+  const a = await pixel(box[0], box[1]),
+    b = await pixel(box[2], box[3]);
+  await page.mouse.move(...a);
+  await page.mouse.down();
+  await page.mouse.move(...b, { steps: 9 });
+  await page.mouse.up();
+  const cross = (a, b) => [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+  const outward = cross(projection.right, projection.up);
+  const front = Math.max(
+    ...corners(projection.boundsMinM, projection.boundsMaxM).map((p) =>
+      dot(p, outward),
+    ),
+  );
+  const lo = Math.min(
+    ...corners(cutter.min, cutter.max).map((p) => dot(p, outward)),
+  );
+  const depth = Math.max(
+    0.1,
+    Math.min(projection.depthMaxMm, (front - lo) * 1000),
+  );
+  if (depth >= projection.depthMaxMm - 1e-7) {
+    const through = dialog.getByTestId("cut-through");
+    if ((await through.getAttribute("aria-pressed")) !== "true")
+      await through.click();
+  } else {
+    await dialog.locator(".surface-cut-depth-precision summary").click();
+    await dialog.getByTestId("cut-depth-mm").fill(String(depth));
+    await dialog.getByTestId("cut-depth-mm").press("Enter");
+    await dialog.locator(".surface-cut-depth-precision summary").click();
   }
+
   const responsePromise = page.waitForResponse(
     (r) => r.url().endsWith("/editor/surface-cut-preview"),
     { timeout: 120000 },
