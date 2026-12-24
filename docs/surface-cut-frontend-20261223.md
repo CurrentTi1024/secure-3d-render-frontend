@@ -1,0 +1,51 @@
+# Historical independent GLB surface edit frontend (2026-12-23)
+
+> Historical experiment only. The V2.5 port restricts edits to Image/Video-to-CAD generated GLB, excludes uploads and Text-to-CAD, and regenerates seven views. See `surface-cut-frontend-v25.md`. The V2.3 evidence below is not a V2.5 test result.
+
+**Feature disabled by default. Not merged into main or deployed.** This is rectangular static GLB surface removal only; it does not generate caps or hollow solids. The optional Manifold3D Boolean research is not exposed here.
+
+## UX and boundaries
+
+- Standalone persisted editable workspace GLB only (AI/upload single model), current revision, exactly one unpinned instance. No assembly, protected library, URDF, unsaved/dirty transforms or judge access.
+- Backend `access/context.features.surfaceCut === true` is required before requesting `editor/surface-cut-capability`. Capability must explicitly enable and return finite authored-model AABB bounds. The editor waits for its current frame, does not infer bounds from calibrated dimensions or screen pixels.
+- User chooses one of six orthographic cutting directions, drags a normalized **bounds schematic** (clearly not the actual raster) or uses a centered region, and can enter exact X/Y/Z metre min/max manually. Mapping matches Render camera axes; the schematic projects only the returned model bounds. The depth range extends beyond both ends only where possible within the contract limits. Source-equivalent bounds and no-op/invalid cuts are rejected.
+- Preview uses a mandatory paired source/result PNG from the exact same camera, authenticated API only, no GLB bytes or object URLs from storage. Review-only ISO is the default viewpoint; six orthographic review views can be requested without changing cutter coordinates. Before/after toggle shows real images and disables apply while showing the source. Both PNGs are checked for IHDR dimensions (1000×700), per-image and combined decoded size caps, then browser decode. Region/review-view changes invalidate the current displayed preview; creating a new preview cancels any known prior intent. Expired/invalid/mismatched receipts cannot apply. Confirm only after valid 1000×700 PNG decodes. Explicit overwrite warning, no undo promise after commit. When apply response is uncertain, require return to the model catalogue/reopen; no hidden retry, no stale editor save.
+- Existing Axios interceptor and POST envelope preserve backend English warnings; feature-local UI labels translated into all 18 locales. Keyboard focus, Escape and modal closure are supported except during commit. Browser refresh prompts on apply. The original assembly pins remain server-owned; the client never edits shared assembly assets.
+
+```mermaid
+sequenceDiagram
+  participant U as Standalone editor (browser)
+  participant A as Workshop API
+  participant R as Render (private)
+  participant S as PG / MinIO
+  U->>A: Access context; capability(assetId, revision)
+  A->>S: Authorize current editable single GLB
+  A->>R: Verify authored bounds
+  R-->>A: Exact AABB
+  A-->>U: enabled + model bounds
+  U->>U: Select schematic / manual AABB
+  U->>A: Preview authored AABB and view
+  A->>R: Private source bytes + validated recipe
+  R-->>A: Same-camera PNG pair + derivative digest
+  A-->>U: PNG pair + opaque expiring intent
+  U->>A: Confirm (intent, revision, requestId)
+  A->>R: Private deterministic derive
+  A->>S: Stage + revision CAS / atomic manifest
+  A-->>U: Saved asset and new revision
+  U->>A: Reopen authoritative asset
+```
+
+## Verification evidence
+
+- Full npm check (Prettier, TypeScript, **43 unit tests**) and production Vite build passed. All six existing canonical Chromium regression suites passed (contract, editor, workspace, 18 locales, nested assembly, scene history). Windows LF policy for .mts declarations now matches existing TS files; no declaration source changes. Added projection for all six axes, no-op selection, depth padding, finite exact bounds, expiry, PNG/revision receipt identity and all 18 localizations.
+- Built Chromium synthetic contract test `tests/e2e/v23-surface-cut.test.mjs`: disabled feature, capability false, judge, URDF/library source, dirty input, actual rectangle pointer selection, centered preset, ISO review and before/after toggle, preview-only, review-angle change/cancel, malformed/stale/expired preview, abort preview, uncertain apply, successful apply, duplicate click, Escape while applying, mobile viewport and wheel, and no private/download route. Fixture-generated PNG is synthetic, not production geometry.
+- **Actual built Chromium + API + PostgreSQL + MinIO + private Linux CPU VTK Render**, two fresh synthetic disposable fixtures (initial orthographic study and final paired ISO review): opened current GLB revision 0; capability returned exact authored bounds; preview and apply changed 12→20 triangles; reopened revision 1. 17 authenticated POST requests, zero browser exceptions and zero model download/private Render routes. Final ISO before/after real PNG bytes differ; confirmed toggle, source view disables apply, then confirmed save and reopened. Screenshots in ignored `.local/surface-cut-real-source-preview.png` (original), `.local/surface-cut-real-preview.png` (edited), and `.local/surface-cut-real-before.png` / `.local/surface-cut-real-after.png` (editor). The shallow front-only cut shows a dark edge in ISO preview because the rear face remains intact; the reopened editor ISO raster clearly shows the rectangular opening. This is not a fabricated hollow solid or full-depth cut. Real corpus and arbitrary solid editing not verified.
+- Reproduce synthetic: `npm run build && node tests/e2e/v23-surface-cut.test.mjs`. Real: disposable fixture only, `WORKSHOP_CUT_BROWSER_FIXTURE=1`, loopback API port, synthetic bearer/workspace/asset/revision/AABB supplied via environment; `node tests/e2e/v23-surface-cut-real.test.mjs`. Never use company tokens, live DB or production assets in mutation tests.
+- Remaining gates: official identity and target environment, more real static GLB model/cut fixtures, deployed load/failover, broader fixture coverage for frontend/Render preview view parity and production feature enablement. No claim of arbitrary watertight solid excavation or million-face edit endpoint.
+
+## Independent cloud browser safety review
+
+- Reproduced an unsafe input race on original feature commit `4b8233f` using production-built UI and Chromium 158. A held mouse gesture was followed by keyboard-triggered Preview; releasing the mouse changed current X minimum from `-0.2` (the requested recipe) to `-0.6` while the original server response remained in flight.
+- Abandon captured gestures when the controls lock or the projection/bounds change, guard dialog callbacks against synchronous in-flight mutations, and associate each displayed receipt with the exact numerical cutter and review-view recipe. A stale result is never offered for confirmation under a different recipe. The known opaque receipt remains available only for cleanup if the result is not displayed.
+- Regression: hold pointer, keyboard-trigger Preview, release it while the mocked API holds the response, assert coordinates remain unchanged, release the response, then edit a coordinate and verify preview removal and disabled apply. Also switch orthographic direction during a captured gesture and assert the prior coordinates are preserved. This is cloud Chromium with a deterministic synthetic HTTP fixture; the earlier local API/PG/MinIO/Render evidence is not repeated here. No feature enablement or higher-cap claim.
+- Cloud baseline and fixed check (43 units), production build and updated built surface-cut browser suite passed. The cloud scratch was subsequently reprovisioned, and the exact fixes were reconstructed in this isolated Windows branch for a fresh verification.

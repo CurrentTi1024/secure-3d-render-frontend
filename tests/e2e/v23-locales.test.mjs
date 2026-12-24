@@ -90,8 +90,10 @@ try {
       const { v23Keys } = await import("/src/i18n/workshop-v23.ts");
       const { previewMessages } = await import("/src/i18n/preview-views.ts");
       const { textFormatMessages } = await import("/src/i18n/text-format.ts");
+      const { surfaceCutKeys } = await import("/src/i18n/surface-cut.ts");
       const keys = [
         ...v23Keys,
+        ...surfaceCutKeys,
         ...Object.keys(previewMessages["zh-TW"]),
         ...Object.keys(textFormatMessages["zh-TW"]),
         "已切換至精確顯示，請重新點選。",
@@ -136,7 +138,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: V2.3 and V2.4 new localized keys resolve in all 18 actual browser locales; default zh-TW and RTL correct; no page errors.",
+    "PASS: V2.3/V2.4 and GLB surface-cut localized keys resolve in all 18 actual browser locales; default zh-TW and RTL correct; no page errors.",
   );
 } finally {
   await browser.close();

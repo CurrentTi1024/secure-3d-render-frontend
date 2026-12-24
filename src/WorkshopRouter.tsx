@@ -271,6 +271,7 @@ export function WorkshopRouter() {
           workspaceContext={context}
           assetId={current.id}
           mode={current.mode}
+          surfaceCutEnabled={context.features?.surfaceCut === true}
           onGuard={editorGuard}
           back={() => move({ kind: "page", tab: "home" })}
           onSaved={() =>
