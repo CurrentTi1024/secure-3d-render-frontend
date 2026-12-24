@@ -1,0 +1,344 @@
+.surface-cut-trigger {
+  display: grid;
+  gap: 0.45rem;
+  padding: 12px 0;
+  border-top: 1px solid #e5e7eb;
+}
+
+.surface-cut-trigger button,
+.surface-cut-preview-button,
+.surface-cut-footer button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  border-radius: 10px;
+}
+
+.surface-cut-trigger small,
+.surface-cut-subtitle,
+.surface-cut-summary,
+.surface-cut-footer p {
+  color: #667085;
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.surface-cut-modal {
+  width: min(960px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+}
+
+.surface-cut-modal .detail {
+  width: 100%;
+  box-sizing: border-box;
+  display: grid;
+  gap: 12px;
+  padding: 24px;
+}
+
+.surface-cut-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.8fr) minmax(320px, 1.2fr);
+  align-items: stretch;
+  gap: 20px;
+}
+
+.surface-cut-fields {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.surface-cut-fields fieldset {
+  min-inline-size: 0;
+  padding: 10px 12px;
+  border: 1px solid #d9dfe7;
+  border-radius: 12px;
+  margin: 0;
+}
+
+.surface-cut-fields legend {
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 0 5px;
+}
+
+.surface-cut-coordinates {
+  display: grid;
+  grid-template-columns: 22px repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 8px;
+  direction: ltr;
+}
+
+.surface-cut-coordinates strong {
+  font-size: 0.75rem;
+  text-align: center;
+  color: #667085;
+}
+
+.surface-cut-axis {
+  display: contents;
+}
+
+.surface-cut-axis > span {
+  font-weight: 600;
+  font-size: 0.86rem;
+}
+
+.surface-cut-axis input {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid #cfd6e0;
+  border-radius: 8px;
+  color: #1d2939;
+  font-variant-numeric: tabular-nums;
+  background: #fff;
+}
+
+.surface-cut-axis input:focus-visible,
+.surface-cut-views button:focus-visible {
+  outline: 2px solid #1677ff;
+  outline-offset: 2px;
+}
+
+.surface-cut-bounds {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: #667085;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  margin: 14px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.surface-cut-validation {
+  color: #b42318;
+  font-size: 0.8rem;
+  margin: 10px 0 0;
+}
+
+.surface-cut-views > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  background: #f2f4f7;
+  border-radius: 10px;
+}
+
+.surface-cut-views button {
+  font-size: 0.82rem;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  min-height: 36px;
+  padding: 5px 7px;
+  white-space: normal;
+}
+
+.surface-cut-views button[aria-pressed="true"] {
+  color: #175cd3;
+  background: #fff;
+  box-shadow: 0 1px 4px #18223022;
+}
+
+.surface-cut-result {
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  min-height: 270px;
+  background: #f5f7fa;
+  border-radius: 14px;
+  border: 1px solid #e1e6ee;
+  overflow: hidden;
+  text-align: center;
+  color: #667085;
+  font-size: 0.85rem;
+}
+
+.surface-cut-result img {
+  width: 100%;
+  aspect-ratio: 10 / 7;
+  object-fit: contain;
+  display: block;
+  background: #fff;
+}
+
+.surface-cut-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.surface-cut-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+}
+
+.surface-cut-empty svg {
+  color: #98a2b3;
+}
+
+.surface-cut-empty p {
+  margin: 0;
+}
+
+.surface-cut-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  border-top: 1px solid #e5e7eb;
+  padding-top: 16px;
+}
+
+.surface-cut-footer p {
+  flex: 1 1 260px;
+}
+
+.surface-cut-spinner {
+  animation: surface-cut-spin 1s linear infinite;
+}
+
+@keyframes surface-cut-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surface-cut-spinner {
+    animation: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .surface-cut-grid {
+    grid-template-columns: 1fr;
+  }
+  .surface-cut-modal .detail {
+    padding: 16px;
+  }
+  .surface-cut-result {
+    min-height: 180px;
+  }
+}
+
+/* The legacy stage has a global section height; the protected preview must not
+   inherit it, or the confirmation footer would disappear below the viewport. */
+.surface-cut-modal {
+  border: 0;
+  padding: 0;
+  border-radius: 18px;
+  box-shadow: 0 20px 75px #15243d44;
+  color: #1c2c40;
+  overflow: auto;
+}
+.surface-cut-modal .detail > .line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+}
+.surface-cut-modal .detail > .line h2 {
+  margin: 0;
+  font-size: 19px;
+}
+.surface-cut-modal .surface-cut-result {
+  height: auto;
+  align-content: center;
+}
+.surface-cut-modal .surface-cut-result img {
+  height: auto;
+}
+.stage-assembly-editor .surface-cut-modal :is(button, input) {
+  margin: 0;
+}
+.stage-assembly-editor
+  .surface-cut-modal
+  .surface-cut-views
+  button:not([aria-pressed="true"]) {
+  background: transparent;
+  border-color: transparent;
+}
+.surface-cut-picker {
+  display: grid;
+  gap: 6px;
+}
+.surface-cut-picker small {
+  line-height: 1.4;
+}
+.surface-cut-picker svg {
+  width: 100%;
+  height: 100px;
+  cursor: crosshair;
+  touch-action: none;
+}
+.surface-cut-picker svg.unavailable {
+  cursor: default;
+  opacity: 0.6;
+}
+.surface-cut-picker button {
+  justify-self: start;
+}
+.surface-cut-modal .surface-cut-footer {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  padding-bottom: 10px;
+  z-index: 2;
+}
+@media (max-width: 700px) {
+  .surface-cut-modal .surface-cut-footer {
+    bottom: 0;
+  }
+}
+
+.surface-cut-modal .surface-cut-result {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.surface-cut-review {
+  margin: 12px 12px 0;
+  border: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+.surface-cut-review legend {
+  font-size: 0.82rem;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.surface-cut-review > div {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.surface-cut-raster {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  align-content: center;
+}
+.surface-cut-compare {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px;
+}
+.stage-assembly-editor .surface-cut-compare button[aria-pressed="true"] {
+  color: #175cd3;
+  background: #e7efff;
+  border-color: #a9c7f0;
+}
