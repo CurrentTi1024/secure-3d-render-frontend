@@ -85,6 +85,15 @@ test("preview validates ownership/revision/view, expiry, PNG marker, and face ca
     anchorCompensationM: [0, 0, 0],
   };
   assert.equal(cutReceipt(data, "asset", 5, "front", now), data);
+  const denseReceipt = {
+    ...data,
+    sourceFaces: 1_000_000,
+    resultFaces: 1_000_000,
+  };
+  assert.equal(
+    cutReceipt(denseReceipt, "asset", 5, "front", now),
+    denseReceipt,
+  );
   for (const change of [
     { revision: 4 },
     { assetId: "other" },
@@ -94,7 +103,8 @@ test("preview validates ownership/revision/view, expiry, PNG marker, and face ca
     { sourcePreviewPng: undefined },
     { sourcePreviewPng: "glTF" },
     { previewId: "http://bad" },
-    { sourceFaces: 10001 },
+    { sourceFaces: 1_000_001 },
+    { resultFaces: 1_000_001 },
     { resultFaces: 0 },
     { anchorCompensationM: [NaN, 0, 0] },
   ])

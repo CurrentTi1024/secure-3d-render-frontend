@@ -364,9 +364,8 @@ try {
   await page
     .getByRole("heading", { name: "Robot Library", exact: true })
     .waitFor();
-  assert(
-    await page.locator(".stage-catalog-heading button.primary").isVisible(),
-  );
+  // The heading may render before the authenticated catalog capability resolves.
+  await page.locator(".stage-catalog-heading button.primary").waitFor();
 
   // An admin who is actually a member of this team can submit their own entry.
   await page.goto(home("owned-two"));
@@ -392,11 +391,15 @@ try {
   await step4.waitFor();
   assert.match(await step4.innerText(), /僅隊伍成員可報名/u);
 
+  // The synthetic identity changes synchronously; finish the previous page's
+  // requests before switching this fixture to a different logged-in actor.
+  await page.waitForLoadState("networkidle");
   actor = "member";
   await page.goto(home());
   await step4.locator("a").waitFor();
   assert.equal(await badge.count(), 0);
   assert.equal(await scope.count(), 0);
+  await page.waitForLoadState("networkidle");
   actor = "judge";
   await goto("/models", "foreign-one");
   await page.getByRole("heading", { name: "My models" }).waitFor();

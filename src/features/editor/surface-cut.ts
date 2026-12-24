@@ -15,6 +15,9 @@ export type CutReceipt = {
   anchorCompensationM: CutVec;
 };
 const views = ["front", "back", "left", "right", "top", "bottom", "iso"];
+// Absolute transport safety limit. The deployment-specific source cap is independently
+// enforced by the server capability; do not infer that a dense asset is eligible.
+const MAX_RECEIPT_TRIANGLES = 1_000_000;
 const vec = (value: unknown): value is CutVec =>
   Array.isArray(value) &&
   value.length === 3 &&
@@ -112,11 +115,11 @@ export function cutReceipt(
     typeof value.sourceFaces !== "number" ||
     !Number.isSafeInteger(value.sourceFaces) ||
     value.sourceFaces < 1 ||
-    value.sourceFaces > 10000 ||
+    value.sourceFaces > MAX_RECEIPT_TRIANGLES ||
     typeof value.resultFaces !== "number" ||
     !Number.isSafeInteger(value.resultFaces) ||
     value.resultFaces < 1 ||
-    value.resultFaces > 100000 ||
+    value.resultFaces > MAX_RECEIPT_TRIANGLES ||
     !vec(value.anchorCompensationM) ||
     typeof value.expiresAt !== "string" ||
     !Number.isFinite(Date.parse(value.expiresAt)) ||
