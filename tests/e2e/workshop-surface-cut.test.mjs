@@ -90,7 +90,7 @@ try {
   await p.addInitScript(
     () => (window.workshopIdentity = { getToken: () => "fixture" }),
   );
-  await p.route("**/api/**", async (route) => {
+  const mockRoute = async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname,
       body = req.postDataJSON();
@@ -280,7 +280,8 @@ try {
       return ok({ id: assetId, revision });
     }
     throw Error("Unexpected browser request " + path);
-  });
+  };
+  await p.route("**/api/**", mockRoute);
   const url = base + "/editor/models/" + assetId + "?teamId=team&lang=zh-TW";
   const trigger = p.getByRole("button", { name: "移除表面", exact: true });
   const dialog = p.getByRole("dialog", { name: "移除表面", exact: true });
@@ -289,6 +290,10 @@ try {
   const close = () =>
     dialog.getByRole("button", { name: "取消", exact: true }).click();
   const count = (suffix) => calls.filter((c) => c.path.endsWith(suffix)).length;
+  const waitForSignal = async (read) => {
+    for (let i = 0; i < 500 && !read(); i++) await p.waitForTimeout(10);
+    assert(read(), "mock response signal timeout");
+  };
   const latest = () =>
     calls.filter((c) => c.path.endsWith("surface-cut-preview")).at(-1).body;
   const point = async (u, v) =>
@@ -410,7 +415,7 @@ try {
   await p.waitForFunction(() =>
     document.querySelector('[data-testid="cut-view-back"]'),
   );
-  while (!releaseSource) await p.waitForTimeout(10);
+  await waitForSignal(() => releaseSource);
   await dialog.getByTestId("cut-view-back").click();
   await dialog.getByTestId("surface-cut-source-image").waitFor();
   releaseSource();
@@ -458,6 +463,13 @@ try {
   assert.equal(count("surface-cut-apply"), 0);
   const footerBox = await dialog.locator(".surface-cut-footer").boundingBox();
   assert(footerBox.y + footerBox.height <= 900);
+  const depthSummaryBox = await dialog
+    .locator(".surface-cut-depth-precision summary")
+    .boundingBox();
+  assert(
+    depthSummaryBox.y + depthSummaryBox.height <= footerBox.y + 1,
+    "Desktop default depth controls must not be obscured by sticky footer",
+  );
   assert((await dialog.boundingBox()).height < 900);
   await p.screenshot({
     path: ".local/surface-cut-browser.png",
@@ -570,7 +582,7 @@ try {
   await p.mouse.up();
   holdPreview = true;
   await previewButton.click();
-  while (!release) await p.waitForTimeout(10);
+  await waitForSignal(() => release);
   assert(await apply.isDisabled());
   await p.mouse.move(...a);
   await p.mouse.down();
@@ -610,7 +622,7 @@ try {
   holdPreview = true;
   await enter();
   await previewButton.click();
-  while (!release) await p.waitForTimeout(10);
+  await waitForSignal(() => release);
   await close();
   await dialog.waitFor({ state: "detached" });
   release();
@@ -636,7 +648,7 @@ try {
     el.click();
     el.click();
   });
-  while (!releaseApply) await p.waitForTimeout(10);
+  await waitForSignal(() => releaseApply);
   await p.keyboard.press("Escape");
   assert(await dialog.isVisible());
   assert(
@@ -702,6 +714,139 @@ try {
   assert.equal(count("surface-cut-apply"), 2);
   assert.equal(count("editor/save"), 0);
   assert(!calls.some((c) => /derive|download|render\//.test(c.path)));
+  // Keyboard-only creation and edits do not need coordinates; Shift is the larger step.
+  await enter();
+  await dialog.getByTestId("cut-clear").click();
+  const keyboard = dialog.getByTestId("surface-cut-region");
+  await keyboard.focus();
+  await p.keyboard.press("Space");
+  for (let i = 0; i < 5; i++) {
+    await p.keyboard.press("Shift+ArrowRight");
+    await p.keyboard.press("Shift+ArrowDown");
+  }
+  await p.keyboard.press("Enter");
+  await runPreview();
+  assert.equal(latest().selection.shape, "rectangle");
+  await keyboard.focus();
+  await p.keyboard.press("ArrowLeft");
+  assert(await apply.isDisabled());
+  await p.keyboard.press("Delete");
+  assert(await previewButton.isDisabled());
+  await close();
+  await dialog.waitFor({ state: "detached" });
+  // Actual touch/DPR=2 path, not simply a desktop viewport resize.
+  const m = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  });
+  m.on("pageerror", (e) => errors.push(e.message));
+  await m.addInitScript(
+    () => (window.workshopIdentity = { getToken: () => "fixture" }),
+  );
+  await m.route("**/api/**", mockRoute);
+  await m.goto(url);
+  await m.locator('[data-frame-bitmap="composite"]').waitFor();
+  await m.getByRole("button", { name: "移除表面", exact: true }).click();
+  const md = m.getByRole("dialog", { name: "移除表面", exact: true });
+  await md.getByTestId("surface-cut-source-image").waitFor();
+  await m.setViewportSize({ width: 390, height: 760 });
+  await md.getByTestId("cut-tool-ellipse").tap();
+  await md.getByTestId("cut-circle-lock").tap();
+  const overlay = md.getByTestId("surface-cut-region");
+  await overlay.scrollIntoViewIfNeeded();
+  async function touchPoint(u, v) {
+    return overlay.evaluate(
+      (el, [u, v]) => {
+        const q = el.createSVGPoint();
+        q.x = u * 1000;
+        q.y = v * 700;
+        const a = q.matrixTransform(el.getScreenCTM());
+        return { x: a.x, y: a.y };
+      },
+      [u, v],
+    );
+  }
+  const cdp = await m.context().newCDPSession(m),
+    from = await touchPoint(0.3, 0.3),
+    to = await touchPoint(0.65, 0.65);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ ...from, id: 1 }],
+  });
+  for (let i = 1; i <= 10; i++)
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [
+        {
+          id: 1,
+          x: from.x + ((to.x - from.x) * i) / 10,
+          y: from.y + ((to.y - from.y) * i) / 10,
+        },
+      ],
+    });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await m.waitForFunction(
+    () => !document.querySelector('[data-testid="cut-preview"]')?.disabled,
+  );
+  // A CDP drag suppresses the first subsequent synthesized tap even in raw SVG+button minimal repro; consume that on a neutral label.
+  await md.locator(".surface-cut-subtitle").tap();
+  await md.locator(".surface-cut-depth-precision summary").tap();
+  const precision = md.getByTestId("cut-depth-mm");
+  await precision.scrollIntoViewIfNeeded();
+  assert(await precision.isVisible());
+  const precisionBox = await precision.boundingBox();
+  assert(precisionBox.y >= 0 && precisionBox.y + precisionBox.height <= 760);
+  await precision.fill("45.5");
+  await precision.press("Enter");
+  await md.locator(".surface-cut-depth-precision summary").click();
+  const previewTouch = md.getByTestId("cut-preview");
+  await previewTouch.scrollIntoViewIfNeeded();
+  await previewTouch.tap();
+  await m.waitForFunction(
+    () => !document.querySelector('[data-testid="cut-apply"]')?.disabled,
+    undefined,
+    { timeout: 10000 },
+  );
+  const mobileRecipe = latest();
+  assert.equal(mobileRecipe.selection.shape, "ellipse");
+  assert.equal(mobileRecipe.depthMm, 45.5);
+  const mobileCircle = mobileRecipe.selection.bbox;
+  assert(
+    Math.abs(
+      (mobileCircle[2] - mobileCircle[0]) * 1000 -
+        (mobileCircle[3] - mobileCircle[1]) * 700,
+    ) < 0.02,
+  );
+  await md
+    .getByRole("img", { name: "裁切結果", exact: true })
+    .scrollIntoViewIfNeeded();
+  const resultBox = await md
+    .getByRole("img", { name: "裁切結果", exact: true })
+    .boundingBox();
+  assert(resultBox.y >= 0 && resultBox.y + resultBox.height <= 760);
+  assert(await md.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  const footerCancel = await md
+    .getByRole("button", { name: "取消", exact: true })
+    .boundingBox();
+  const footerSave = await md.getByTestId("cut-apply").boundingBox();
+  assert(
+    Math.abs(footerCancel.y - footerSave.y) < 2 &&
+      footerCancel.x !== footerSave.x,
+    "Mobile footer actions must stay in one row",
+  );
+  await m.screenshot({
+    path: ".local/surface-cut-mobile-touch.png",
+    animations: "disabled",
+  });
+  await md.getByRole("button", { name: "取消", exact: true }).tap();
+  await md.waitFor({ state: "detached" });
+  await m.close();
+
   assert.deepEqual(errors, []);
   console.log(
     "Built surface-cut browser fixture passed: exact raster/letterbox/source races; rectangle, ellipse/circle, concave polygon, depth/through, preview staleness, role/feature/format/source/dirty gating, mobile, expiry/malformed response, cancel and uncertain/successful apply; no model binary.",

@@ -542,3 +542,41 @@
     min-height: 36px;
   }
 }
+
+/* Keep the complete source, selection tools, depth slider and sticky footer
+   visible together at a normal 900px desktop viewport. The SVG still maps
+   from its actual CTM, so resizing the viewport never changes coordinates. */
+@media (min-width: 901px) {
+  .surface-cut-modal .detail {
+    gap: 8px;
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+  .surface-cut-fields,
+  .surface-cut-result {
+    gap: 8px;
+    padding: 12px;
+  }
+  .surface-cut-pick-canvas > svg,
+  .surface-cut-modal .surface-cut-raster img {
+    height: clamp(220px, 28.5vh, 300px);
+  }
+  .surface-cut-empty {
+    min-height: clamp(220px, 28.5vh, 300px);
+  }
+}
+@media (max-width: 700px) {
+  .stage-assembly-editor .surface-cut-modal .surface-cut-footer {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .stage-assembly-editor .surface-cut-modal .surface-cut-footer p {
+    grid-column: 1/-1;
+    font-size: 0.76rem;
+  }
+  .stage-assembly-editor .surface-cut-modal .surface-cut-footer button {
+    width: 100%;
+    min-height: 36px;
+  }
+}
