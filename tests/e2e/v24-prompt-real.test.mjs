@@ -12,7 +12,9 @@ const team = fx.team;
 assert(Number.isInteger(apiPort) && apiPort > 1024 && apiPort < 65536);
 assert(typeof token === "string" && /^[0-9a-f-]{36}$/u.test(team));
 process.env.WORKSHOP_API_PORT = String(apiPort);
-const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
+const server = await preview({
+  preview: { host: "127.0.0.1", port: Number(fx.webPort), strictPort: true },
+});
 const base = server.resolvedUrls.local[0];
 const browser = await chromium.launch(
   process.env.WORKSHOP_CHROMIUM
@@ -80,6 +82,7 @@ try {
   );
   await submit.click();
   await page.locator("[data-phase=checking]").waitFor();
+  await page.screenshot({ path: ".local/prompt-real-checking.png" });
   assert.equal(await prompt.isEnabled(), false);
   const bot = page.locator(".prompt-check-bot");
   assert.notEqual(
@@ -98,6 +101,7 @@ try {
     feedback: ["Describe the intended joint."],
   });
   await page.locator("[data-phase=rejected]").waitFor();
+  await page.screenshot({ path: ".local/prompt-real-rejected.png" });
   assert.equal(await prompt.inputValue(), "needs detail: CAD fixture");
   await page
     .getByText("Describe the intended joint.", { exact: true })
@@ -122,6 +126,7 @@ try {
   assert.equal(ok.code, 0);
   assert.equal(ok.data.jobId, lostReceipt.data.jobId);
   await page.waitForURL(/\/tasks(?:\?|$)/u, { timeout: 30_000 });
+  await page.screenshot({ path: ".local/prompt-real-queued.png" });
   const submissions = calls.filter((c) => c.path.endsWith("/job/text-create"));
   assert.equal(submissions.length, 3);
   for (const c of submissions) {
