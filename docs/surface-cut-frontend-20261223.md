@@ -1,4 +1,6 @@
-# Independent GLB surface edit frontend (2026-12-23)
+# Historical independent GLB surface edit frontend (2026-12-23)
+
+> Historical experiment only. The V2.5 port restricts edits to Image/Video-to-CAD generated GLB, excludes uploads and Text-to-CAD, and regenerates seven views. See `surface-cut-frontend-v25.md`. The V2.3 evidence below is not a V2.5 test result.
 
 **Feature disabled by default. Not merged into main or deployed.** This is rectangular static GLB surface removal only; it does not generate caps or hollow solids. The optional Manifold3D Boolean research is not exposed here.
 

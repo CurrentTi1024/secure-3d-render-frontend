@@ -1445,7 +1445,7 @@ export function StageAssemblyEditor({
     opened.format === "glb" &&
     opened.editable &&
     !opened.locked &&
-    (opened.source === "ai" || opened.source === "upload") &&
+    opened.source === "ai" &&
     rows.length === 1 &&
     rows[0].assetId === opened.id &&
     rows[0].assetRevision === opened.revision &&

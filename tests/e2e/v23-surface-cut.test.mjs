@@ -57,7 +57,7 @@ let admin = false,
   feature = false,
   capability = true,
   format = "glb",
-  source = "upload",
+  source = "ai",
   editable = true,
   revision = 1,
   malformed = false,
@@ -171,6 +171,10 @@ try {
     if (path.endsWith("editor/frame"))
       return ok({
         frameSeq: body.frameSeq,
+        view: body.view,
+        approximate: false,
+        originalTriangles: 312,
+        renderedTriangles: 312,
         imageBase64: png,
         spanMm: 2200,
         centerMm: [0, 0, 0],
@@ -265,6 +269,11 @@ try {
   await open();
   assert.equal(await trigger.count(), 0);
   source = "upload";
+  const beforeUpload = count("surface-cut-capability");
+  await open();
+  assert.equal(await trigger.count(), 0);
+  assert.equal(count("surface-cut-capability"), beforeUpload);
+  source = "ai";
   editable = false;
   await p.goto(url);
   await p.locator("main.registration-preview").waitFor();

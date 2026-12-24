@@ -198,8 +198,10 @@ try {
     path: ".local/surface-cut-real-after.png",
     animations: "disabled",
   });
-  // Normal six-view asset inspection must survive the committed cut revision.
-  const views = ["front", "back", "left", "right", "top", "bottom"];
+  // Normal seven-view asset inspection must survive the committed cut revision.
+  const views = ["front", "back", "left", "right", "top", "bottom", "iso"];
+  assert.deepEqual(new Set(opened.data.asset.availableViews), new Set(views));
+  assert.equal(opened.data.asset.source, "ai");
   await page.goto(
     "http://127.0.0.1:" +
       webPort +
@@ -234,10 +236,12 @@ try {
         ...document.querySelectorAll(".asset-six-modal .six-gallery-grid img"),
       ];
       return (
-        images.length === 6 &&
+        images.length === 7 &&
         images.every(
           (image) =>
-            image.complete && image.naturalWidth > 0 && image.naturalHeight > 0,
+            image.complete &&
+            image.naturalWidth === 512 &&
+            image.naturalHeight === 360,
         )
       );
     },
@@ -256,7 +260,7 @@ try {
     assert.equal(r.request().headers().authorization, "Bearer " + token);
   }
   await page.screenshot({
-    path: ".local/surface-cut-real-six-views.png",
+    path: ".local/surface-cut-real-seven-views.png",
     animations: "disabled",
   });
   if (expectedAdmin) {
@@ -298,7 +302,7 @@ try {
       browserErrors: errors.length,
       modelDownloads: 0,
       delegatedAdminScopeVerified: Boolean(expectedAdmin),
-      sixOrthographicPngs: actualViews.length,
+      sevenNativePngs: actualViews.length,
     }),
   );
 } finally {
