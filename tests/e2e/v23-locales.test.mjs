@@ -115,6 +115,13 @@ try {
           videoTrackingMessages[locale][index],
         ]),
       );
+      const { promptCheckMessages } = await import("/src/i18n/prompt-check.ts");
+      entries.push(
+        ...promptCheckMessages["zh-TW"].map((key, index) => [
+          key,
+          promptCheckMessages[locale][index],
+        ]),
+      );
       return entries;
     });
     assert.equal(await page.locator("html").getAttribute("lang"), code);

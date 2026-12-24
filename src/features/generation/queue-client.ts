@@ -1,7 +1,7 @@
 import { postWorkshop, QueueRequestError } from "../../shared/stage-http";
 import type { PreviewView } from "../../shared/SixViewGallery";
 import type { PageSize } from "../../shared/types";
-import type { TextFormat } from "./text-prompt";
+import type { Locale } from "../../i18n/locale";
 export { QueueRequestError } from "../../shared/stage-http";
 export const queuePhases = [
   "uploading",
@@ -89,6 +89,32 @@ export function requireDecisionReceipt(
     throw new QueueRequestError("Invalid generation receipt.", "error");
   return { assetId: r.assetId, state: r.state, name: r.name };
 }
+export type TextSubmitResult =
+  | JobResult
+  | { passed: false; feedback: string[] };
+function requireTextSubmitReceipt(data: unknown): TextSubmitResult {
+  if (data && typeof data === "object" && "passed" in data) {
+    const result = data as { passed: unknown; feedback?: unknown };
+    if (
+      Object.keys(result).length !== 2 ||
+      result.passed !== false ||
+      !Array.isArray(result.feedback) ||
+      result.feedback.length < 1 ||
+      result.feedback.length > 5 ||
+      result.feedback.some(
+        (item) =>
+          typeof item !== "string" ||
+          !item.trim() ||
+          Array.from(item).length > 512 ||
+          /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/u.test(item) ||
+          /[\uD800-\uDFFF]/u.test(item),
+      )
+    )
+      throw new QueueRequestError("Invalid prompt quality receipt.", "error");
+    return { passed: false, feedback: result.feedback as string[] };
+  }
+  return requireJobReceipt(data);
+}
 export function activeCount(summary: QueuePage["summary"]) {
   return summary.uploading + summary.queued + summary.running;
 }
@@ -119,14 +145,19 @@ export function queueClient(teamId?: string, expectedWorkspaceId?: string) {
       requestId: string,
       name: string,
       prompt: string,
-      format: TextFormat = "glb",
+      locale: Locale,
       signal?: AbortSignal,
-    ) =>
-      requireJobReceipt(
-        await post<unknown>(
-          "text-create",
-          { requestId, name, prompt, options: { format } },
-          signal,
+    ): Promise<TextSubmitResult> =>
+      requireTextSubmitReceipt(
+        await postWorkshop<unknown>(
+          "job/text-create",
+          {
+            requestId,
+            name,
+            prompt,
+            locale,
+          },
+          { teamId, expectedWorkspaceId, signal, timeout: 100_000 },
         ),
       ),
     retry: async (

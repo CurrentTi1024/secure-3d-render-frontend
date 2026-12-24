@@ -1,0 +1,125 @@
+.generation-page .prompt-quality {
+  margin: 14px 0 0;
+  border: 1px solid #dae7f6;
+  border-radius: 14px;
+  background: #f6f9fe;
+  color: #274664;
+  padding: 12px 15px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+}
+.generation-page .prompt-quality-copy {
+  flex: 1;
+  min-width: 0;
+}
+.generation-page .prompt-quality-copy strong {
+  font-size: 13px;
+  line-height: 1.55;
+}
+.generation-page .prompt-quality-copy p {
+  margin: 5px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.generation-page .prompt-quality-copy ul {
+  margin: 7px 0;
+  padding-inline-start: 18px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.generation-page .prompt-quality-copy li + li {
+  margin-top: 4px;
+}
+.generation-page .prompt-quality[data-phase="rejected"] {
+  background: #fffaf2;
+  border-color: #f1e0bd;
+  color: #674a22;
+  align-items: flex-start;
+}
+.generation-page .prompt-quality[data-phase="unavailable"] {
+  background: #fff7f5;
+  border-color: #efd7d1;
+  color: #73473e;
+  align-items: flex-start;
+}
+.generation-page .prompt-quality[data-phase="accepted"] {
+  background: #f2faf5;
+  border-color: #d0ead8;
+  color: #286746;
+}
+.prompt-quality-alert {
+  margin-top: 2px;
+  flex: 0 0 auto;
+}
+.prompt-quality-motion {
+  width: 118px;
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+}
+.prompt-quality-motion svg {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.prompt-quality[data-phase="checking"] .prompt-check-bot {
+  animation: prompt-chase 2.25s ease-in-out infinite;
+}
+.prompt-quality[data-phase="checking"] .prompt-check-cube {
+  animation: prompt-cube 2.25s ease-in-out infinite;
+}
+.prompt-quality[data-phase="accepted"] .prompt-check-bot {
+  transform: translateX(58px);
+}
+.prompt-check-mark {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 0;
+  color: #279664;
+  background: #fff;
+  border-radius: 50%;
+  padding: 2px;
+}
+@keyframes prompt-chase {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  52% {
+    transform: translateX(48px) translateY(-3px);
+  }
+  75% {
+    transform: translateX(29px);
+  }
+}
+@keyframes prompt-cube {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  52% {
+    transform: translateX(17px) translateY(-2px);
+  }
+  75% {
+    transform: translateX(10px);
+  }
+}
+@media (max-width: 540px) {
+  .generation-page .prompt-quality {
+    gap: 8px;
+    padding: 11px;
+  }
+  .prompt-quality-motion {
+    width: 80px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prompt-quality .prompt-check-bot,
+  .prompt-quality .prompt-check-cube {
+    animation: none !important;
+  }
+}

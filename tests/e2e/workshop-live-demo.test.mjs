@@ -175,7 +175,7 @@ try {
     clicks.filter((click) => click.step === step && click.label === label)
       .length;
   assert.equal(count(2, "確認目標並送出"), 1);
-  assert.equal(count(6, "送出產生任務"), 1);
+  assert.equal(count(6, "提交生成"), 1);
   for (const step of [3, 7]) {
     assert.equal(count(step, "放大正面"), 1);
     assert.equal(count(step, "檢視左側"), 1);

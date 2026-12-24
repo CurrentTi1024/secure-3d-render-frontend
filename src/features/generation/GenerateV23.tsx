@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
-import { t } from "../../i18n/locale";
+import { locale, t } from "../../i18n/locale";
+import { promptCheckMessages } from "../../i18n/prompt-check";
+import { PromptQualityStatus, type PromptQuality } from "./PromptQualityStatus";
 import { ModelNameField } from "../../shared/ModelNameField";
 import { workshopPath } from "../../shared/workshop-path";
 import { issueCopy } from "../../shared/issue-copy";
 import { QueueRequestError } from "../../shared/stage-http";
 import { queueClient } from "./queue-client";
-import { validateTextPrompt, type TextFormat } from "./text-prompt";
-import { TextFormatField } from "./TextFormatField";
+import { validateTextPrompt } from "./text-prompt";
 import {
   imageSegment,
   videoUpload,
@@ -56,8 +57,19 @@ export function GenerateV23({
 }) {
   const [name, setName] = useState("");
   const [prompt, setPrompt] = useState("");
-  const [format, setFormat] = useState<TextFormat>("glb");
+  const [quality, setQuality] = useState<PromptQuality>();
+  const promptCopy = promptCheckMessages[locale];
   const textPrompt = validateTextPrompt(prompt);
+  const rejected =
+    quality?.phase === "rejected" && quality.prompt === textPrompt.value;
+  function updatePrompt(next: string) {
+    setPrompt(next);
+    if (
+      quality?.phase !== "rejected" ||
+      quality.prompt !== validateTextPrompt(next).value
+    )
+      setQuality(undefined);
+  }
   const [file, setFile] = useState<File>();
   const [source, setSource] = useState("");
   const [video, setVideo] = useState(false);
@@ -384,15 +396,34 @@ export function GenerateV23({
     if (mode === "text") {
       const validated = validateTextPrompt(prompt);
       if (validated.issue) throw new Error(t(validated.issue));
-      await queueClient(teamId, expectedWorkspaceId).submitText(
-        createKey(
-          JSON.stringify(["text", normalized, validated.value, format]),
-        ),
-        normalized,
-        validated.value,
-        format,
-        signal,
-      );
+      if (rejected) return;
+      setQuality({ phase: "checking" });
+      try {
+        const result = await queueClient(
+          teamId,
+          expectedWorkspaceId,
+        ).submitText(
+          createKey(JSON.stringify(["text", normalized, validated.value])),
+          normalized,
+          validated.value,
+          locale,
+          signal,
+        );
+        if (signal.aborted) return;
+        if ("passed" in result) {
+          setQuality({
+            phase: "rejected",
+            prompt: validated.value,
+            feedback: result.feedback,
+          });
+          return;
+        }
+        setQuality({ phase: "accepted" });
+        await new Promise((resolve) => setTimeout(resolve, 350));
+      } catch (error) {
+        if (!signal.aborted) setQuality({ phase: "unavailable" });
+        throw error;
+      }
     } else {
       const frozen = video ? selection : mask;
       if (
@@ -782,20 +813,19 @@ export function GenerateV23({
                 <textarea
                   aria-invalid={!!prompt && !!textPrompt.issue}
                   value={prompt}
-                  onChange={(e) => setPrompt(e.target.value)}
+                  onChange={(e) => updatePrompt(e.target.value)}
                   placeholder={t("例如：做一個放晶圓的支架，底座約 300 mm 寬")}
                 />
               </label>
               {prompt && textPrompt.issue && (
                 <p role="alert">{t(textPrompt.issue)}</p>
               )}
-              <TextFormatField format={format} onChange={setFormat} />
+              {quality && <PromptQualityStatus status={quality} />}
               <button
                 type="button"
                 className="generation-link generation-fill"
                 onClick={() => {
-                  setPrompt(examplePrompt);
-                  setFormat(intent ? "urdf" : "glb");
+                  updatePrompt(examplePrompt);
                   if (!name.trim())
                     setName(
                       intent === "arm"
@@ -817,11 +847,11 @@ export function GenerateV23({
               <button
                 className="primary"
                 type="button"
-                disabled={!name.trim() || !!textPrompt.issue}
+                disabled={!name.trim() || !!textPrompt.issue || rejected}
                 onClick={() => void run(submit)}
               >
                 <Send />
-                {t("送出產生任務")}
+                {promptCopy[0]}
               </button>
             </div>
             <div className="generation-panel">
@@ -842,7 +872,7 @@ export function GenerateV23({
           </>
         )}
       </fieldset>
-      {busy && <p role="status">{t("處理中")}</p>}
+      {busy && mode === "image" && <p role="status">{t("處理中")}</p>}
     </div>
   );
 }

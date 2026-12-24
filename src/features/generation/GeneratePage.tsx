@@ -1,5 +1,7 @@
 import { workshopPath } from "../../shared/workshop-path";
-import { t } from "../../i18n/locale";
+import { locale, t } from "../../i18n/locale";
+import { promptCheckMessages } from "../../i18n/prompt-check";
+import { PromptQualityStatus, type PromptQuality } from "./PromptQualityStatus";
 import { Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { RequestFn } from "../../shared/types";
@@ -7,8 +9,7 @@ import { prefixedModelName } from "../../shared/model-names";
 import { ModelNameField } from "../../shared/ModelNameField";
 import { uid } from "../../shared/workshop-flow";
 import { previewFixtureKind, previewFixtureNote } from "./preview-fixture";
-import { TextFormatField } from "./TextFormatField";
-import { validateTextPrompt, type TextFormat } from "./text-prompt";
+import { validateTextPrompt } from "./text-prompt";
 import "./generation.css";
 
 type Point = { x: number; y: number; positive: boolean };
@@ -78,8 +79,19 @@ export function GeneratePage({
     media ? (artwork?.imageName ?? t("機臺重建")) : example[2],
   );
   const [prompt, setPrompt] = useState("");
-  const [format, setFormat] = useState<TextFormat>("glb");
+  const [quality, setQuality] = useState<PromptQuality>();
+  const promptCopy = promptCheckMessages[locale];
   const textPrompt = validateTextPrompt(prompt);
+  const rejected =
+    quality?.phase === "rejected" && quality.prompt === textPrompt.value;
+  function updatePrompt(next: string) {
+    setPrompt(next);
+    if (
+      quality?.phase !== "rejected" ||
+      quality.prompt !== validateTextPrompt(next).value
+    )
+      setQuality(undefined);
+  }
   const [source, setSource] = useState<Source>();
   const [frame, setFrame] = useState("");
   const [seconds, setSeconds] = useState(0);
@@ -199,6 +211,7 @@ export function GeneratePage({
       setError(t("請先標記要保留的設備，並核對分割預覽。"));
       return;
     }
+    if (!media && rejected) return;
     if (!media && textPrompt.issue) {
       setError(t(textPrompt.issue));
       return;
@@ -207,12 +220,14 @@ export function GeneratePage({
     setBusy(true);
     setError("");
     try {
+      if (!media) {
+        setQuality({ phase: "checking" });
+        await new Promise((resolve) => setTimeout(resolve, 650));
+      }
       const payload = {
         kind: mode,
         name: normalized,
-        ...(media
-          ? { mask: mask!.mask }
-          : { prompt: textPrompt.value, options: { format } }),
+        ...(media ? { mask: mask!.mask } : { prompt: textPrompt.value }),
       };
       const signature = JSON.stringify(payload);
       if (requestKey.current?.signature !== signature)
@@ -221,8 +236,13 @@ export function GeneratePage({
         ...payload,
         requestId: requestKey.current.id,
       });
+      if (!media) {
+        setQuality({ phase: "accepted" });
+        await new Promise((resolve) => setTimeout(resolve, 350));
+      }
       onSubmitted();
     } catch (err) {
+      if (!media) setQuality({ phase: "unavailable" });
       setError((err as Error).message);
     } finally {
       submitLock.current = false;
@@ -536,7 +556,7 @@ export function GeneratePage({
                 <textarea
                   aria-invalid={!!prompt && !!textPrompt.issue}
                   value={prompt}
-                  onChange={(e) => setPrompt(e.target.value)}
+                  onChange={(e) => updatePrompt(e.target.value)}
                   placeholder={
                     intent
                       ? example[1]
@@ -547,24 +567,28 @@ export function GeneratePage({
               {prompt && textPrompt.issue && (
                 <p role="alert">{t(textPrompt.issue)}</p>
               )}
-              <TextFormatField format={format} onChange={setFormat} />
+              {quality && <PromptQualityStatus status={quality} />}
               {error && <p role="alert">{error}</p>}
               <p className="generation-fill">
                 <button
                   type="button"
                   className="generation-link"
                   onClick={() => {
-                    setPrompt(example[1]);
-                    setFormat(intent ? "urdf" : "glb");
+                    updatePrompt(example[1]);
                     if (!name.trim()) setName(example[2]);
                   }}
                 >
                   {t("填入範例")}
                 </button>
               </p>
-              <button className="primary" type="button" onClick={submit}>
+              <button
+                className="primary"
+                type="button"
+                onClick={submit}
+                disabled={!name.trim() || !!textPrompt.issue || rejected}
+              >
                 <Send />
-                {t("送出產生任務")}
+                {promptCopy[0]}
               </button>
             </div>
             <div className="generation-panel">
@@ -590,7 +614,7 @@ export function GeneratePage({
           </>
         )}
       </fieldset>
-      {busy && <p role="status">{t("正在送出…")}</p>}
+      {busy && media && <p role="status">{t("正在送出…")}</p>}
     </div>
   );
 }

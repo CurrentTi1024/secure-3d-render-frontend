@@ -319,7 +319,7 @@ export function DemoPlayer() {
         }
         setRoute(checkpoints[step].route);
         await cue(await button("填入範例"), true);
-        await cue(await button("送出產生任務"), true);
+        await cue(await find(".generation-panel button.primary"), true);
         return;
       }
       if (step === 18) {

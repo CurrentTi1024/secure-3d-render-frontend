@@ -52,8 +52,8 @@ try {
       const body = req.postDataJSON();
       submitCalls.push(body);
       assert.deepEqual(Object.keys(body).sort(), [
+        "locale",
         "name",
-        "options",
         "prompt",
         "requestId",
       ]);
@@ -71,6 +71,15 @@ try {
             data: null,
           },
         });
+      assert.equal(body.locale, "zh-TW");
+      if (submitCalls.length === 3) {
+        await new Promise((r) => setTimeout(r, 700));
+        return ok({
+          passed: false,
+          feedback: ["增加夾爪尺寸", "<b>補充安裝方式</b>"],
+        });
+      }
+      if (submitCalls.length === 4) return ok({ passed: false, feedback: [] });
       modelName = "SINGLE-" + body.name;
       accepted = true;
       phase = "queued";
@@ -124,12 +133,7 @@ try {
   const submit = page.locator(".generation-panel button.primary");
   await name.waitFor();
   await name.fill("晶圓 e\u0301");
-  assert.equal(
-    await page
-      .getByRole("radio", { name: "GLB", exact: true })
-      .getAttribute("aria-checked"),
-    "true",
-  );
+  assert.equal(await page.getByRole("radio").count(), 0);
   await prompt.fill("🤖".repeat(32001));
   assert.equal(await submit.isEnabled(), false);
   await page.getByText("描述最多 32,000 個字元。", { exact: true }).waitFor();
@@ -146,14 +150,30 @@ try {
     "Text generation is temporarily unavailable.",
   );
   await submit.click();
+  await page.locator("[data-phase=checking]").waitFor();
+  assert.equal(await prompt.isEnabled(), false);
+  await page.locator("[data-phase=rejected]").waitFor();
+  await page.getByText("<b>補充安裝方式</b>", { exact: true }).waitFor();
+  assert.equal(await page.locator("[data-phase=rejected] b").count(), 0);
+  assert.equal(await submit.isEnabled(), false);
+  await prompt.fill(unicode + "  ");
+  assert.equal(await submit.isEnabled(), false);
+  await prompt.fill(unicode + "\n安裝孔距 40 mm");
+  assert.equal(await submit.isEnabled(), true);
+  await submit.click();
+  await page.locator("[data-phase=unavailable]").waitFor();
+  await submit.click();
   await page.waitForURL(/\/tasks\?teamId=team-1$/);
-  assert.equal(submitCalls.length, 3);
+  assert.equal(submitCalls.length, 5);
   assert(
-    submitCalls.every((call) => call.requestId === submitCalls[0].requestId),
+    submitCalls
+      .slice(0, 3)
+      .every((call) => call.requestId === submitCalls[0].requestId),
   );
   assert.equal(submitCalls[0].name, "晶圓 é");
   assert.equal(submitCalls[0].prompt, unicode);
-  assert.deepEqual(submitCalls[0].options, { format: "glb" });
+  assert.notEqual(submitCalls[3].requestId, submitCalls[0].requestId);
+  assert.equal(submitCalls[4].requestId, submitCalls[3].requestId);
   await page.locator(".task-center-review").click();
   await page.waitForURL(/\/tasks\/job-1\?teamId=team-1/);
   await page.locator("dialog.asset-six-modal").waitFor();
@@ -176,17 +196,12 @@ try {
   await openText();
   await name.fill("機械手臂");
   await prompt.fill("六軸機械手臂，各關節可旋轉");
-  await page.getByRole("radio", { name: "URDF", exact: true }).click();
-  await page
-    .getByText("URDF：適合機械手臂、夾爪，可調整關節。", { exact: true })
-    .waitFor();
   await submit.click();
   await page.waitForURL(/\/tasks\?teamId=team-1$/);
-  assert.equal(submitCalls.length, 4);
-  assert.deepEqual(submitCalls[3].options, { format: "urdf" });
+  assert.equal(submitCalls.length, 6);
   assert.notEqual(submitCalls[3].requestId, submitCalls[0].requestId);
   console.log(
-    "PASS: Text2CAD GLB/URDF exact option and Unicode, 32000 code-point boundary, stable retry, HTTP error vs English warning, queued/running/pending_review polling, seven protected PNG.",
+    "PASS: Text2CAD fixed URDF input, prompt quality rejection, schema validation and Unicode, 32000 code-point boundary, stable retry, HTTP error vs English warning, queued/running/pending_review polling, seven protected PNG.",
   );
 } finally {
   await browser.close();
