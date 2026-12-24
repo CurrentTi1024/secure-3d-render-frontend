@@ -1,3 +1,4 @@
+import { randomRequestId } from "../../shared/browser-crypto";
 import { useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
 import { locale, t } from "../../i18n/locale";
@@ -33,7 +34,7 @@ function useRequestKey() {
   const state = useRef<{ key: string; id: string }>();
   return (key: string) => {
     if (state.current?.key !== key)
-      state.current = { key, id: crypto.randomUUID() };
+      state.current = { key, id: randomRequestId() };
     return state.current.id;
   };
 }
@@ -197,7 +198,7 @@ export function GenerateWorkshop({
   function restartVideoSession() {
     if (sessionRef.current) void closeVideo(sessionRef.current.videoId);
     sessionRef.current = undefined;
-    sourceKey.current = crypto.randomUUID();
+    sourceKey.current = randomRequestId();
     setSession(undefined);
     setHit(undefined);
     setFrame("");
@@ -241,7 +242,7 @@ export function GenerateWorkshop({
     firstPTS.current = undefined;
     lastPTS.current = undefined;
     seeking.current = false;
-    sourceKey.current = crypto.randomUUID();
+    sourceKey.current = randomRequestId();
     setFile(next);
     setVideo(isVideo);
     setSource(URL.createObjectURL(next));

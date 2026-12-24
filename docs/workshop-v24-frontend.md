@@ -101,3 +101,7 @@ node tests/e2e/workshop-surface-cut.test.mjs
 
 - 在獨立的 chore/workshop-v24-cleanup 分支重新執行 Prettier/TypeScript、54 單元、正式 Vite build、12 個現行 Chromium 契約與功能 suites，全數通過。更新後的 root 與 /robotic-workshop/ 兩條 SPA 路徑實測深連結、瀏覽器前進/返回、reload、舊網址改寫、無權管理、編輯器及 404，全部 canonical POST。
 - 15 個現行視覺捕捉狀態無記錄錯誤；凍結離線 Chrome 展示及現行 React 18 步教學均通過，另有離線組裝、視角切換／名稱／分頁回歸。這是整理後實際測試結果，不是所有真實部署功能重測。隔離 PG/MinIO/Render 的 opt-in harness 保持原協定，未在本次文件及命名整理重啟完整真實服務，請勿將既有驗收數據誤作本輪新資料。
+
+## Docker Compose deployment
+
+See the current [README deployment entry](../README.md#docker-compose--lan-deployment). Same-origin browser requests, shared canonical exact POST allowlist, configurable public origin, non-root Web, fixture-only HTTP bearer and guarded production A routes are part of the V2.4 application boundary. Production auth requires HTTPS, and synthetic test credentials are never persisted or bundled. Browser SHA-256 streams large videos and uses a pinned implementation on insecure LAN HTTP; UUID still uses cryptographic randomness.

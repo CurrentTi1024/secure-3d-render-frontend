@@ -1,0 +1,209 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import net from "node:net";
+
+const image = process.env.WORKSHOP_WEB_IMAGE ?? "workshop-web:v24-test";
+const upstreamImage =
+  process.env.WORKSHOP_GATEWAY_TEST_PYTHON ?? "python:3.12-slim-bookworm";
+const base = process.env.WORKSHOP_TEST_BASE_PATH ?? "/";
+const prefix = "workshop-gate-" + randomBytes(5).toString("hex");
+const upstream = prefix + "-up";
+const web = prefix + "-web";
+const secret = randomBytes(48).toString("base64url");
+const server = net.createServer();
+await new Promise((resolve, reject) => {
+  server.once("error", reject);
+  server.listen(0, "127.0.0.1", resolve);
+});
+const port = server.address().port;
+await new Promise((resolve) => server.close(resolve));
+const origin = "http://127.0.0.1:" + port;
+const echo = `
+import json
+from http.server import BaseHTTPRequestHandler, HTTPServer
+class Echo(BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length",0)))
+        names=["Authorization","Cookie","X-Workspace-Id","X-Expected-Workspace-Id","X-Workshop","X-Workshop-Gateway-Key","Forwarded","X-Forwarded-For","Origin"]
+        body=json.dumps({"path":self.path,"headers":{name:bool(self.headers.get(name)) for name in names}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type","application/json")
+        self.send_header("Content-Length",str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def log_message(self,*args): pass
+HTTPServer(("0.0.0.0",8080),Echo).serve_forever()
+`;
+function docker(...args) {
+  const result = spawnSync("docker", args, {
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  if (result.status !== 0)
+    throw new Error(
+      "Docker command failed (" +
+        args[0] +
+        "): " +
+        (result.stderr || result.error || ""),
+    );
+  return result.stdout.trim();
+}
+function cleanup(...args) {
+  spawnSync("docker", args, { encoding: "utf8", timeout: 30_000 });
+}
+async function webStart(key) {
+  docker(
+    "run",
+    "--pull",
+    "never",
+    "-d",
+    "--rm",
+    "--name",
+    web,
+    "--network",
+    prefix,
+    "--read-only",
+    "--tmpfs",
+    "/tmp:rw,nosuid,nodev,size=64m",
+    "-p",
+    "127.0.0.1:" + port + ":8080",
+    "-e",
+    "WORKSHOP_API_ORIGIN=http://echo:8080",
+    "-e",
+    "WORKSHOP_IMAGE_ORIGIN=http://echo:8080",
+    "-e",
+    "WORKSHOP_PUBLIC_ORIGIN=" + origin,
+    "-e",
+    "WORKSHOP_FIXTURE_MODE=0",
+    "-e",
+    "WORKSHOP_GATEWAY_SHARED_SECRET=" + key,
+    image,
+  );
+  for (let i = 0; i < 60; i++) {
+    try {
+      if (
+        (
+          await fetch(origin + "/__workshop_health", {
+            signal: AbortSignal.timeout(1000),
+          })
+        ).status === 204
+      )
+        return;
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error("Gateway did not become healthy");
+}
+async function request(path, status, headers = {}, method = "POST") {
+  const response = await fetch(origin + path, {
+    method,
+    headers: {
+      ...headers,
+      ...(method === "POST" ? { "Content-Type": "application/json" } : {}),
+    },
+    ...(method === "POST" ? { body: "{}" } : {}),
+    signal: AbortSignal.timeout(10_000),
+  });
+  assert.equal(response.status, status, method + " " + path);
+  return response;
+}
+let networkCreated = false;
+try {
+  docker("network", "create", prefix);
+  networkCreated = true;
+  docker(
+    "run",
+    "--pull",
+    "never",
+    "-d",
+    "--rm",
+    "--name",
+    upstream,
+    "--network",
+    prefix,
+    "--network-alias",
+    "echo",
+    upstreamImage,
+    "python",
+    "-c",
+    echo,
+  );
+  await webStart("");
+  await request("/api/v1/image/segment", 403);
+  await request("/api/v1/job/list", 200);
+  docker("stop", web);
+  await webStart(secret);
+  const key = { "X-Workshop-Gateway-Key": secret };
+  await request("/api/v1/image/segment", 403, {
+    "X-Workshop-Gateway-Key": "invalid",
+  });
+  await request("/api/v1/image/segment", 403, {
+    "X-Workshop-Gateway-Key":
+      secret === secret.toUpperCase()
+        ? secret.toLowerCase()
+        : secret.toUpperCase(),
+  });
+  const imageResult = await (
+    await request("/api/v1/image/segment", 200, {
+      ...key,
+      Authorization: "Bearer synthetic",
+      Cookie: "session=fixture",
+      Origin: origin,
+      "X-Workspace-Id": "fixture",
+      "X-Expected-Workspace-Id": "fixture",
+      "X-Workshop": "fixture",
+      Forwarded: "for=fixture",
+    })
+  ).json();
+  assert.equal(imageResult.path, "/api/v1/image/segment");
+  assert(
+    Object.values(imageResult.headers).every((value) => value === false),
+    "A leaked a credential or forwarded header",
+  );
+  const result = await (
+    await request("/api/v1/access/context", 200, {
+      ...key,
+      Authorization: "Bearer synthetic",
+      "X-Workspace-Id": "fixture",
+      Origin: origin,
+    })
+  ).json();
+  assert.equal(result.headers.Authorization, true);
+  assert.equal(result.headers["X-Workspace-Id"], true);
+  assert.equal(result.headers["X-Workshop-Gateway-Key"], false);
+  for (const path of [
+    "/api/v1/job/callback",
+    "/api/v1/generation/prompt-check",
+    "/api/v1/render/preview-views",
+    "/api/v1/system/ready",
+    "/api/v1/image/segment/",
+  ])
+    await request(path, 404, key);
+  await request("/api/v1/image/segment?x=1", 400, key);
+  await request("/api/v1/image/segment", 403, {
+    ...key,
+    Origin: "https://invalid.example",
+  });
+  await request("/api/v1/image/segment", 403, {
+    ...key,
+    "Sec-Fetch-Site": "cross-site",
+  });
+  await request("/api/v1/image/segment", 405, key, "GET");
+  const runtime = await (
+    await request(base + "runtime-config.js", 200, {}, "GET")
+  ).text();
+  assert(runtime.includes("fixtureMode: false") && !runtime.includes(secret));
+  const html = await (await request(base + "tasks", 200, {}, "GET")).text();
+  assert(html.includes('id="root"'));
+  await request(base + "assets/missing.js", 404, {}, "GET");
+  if (base !== "/") await request("/tasks", 404, {}, "GET");
+  console.log(
+    "PASS actual nginx: fail-closed no/wrong key, exact A/C split and stripped headers, private denial, CORS/origin, GET, runtime secret absence, SPA base " +
+      base,
+  );
+} finally {
+  cleanup("stop", web);
+  cleanup("stop", upstream);
+  if (networkCreated) cleanup("network", "rm", prefix);
+}

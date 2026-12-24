@@ -50,3 +50,29 @@ test("missing official authentication and old/private routes fail before any net
   ])
     await assert.rejects(postWorkshop(path, {}), /Unsupported API route/);
 });
+
+test("official bearer is never read from provider on insecure non-fixture origin", async () => {
+  const prior = globalThis.window;
+  let reads = 0;
+  try {
+    globalThis.window = {
+      isSecureContext: false,
+      workshopDeployment: { fixtureMode: false },
+      workshopIdentity: {
+        getToken: () => {
+          reads += 1;
+          return "sensitive";
+        },
+      },
+      dispatchEvent: () => true,
+    };
+    await assert.rejects(
+      () => postWorkshop("access/context", {}),
+      /requires HTTPS/,
+    );
+    assert.equal(reads, 0);
+  } finally {
+    if (prior === undefined) delete globalThis.window;
+    else globalThis.window = prior;
+  }
+});

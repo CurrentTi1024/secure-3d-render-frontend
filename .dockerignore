@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.git/
+.github/
+.env
+.env.*
+.local/
+*.log
+tests/e2e/*.results.json
+docs/
+
+**/.env
+**/.env.*
+deploy/generated-workshop.conf

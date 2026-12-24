@@ -8,7 +8,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,3 +54,12 @@ jobs:
           curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/workshop-demo.html >/dev/null
           WORKSHOP_DEMO_CHANNELS=chrome WORKSHOP_DEMO_EXECUTABLE="$WORKSHOP_CHROMIUM" node tests/e2e/workshop-demo-build.test.cjs http://127.0.0.1:4173
           node tests/e2e/workshop-live-demo.test.mjs http://127.0.0.1:4173
+
+      - name: Docker Web gateway security and routing
+        shell: bash
+        run: |
+          docker pull python:3.12-slim-bookworm
+          docker build -t workshop-web:v24-test .
+          node tests/integration/gateway-compose.test.mjs
+          docker build --build-arg WORKSHOP_BASE_PATH=/robotic-workshop/ -t workshop-web:v24-subpath-test .
+          WORKSHOP_WEB_IMAGE=workshop-web:v24-subpath-test WORKSHOP_TEST_BASE_PATH=/robotic-workshop/ node tests/integration/gateway-compose.test.mjs

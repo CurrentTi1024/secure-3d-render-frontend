@@ -1,3 +1,4 @@
+import { randomRequestId } from "../../shared/browser-crypto";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Trash2, Search, Upload, Plus } from "lucide-react";
 import { SegmentedControl } from "../../shared/SegmentedControl";
@@ -118,7 +119,7 @@ export function StageAssetList({
       importAttempt.current?.file !== file ||
       importAttempt.current.signature !== signature
     )
-      importAttempt.current = { file, signature, id: crypto.randomUUID() };
+      importAttempt.current = { file, signature, id: randomRequestId() };
     const c = new AbortController();
     writing.current = c;
     try {
@@ -176,7 +177,7 @@ export function StageAssetList({
         newName,
       ]);
       if (mutation.current?.key !== fingerprint)
-        mutation.current = { key: fingerprint, id: crypto.randomUUID() };
+        mutation.current = { key: fingerprint, id: randomRequestId() };
       const receipt = await postWorkshop<{
         id: string;
         revision: number;

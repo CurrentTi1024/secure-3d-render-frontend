@@ -1,3 +1,4 @@
+import { randomRequestId } from "../../shared/browser-crypto";
 import { useWorkshopMedia } from "../../shared/workshop-media";
 import { locale, t } from "../../i18n/locale";
 import { LengthUnitSelect } from "./LengthUnitSelect";
@@ -124,7 +125,7 @@ const studioNavigation = [
     ["single", t("我的模型"), Box],
   ],
 ] as const;
-const uid = () => crypto.randomUUID().replaceAll("-", "");
+const uid = () => randomRequestId().replaceAll("-", "");
 export function Studio({
   draft,
   request,

@@ -1,0 +1,47 @@
+/* Only the expressly enabled local synthetic sign-in screen. */
+.fixture-identity {
+  max-width: 510px;
+  margin: 10vh auto;
+  padding: 32px;
+  border: 1px solid #dce3ea;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 12px 40px #152c4510;
+}
+.fixture-identity h1 {
+  margin: 0 0 16px;
+}
+.fixture-identity p {
+  line-height: 1.55;
+}
+.fixture-identity form {
+  display: grid;
+  gap: 12px;
+  margin-top: 24px;
+}
+.fixture-identity input,
+.fixture-identity button {
+  padding: 12px 14px;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid #b9cad8;
+}
+.fixture-identity button {
+  color: white;
+  background: #175dca;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fixture-identity button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.fixture-identity [role="alert"] {
+  color: #972e28;
+}
+@media (max-width: 560px) {
+  .fixture-identity {
+    margin: 24px 16px;
+    padding: 20px;
+  }
+}

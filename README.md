@@ -9,11 +9,11 @@
 
 ## 啟動
 
-需要 Node.js 24。先依 API 與 Render 的 README 啟動同版本的本機服務，再啟動 Vite。開發預設代理至 `127.0.0.1:8920`；可設定 `WORKSHOP_API_PORT`。正式環境提供 `dist/` 並以同源閘道代理業務 POST `/api/v1/…`，不使用合成資料、瀏覽器原始模型下載或自行授權。
+需要 Node.js 24。先依 API 與 Render 的 README 啟動同版本的本機服務，再啟動 Vite。開發預設代理至 `WORKSHOP_API_ORIGIN (default dev port 8920)`；可設定 `WORKSHOP_API_PORT`。正式環境提供 `dist/` 並以同源閘道代理業務 POST `/api/v1/…`，不使用合成資料、瀏覽器原始模型下載或自行授權。
 
 ```powershell
 npm ci
-npm run dev -- --host 127.0.0.1 --port 5178
+npm run dev -- --host 0.0.0.0 --port 5178
 npm run check
 npm run build
 ```
@@ -39,4 +39,32 @@ npm run build
 
 ## 版本管理
 
-只維護唯一有效設計，修改時更新既有 V2.4 文件及測試，不新增過時的平行規格。未來更新自最新 `main` 建立獨立分支（例如 `chore/workshop-v24-cleanup`），驗證並推送該分支，讓公司儲存庫自行合併。不直接修改或合併 `main`，除非使用者另行明確指定。
+只維護唯一有效設計，修改時更新既有 V2.4 文件及測試，不新增過時的平行規格。未來更新自最新 `main` 建立獨立分支（例如 `feat/workshop-v24-compose`），驗證並推送該分支，讓公司儲存庫自行合併。不直接修改或合併 `main`，除非使用者另行明確指定。
+
+## Docker Compose / LAN deployment
+
+Use the single Compose project maintained in the API repository on the same delivery branch. It starts Web + API + Image/Video Worker + Text Worker + Render, and selects local or existing PostgreSQL/MinIO through environment configuration.
+
+Web's internal port is 8080. Only the Web gateway port is published. Set WORKSHOP_ORIGIN in the Compose environment to the actual browser origin (scheme, host/IP, and non-default port). The browser always uses relative `/api/v1/…` URLs; the static build contains no machine IP, token, or private service address.
+
+The Dockerfile accepts `WORKSHOP_BASE_PATH` (default `/`; rebuild for a host subdirectory such as `/robotic-workshop/`), `NODE_IMAGE` (default Node 24) and `NGINX_IMAGE`. Runtime settings:
+
+| Variable | Purpose |
+| --- | --- |
+| WORKSHOP_API_ORIGIN | Internal API origin, e.g. http://api:8000 |
+| WORKSHOP_IMAGE_ORIGIN | Explicit Image2CAD upstream origin, without URL paths |
+| WORKSHOP_PUBLIC_ORIGIN | Exact browser origin as configured by Compose (no trailing slash) |
+| WORKSHOP_IMAGE_CA_FILE | Readable CA bundle for verified TLS to an Image2CAD provider, default system CA |
+| WORKSHOP_FIXTURE_MODE | Default 0. Only 1 for the isolated synthetic Compose services and token gate |
+| WORKSHOP_GATEWAY_SHARED_SECRET | Optional nonfixture gateway credential (32–128 random base64url characters, configured separately at the trusted gateway) |
+
+**Trusted LAN fixture only:** use fixture mode with the explicit synthetic provider and backend. A locally entered test bearer is held only in memory, must be high-entropy and separately supplied; never use real company credentials or sensitive assets because HTTP does not encrypt traffic. The canonical browser UUID uses cryptographic getRandomValues fallback on insecure HTTP, and SHA-256 uses pinned incremental @noble/hashes for insecure origins or large video blobs. No Math.random, invented IDs or fake media hash. The backend revalidates the hash and all permissions. Official bearer access is rejected before reading an identity provider on insecure nonfixture origins.
+
+**Company:** use actual SSO identity injected by the official site and HTTPS. Image/video A routes are disabled by default outside fixture mode unless the operator configures a shared secret. The official authenticated gateway must strip any incoming `X-Workshop-Gateway-Key` header, then inject its configured secret **after** validating the official session and access policy for each A route. Nginx matches it exactly, never forwards the header, Workshop bearer, cookie, scope or forwarding credentials to the Image2CAD provider, and does not expose the secret in runtime browser configuration. Platform C routes keep official bearer/scope only, never the gateway key. Do not publish upstream API, Render, storage, execution or callback endpoints through this Web gateway. Corporate CAs, SSO, gateway access control and firewall approvals remain operator-owned qualification. Do not put production secrets in the repository.
+
+The generated Nginx allowlist and Axios/Vite route boundaries use `src/shared/public-api-routes.ts`. Private routes and GET business requests are rejected, public upload is limited to 250 MiB (upstream enforces individual format limits), proxy read/send idle timeout is 180 seconds, and Image/video A requests have per-peer connection/rate limits. Corporate gateway timeouts must satisfy V2.4 contract, including 100s browser Prompt Check and 165s+ video operation. Nginx preserves SPA deep routes and does not treat missing static files or private API responses as HTML. Internal Web liveness is `GET /__workshop_health` and does not reveal backend state.
+
+For Vite development only, change `WORKSHOP_API_ORIGIN` and `WORKSHOP_IMAGE_ORIGIN` instead of hardcoding a browser endpoint; `WORKSHOP_DEV_HOST` defaults to 0.0.0.0. Use Compose for real LAN sharing, not an unauthenticated production development server.
+
+
+**Cross-repository contract regression:** from the frontend checkout, run `node --experimental-strip-types scripts/verify-public-contract.mjs ../secure-3d-render-api/docs/v2.4` using the actual API checkout path. All current documented browser routes must agree (6 A + 29 C). Build and test the Web gateway with `docker build -t workshop-web:v24-test .` and `node tests/integration/gateway-compose.test.mjs` (isolated synthetic echo upstream; requires the local Python base image). CI also builds and checks `/robotic-workshop/`. Local 2026-12-24 acceptance: 58/58 unit tests, 13 canonical browser suites, actual non-root Nginx root/subpath gate and static routes using cached Node 22 build override. CI is configured to build the default Node 24 Docker image. Actual external SSO and provider qualification remains separate.

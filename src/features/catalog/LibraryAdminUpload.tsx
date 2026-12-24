@@ -1,3 +1,4 @@
+import { randomRequestId } from "../../shared/browser-crypto";
 import { ArrowLeft, FileBox, Upload } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { t } from "../../i18n/locale";
@@ -183,7 +184,7 @@ export function LibraryAdminUpload({
             attempt.current?.file !== file ||
             attempt.current.signature !== signature
           )
-            attempt.current = { file, signature, id: crypto.randomUUID() };
+            attempt.current = { file, signature, id: randomRequestId() };
           try {
             if (!(await verify(controller.signal))) return;
             // The host upload endpoint must independently enforce authorization.

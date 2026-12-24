@@ -1,3 +1,4 @@
+import { randomRequestId } from "../../shared/browser-crypto";
 import {
   X,
   ArrowLeft,
@@ -1049,7 +1050,7 @@ export function StageAssemblyEditor({
   }
   async function add(source: Source) {
     if (rows.length >= 24 || addRequest.current) return;
-    const id = crypto.randomUUID().replaceAll("-", "");
+    const id = randomRequestId().replaceAll("-", "");
     const ctrl = new AbortController();
     addRequest.current = ctrl;
     setAdding(true);
@@ -1074,7 +1075,7 @@ export function StageAssemblyEditor({
         const idMap = new Map(
           opened.scene.instances.map((row) => [
             row.id,
-            crypto.randomUUID().replaceAll("-", ""),
+            randomRequestId().replaceAll("-", ""),
           ]),
         );
         const added = opened.scene.instances.map((row, index) => {
@@ -1186,7 +1187,7 @@ export function StageAssemblyEditor({
       importAttempt.current?.file !== file ||
       importAttempt.current.signature !== signature
     )
-      importAttempt.current = { file, signature, id: crypto.randomUUID() };
+      importAttempt.current = { file, signature, id: randomRequestId() };
     const controller = new AbortController();
     importRequest.current = controller;
     try {
@@ -1335,7 +1336,7 @@ export function StageAssemblyEditor({
         };
         const signature = JSON.stringify(payload);
         if (attempt.current?.signature !== signature)
-          attempt.current = { id: crypto.randomUUID(), signature };
+          attempt.current = { id: randomRequestId(), signature };
         const receipt = await postWorkshop<{ id: string; revision: number }>(
           "editor/save",
           { ...payload, requestId: attempt.current.id },
@@ -2015,7 +2016,7 @@ export function StageAssemblyEditor({
                       step="any"
                       value={value}
                       onFocus={() => {
-                        fieldGesture.current = crypto.randomUUID();
+                        fieldGesture.current = randomRequestId();
                       }}
                       onBlur={() => {
                         fieldGesture.current = undefined;

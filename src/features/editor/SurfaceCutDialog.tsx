@@ -1,3 +1,4 @@
+import { randomRequestId } from "../../shared/browser-crypto";
 import { useEffect, useRef, useState } from "react";
 import { BoxSelect, Eye, LoaderCircle } from "lucide-react";
 import { t } from "../../i18n/locale";
@@ -218,7 +219,7 @@ export function SurfaceCutDialog({
           assetId,
           expectedRevision: revision,
           previewId: receipt.previewId,
-          requestId: crypto.randomUUID(),
+          requestId: randomRequestId(),
         },
         { ...requestOptions, signal: ctrl.signal },
       );

@@ -1,3 +1,4 @@
+import { FixtureIdentityGate } from "./fixtures/FixtureIdentityGate";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { RouteError, WorkshopRouter } from "./WorkshopRouter";
@@ -9,7 +10,9 @@ const router = createBrowserRouter(
 );
 createRoot(document.getElementById("root")!).render(
   <>
-    <RouterProvider router={router} />
+    <FixtureIdentityGate>
+      <RouterProvider router={router} />
+    </FixtureIdentityGate>
     <WorkshopIssueToast />
   </>,
 );

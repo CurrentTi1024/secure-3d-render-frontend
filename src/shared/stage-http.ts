@@ -1,3 +1,4 @@
+import { imageRouteSet, platformRouteSet } from "./public-api-routes.ts";
 import axios, { type AxiosRequestConfig } from "axios";
 
 export class WorkshopApiError extends Error {
@@ -45,45 +46,6 @@ const client = axios.create({
   withXSRFToken: false,
   validateStatus: (status) => status === 200,
 });
-const imageRoutes = new Set([
-  "image/segment",
-  "video/upload",
-  "video/segment",
-  "video/propagate",
-  "video/masks",
-  "video/close",
-]);
-const platformRoutes = new Set([
-  "access/context",
-  "job/create",
-  "job/text-create",
-  "job/list",
-  "job/detail",
-  "job/retry",
-  "job/preview",
-  "job/decide",
-  "asset/list",
-  "asset/detail",
-  "asset/import",
-  "asset/rename",
-  "asset/delete",
-  "asset/preview",
-  "editor/open",
-  "editor/frame",
-  "editor/save",
-  "editor/surface-cut-capability",
-  "editor/surface-cut-preview",
-  "editor/surface-cut-apply",
-  "editor/surface-cut-cancel",
-  "library/upload",
-  "library/visibility",
-  "library/reference",
-  "config/query",
-  "config/upsert",
-  "config/delete",
-  "runtime/query",
-  "runtime/update",
-]);
 
 function notify(issue: QueueRequestError): QueueRequestError {
   if (typeof window !== "undefined")
@@ -184,8 +146,8 @@ export async function postWorkshop<T>(
   data: unknown,
   options: RequestOptions = {},
 ): Promise<T> {
-  const isImage = imageRoutes.has(route);
-  if (!isImage && !platformRoutes.has(route))
+  const isImage = imageRouteSet.has(route);
+  if (!isImage && !platformRouteSet.has(route))
     throw notify(new QueueRequestError("Unsupported API route.", "error"));
   const config: AxiosRequestConfig = {
     signal: options.signal,
@@ -199,6 +161,18 @@ export async function postWorkshop<T>(
     },
   };
   if (!isImage) {
+    if (
+      typeof window !== "undefined" &&
+      window.isSecureContext === false &&
+      window.workshopDeployment?.fixtureMode !== true
+    )
+      throw notify(
+        new QueueRequestError(
+          "Official Workshop authentication requires HTTPS.",
+          "error",
+          401,
+        ),
+      );
     const provider =
       identity ??
       (typeof window !== "undefined" ? window.workshopIdentity : undefined);

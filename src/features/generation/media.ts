@@ -1,3 +1,4 @@
+import { sha256Blob } from "../../shared/browser-crypto";
 import { postWorkshop, QueueRequestError } from "../../shared/stage-http";
 import { requireJobReceipt } from "./queue-client";
 
@@ -62,12 +63,7 @@ export function mediaIssue(file: Pick<File, "size" | "type">, video: boolean) {
     ? ""
     : `Media exceeds the ${video ? "200 MB" : "20 MiB"} limit.`;
 }
-export async function sha256(file: Blob): Promise<string> {
-  const value = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
-  return Array.from(new Uint8Array(value), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
-}
+export const sha256 = sha256Blob;
 export function nameSuffix(value: string) {
   const normalized = value.normalize("NFC").trim();
   if (

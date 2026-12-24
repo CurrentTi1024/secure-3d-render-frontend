@@ -1,3 +1,4 @@
+import { randomRequestId } from "../../shared/browser-crypto";
 import { Search, Upload, Eye, EyeOff } from "lucide-react";
 import "./stage-catalog.css";
 import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
@@ -207,7 +208,7 @@ export function StageRobotLibrary({
     const desired = !model.visible;
     const signature = JSON.stringify([model.id, model.revision, desired]);
     if (visibilityAttempt.current?.signature !== signature)
-      visibilityAttempt.current = { signature, id: crypto.randomUUID() };
+      visibilityAttempt.current = { signature, id: randomRequestId() };
     try {
       if (!(await verifyAdmin(ctrl.signal))) {
         if (!ctrl.signal.aborted) loseAdmin();
@@ -636,7 +637,7 @@ function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
   const [issue, setIssue] = useState<QueueRequestError>();
   const [busy, setBusy] = useState(false);
   const publishRequest = useRef<AbortController>();
-  const publishKey = useRef(crypto.randomUUID());
+  const publishKey = useRef(randomRequestId());
   const configKeys = useRef(new Map<string, string>());
   useEffect(() => () => publishRequest.current?.abort(), []);
   const adapter = useMemo<LibraryAdminAdapter>(
@@ -684,7 +685,7 @@ function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
         const configSignature = JSON.stringify([kind, key, name]);
         let requestId = configKeys.current.get(configSignature);
         if (!requestId) {
-          requestId = crypto.randomUUID();
+          requestId = randomRequestId();
           configKeys.current.set(configSignature, requestId);
         }
         const { data } = await taxonomy.post<{ id: string }>(
@@ -818,7 +819,7 @@ function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
               knownVisibility(actual)
             ) {
               if (actual.revision !== draft.revision)
-                publishKey.current = crypto.randomUUID();
+                publishKey.current = randomRequestId();
               setDraft({
                 id: actual.id,
                 name: actual.name,

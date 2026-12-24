@@ -1,3 +1,4 @@
+import { randomRequestId } from "./shared/browser-crypto";
 import { useWorkshopMedia } from "./shared/workshop-media";
 import { t } from "./i18n/locale";
 import { LocaleSelect } from "./i18n/LocaleSelect";
@@ -442,7 +443,7 @@ export function Workshop({
       );
       const key = JSON.stringify([kind, suffix]);
       if (homeImport.current?.file !== file || homeImport.current.key !== key)
-        homeImport.current = { file, key, id: crypto.randomUUID() };
+        homeImport.current = { file, key, id: randomRequestId() };
       const data = new FormData();
       data.append("requestId", homeImport.current.id);
       data.append("kind", kind);

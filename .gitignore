@@ -8,3 +8,5 @@ dist/
 /tests/e2e/prototype-v2-polish-100.results.json
 
 .local/
+
+/deploy/generated-workshop.conf

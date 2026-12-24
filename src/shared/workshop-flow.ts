@@ -1,3 +1,4 @@
+import { randomRequestId } from "./browser-crypto.ts";
 import type { Asset, Draft, Part, RequestFn } from "./types";
 
 export const ASSEMBLY_INSTANCE_LIMIT = 24;
@@ -11,7 +12,7 @@ export const orthographicViews = [
 ] as const;
 
 export const assetPath = (id: string) => encodeURIComponent(id);
-export const uid = () => crypto.randomUUID().replaceAll("-", "");
+export const uid = () => randomRequestId().replaceAll("-", "");
 
 export function copyInstances(
   parts: Part[],

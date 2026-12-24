@@ -1,0 +1,137 @@
+# API groups are generated from the same source used by Axios and Vite.
+map $http_origin $workshop_origin_denied {
+    default 1;
+    "" 0;
+    "${WORKSHOP_PUBLIC_ORIGIN}" 0;
+}
+map $http_sec_fetch_site $workshop_cross_site {
+    default 0;
+    cross-site 1;
+}
+map $http_x_workshop_gateway_key $workshop_image_access_denied {
+    ${WORKSHOP_IMAGE_GATE_RULE}
+}
+limit_req_zone $binary_remote_addr zone=workshop_image_rate:1m rate=10r/s;
+limit_conn_zone $binary_remote_addr zone=workshop_image_connections:1m;
+
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    # Docker embedded DNS: service IP may change after recreation.
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    resolver_timeout 3s;
+    client_max_body_size 250m;
+    client_body_timeout 165s;
+    send_timeout 180s;
+
+    # Public web liveness only; no protected backend readiness is exposed.
+    location = /__workshop_health {
+        access_log off;
+        return 204;
+    }
+
+    location = ${WORKSHOP_BASE_PATH}runtime-config.js {
+        alias /tmp/workshop-runtime.js;
+        default_type application/javascript;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    location ~ ^/api/v1/(?:@IMAGE_ROUTES@)$ {
+        if ($request_method != POST) { return 405; }
+        if ($workshop_origin_denied) { return 403; }
+        if ($workshop_cross_site) { return 403; }
+        if ($args != "") { return 400; }
+        if ($workshop_image_access_denied) { return 403; }
+        limit_req zone=workshop_image_rate burst=20 nodelay;
+        limit_req_status 429;
+        limit_conn workshop_image_connections 4;
+        limit_conn_status 429;
+        set $workshop_upstream "${WORKSHOP_IMAGE_ORIGIN}";
+        proxy_pass $workshop_upstream$uri;
+        proxy_http_version 1.1;
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 180s;
+        proxy_read_timeout 180s;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_set_header Connection "";
+        proxy_set_header Host $proxy_host;
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
+        proxy_set_header Origin "";
+        proxy_set_header X-Workspace-Id "";
+        proxy_set_header X-Expected-Workspace-Id "";
+        proxy_set_header X-Workshop "";
+        proxy_set_header X-Workshop-Gateway-Key "";
+        proxy_set_header Forwarded "";
+        proxy_set_header X-Forwarded-For "";
+        proxy_set_header X-Forwarded-Proto "";
+        proxy_set_header X-Forwarded-Host "";
+        proxy_set_header X-Real-IP "";
+        proxy_ssl_server_name on;
+        proxy_ssl_verify on;
+        proxy_ssl_verify_depth 3;
+        proxy_ssl_trusted_certificate ${WORKSHOP_IMAGE_CA_FILE};
+        proxy_hide_header Cache-Control;
+        proxy_hide_header Set-Cookie;
+        proxy_hide_header Access-Control-Allow-Origin;
+        proxy_hide_header Access-Control-Allow-Credentials;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    location ~ ^/api/v1/(?:@PLATFORM_ROUTES@)$ {
+        if ($request_method != POST) { return 405; }
+        if ($workshop_origin_denied) { return 403; }
+        if ($workshop_cross_site) { return 403; }
+        if ($args != "") { return 400; }
+        set $workshop_upstream "${WORKSHOP_API_ORIGIN}";
+        proxy_pass $workshop_upstream$uri;
+        proxy_http_version 1.1;
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 180s;
+        proxy_read_timeout 180s;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header Cookie "";
+        proxy_set_header X-Workshop "";
+        proxy_set_header X-Workshop-Gateway-Key "";
+        proxy_set_header Forwarded "";
+        proxy_set_header X-Forwarded-For "";
+        proxy_set_header X-Forwarded-Proto "";
+        proxy_set_header X-Forwarded-Host "";
+        proxy_set_header X-Real-IP "";
+        proxy_ssl_server_name on;
+        proxy_ssl_verify on;
+        proxy_ssl_verify_depth 3;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+        proxy_hide_header Cache-Control;
+        proxy_hide_header Set-Cookie;
+        proxy_hide_header Access-Control-Allow-Origin;
+        proxy_hide_header Access-Control-Allow-Credentials;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    # Exact approved groups above only; malformed/trailing/private routes never
+    # reach a producer, callback, renderer, observability or API readiness.
+    location /api/ { return 404; }
+    location = /api { return 404; }
+
+    location ~* \.(?:js|mjs|css|png|jpe?g|webp|gif|svg|ico|woff2?|map|html)$ {
+        try_files $uri =404;
+        add_header Cache-Control "no-cache" always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+    location ${WORKSHOP_BASE_PATH} {
+        try_files $uri $uri/ ${WORKSHOP_BASE_PATH}index.html;
+        add_header Cache-Control "no-cache" always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+    ${WORKSHOP_OUTSIDE_LOCATION}
+}

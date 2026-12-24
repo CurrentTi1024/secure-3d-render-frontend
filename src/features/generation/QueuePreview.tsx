@@ -1,3 +1,4 @@
+import { randomRequestId } from "../../shared/browser-crypto";
 import {
   Archive,
   CircleAlert,
@@ -547,7 +548,7 @@ function QueueReview({
       const named = action === "save" ? nameSuffix(name) : undefined;
       const key = JSON.stringify([job.jobId, job.attemptNo, action, named]);
       if (requestKey.current?.key !== key)
-        requestKey.current = { key, id: crypto.randomUUID() };
+        requestKey.current = { key, id: randomRequestId() };
       const client = queueClient(teamId, expectedWorkspaceId);
       if (action === "retry")
         await client.retry(

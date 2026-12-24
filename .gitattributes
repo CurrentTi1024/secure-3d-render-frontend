@@ -9,3 +9,8 @@
 prototypes/prototype-v2.html text eol=lf
 *.zip binary
 *.glb binary
+
+*.sh text eol=lf
+Dockerfile text eol=lf
+deploy/*.conf text eol=lf
+deploy/*.template text eol=lf
