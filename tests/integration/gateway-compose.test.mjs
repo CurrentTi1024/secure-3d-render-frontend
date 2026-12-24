@@ -52,7 +52,7 @@ function docker(...args) {
 function cleanup(...args) {
   spawnSync("docker", args, { encoding: "utf8", timeout: 30_000 });
 }
-async function webStart(key) {
+async function webStart(key, config = {}) {
   docker(
     "run",
     "--pull",
@@ -78,6 +78,10 @@ async function webStart(key) {
     "WORKSHOP_FIXTURE_MODE=0",
     "-e",
     "WORKSHOP_GATEWAY_SHARED_SECRET=" + key,
+    ...Object.entries(config).flatMap(([name, value]) => [
+      "-e",
+      `${name}=${value}`,
+    ]),
     image,
   );
   for (let i = 0; i < 60; i++) {
@@ -194,10 +198,58 @@ try {
     await request(base + "runtime-config.js", 200, {}, "GET")
   ).text();
   assert(runtime.includes("fixtureMode: false") && !runtime.includes(secret));
+  assert(runtime.includes("promptCheckTimeoutSeconds: 390"));
+  const defaultConf = docker("exec", web, "cat", "/tmp/workshop.conf");
+  assert.match(
+    defaultConf,
+    /location = \/api\/v1\/job\/text-create \{[\s\S]*?proxy_read_timeout 360s;/u,
+  );
+  await request("/api/v1/job/text-create", 200, {
+    Authorization: "Bearer synthetic",
+  });
+  await request("/api/v1/job/text-create?x=1", 400);
+  await request("/api/v1/job/text-create/", 404);
+  await request("/api/v1/job/text-create", 405, {}, "GET");
   const html = await (await request(base + "tasks", 200, {}, "GET")).text();
   assert(html.includes('id="root"'));
   await request(base + "assets/missing.js", 404, {}, "GET");
   if (base !== "/") await request("/tasks", 404, {}, "GET");
+  docker("stop", web);
+  await webStart(secret, { WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS: "420" });
+  const custom = await (
+    await request(base + "runtime-config.js", 200, {}, "GET")
+  ).text();
+  assert(custom.includes("promptCheckTimeoutSeconds: 510"));
+  const customConf = docker("exec", web, "cat", "/tmp/workshop.conf");
+  assert.match(
+    customConf,
+    /location = \/api\/v1\/job\/text-create \{[\s\S]*?proxy_read_timeout 480s;/u,
+  );
+  assert.equal(
+    (customConf.match(/proxy_read_timeout 180s;/gu) ?? []).length,
+    2,
+  );
+  docker("stop", web);
+  const invalid = spawnSync(
+    "docker",
+    [
+      "run",
+      "--rm",
+      "--network",
+      "none",
+      "-e",
+      "WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS=300",
+      "-e",
+      "WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS=100",
+      image,
+    ],
+    { encoding: "utf8", timeout: 10_000 },
+  );
+  assert.notEqual(invalid.status, 0);
+  assert.match(invalid.stderr, /Gateway timeout needs at least 30 seconds/u);
+  console.log(
+    "PASS Prompt Check runtime config: default 300/360/390, override 420/480/510, invalid ordering refused, other routes unchanged",
+  );
   console.log(
     "PASS actual nginx: fail-closed no/wrong key, exact A/C split and stripped headers, private denial, CORS/origin, GET, runtime secret absence, SPA base " +
       base,

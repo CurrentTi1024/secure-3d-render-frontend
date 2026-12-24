@@ -13,9 +13,32 @@ if (
 )
   throw new Error("Invalid or duplicate canonical public routes");
 const template = readFileSync(source, "utf8");
+const blockPattern =
+  /    # @PLATFORM_BLOCK_START@\n([\s\S]*?)    # @PLATFORM_BLOCK_END@/u;
+const block = template.match(blockPattern)?.[1];
+const textRoute = "job/text-create";
+if (!block || !platformRoutes.includes(textRoute))
+  throw new Error("Missing platform proxy template or Text route");
+const standard = block
+  .replace(
+    "@PLATFORM_ROUTES@",
+    platformRoutes.filter((r) => r !== textRoute).join("|"),
+  )
+  .replace("@PLATFORM_READ_TIMEOUT@", "180s");
+// Only this exact public route gets the longer check budget. All headers,
+// origin and method verification are rendered from the same proxy block.
+const textCheck = block
+  .replace(
+    "location ~ ^/api/v1/(?:@PLATFORM_ROUTES@)$",
+    "location = /api/v1/" + textRoute,
+  )
+  .replace(
+    "@PLATFORM_READ_TIMEOUT@",
+    "${WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS}s",
+  );
 writeFileSync(
   target,
   template
     .replace("@IMAGE_ROUTES@", imageRoutes.join("|"))
-    .replace("@PLATFORM_ROUTES@", platformRoutes.join("|")),
+    .replace(blockPattern, standard + textCheck),
 );

@@ -17,6 +17,20 @@ validate_origin() {
             ;;
     esac
 }
+# Prompt Check: fail startup if a downstream hop would terminate before the API.
+validate_seconds() {
+    case "$1" in ''|0*|*[!0-9]*) fail "Invalid $2" ;; esac
+    test "${#1}" -le 4 && test "$1" -ge 1 && test "$1" -le "$3" || fail "Invalid $2"
+}
+WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS="${WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS:-300}"
+validate_seconds "$WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS" WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS 900
+WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS="${WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS:-$((WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS + 60))}"
+validate_seconds "$WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS" WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS 1200
+WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS="${WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS:-$((WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS + 30))}"
+validate_seconds "$WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS" WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS 1500
+test "$WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS" -ge "$((WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS + 30))" || fail "Prompt Check Gateway timeout needs at least 30 seconds of API headroom"
+test "$WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS" -ge "$((WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS + 15))" || fail "Prompt Check frontend timeout needs at least 15 seconds of Gateway headroom"
+export WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS
 validate_origin "${WORKSHOP_API_ORIGIN:-}" WORKSHOP_API_ORIGIN
 validate_origin "${WORKSHOP_IMAGE_ORIGIN:-}" WORKSHOP_IMAGE_ORIGIN
 validate_origin "${WORKSHOP_PUBLIC_ORIGIN:-}" WORKSHOP_PUBLIC_ORIGIN
@@ -57,7 +71,7 @@ fi
 export WORKSHOP_IMAGE_GATE_RULE WORKSHOP_OUTSIDE_LOCATION WORKSHOP_API_ORIGIN WORKSHOP_IMAGE_ORIGIN WORKSHOP_PUBLIC_ORIGIN WORKSHOP_IMAGE_CA_FILE WORKSHOP_BASE_PATH
 mkdir -p /tmp/nginx/client-body /tmp/nginx/proxy /tmp/nginx/fastcgi /tmp/nginx/uwsgi /tmp/nginx/scgi
 # This file only advertises a synthetic test UI mode, NEVER a token or secret.
-printf 'window.workshopDeployment = Object.freeze({ fixtureMode: %s });\n' "$fixture" > /tmp/workshop-runtime.js
-envsubst '${WORKSHOP_API_ORIGIN} ${WORKSHOP_IMAGE_ORIGIN} ${WORKSHOP_PUBLIC_ORIGIN} ${WORKSHOP_IMAGE_CA_FILE} ${WORKSHOP_BASE_PATH} ${WORKSHOP_OUTSIDE_LOCATION} ${WORKSHOP_IMAGE_GATE_RULE}' < /etc/nginx/workshop.conf.template > /tmp/workshop.conf
+printf 'window.workshopDeployment = Object.freeze({ fixtureMode: %s, promptCheckTimeoutSeconds: %s });\n' "$fixture" "$WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS" > /tmp/workshop-runtime.js
+envsubst '${WORKSHOP_API_ORIGIN} ${WORKSHOP_IMAGE_ORIGIN} ${WORKSHOP_PUBLIC_ORIGIN} ${WORKSHOP_IMAGE_CA_FILE} ${WORKSHOP_BASE_PATH} ${WORKSHOP_OUTSIDE_LOCATION} ${WORKSHOP_IMAGE_GATE_RULE} ${WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS}' < /etc/nginx/workshop.conf.template > /tmp/workshop.conf
 nginx -t
 exec nginx -g 'daemon off;'

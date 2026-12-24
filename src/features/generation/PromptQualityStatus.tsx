@@ -14,7 +14,15 @@ export function PromptQualityStatus({ status }: { status: PromptQuality }) {
     setLong(false);
     if (status.phase !== "checking") return;
     const timer = setTimeout(() => setLong(true), 15000);
-    return () => clearTimeout(timer);
+    const confirmLeave = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", confirmLeave);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("beforeunload", confirmLeave);
+    };
   }, [status.phase]);
   const checking = status.phase === "checking";
   const accepted = status.phase === "accepted";
@@ -95,6 +103,14 @@ export function PromptQualityStatus({ status }: { status: PromptQuality }) {
                 ? copy[4]
                 : copy[6]}
         </strong>
+        {checking && (
+          <p
+            data-testid="prompt-check-no-refresh"
+            className="prompt-quality-stay"
+          >
+            {copy[7]}
+          </p>
+        )}
         {checking && long && <p>{copy[2]}</p>}
         {status.phase === "rejected" && (
           <>

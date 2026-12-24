@@ -4,7 +4,10 @@ import "./fixture-identity.css";
 
 declare global {
   interface Window {
-    workshopDeployment?: Readonly<{ fixtureMode: boolean }>;
+    workshopDeployment?: Readonly<{
+      fixtureMode: boolean;
+      promptCheckTimeoutSeconds?: number;
+    }>;
   }
 }
 

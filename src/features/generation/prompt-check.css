@@ -25,6 +25,11 @@
   font-size: 12px;
   line-height: 1.5;
 }
+.generation-page .prompt-quality-copy .prompt-quality-stay {
+  color: #536e88;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
 .generation-page .prompt-quality-copy ul {
   margin: 7px 0;
   padding-inline-start: 18px;
@@ -136,7 +141,10 @@
     padding: 11px;
   }
   .prompt-quality-motion {
-    width: 80px;
+    width: 58px;
+  }
+  .generation-page .prompt-quality-copy strong {
+    font-size: 12px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

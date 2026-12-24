@@ -1,4 +1,5 @@
 import { postWorkshop, QueueRequestError } from "../../shared/stage-http";
+import { promptCheckTimeoutMs } from "../../shared/prompt-check-config";
 import type { PreviewView } from "../../shared/SixViewGallery";
 import type { PageSize } from "../../shared/types";
 import type { Locale } from "../../i18n/locale";
@@ -157,7 +158,12 @@ export function queueClient(teamId?: string, expectedWorkspaceId?: string) {
             prompt,
             locale,
           },
-          { teamId, expectedWorkspaceId, signal, timeout: 100_000 },
+          {
+            teamId,
+            expectedWorkspaceId,
+            signal,
+            timeout: promptCheckTimeoutMs(),
+          },
         ),
       ),
     retry: async (

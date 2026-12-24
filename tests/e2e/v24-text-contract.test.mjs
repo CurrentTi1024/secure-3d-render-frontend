@@ -155,7 +155,15 @@ try {
   await page.locator(".workshop-api-toast button").click();
   await submit.click();
   await page.locator("[data-phase=checking]").waitFor();
+  await page.getByTestId("prompt-check-no-refresh").waitFor();
   assert.equal(await prompt.isEnabled(), false);
+  assert.equal(
+    await page.evaluate(
+      () =>
+        !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    ),
+    true,
+  );
   mkdirSync(".local", { recursive: true });
   async function checkPendingLayout(
     maxHeight,
@@ -226,6 +234,13 @@ try {
   await page.locator(".rail-brand button[aria-expanded=false]").click();
   releaseQuality();
   await page.locator("[data-phase=rejected]").waitFor();
+  assert.equal(await page.getByTestId("prompt-check-no-refresh").count(), 0);
+  assert.equal(
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    ),
+    true,
+  );
   await page.getByText("<b>補充安裝方式</b>", { exact: true }).waitFor();
   assert.equal(await page.locator("[data-phase=rejected] b").count(), 0);
   assert.equal(await submit.isEnabled(), false);

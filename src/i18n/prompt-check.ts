@@ -8,6 +8,7 @@ type PromptCheckCopy = readonly [
   string,
   string,
   string,
+  string,
 ];
 export const promptCheckMessages = {
   "zh-TW": [
@@ -18,6 +19,7 @@ export const promptCheckMessages = {
     "請補充以下資訊",
     "修改描述後再提交。",
     "暫時無法完成檢查，請重試。",
+    "檢查期間請勿重新整理或離開此頁面。",
   ],
   "en-US": [
     "Submit generation",
@@ -27,6 +29,7 @@ export const promptCheckMessages = {
     "Please clarify the following",
     "Revise your description before submitting again.",
     "The check could not be completed. Please retry.",
+    "Please do not refresh or leave this page during the check.",
   ],
   "ja-JP": [
     "生成を送信",
@@ -36,6 +39,7 @@ export const promptCheckMessages = {
     "次の情報を補足してください",
     "説明を修正してから再送信してください。",
     "確認を完了できませんでした。再試行してください。",
+    "確認中はページの再読み込みや移動をしないでください。",
   ],
   "ko-KR": [
     "생성 제출",
@@ -45,6 +49,7 @@ export const promptCheckMessages = {
     "다음 정보를 보완해 주세요",
     "설명을 수정한 후 다시 제출하세요.",
     "확인을 완료하지 못했습니다. 다시 시도하세요.",
+    "검사 중에는 새로고침하거나 페이지를 이동하지 마세요.",
   ],
   "vi-VN": [
     "Gửi tạo mô hình",
@@ -54,6 +59,7 @@ export const promptCheckMessages = {
     "Vui lòng làm rõ các thông tin sau",
     "Sửa mô tả trước khi gửi lại.",
     "Không thể hoàn tất kiểm tra. Vui lòng thử lại.",
+    "Vui lòng không tải lại hoặc rời khỏi trang khi đang kiểm tra.",
   ],
   "th-TH": [
     "ส่งสร้างโมเดล",
@@ -63,6 +69,7 @@ export const promptCheckMessages = {
     "โปรดชี้แจงข้อมูลต่อไปนี้",
     "แก้ไขคำอธิบายก่อนส่งอีกครั้ง",
     "ตรวจสอบไม่สำเร็จ โปรดลองใหม่",
+    "โปรดอย่ารีเฟรชหรือออกจากหน้านี้ระหว่างการตรวจสอบ",
   ],
   "id-ID": [
     "Kirim pembuatan",
@@ -72,6 +79,7 @@ export const promptCheckMessages = {
     "Mohon jelaskan hal berikut",
     "Perbaiki deskripsi sebelum mengirim ulang.",
     "Pemeriksaan tidak selesai. Silakan coba lagi.",
+    "Jangan muat ulang atau tinggalkan halaman ini selama pemeriksaan.",
   ],
   "hi-IN": [
     "निर्माण अनुरोध भेजें",
@@ -81,6 +89,7 @@ export const promptCheckMessages = {
     "कृपया ये बातें स्पष्ट करें",
     "फिर से भेजने से पहले विवरण संशोधित करें।",
     "जाँच पूरी नहीं हुई। कृपया फिर प्रयास करें।",
+    "जाँच के दौरान कृपया पेज रीफ़्रेश न करें या इसे छोड़कर न जाएँ।",
   ],
   "ar-SA": [
     "إرسال طلب الإنشاء",
@@ -90,6 +99,7 @@ export const promptCheckMessages = {
     "يرجى توضيح ما يلي",
     "عدّل الوصف قبل إعادة الإرسال.",
     "تعذّر إكمال الفحص. يرجى المحاولة مجددًا.",
+    "يرجى عدم تحديث الصفحة أو مغادرتها أثناء التحقق.",
   ],
   "fr-FR": [
     "Lancer la génération",
@@ -99,6 +109,7 @@ export const promptCheckMessages = {
     "Veuillez préciser les points suivants",
     "Modifiez la description avant de réessayer.",
     "La vérification n’a pas abouti. Réessayez.",
+    "Ne rafraîchissez pas et ne quittez pas la page pendant la vérification.",
   ],
   "de-DE": [
     "Generierung starten",
@@ -108,6 +119,7 @@ export const promptCheckMessages = {
     "Bitte ergänzen Sie folgende Angaben",
     "Überarbeiten Sie die Beschreibung vor dem erneuten Senden.",
     "Prüfung konnte nicht abgeschlossen werden. Bitte erneut versuchen.",
+    "Bitte laden Sie die Seite während der Prüfung nicht neu und verlassen Sie sie nicht.",
   ],
   "es-ES": [
     "Enviar generación",
@@ -117,6 +129,7 @@ export const promptCheckMessages = {
     "Aclara los siguientes puntos",
     "Modifica la descripción antes de volver a enviar.",
     "No se pudo completar la comprobación. Inténtalo de nuevo.",
+    "No actualices ni abandones esta página durante la comprobación.",
   ],
   "pt-BR": [
     "Enviar geração",
@@ -126,6 +139,7 @@ export const promptCheckMessages = {
     "Esclareça os seguintes pontos",
     "Revise a descrição antes de enviar novamente.",
     "Não foi possível concluir a verificação. Tente novamente.",
+    "Não atualize nem saia desta página durante a verificação.",
   ],
   "it-IT": [
     "Avvia generazione",
@@ -135,6 +149,7 @@ export const promptCheckMessages = {
     "Chiarisci le informazioni seguenti",
     "Modifica la descrizione prima di inviare ancora.",
     "Verifica non completata. Riprova.",
+    "Non aggiornare né lasciare la pagina durante la verifica.",
   ],
   "nl-NL": [
     "Generatie indienen",
@@ -144,6 +159,7 @@ export const promptCheckMessages = {
     "Verduidelijk de volgende punten",
     "Pas de beschrijving aan voordat je opnieuw indient.",
     "Controle niet voltooid. Probeer opnieuw.",
+    "Vernieuw of verlaat deze pagina niet tijdens de controle.",
   ],
   "pl-PL": [
     "Wyślij do wygenerowania",
@@ -153,6 +169,7 @@ export const promptCheckMessages = {
     "Uzupełnij następujące informacje",
     "Popraw opis przed ponownym wysłaniem.",
     "Nie udało się zakończyć sprawdzania. Spróbuj ponownie.",
+    "Nie odświeżaj ani nie opuszczaj tej strony podczas sprawdzania.",
   ],
   "tr-TR": [
     "Üretimi gönder",
@@ -162,6 +179,7 @@ export const promptCheckMessages = {
     "Lütfen şu bilgileri netleştirin",
     "Yeniden göndermeden önce açıklamayı düzenleyin.",
     "Kontrol tamamlanamadı. Lütfen tekrar deneyin.",
+    "Kontrol sırasında lütfen sayfayı yenilemeyin veya sayfadan ayrılmayın.",
   ],
   "ru-RU": [
     "Отправить на генерацию",
@@ -171,5 +189,6 @@ export const promptCheckMessages = {
     "Уточните следующую информацию",
     "Измените описание перед повторной отправкой.",
     "Не удалось завершить проверку. Повторите попытку.",
+    "Не обновляйте и не покидайте страницу во время проверки.",
   ],
 } satisfies Record<Locale, PromptCheckCopy>;
