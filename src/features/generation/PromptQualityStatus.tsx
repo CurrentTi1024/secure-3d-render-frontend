@@ -19,9 +19,10 @@ export function PromptQualityStatus({ status }: { status: PromptQuality }) {
   const checking = status.phase === "checking";
   const accepted = status.phase === "accepted";
   return (
-    <section
+    <div
       className="prompt-quality"
       data-phase={status.phase}
+      role="status"
       aria-live="polite"
       aria-atomic="true"
     >
@@ -69,7 +70,9 @@ export function PromptQualityStatus({ status }: { status: PromptQuality }) {
               />
               <circle cx="37" cy="25" r="1.5" fill="#2b6097" stroke="none" />
               <circle cx="45" cy="25" r="1.5" fill="#2b6097" stroke="none" />
-              <path d="M25 25h-5m36 0h5m-30 12-3 7m21-7 4 7" />
+              <path d="M25 25h-5m36 0h5" />
+              <path className="prompt-check-leg-a" d="M31 37l-3 7" />
+              <path className="prompt-check-leg-b" d="M49 37l4 7" />
               <path d="M12 31h7M9 36h9" stroke="#a9c8e9" strokeWidth="1.5" />
             </g>
           </svg>
@@ -104,6 +107,6 @@ export function PromptQualityStatus({ status }: { status: PromptQuality }) {
           </>
         )}
       </div>
-    </section>
+    </div>
   );
 }

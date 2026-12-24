@@ -9,6 +9,8 @@
   gap: 12px;
   align-items: center;
   min-width: 0;
+  height: auto;
+  min-height: 58px;
 }
 .generation-page .prompt-quality-copy {
   flex: 1;
@@ -61,7 +63,7 @@
   display: flex;
   align-items: center;
 }
-.prompt-quality-motion svg {
+.prompt-quality-motion > svg:first-child {
   width: 100%;
   height: auto;
   overflow: visible;
@@ -76,6 +78,8 @@
   transform: translateX(58px);
 }
 .prompt-check-mark {
+  width: 20px;
+  height: 20px;
   position: absolute;
   inset-inline-end: 0;
   top: 0;
@@ -83,6 +87,24 @@
   background: #fff;
   border-radius: 50%;
   padding: 2px;
+}
+/* Small alternating stride on the same translating decorative robot. */
+.prompt-quality[data-phase="checking"] .prompt-check-leg-a,
+.prompt-quality[data-phase="checking"] .prompt-check-leg-b {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: prompt-stride 380ms ease-in-out infinite alternate;
+}
+.prompt-quality[data-phase="checking"] .prompt-check-leg-b {
+  animation-direction: alternate-reverse;
+}
+@keyframes prompt-stride {
+  from {
+    transform: rotate(-28deg);
+  }
+  to {
+    transform: rotate(28deg);
+  }
 }
 @keyframes prompt-chase {
   0%,
@@ -119,7 +141,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .prompt-quality .prompt-check-bot,
-  .prompt-quality .prompt-check-cube {
+  .prompt-quality .prompt-check-cube,
+  .prompt-quality .prompt-check-leg-a,
+  .prompt-quality .prompt-check-leg-b {
     animation: none !important;
   }
 }

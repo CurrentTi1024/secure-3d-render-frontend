@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
@@ -16,6 +17,8 @@ const views = ["front", "back", "left", "right", "top", "bottom", "iso"];
 const submitCalls = [];
 const previews = [];
 let phase = "queued";
+let releaseQuality;
+const holdQuality = new Promise((resolve) => (releaseQuality = resolve));
 let accepted = false;
 let modelName = "";
 try {
@@ -73,7 +76,7 @@ try {
         });
       assert.equal(body.locale, "zh-TW");
       if (submitCalls.length === 3) {
-        await new Promise((r) => setTimeout(r, 700));
+        await holdQuality;
         return ok({
           passed: false,
           feedback: ["增加夾爪尺寸", "<b>補充安裝方式</b>"],
@@ -149,9 +152,79 @@ try {
     await page.locator(".workshop-api-toast.warning span").innerText(),
     "Text generation is temporarily unavailable.",
   );
+  await page.locator(".workshop-api-toast button").click();
   await submit.click();
   await page.locator("[data-phase=checking]").waitFor();
   assert.equal(await prompt.isEnabled(), false);
+  mkdirSync(".local", { recursive: true });
+  async function checkPendingLayout(
+    maxHeight,
+    screenshot,
+    compactViewport = false,
+  ) {
+    const status = page.locator("[data-phase=checking]");
+    if (compactViewport) await submit.scrollIntoViewIfNeeded();
+    const layout = await status.evaluate((el) => {
+      const bounds = el.getBoundingClientRect();
+      const artwork = el
+        .querySelector(".prompt-quality-motion")
+        .getBoundingClientRect();
+      const copy = el
+        .querySelector(".prompt-quality-copy")
+        .getBoundingClientRect();
+      const button = document
+        .querySelector(".generation-panel button.primary")
+        .getBoundingClientRect();
+      const unobstructed = (box) =>
+        el.contains(
+          document.elementFromPoint(
+            box.left + box.width / 2,
+            box.top + box.height / 2,
+          ),
+        );
+      const inside = (box) =>
+        box.width > 0 &&
+        box.height > 0 &&
+        box.top >= bounds.top &&
+        box.bottom <= bounds.bottom &&
+        box.left >= bounds.left &&
+        box.right <= bounds.right;
+      return {
+        height: bounds.height,
+        top: bounds.top,
+        bottom: bounds.bottom,
+        viewport: innerHeight,
+        buttonTop: button.top,
+        buttonBottom: button.bottom,
+        artwork: inside(artwork) && unobstructed(artwork),
+        copy: inside(copy) && unobstructed(copy),
+        horizontal: document.documentElement.scrollWidth <= innerWidth,
+      };
+    });
+    assert(
+      layout.height >= 50 && layout.height < maxHeight,
+      JSON.stringify(layout),
+    );
+    assert(
+      layout.artwork && layout.copy && layout.horizontal,
+      JSON.stringify(layout),
+    );
+    assert(
+      layout.top >= 0 &&
+        layout.bottom <= layout.viewport &&
+        layout.buttonTop >= 0 &&
+        layout.buttonBottom <= layout.viewport,
+      JSON.stringify(layout),
+    );
+    await page.screenshot({ path: screenshot });
+  }
+  await checkPendingLayout(130, ".local/prompt-checking-desktop.png");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".rail-brand button[aria-expanded=true]").click();
+  await checkPendingLayout(150, ".local/prompt-checking-mobile.png", true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator(".rail-brand button[aria-expanded=false]").click();
+  releaseQuality();
   await page.locator("[data-phase=rejected]").waitFor();
   await page.getByText("<b>補充安裝方式</b>", { exact: true }).waitFor();
   assert.equal(await page.locator("[data-phase=rejected] b").count(), 0);
