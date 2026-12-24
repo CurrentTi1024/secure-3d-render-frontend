@@ -95,8 +95,12 @@ try {
       body = req.postDataJSON();
     assert.equal(req.method(), "POST");
     assert.equal(req.headers().authorization, "Bearer fixture");
-    assert.equal(req.headers()["x-workspace-id"], "team");
-    calls.push({ path, body });
+    const explicit = req.headers()["x-workspace-id"];
+    const pinned = req.headers()["x-expected-workspace-id"];
+    assert(!(explicit && pinned));
+    if (!path.endsWith("access/context"))
+      assert.equal(explicit || pinned, "team");
+    calls.push({ path, body, explicit, pinned });
     const ok = (data) =>
       route.fulfill({ json: { code: 0, message: "OK", data } });
     if (path.endsWith("access/context"))
@@ -564,6 +568,31 @@ try {
   assert.equal(
     await p.getByRole("combobox", { name: "Workshop team" }).inputValue(),
     "team",
+  );
+  admin = false;
+  await p.goto(base + "/editor/models/" + assetId + "?lang=zh-TW");
+  await p.locator('[data-frame-bitmap="composite"]').waitFor();
+  const pinnedStart = calls.length;
+  await enter();
+  await previewButton.click();
+  await p.waitForFunction(
+    () => !document.querySelector(".surface-cut-modal .primary")?.disabled,
+  );
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  await dialog.waitFor({ state: "detached" });
+  for (const call of calls
+    .slice(pinnedStart)
+    .filter((c) => c.path.includes("surface-cut-"))) {
+    assert.equal(call.explicit, undefined);
+    assert.equal(call.pinned, "team");
+  }
+  assert(
+    calls
+      .slice(pinnedStart)
+      .some((c) => c.path.endsWith("surface-cut-preview")),
+  );
+  assert(
+    calls.slice(pinnedStart).some((c) => c.path.endsWith("surface-cut-cancel")),
   );
   assert.equal(count("editor/save"), 0);
   assert(!calls.some((c) => /derive|download|render\//.test(c.path)));
