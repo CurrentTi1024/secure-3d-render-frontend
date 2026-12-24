@@ -133,6 +133,28 @@ try {
     "-c",
     echo,
   );
+  // Container running is not HTTP readiness. CI can start nginx faster than the
+  // Python echo server binds its port, producing a spurious first upstream 502.
+  let upstreamReady = false;
+  for (let i = 0; i < 60; i++) {
+    const check = spawnSync(
+      "docker",
+      [
+        "exec",
+        upstream,
+        "python",
+        "-c",
+        "import urllib.request as u; r=u.Request('http://127.0.0.1:8080/api/v1/job/list',data=b'{}',method='POST'); assert u.urlopen(r,timeout=1).status==200",
+      ],
+      { encoding: "utf8", timeout: 3000 },
+    );
+    if (check.status === 0) {
+      upstreamReady = true;
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  assert(upstreamReady, "Independent echo upstream did not become HTTP-ready");
   await webStart("");
   await request("/api/v1/image/segment", 403);
   await request("/api/v1/job/list", 200);
