@@ -26,6 +26,11 @@ let waitSubmit = new Promise((resolve) => (releaseSubmit = resolve));
 let uploadId = 0;
 let hitRevision = 0;
 let expireNext = false;
+// A deliberately slow provider exposes UI races even on a fast workstation.
+// Every assertion below waits for the relevant response to be committed by React.
+const providerLatencyMs = 250;
+const providerDelay = () =>
+  new Promise((resolve) => setTimeout(resolve, providerLatencyMs));
 const crc32 = (data) => {
   let crc = 0xffffffff;
   for (const value of data) {
@@ -108,6 +113,7 @@ try {
       if (route.endsWith("segment")) {
         segmentCalls++;
         assert.equal(body.expectedRevision, hitRevision);
+        await providerDelay();
         if (expireNext) {
           expireNext = false;
           return err(r, 410, "Video session expired.");
@@ -124,6 +130,7 @@ try {
       if (route.endsWith("propagate")) {
         propagationCalls++;
         assert.equal(body.revision, hitRevision);
+        await providerDelay();
         if (propagationCalls === 2)
           return ok(r, {
             revision: hitRevision,
@@ -149,12 +156,14 @@ try {
           selected: Array.from({ length: 16 }, (_, i) => frame(i)),
         });
       }
-      if (route.endsWith("masks"))
+      if (route.endsWith("masks")) {
+        await providerDelay();
         return ok(r, {
           revision: hitRevision,
           items: [frame(3)],
           nextStart: 0,
         }); // invalid progress
+      }
     }
     if (route.endsWith("job/text-create")) {
       assert.equal(headers["x-workspace-id"], undefined);
@@ -288,25 +297,52 @@ try {
   const segment = page.getByRole("button", { name: "分割預覽", exact: true });
   const track = page.getByRole("button", { name: "追蹤影片", exact: true });
   const confirm = page.locator(".generation-panel button.primary");
+  const waitIdle = () =>
+    page
+      .locator(".generation-page fieldset:enabled")
+      .waitFor({ timeout: 10_000 });
+  const waitConfirm = () =>
+    page
+      .locator(".generation-panel button.primary:enabled")
+      .waitFor({ timeout: 10_000 });
+  const generationAlert = page.locator(".generation-panel [role=alert]");
+  async function waitForRejectedTracking() {
+    // A visible button (or a disabled fieldset during HTTP) is not proof that
+    // React has consumed and rejected a malformed response.
+    await generationAlert.waitFor();
+    await waitIdle();
+    assert.equal(await confirm.isEnabled(), false);
+  }
   await segment.click();
+  await waitIdle();
+  assert.equal(await confirm.isEnabled(), false);
   await track.click();
-  await confirm.waitFor();
+  await waitConfirm(); // only enabled after the valid response is consumed
   assert.equal(await confirm.isEnabled(), true);
   await page.getByRole("button", { name: "查看追蹤影格", exact: true }).click();
-  await page.getByRole("alert").waitFor(); // invalid nonadvancing cursor
+  await generationAlert.waitFor(); // invalid nonadvancing cursor
+  await waitIdle();
+  assert.equal(await page.locator(".generation-controls img").count(), 0);
   await segment.click();
+  assert.equal(await confirm.isEnabled(), false); // immediately invalidate before response
+  await waitIdle(); // previous successful selection must remain invalidated
   assert.equal(await confirm.isEnabled(), false);
   await track.click();
   await page
     .getByText("有效影格不足 16 張。請使用較長且清晰的影片。", { exact: true })
     .waitFor();
+  await waitIdle();
   assert.equal(await confirm.isEnabled(), false);
   await segment.click();
+  await waitIdle();
+  assert.equal(await confirm.isEnabled(), false);
   await track.click(); // malformed descending selected
-  assert.equal(await confirm.isEnabled(), false);
+  await waitForRejectedTracking();
   await segment.click();
+  await waitIdle();
+  assert.equal(await confirm.isEnabled(), false);
   await track.click();
-  await page.locator(".generation-panel button.primary:enabled").waitFor();
+  await waitConfirm();
   assert.equal(await confirm.isEnabled(), true);
   await confirm.click();
   await page.waitForURL(/\/tasks$/);
@@ -332,7 +368,9 @@ try {
   expireNext = true;
   await segment.click();
   await prepare().waitFor();
+  await waitIdle();
   await prepare().click();
+  await waitIdle();
   assert.equal(videos.length, 3);
   const uploadKey = (body) =>
     body.match(/name="requestId"\r\n\r\n([^\r\n]+)/)?.[1];
