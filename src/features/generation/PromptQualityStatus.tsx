@@ -23,7 +23,7 @@ export function PromptQualityStatus({ status }: { status: PromptQuality }) {
       className="prompt-quality"
       data-phase={status.phase}
       aria-live="polite"
-      aria-busy={checking}
+      aria-atomic="true"
     >
       {checking || accepted ? (
         <div className="prompt-quality-motion" aria-hidden="true">
