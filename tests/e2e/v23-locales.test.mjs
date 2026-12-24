@@ -107,6 +107,14 @@ try {
           libraryVisibilityMessages[locale][index],
         ]),
       );
+      const { videoTrackingMessages } =
+        await import("/src/i18n/video-tracking.ts");
+      entries.push(
+        ...videoTrackingMessages["zh-TW"].map((key, index) => [
+          key,
+          videoTrackingMessages[locale][index],
+        ]),
+      );
       return entries;
     });
     assert.equal(await page.locator("html").getAttribute("lang"), code);

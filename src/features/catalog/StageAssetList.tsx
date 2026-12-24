@@ -28,6 +28,7 @@ const issueFor = (cause: unknown) =>
 export function StageAssetList({
   kind,
   teamId,
+  expectedWorkspaceId,
   onKindChange,
   canWrite = false,
   canSubmitRegistration = false,
@@ -38,6 +39,7 @@ export function StageAssetList({
 }: {
   kind: Kind;
   teamId?: string;
+  expectedWorkspaceId?: string;
   onKindChange: (kind: Kind) => void;
   canWrite?: boolean;
   canSubmitRegistration?: boolean;
@@ -68,7 +70,15 @@ export function StageAssetList({
   const writing = useRef<AbortController>();
   const importAttempt = useRef<{ file: File; signature: string; id: string }>();
   const mutation = useRef<{ key: string; id: string }>();
-  const key = JSON.stringify([kind, teamId, query, page, pageSize, refresh]);
+  const key = JSON.stringify([
+    kind,
+    teamId,
+    expectedWorkspaceId,
+    query,
+    page,
+    pageSize,
+    refresh,
+  ]);
   const data = result?.key === key ? result.data : undefined;
   useEffect(() => {
     const c = new AbortController();
@@ -77,7 +87,7 @@ export function StageAssetList({
     void postWorkshop<AssetList>(
       "asset/list",
       { scope: kind, keyword: query || undefined, page, pageSize },
-      { teamId, signal: c.signal },
+      { teamId, expectedWorkspaceId, signal: c.signal },
     )
       .then((value) => {
         if (!c.signal.aborted) {
@@ -93,7 +103,7 @@ export function StageAssetList({
         if (!c.signal.aborted) setLoading(false);
       });
     return () => c.abort();
-  }, [key, kind, query, page, pageSize, teamId]);
+  }, [key, kind, query, page, pageSize, teamId, expectedWorkspaceId]);
   useEffect(() => () => writing.current?.abort(), []);
   async function importFile(file: File, displayName: string, target: Kind) {
     if (!canWrite || writing.current) throw Error("Import is unavailable.");
@@ -122,6 +132,7 @@ export function StageAssetList({
       form.append("file", file);
       await postWorkshop("asset/import", form, {
         teamId,
+        expectedWorkspaceId,
         signal: c.signal,
         timeout: 240000,
       });
@@ -178,7 +189,7 @@ export function StageAssetList({
           requestId: mutation.current.id,
           ...(newName ? { name: newName } : {}),
         },
-        { teamId, signal: c.signal },
+        { teamId, expectedWorkspaceId, signal: c.signal },
       );
       if (
         !receipt ||
@@ -341,6 +352,7 @@ export function StageAssetList({
                     assetId={asset.id}
                     revision={asset.revision}
                     teamId={teamId}
+                    expectedWorkspaceId={expectedWorkspaceId}
                     name={asset.name}
                     availableViews={asset.availableViews}
                   />
@@ -442,6 +454,7 @@ export function StageAssetList({
           key={`${preview.id}:${preview.revision}:${teamId}`}
           asset={preview}
           teamId={teamId}
+          expectedWorkspaceId={expectedWorkspaceId}
           close={() => setPreview(undefined)}
         />
       )}
@@ -468,10 +481,12 @@ export function StageAssetList({
 function AssetPreview({
   asset,
   teamId,
+  expectedWorkspaceId,
   close,
 }: {
   asset: AssetSummary;
   teamId?: string;
+  expectedWorkspaceId?: string;
   close: () => void;
 }) {
   const fetchView = useCallback(
@@ -484,9 +499,9 @@ function AssetPreview({
           expectedRevision: asset.revision,
           view,
         },
-        { teamId, signal, responseType: "blob" },
+        { teamId, expectedWorkspaceId, signal, responseType: "blob" },
       ),
-    [asset.id, asset.revision, teamId],
+    [asset.id, asset.revision, teamId, expectedWorkspaceId],
   );
   return (
     <Modal title={asset.name} close={close} className="asset-six-modal">

@@ -171,6 +171,7 @@ export type RequestOptions = {
   signal?: AbortSignal;
   timeout?: number;
   teamId?: string;
+  expectedWorkspaceId?: string;
   responseType?: "blob";
 };
 /** Only the documented same-origin routes are accepted; upstream execution is never browser-callable. */
@@ -189,6 +190,7 @@ export async function postWorkshop<T>(
     headers: {
       Authorization: undefined,
       "X-Workspace-Id": undefined,
+      "X-Expected-Workspace-Id": undefined,
       "X-Workshop": undefined,
     },
   };
@@ -212,6 +214,17 @@ export async function postWorkshop<T>(
           new QueueRequestError("Invalid workspace ID.", "warning", 422),
         );
       config.headers["X-Workspace-Id"] = options.teamId;
+    } else if (
+      route !== "access/context" &&
+      options.expectedWorkspaceId !== undefined
+    ) {
+      if (
+        !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(options.expectedWorkspaceId)
+      )
+        throw notify(
+          new QueueRequestError("Invalid workspace ID.", "warning", 422),
+        );
+      config.headers["X-Expected-Workspace-Id"] = options.expectedWorkspaceId;
     }
   }
   return (await client.post<T>(route, data, config)).data;

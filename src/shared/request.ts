@@ -64,13 +64,16 @@ export const toAsset = (item: AssetSummary): Asset => ({
   controls: item.controls,
   availableViews: item.availableViews,
 });
-export function requestFor(teamId?: string): RequestFn {
+export function requestFor(
+  teamId?: string,
+  expectedWorkspaceId?: string,
+): RequestFn {
   return async function request<T>(
     path: string,
     body?: unknown,
     options?: { signal?: AbortSignal },
   ): Promise<T> {
-    const config = { teamId, signal: options?.signal };
+    const config = { teamId, expectedWorkspaceId, signal: options?.signal };
     if (path === "access") {
       const access = await postWorkshop<AccessContext>(
         "access/context",

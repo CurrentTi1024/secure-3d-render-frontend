@@ -223,6 +223,7 @@ export function StageAssemblyEditor({
   back,
   onSaved,
   teamId,
+  expectedWorkspaceId,
   workspaceContext,
   assetId,
   mode = "new",
@@ -231,6 +232,7 @@ export function StageAssemblyEditor({
   back: () => void;
   onSaved: () => void;
   teamId?: string;
+  expectedWorkspaceId?: string;
   workspaceContext?: AccessContext;
   assetId?: string;
   mode?: "new" | "model" | "assembly";
@@ -270,7 +272,7 @@ export function StageAssemblyEditor({
       const data = await postWorkshop<AssetList>(
         "asset/list",
         { scope, page: next, pageSize: 9 },
-        { teamId, signal: c.signal },
+        { teamId, expectedWorkspaceId, signal: c.signal },
       );
       if (c.signal.aborted) return;
       setSourcePages((prev) => ({ ...prev, [scope]: next }));
@@ -491,7 +493,7 @@ export function StageAssemblyEditor({
         spanMm: cam?.span,
         centerMm: cam?.center,
       },
-      { teamId, signal, timeout: 45000 },
+      { teamId, expectedWorkspaceId, signal, timeout: 45000 },
     );
     return {
       ...data,
@@ -511,7 +513,7 @@ export function StageAssemblyEditor({
       const data = await postWorkshop<AssetList>(
         "asset/list",
         { scope, page, pageSize: 9 },
-        { teamId, signal },
+        { teamId, expectedWorkspaceId, signal },
       );
       if (!signal.aborted)
         setSourceMore((prev) => ({ ...prev, [scope]: data.total > 9 }));
@@ -562,7 +564,7 @@ export function StageAssemblyEditor({
         };
         sources: AssetSummary[];
         editable: boolean;
-      }>("editor/open", { assetId }, { teamId, signal })
+      }>("editor/open", { assetId }, { teamId, expectedWorkspaceId, signal })
         .then((data) => {
           if (signal.aborted) return;
           if (!data.editable) throw Error("This model cannot be edited.");
@@ -609,7 +611,7 @@ export function StageAssemblyEditor({
         });
     }
     return () => controller.abort();
-  }, [assetId, teamId, mode]);
+  }, [assetId, teamId, expectedWorkspaceId, mode]);
   useEffect(() => {
     onGuard?.(
       (rows.length > 0 || Boolean(initialSignature)) &&
@@ -1042,7 +1044,7 @@ export function StageAssemblyEditor({
         }>(
           "editor/open",
           { assetId: source.assetId },
-          { teamId, signal: ctrl.signal },
+          { teamId, expectedWorkspaceId, signal: ctrl.signal },
         );
         if (ctrl.signal.aborted) return;
         if (
@@ -1105,7 +1107,7 @@ export function StageAssemblyEditor({
       const detail = await postWorkshop<AssetSummary>(
         "asset/detail",
         { assetId: source.assetId, source: source.source },
-        { teamId, signal: ctrl.signal },
+        { teamId, expectedWorkspaceId, signal: ctrl.signal },
       );
       const data = sourceProfile(detail, source.source);
       if (ctrl.signal.aborted) return;
@@ -1181,6 +1183,7 @@ export function StageAssemblyEditor({
         revision: number;
       }>("asset/import", form, {
         teamId,
+        expectedWorkspaceId,
         signal: controller.signal,
         timeout: 240000,
       });
@@ -1314,11 +1317,24 @@ export function StageAssemblyEditor({
         const signature = JSON.stringify(payload);
         if (attempt.current?.signature !== signature)
           attempt.current = { id: crypto.randomUUID(), signature };
-        await postWorkshop(
+        const receipt = await postWorkshop<{ id: string; revision: number }>(
           "editor/save",
           { ...payload, requestId: attempt.current.id },
-          { teamId, signal: ctrl.signal, timeout: 240000 },
+          { teamId, expectedWorkspaceId, signal: ctrl.signal, timeout: 240000 },
         );
+        if (
+          !receipt ||
+          typeof receipt.id !== "string" ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(
+            receipt.id,
+          ) ||
+          !Number.isSafeInteger(receipt.revision) ||
+          (payload.id
+            ? receipt.id !== payload.id ||
+              receipt.revision !== payload.expectedRevision! + 1
+            : receipt.revision !== 0)
+        )
+          throw new QueueRequestError("Invalid save receipt.", "error");
         if (!ctrl.signal.aborted) {
           onGuard?.(false, false);
           onSaved();
@@ -1452,6 +1468,7 @@ export function StageAssemblyEditor({
                     revision={source.revision}
                     source={source.source}
                     teamId={teamId}
+                    expectedWorkspaceId={expectedWorkspaceId}
                     name={source.name}
                     availableViews={source.availableViews}
                   />

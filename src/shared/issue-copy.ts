@@ -1,10 +1,17 @@
-import { t } from "../i18n/locale";
+import { locale, t } from "../i18n/locale";
+import { videoTrackingMessages } from "../i18n/video-tracking";
 import { QueueRequestError } from "./stage-http";
 
 /** Translate only locally manufactured notices; never rewrite backend business or HTTP errors. */
 export function issueCopy(error: QueueRequestError) {
   if (error.origin !== "client") return error.message;
   switch (error.message) {
+    case "INSUFFICIENT_VALID_FRAMES":
+      return videoTrackingMessages[locale][0];
+    case "TRACKING_LOST":
+      return videoTrackingMessages[locale][1];
+    case "INSUFFICIENT_VIEW_COVERAGE":
+      return videoTrackingMessages[locale][2];
     case "Invalid model name.":
       return t("請填寫模型名稱。");
     case "Invalid preview response.":

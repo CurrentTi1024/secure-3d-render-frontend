@@ -7,6 +7,7 @@ export function ProtectedThumbnail({
   revision,
   source = "workspace",
   teamId,
+  expectedWorkspaceId,
   name,
   availableViews,
   includeUnlisted = false,
@@ -15,6 +16,7 @@ export function ProtectedThumbnail({
   revision: number;
   source?: "workspace" | "library";
   teamId?: string;
+  expectedWorkspaceId?: string;
   name: string;
   availableViews?: readonly PreviewView[];
   includeUnlisted?: boolean;
@@ -28,6 +30,7 @@ export function ProtectedThumbnail({
     revision,
     source,
     teamId,
+    expectedWorkspaceId,
     previewView,
     includeUnlisted,
   ]);
@@ -66,7 +69,7 @@ export function ProtectedThumbnail({
           ? { includeUnlisted: true }
           : {}),
       },
-      { teamId, signal: c.signal, responseType: "blob" },
+      { teamId, expectedWorkspaceId, signal: c.signal, responseType: "blob" },
     )
       .then((blob) => {
         if (!c.signal.aborted) {
@@ -86,6 +89,7 @@ export function ProtectedThumbnail({
     revision,
     source,
     teamId,
+    expectedWorkspaceId,
     previewView,
     includeUnlisted,
   ]);

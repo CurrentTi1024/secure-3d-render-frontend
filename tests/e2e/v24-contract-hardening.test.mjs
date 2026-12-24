@@ -1,0 +1,347 @@
+import assert from "node:assert/strict";
+import { deflateSync } from "node:zlib";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+
+const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
+await server.listen();
+const browser = await chromium.launch(
+  process.env.WORKSHOP_CHROMIUM
+    ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
+    : { channel: "chrome", headless: true },
+);
+const A = "00000000-0000-4000-8000-000000000001";
+const B = "00000000-0000-4000-8000-000000000002";
+const frameCount = 18;
+const times = Array.from({ length: frameCount }, (_, i) => i * 100000);
+let defaultWorkspace = A;
+let accessCalls = 0;
+let textCalls = [];
+let videos = [];
+let segmentCalls = 0;
+let propagationCalls = 0;
+let videoCreate;
+let releaseSubmit;
+let waitSubmit = new Promise((resolve) => (releaseSubmit = resolve));
+let uploadId = 0;
+let hitRevision = 0;
+let expireNext = false;
+const crc32 = (data) => {
+  let crc = 0xffffffff;
+  for (const value of data) {
+    crc ^= value;
+    for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+};
+const chunk = (type, data) => {
+  const name = Buffer.from(type);
+  let h = Buffer.alloc(4),
+    c = Buffer.alloc(4);
+  h.writeUInt32BE(data.length);
+  c.writeUInt32BE(crc32(Buffer.concat([name, data])));
+  return Buffer.concat([h, name, data, c]);
+};
+const header = Buffer.alloc(13);
+header.writeUInt32BE(64, 0);
+header.writeUInt32BE(64, 4);
+header[8] = 8;
+header[9] = 0;
+const pixels = Buffer.alloc(65 * 64, 255);
+for (let y = 0; y < 64; y++) pixels[65 * y] = 0;
+const mask = Buffer.concat([
+  Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+  chunk("IHDR", header),
+  chunk("IDAT", deflateSync(pixels)),
+  chunk("IEND", Buffer.alloc(0)),
+]).toString("base64");
+const frame = (i) => ({ frameIndex: i, ptsUs: times[i], maskBase64: mask });
+const ok = (r, data) =>
+  r.fulfill({ json: { code: 0, message: "Success", data } });
+const err = (r, code, message) =>
+  r.fulfill({ json: { code, message, data: null } });
+const origin = server.resolvedUrls.local[0];
+const perms = { canRead: true, canEdit: true, canSubmitRegistration: true };
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+  });
+  await page.addInitScript(
+    () => (window.workshopIdentity = { getToken: () => "fixture-token" }),
+  );
+  await page.route("**/api/**", async (r) => {
+    const q = r.request();
+    const route = new URL(q.url()).pathname;
+    assert.equal(q.method(), "POST");
+    const headers = await q.allHeaders();
+    if (route.endsWith("access/context")) {
+      accessCalls++;
+      assert.equal(headers["x-expected-workspace-id"], undefined);
+      return ok(r, {
+        actorNt: "member",
+        isAdmin: false,
+        workspaces: [{ id: defaultWorkspace, teamName: "Team", role: perms }],
+        activeWorkspaceId: defaultWorkspace,
+        permissions: perms,
+        libraryAdmin: false,
+      });
+    }
+    if (route.includes("/video/")) {
+      assert.equal(headers.authorization, undefined);
+      assert.equal(headers["x-expected-workspace-id"], undefined);
+      if (route.endsWith("upload")) {
+        uploadId++;
+        hitRevision = 0;
+        videos.push(q.postDataBuffer().toString("latin1"));
+        return ok(r, {
+          videoId: "synthetic-session-" + String(uploadId).padStart(8, "0"),
+          width: 64,
+          height: 64,
+          frameCount,
+          framePtsUs: times,
+          durationUs: 1800000,
+          expiresAt: "2027-01-01T00:00:00Z",
+        });
+      }
+      if (route.endsWith("close")) return ok(r, {});
+      const body = q.postDataJSON();
+      if (route.endsWith("segment")) {
+        segmentCalls++;
+        assert.equal(body.expectedRevision, hitRevision);
+        if (expireNext) {
+          expireNext = false;
+          return err(r, 410, "Video session expired.");
+        }
+        hitRevision++;
+        return ok(r, {
+          objectId: "target",
+          width: 64,
+          height: 64,
+          revision: hitRevision,
+          mask: frame(body.frameIndex),
+        });
+      }
+      if (route.endsWith("propagate")) {
+        propagationCalls++;
+        assert.equal(body.revision, hitRevision);
+        if (propagationCalls === 2)
+          return ok(r, {
+            revision: hitRevision,
+            frameCount,
+            validFrameCount: 15,
+            canGenerate: false,
+            selected: [],
+            reasonCode: "INSUFFICIENT_VALID_FRAMES",
+          });
+        if (propagationCalls === 3)
+          return ok(r, {
+            revision: hitRevision,
+            frameCount,
+            validFrameCount: 16,
+            canGenerate: true,
+            selected: Array.from({ length: 16 }, (_, i) => frame(15 - i)),
+          });
+        return ok(r, {
+          revision: hitRevision,
+          frameCount,
+          validFrameCount: 16,
+          canGenerate: true,
+          selected: Array.from({ length: 16 }, (_, i) => frame(i)),
+        });
+      }
+      if (route.endsWith("masks"))
+        return ok(r, {
+          revision: hitRevision,
+          items: [frame(3)],
+          nextStart: 0,
+        }); // invalid progress
+    }
+    if (route.endsWith("job/text-create")) {
+      assert.equal(headers["x-workspace-id"], undefined);
+      textCalls.push({
+        body: q.postDataJSON(),
+        expected: headers["x-expected-workspace-id"],
+      });
+      if (textCalls.length === 1) {
+        await waitSubmit;
+        return ok(r, null); // malformed success must keep UI and request identity
+      }
+      if (headers["x-expected-workspace-id"] !== defaultWorkspace)
+        return err(
+          r,
+          409,
+          "Workspace selection has changed. Refresh the workspace.",
+        );
+      return ok(r, { jobId: "text-1", attemptNo: 1, phase: "queued" });
+    }
+    if (route.endsWith("job/create")) {
+      assert.equal(headers["x-expected-workspace-id"], defaultWorkspace);
+      const form = q.postDataBuffer().toString("latin1");
+      const match = form.match(
+        /name="selection"[^\r\n]*\r\n(?:[^\r\n]+\r\n)*\r\n(\{[^\r\n]+\})/,
+      );
+      assert(match, "selection multipart");
+      videoCreate = JSON.parse(match[1]);
+      return ok(r, { jobId: "video-1", attemptNo: 1, phase: "queued" });
+    }
+    if (route.endsWith("job/list"))
+      return ok(r, {
+        items: [],
+        total: 0,
+        summary: {
+          uploading: 0,
+          upload_failed: 0,
+          queued: 0,
+          running: 0,
+          pending_review: 0,
+          failed: 0,
+          saved: 0,
+          discarded: 0,
+        },
+      });
+    if (route.endsWith("asset/list"))
+      return ok(r, { items: [], total: 0, categories: [], vendors: [] });
+    return r.fulfill({ status: 404 });
+  });
+  await page.goto(origin + "generate/text");
+  const name = page.locator(".model-name-control input");
+  const prompt = page.locator(".generation-panel textarea");
+  const submit = page.locator(".generation-panel button.primary");
+  await name.fill("Fixture");
+  await prompt.fill("A fixture plate");
+  await submit.click();
+  await page.waitForFunction(
+    () => document.querySelector("fieldset")?.disabled === true,
+  );
+  await page.waitForTimeout(150);
+  assert.equal(textCalls.length, 1);
+  assert.equal(textCalls[0].expected, A);
+  // Sidebar click during an active submission cannot abandon the request or its id.
+  await page.locator(".rail-links button").first().click();
+  assert.match(page.url(), /generate\/text$/);
+  releaseSubmit();
+  await page.waitForFunction(
+    () => document.querySelector("fieldset")?.disabled === false,
+  );
+  assert.match(page.url(), /generate\/text$/);
+  // Server default changed while page remained open. No new scope silently substituted.
+  defaultWorkspace = B;
+  await submit.click();
+  await page.waitForFunction(
+    () => document.querySelector(".model-name-control input")?.value === "",
+  );
+  assert.equal(textCalls.length, 2);
+  assert.equal(textCalls[1].expected, A);
+  assert.equal(textCalls[0].body.requestId, textCalls[1].body.requestId);
+  await name.fill("New");
+  await prompt.fill("Another fixture");
+  await submit.click();
+  await page.waitForURL(/\/tasks$/);
+  assert.equal(textCalls[2].expected, B);
+  assert.notEqual(textCalls[2].body.requestId, textCalls[1].body.requestId);
+  assert(accessCalls >= 2);
+
+  await page.goto(origin + "generate/image");
+  // Silent synthetic WebM generated by Chromium. No external files or provider.
+  const encoded = await page.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 64;
+    const g = canvas.getContext("2d");
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, 64, 64);
+    const stream = canvas.captureStream(10);
+    const rec = new MediaRecorder(stream, {
+      mimeType: "video/webm;codecs=vp8",
+    });
+    const parts = [];
+    rec.ondataavailable = (e) => parts.push(e.data);
+    const done = new Promise((resolve) => (rec.onstop = resolve));
+    rec.start();
+    for (let i = 0; i < 19; i++) {
+      g.fillStyle = i % 2 ? "#aaa" : "#fff";
+      g.fillRect(0, 0, 64, 64);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    rec.stop();
+    await done;
+    stream.getTracks().forEach((t) => t.stop());
+    const file = new Blob(parts, { type: "video/webm" });
+    return Array.from(new Uint8Array(await file.arrayBuffer()));
+  });
+  await page.locator(".generation-page input[type=file]").setInputFiles({
+    name: "synthetic.webm",
+    mimeType: "video/webm",
+    buffer: Buffer.from(encoded),
+  });
+  await name.fill("VideoFixture");
+  const prepare = () =>
+    page.getByRole("button", { name: "準備影片", exact: true });
+  await prepare().click();
+  await page.locator("video").evaluate(async (v) => {
+    await v.play();
+    await new Promise((r) => setTimeout(r, 150));
+    v.pause();
+  });
+  await page.getByRole("button", { name: "截取當前幀", exact: true }).click();
+  await page.locator(".generation-photo").click();
+  const segment = page.getByRole("button", { name: "分割預覽", exact: true });
+  const track = page.getByRole("button", { name: "追蹤影片", exact: true });
+  const confirm = page.locator(".generation-panel button.primary");
+  await segment.click();
+  await track.click();
+  await confirm.waitFor();
+  assert.equal(await confirm.isEnabled(), true);
+  await page.getByRole("button", { name: "查看追蹤影格", exact: true }).click();
+  await page.getByRole("alert").waitFor(); // invalid nonadvancing cursor
+  await segment.click();
+  assert.equal(await confirm.isEnabled(), false);
+  await track.click();
+  await page
+    .getByText("有效影格不足 16 張。請使用較長且清晰的影片。", { exact: true })
+    .waitFor();
+  assert.equal(await confirm.isEnabled(), false);
+  await segment.click();
+  await track.click(); // malformed descending selected
+  assert.equal(await confirm.isEnabled(), false);
+  await segment.click();
+  await track.click();
+  await page.locator(".generation-panel button.primary:enabled").waitFor();
+  assert.equal(await confirm.isEnabled(), true);
+  await confirm.click();
+  await page.waitForURL(/\/tasks$/);
+  assert.equal(videoCreate.revision, 4);
+  assert.equal(videoCreate.masks.length, 16);
+  assert.equal(segmentCalls, 4);
+  // An expired provider session must leave the original local video available
+  // for a fresh upload instead of trapping the user in a pending mask state.
+  await page.goto(origin + "generate/image");
+  await page.locator(".generation-page input[type=file]").setInputFiles({
+    name: "synthetic.webm",
+    mimeType: "video/webm",
+    buffer: Buffer.from(encoded),
+  });
+  await prepare().click();
+  await page.locator("video").evaluate(async (v) => {
+    await v.play();
+    await new Promise((r) => setTimeout(r, 150));
+    v.pause();
+  });
+  await page.getByRole("button", { name: "截取當前幀", exact: true }).click();
+  await page.locator(".generation-photo").click();
+  expireNext = true;
+  await segment.click();
+  await prepare().waitFor();
+  await prepare().click();
+  assert.equal(videos.length, 3);
+  const uploadKey = (body) =>
+    body.match(/name="requestId"\r\n\r\n([^\r\n]+)/)?.[1];
+  assert(uploadKey(videos[1]) && uploadKey(videos[2]));
+  assert.notEqual(uploadKey(videos[1]), uploadKey(videos[2]));
+  console.log(
+    "PASS: implicit workspace assertion/refresh, malformed receipt, in-flight navigation, same requestId retry; real Chromium video revision invalidation, reason feedback, ordering, cursor validation, correct saved selection.",
+  );
+} finally {
+  await browser.close();
+  await server.close();
+}

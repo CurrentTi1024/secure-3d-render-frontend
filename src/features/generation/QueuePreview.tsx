@@ -69,13 +69,22 @@ function statusStyle(phase: QueuePhase) {
         ? "failed"
         : phase;
 }
-function QueueTaskThumb({ job, teamId }: { job: QueueJob; teamId?: string }) {
+function QueueTaskThumb({
+  job,
+  teamId,
+  expectedWorkspaceId,
+}: {
+  job: QueueJob;
+  teamId?: string;
+  expectedWorkspaceId?: string;
+}) {
   const host = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
   const [entry, setEntry] = useState<{ key: string; url: string }>();
   const previewView = availablePreviewViews(job.availableViews)[0]?.[0];
   const previewKey = JSON.stringify([
     teamId,
+    expectedWorkspaceId,
     job.jobId,
     job.attemptNo,
     job.phase,
@@ -114,6 +123,7 @@ function QueueTaskThumb({ job, teamId }: { job: QueueJob; teamId?: string }) {
       previewView,
       teamId,
       ctrl.signal,
+      expectedWorkspaceId,
     )
       .then((blob) => {
         if (!ctrl.signal.aborted) {
@@ -132,6 +142,7 @@ function QueueTaskThumb({ job, teamId }: { job: QueueJob; teamId?: string }) {
     job.attemptNo,
     job.phase,
     teamId,
+    expectedWorkspaceId,
     previewView,
     previewKey,
   ]);
@@ -219,8 +230,12 @@ export function useQueueSummary(
   teamId: string | undefined,
   enabled: boolean,
   refresh = 0,
+  expectedWorkspaceId?: string,
 ) {
-  const read = useMemo(() => queueClient(teamId).summary, [teamId, refresh]);
+  const read = useMemo(
+    () => queueClient(teamId, expectedWorkspaceId).summary,
+    [teamId, expectedWorkspaceId, refresh],
+  );
   return useQueueRead(read, enabled, keepSummaryPoll);
 }
 export function QueueIssue({ issue }: { issue?: QueueRequestError }) {
@@ -235,6 +250,7 @@ export function QueueIssue({ issue }: { issue?: QueueRequestError }) {
 }
 export function QueuePreview({
   teamId,
+  expectedWorkspaceId,
   initialJobId,
   canWrite = teamId === undefined,
   onOpenJob,
@@ -242,13 +258,17 @@ export function QueuePreview({
   onCalibrate,
 }: {
   teamId?: string;
+  expectedWorkspaceId?: string;
   initialJobId?: string;
   canWrite?: boolean;
   onOpenJob?: (id: string) => void;
   onCloseJob?: () => void;
   onCalibrate?: (assetId: string) => void;
 }) {
-  const client = useMemo(() => queueClient(teamId), [teamId]);
+  const client = useMemo(
+    () => queueClient(teamId, expectedWorkspaceId),
+    [teamId, expectedWorkspaceId],
+  );
   const [refresh, reload] = useState(0);
   const [keyword, setKeyword] = useState("");
   const [query, setQuery] = useState("");
@@ -392,6 +412,7 @@ export function QueuePreview({
                             }
                             job={job}
                             teamId={teamId}
+                            expectedWorkspaceId={expectedWorkspaceId}
                           />
                           <strong className="task-center-name">
                             {job.name}
@@ -463,6 +484,7 @@ export function QueuePreview({
                   .join(",")}`}
                 job={detail.data}
                 teamId={teamId}
+                expectedWorkspaceId={expectedWorkspaceId}
                 canWrite={canWrite}
                 onDecided={(assetId) => {
                   if (assetId && onCalibrate) {
@@ -484,11 +506,13 @@ export function QueuePreview({
 function QueueReview({
   job,
   teamId,
+  expectedWorkspaceId,
   canWrite,
   onDecided,
 }: {
   job: QueueJob;
   teamId?: string;
+  expectedWorkspaceId?: string;
   canWrite: boolean;
   onDecided: (assetId?: string) => void;
 }) {
@@ -524,7 +548,7 @@ function QueueReview({
       const key = JSON.stringify([job.jobId, job.attemptNo, action, named]);
       if (requestKey.current?.key !== key)
         requestKey.current = { key, id: crypto.randomUUID() };
-      const client = queueClient(teamId);
+      const client = queueClient(teamId, expectedWorkspaceId);
       if (action === "retry")
         await client.retry(
           job.jobId,
@@ -565,6 +589,7 @@ function QueueReview({
           jobId={job.jobId}
           attemptNo={job.attemptNo}
           teamId={teamId}
+          expectedWorkspaceId={expectedWorkspaceId}
           name={job.name}
           onReady={markReady}
           availableViews={job.availableViews}

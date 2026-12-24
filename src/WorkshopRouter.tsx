@@ -52,37 +52,80 @@ export function WorkshopRouter() {
   const query = new URLSearchParams(location.search);
   const queueStage = true;
   const teamId = query.get("teamId") ?? undefined;
-  const scopedRequest = useMemo(() => requestFor(teamId), [teamId]);
   const [access, setAccess] = useState<{
     teamId?: string;
     value?: AccessContext;
     error?: string;
   }>();
   useEffect(() => {
-    const controller = new AbortController();
-    void postWorkshop<AccessContext>(
-      "access/context",
-      {},
-      { teamId, signal: controller.signal },
-    )
-      .then((value) => {
-        if (!controller.signal.aborted) setAccess({ teamId, value });
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted)
-          setAccess({
-            teamId,
-            error:
-              error instanceof QueueRequestError
-                ? issueCopy(error)
-                : error instanceof Error
-                  ? error.message
-                  : t("操作失敗，請重試。"),
-          });
-      });
-    return () => controller.abort();
+    let controller: AbortController | undefined;
+    function refresh() {
+      if (controller && !controller.signal.aborted) return;
+      const request = new AbortController();
+      controller = request;
+      void postWorkshop<AccessContext>(
+        "access/context",
+        {},
+        { teamId, signal: request.signal },
+      )
+        .then((value) => {
+          if (!request.signal.aborted) setAccess({ teamId, value });
+        })
+        .catch((error) => {
+          if (!request.signal.aborted)
+            setAccess({
+              teamId,
+              error:
+                error instanceof QueueRequestError
+                  ? issueCopy(error)
+                  : error instanceof Error
+                    ? error.message
+                    : t("操作失敗，請重試。"),
+            });
+        })
+        .finally(() => {
+          if (controller === request) controller = undefined;
+        });
+    }
+    function onVisibility() {
+      if (!document.hidden) refresh();
+    }
+    function onIssue(event: Event) {
+      const issue = (event as CustomEvent<QueueRequestError>).detail;
+      if (
+        issue &&
+        ([401, 403].includes(issue.code) ||
+          (issue.code === 409 &&
+            issue.message ===
+              "Workspace selection has changed. Refresh the workspace."))
+      )
+        refresh();
+    }
+    refresh();
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("workshop-api-issue", onIssue);
+    return () => {
+      controller?.abort();
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("workshop-api-issue", onIssue);
+    };
   }, [teamId]);
   const context = access?.teamId === teamId ? access?.value : undefined;
+  const expectedWorkspaceId =
+    teamId === undefined
+      ? (context?.activeWorkspaceId ?? undefined)
+      : undefined;
+  const scopeKey = JSON.stringify([
+    context?.actorNt,
+    teamId,
+    context?.activeWorkspaceId,
+  ]);
+  const scopedRequest = useMemo(
+    () => requestFor(teamId, expectedWorkspaceId),
+    [teamId, expectedWorkspaceId],
+  );
   const current = routeFor(location.pathname, query);
   const desiredLegacy = oldRoute(location.pathname, query);
   const guard = useRef({ dirty: false, busy: false });
@@ -206,6 +249,8 @@ export function WorkshopRouter() {
         query={query}
         production
         teamId={teamId}
+        expectedWorkspaceId={expectedWorkspaceId}
+        key={scopeKey}
       />
     );
   }
@@ -220,8 +265,9 @@ export function WorkshopRouter() {
     return (
       <main className="workshop-editor-v23">
         <StageAssemblyEditor
-          key={JSON.stringify([teamId, current.mode, current.id])}
+          key={JSON.stringify([scopeKey, current.mode, current.id])}
           teamId={teamId}
+          expectedWorkspaceId={expectedWorkspaceId}
           workspaceContext={context}
           assetId={current.id}
           mode={current.mode}
@@ -277,7 +323,7 @@ export function WorkshopRouter() {
           />
         ) : stageAssets ? (
           <StageAssetList
-            key={JSON.stringify([teamId, stageAssets])}
+            key={JSON.stringify([scopeKey, stageAssets])}
             canSubmitRegistration={
               context?.permissions?.canSubmitRegistration === true
             }
@@ -302,11 +348,13 @@ export function WorkshopRouter() {
               if (kind !== stageAssets) move({ kind: "page", tab: kind });
             }}
             teamId={teamId}
+            expectedWorkspaceId={expectedWorkspaceId}
           />
         ) : (
           <QueuePreview
-            key={teamId ?? "own"}
+            key={scopeKey}
             teamId={teamId}
+            expectedWorkspaceId={expectedWorkspaceId}
             initialJobId={current.kind === "task" ? current.id : undefined}
             canWrite={context?.permissions?.canEdit === true}
             onOpenJob={(id) => move({ kind: "task", id })}
@@ -332,9 +380,10 @@ export function WorkshopRouter() {
   }
   return (
     <Workshop
-      key={JSON.stringify([teamId, context.activeWorkspaceId])}
+      key={scopeKey}
       queueStage={queueStage}
       teamId={teamId}
+      expectedWorkspaceId={expectedWorkspaceId}
       workspaceAccess={context}
       onWorkspace={switchWorkspace}
       request={scopedRequest}

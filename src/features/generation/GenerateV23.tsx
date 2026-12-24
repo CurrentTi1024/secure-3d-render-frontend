@@ -42,12 +42,14 @@ const accepted =
 export function GenerateV23({
   mode,
   teamId,
+  expectedWorkspaceId,
   onSubmitted,
   intent,
   onBusy,
 }: {
   mode: "image" | "text";
   teamId?: string;
+  expectedWorkspaceId?: string;
   onSubmitted: () => void;
   intent?: "arm" | "tool";
   onBusy?: (busy: boolean) => void;
@@ -71,8 +73,14 @@ export function GenerateV23({
   const [batch, setBatch] = useState<MaskBatch>();
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    onBusy?.(busy);
-  }, [busy, onBusy]);
+    if (!busy) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [busy]);
   useEffect(() => () => onBusy?.(false), [onBusy]);
   const [maskPending, setMaskPending] = useState(false);
   const imageDimensions = useRef<{ width: number; height: number }>();
@@ -136,12 +144,19 @@ export function GenerateV23({
     if (active.current) return;
     const c = new AbortController();
     active.current = c;
+    onBusy?.(true);
     setBusy(true);
     setIssue("");
     try {
       await fn(c.signal);
     } catch (error) {
-      if (!c.signal.aborted && alive.current)
+      if (!c.signal.aborted && alive.current) {
+        if (
+          error instanceof QueueRequestError &&
+          error.code === 410 &&
+          sessionRef.current
+        )
+          restartVideoSession();
         setIssue(
           error instanceof QueueRequestError
             ? issueCopy(error)
@@ -149,10 +164,14 @@ export function GenerateV23({
               ? error.message
               : t("操作失敗，請重試。"),
         );
+      }
     } finally {
       if (active.current === c) {
         active.current = undefined;
-        if (alive.current) setBusy(false);
+        if (alive.current) {
+          onBusy?.(false);
+          setBusy(false);
+        }
       }
     }
   }
@@ -162,6 +181,22 @@ export function GenerateV23({
     setSelection(undefined);
     setBatch(undefined);
     setIssue("");
+  }
+  function restartVideoSession() {
+    if (sessionRef.current) void closeVideo(sessionRef.current.videoId);
+    sessionRef.current = undefined;
+    sourceKey.current = crypto.randomUUID();
+    setSession(undefined);
+    setHit(undefined);
+    setFrame("");
+    setFrameIndex(undefined);
+    setTime(0);
+    setTimelineReady(false);
+    firstPTS.current = undefined;
+    lastPTS.current = undefined;
+    seeking.current = false;
+    setMaskPending(false);
+    resetPoints([]);
   }
   function choose(next: File) {
     const isVideo =
@@ -279,15 +314,30 @@ export function GenerateV23({
         hit?.revision ?? 0,
         points,
       ]);
+      setSelection(undefined);
+      setBatch(undefined);
+      setMask(undefined);
       setMaskPending(true);
-      const next = await videoSegment(
-        session,
-        points,
-        frameIndex,
-        maskKey(key),
-        hit,
-        signal,
-      );
+      let next: VideoHit;
+      try {
+        next = await videoSegment(
+          session,
+          points,
+          frameIndex,
+          maskKey(key),
+          hit,
+          signal,
+        );
+      } catch (error) {
+        if (
+          !signal.aborted &&
+          error instanceof QueueRequestError &&
+          error.code === 409 &&
+          error.message === "Mask revision changed."
+        )
+          restartVideoSession();
+        throw error;
+      }
       if (!signal.aborted) {
         setMaskPending(false);
         setHit(next);
@@ -316,6 +366,8 @@ export function GenerateV23({
   }
   async function propagate(signal: AbortSignal) {
     if (!session || !hit || !mask) return;
+    setSelection(undefined);
+    setBatch(undefined);
     const value = await videoPropagate(
       session,
       hit,
@@ -332,7 +384,7 @@ export function GenerateV23({
     if (mode === "text") {
       const validated = validateTextPrompt(prompt);
       if (validated.issue) throw new Error(t(validated.issue));
-      await queueClient(teamId).submitText(
+      await queueClient(teamId, expectedWorkspaceId).submitText(
         createKey(
           JSON.stringify(["text", normalized, validated.value, format]),
         ),
@@ -343,7 +395,16 @@ export function GenerateV23({
       );
     } else {
       const frozen = video ? selection : mask;
-      if (!file || !frozen)
+      if (
+        !file ||
+        !frozen ||
+        (video &&
+          (!hit ||
+            !selection ||
+            selection.revision !== hit.revision ||
+            selection.objectId !== hit.objectId ||
+            maskPending))
+      )
         throw new Error(t("請先標記要保留的設備，並核對分割預覽。"));
       const key = JSON.stringify([
         sourceKey.current,
@@ -359,6 +420,7 @@ export function GenerateV23({
         createKey(key),
         teamId,
         signal,
+        expectedWorkspaceId,
       );
       if (result.phase === "upload_failed" || result.phase === "uploading")
         throw new Error(t("尚未確認上傳，請重試同一筆送出。"));
@@ -563,7 +625,10 @@ export function GenerateV23({
                     <button
                       type="button"
                       onClick={() => {
-                        if (maskPending) return;
+                        if (maskPending) {
+                          restartVideoSession();
+                          return;
+                        }
                         lastPTS.current = undefined;
                         setFrame("");
                         setFrameIndex(undefined);
@@ -643,6 +708,7 @@ export function GenerateV23({
                   {selection && (
                     <button
                       type="button"
+                      disabled={!!batch && batch.nextStart === undefined}
                       onClick={() =>
                         void run(async (signal) => {
                           if (session && hit) {
@@ -689,7 +755,16 @@ export function GenerateV23({
               <button
                 className="primary"
                 type="button"
-                disabled={!name.trim() || !(video ? selection : mask)}
+                disabled={
+                  !name.trim() ||
+                  !(video
+                    ? selection &&
+                      hit &&
+                      selection.revision === hit.revision &&
+                      selection.objectId === hit.objectId &&
+                      !maskPending
+                    : mask)
+                }
                 onClick={() => void run(submit)}
               >
                 <Send />

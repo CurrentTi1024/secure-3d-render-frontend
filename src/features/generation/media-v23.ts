@@ -1,4 +1,5 @@
 import { postWorkshop, QueueRequestError } from "../../shared/stage-http";
+import { requireJobReceipt } from "./queue-client";
 
 export type Point = { x: number; y: number; positive: boolean };
 export type ImageSelection = {
@@ -41,6 +42,10 @@ export type Propagation = {
   validFrameCount: number;
   canGenerate: boolean;
   selected: FrameMask[];
+  reasonCode?:
+    | "INSUFFICIENT_VALID_FRAMES"
+    | "TRACKING_LOST"
+    | "INSUFFICIENT_VIEW_COVERAGE";
 };
 export type MaskBatch = {
   revision: number;
@@ -252,17 +257,42 @@ export async function videoPropagate(
     { signal, timeout: mediaTimeout },
   );
   if (
+    !response ||
     response.revision !== hit.revision ||
     response.frameCount !== session.frameCount ||
-    !response.canGenerate ||
+    typeof response.canGenerate !== "boolean" ||
+    !Number.isSafeInteger(response.validFrameCount) ||
+    response.validFrameCount < 0 ||
+    response.validFrameCount > session.frameCount ||
+    !Array.isArray(response.selected)
+  )
+    return fail("Invalid tracked frames.");
+  if (!response.canGenerate) {
+    const reason = response.reasonCode;
+    if (
+      response.selected.length !== 0 ||
+      !reason ||
+      ![
+        "INSUFFICIENT_VALID_FRAMES",
+        "TRACKING_LOST",
+        "INSUFFICIENT_VIEW_COVERAGE",
+      ].includes(reason) ||
+      (reason === "INSUFFICIENT_VALID_FRAMES" && response.validFrameCount >= 16)
+    )
+      return fail("Invalid tracked frames.");
+    throw new QueueRequestError(reason, "warning");
+  }
+  if (
+    response.reasonCode !== undefined ||
     response.validFrameCount < 16 ||
     response.selected.length !== 16 ||
-    new Set(response.selected.map((m) => m.frameIndex)).size !== 16 ||
-    !response.selected.every((mask) => frameMaskValid(mask, session))
+    !response.selected.every(
+      (mask, i, masks) =>
+        frameMaskValid(mask, session) &&
+        (i === 0 || masks[i - 1].frameIndex < mask.frameIndex),
+    )
   )
-    return fail(
-      "Video tracking is incomplete. Adjust the target and try again.",
-    );
+    return fail("Invalid tracked frames.");
   return {
     objectId: hit.objectId,
     revision: hit.revision,
@@ -291,10 +321,18 @@ export async function videoMasks(
     { signal, timeout: mediaTimeout },
   );
   if (
+    !response ||
     response.revision !== hit.revision ||
     !Array.isArray(response.items) ||
     response.items.length > count ||
-    !response.items.every((mask) => frameMaskValid(mask, session))
+    !response.items.every(
+      (mask, i) =>
+        frameMaskValid(mask, session) && mask.frameIndex === start + i,
+    ) ||
+    (start < session.frameCount && response.items.length === 0) ||
+    (start + response.items.length < session.frameCount
+      ? response.nextStart !== start + response.items.length
+      : response.nextStart !== undefined)
   )
     return fail("Invalid tracked frames.");
   return response;
@@ -314,6 +352,7 @@ export async function createMediaJob(
   requestId: string,
   teamId?: string,
   signal?: AbortSignal,
+  expectedWorkspaceId?: string,
 ) {
   const digest = await sha256(file);
   if (signal?.aborted) throw signal.reason;
@@ -324,9 +363,14 @@ export async function createMediaJob(
   form.append("mediaSha256", digest);
   form.append("selection", jsonPart(selection));
   form.append("file", file);
-  return postWorkshop<{ jobId: string; attemptNo: number; phase: string }>(
-    "job/create",
-    form,
-    { teamId, signal, timeout: 240000 },
+  return requireJobReceipt(
+    await postWorkshop<unknown>("job/create", form, {
+      teamId,
+      expectedWorkspaceId,
+      signal,
+      timeout: 240000,
+    }),
+    undefined,
+    true,
   );
 }

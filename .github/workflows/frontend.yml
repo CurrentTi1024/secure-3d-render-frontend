@@ -34,6 +34,7 @@ jobs:
       # scripts still assert removed routes; keep them as history, not main CI.
       - run: node tests/e2e/v23-contract.test.mjs
       - run: node tests/e2e/v24-text-contract.test.mjs
+      - run: node tests/e2e/v24-contract-hardening.test.mjs
       - run: node tests/e2e/v24-preview-views.test.mjs
       - run: npm run test:stage4:browser
       - run: node tests/e2e/v23-editor.test.mjs

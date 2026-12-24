@@ -1,4 +1,4 @@
-import { postWorkshop } from "../../shared/stage-http";
+import { postWorkshop, QueueRequestError } from "../../shared/stage-http";
 import type { PreviewView } from "../../shared/SixViewGallery";
 import type { PageSize } from "../../shared/types";
 import type { TextFormat } from "./text-prompt";
@@ -45,12 +45,60 @@ export type QueueFilter = {
   phase?: QueuePhase;
 };
 export type JobResult = { jobId: string; attemptNo: number; phase: QueuePhase };
+const opaqueId = (value: unknown): value is string =>
+  typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value);
+export function requireJobReceipt(
+  data: unknown,
+  expected?: { id: string; attemptNo: number },
+  allowUploading = false,
+): JobResult {
+  const r = data as Partial<JobResult> | null;
+  const uploading = r?.phase === "uploading" || r?.phase === "upload_failed";
+  if (
+    !r ||
+    !opaqueId(r.jobId) ||
+    !r.phase ||
+    !queuePhases.includes(r.phase) ||
+    !Number.isSafeInteger(r.attemptNo) ||
+    r.attemptNo! < 0 ||
+    r.attemptNo! > 2147483647 ||
+    (uploading ? !allowUploading || r.attemptNo !== 0 : r.attemptNo! < 1) ||
+    (expected &&
+      (r.jobId !== expected.id || r.attemptNo !== expected.attemptNo))
+  )
+    throw new QueueRequestError("Invalid generation receipt.", "error");
+  return r as JobResult;
+}
+export function requireDecisionReceipt(
+  data: unknown,
+  action: "save" | "discard",
+) {
+  const r = data as {
+    assetId?: unknown;
+    state?: unknown;
+    name?: unknown;
+  } | null;
+  if (
+    !r ||
+    !opaqueId(r.assetId) ||
+    r.state !== (action === "save" ? "saved" : "discarded") ||
+    typeof r.name !== "string" ||
+    !r.name.startsWith("SINGLE-") ||
+    r.name.length <= 7
+  )
+    throw new QueueRequestError("Invalid generation receipt.", "error");
+  return { assetId: r.assetId, state: r.state, name: r.name };
+}
 export function activeCount(summary: QueuePage["summary"]) {
   return summary.uploading + summary.queued + summary.running;
 }
-export function queueClient(teamId?: string) {
+export function queueClient(teamId?: string, expectedWorkspaceId?: string) {
   const post = <T>(route: string, data: unknown, signal?: AbortSignal) =>
-    postWorkshop<T>(`job/${route}`, data, { teamId, signal });
+    postWorkshop<T>(`job/${route}`, data, {
+      teamId,
+      expectedWorkspaceId,
+      signal,
+    });
   return {
     list: (filter: QueueFilter, signal?: AbortSignal) =>
       post<QueuePage>("list", filter, signal),
@@ -67,26 +115,35 @@ export function queueClient(teamId?: string) {
         active: activeCount(summary),
       };
     },
-    submitText: (
+    submitText: async (
       requestId: string,
       name: string,
       prompt: string,
       format: TextFormat = "glb",
       signal?: AbortSignal,
     ) =>
-      post<JobResult>(
-        "text-create",
-        { requestId, name, prompt, options: { format } },
-        signal,
+      requireJobReceipt(
+        await post<unknown>(
+          "text-create",
+          { requestId, name, prompt, options: { format } },
+          signal,
+        ),
       ),
-    retry: (
+    retry: async (
       jobId: string,
       expectedAttemptNo: number,
       requestId: string,
       signal?: AbortSignal,
     ) =>
-      post<JobResult>("retry", { jobId, expectedAttemptNo, requestId }, signal),
-    decide: (
+      requireJobReceipt(
+        await post<unknown>(
+          "retry",
+          { jobId, expectedAttemptNo, requestId },
+          signal,
+        ),
+        { id: jobId, attemptNo: expectedAttemptNo + 1 },
+      ),
+    decide: async (
       jobId: string,
       attemptNo: number,
       action: "save" | "discard",
@@ -94,16 +151,19 @@ export function queueClient(teamId?: string) {
       signal?: AbortSignal,
       name?: string,
     ) =>
-      post<{ assetId: string; state: "saved" | "discarded"; name: string }>(
-        "decide",
-        {
-          jobId,
-          attemptNo,
-          action,
-          requestId,
-          ...(action === "save" && name ? { name } : {}),
-        },
-        signal,
+      requireDecisionReceipt(
+        await post<unknown>(
+          "decide",
+          {
+            jobId,
+            attemptNo,
+            action,
+            requestId,
+            ...(action === "save" && name ? { name } : {}),
+          },
+          signal,
+        ),
+        action,
       ),
   };
 }
@@ -113,9 +173,10 @@ export const queuePreviewImage = (
   view: PreviewView,
   teamId: string | undefined,
   signal: AbortSignal,
+  expectedWorkspaceId?: string,
 ) =>
   postWorkshop<Blob>(
     "job/preview",
     { jobId, attemptNo, view },
-    { teamId, signal, responseType: "blob" },
+    { teamId, expectedWorkspaceId, signal, responseType: "blob" },
   );

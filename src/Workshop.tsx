@@ -151,6 +151,7 @@ export function Workshop({
   routing,
   queueStage = false,
   teamId,
+  expectedWorkspaceId,
   workspaceAccess,
   onWorkspace,
 }: {
@@ -163,6 +164,7 @@ export function Workshop({
   routing?: RouteBridge;
   queueStage?: boolean;
   teamId?: string;
+  expectedWorkspaceId?: string;
   workspaceAccess?: AccessContext;
   onWorkspace?: (id: string) => void;
 }) {
@@ -246,6 +248,15 @@ export function Workshop({
     [tick, reload] = useState(0);
   const [busy, setBusy] = useState(false);
   const [generationBusy, setGenerationBusy] = useState(false);
+  const generationBusyRef = useRef(false);
+  const generationGuard = useCallback(
+    (value: boolean) => {
+      generationBusyRef.current = value;
+      setGenerationBusy(value);
+      routing?.editorGuard(false, value);
+    },
+    [routing?.editorGuard],
+  );
   const [compact, setCompact] = useState(
     () => window.matchMedia("(max-width: 780px)").matches,
   );
@@ -279,6 +290,7 @@ export function Workshop({
     setNotice("");
   };
   const go = (next: Tab, use?: ToolIntent, replace = false) => {
+    if (generationBusyRef.current) return;
     if (!routing || !draft) {
       resetTab(next, use);
       if (routing)
@@ -355,7 +367,12 @@ export function Workshop({
       active = false;
     };
   }, [request, workspaceAccess]);
-  const queueSummary = useQueueSummary(teamId, queueStage && tab === "home");
+  const queueSummary = useQueueSummary(
+    teamId,
+    queueStage && tab === "home",
+    0,
+    expectedWorkspaceId,
+  );
   const {
     assets,
     tasks,
@@ -432,7 +449,11 @@ export function Workshop({
       data.append("name", suffix);
       data.append("mediaSha256", await sha256(file));
       data.append("file", file);
-      await postWorkshop("asset/import", data, { teamId, timeout: 240000 });
+      await postWorkshop("asset/import", data, {
+        teamId,
+        expectedWorkspaceId,
+        timeout: 240000,
+      });
       homeImport.current = undefined;
       go(kind);
       await refresh();
@@ -1015,9 +1036,11 @@ export function Workshop({
                 key={tab + (intent || "") + teamId}
                 mode={tab}
                 teamId={teamId}
+                expectedWorkspaceId={expectedWorkspaceId}
                 intent={intent}
-                onBusy={setGenerationBusy}
+                onBusy={generationGuard}
                 onSubmitted={() => {
+                  generationGuard(false);
                   go("tasks");
                   void refresh();
                 }}

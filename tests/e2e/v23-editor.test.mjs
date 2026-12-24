@@ -33,7 +33,8 @@ let refuseExact = true,
   busyExact = true,
   holdMeasurement = false,
   releaseMeasurement,
-  failSave = true;
+  failSave = true,
+  malformedSave = true;
 const calls = [],
   errors = [];
 try {
@@ -148,19 +149,23 @@ try {
           json: { code: 503, message: "Busy", data: null },
         });
       }
+      if (malformedSave) {
+        malformedSave = false;
+        return ok({ id: "not-a-uuid", revision: 9 });
+      }
       assert.equal(body.kind, "assembly");
       assert.equal(body.scene.instances[0].assetRevision, 1);
       assert(body.scene.instances[0].joints.hinge > 1);
       assembly = {
         ...rig,
-        id: "saved",
+        id: "00000000-0000-4000-8000-000000000099",
         kind: "assembly",
         source: "assembly",
         name: "ASSEMBLY-NativeScene",
-        revision: 1,
+        revision: 0,
       };
       scene = body.scene;
-      return ok({ id: "saved", revision: 1 });
+      return ok({ id: "00000000-0000-4000-8000-000000000099", revision: 0 });
     }
     if (path.endsWith("editor/open"))
       return ok({ asset: assembly, scene, sources: [rig], editable: true });
@@ -318,10 +323,18 @@ try {
         .disabled,
   );
   await saveButton.click();
+  await page.waitForFunction(
+    () =>
+      !document.querySelector(".stage-assembly-editor footer button:last-child")
+        .disabled,
+  );
+  assert.match(page.url(), /\/editor\/new/);
+  await saveButton.click();
   await page.waitForURL(/\/models\/assemblies$/);
   const saves = calls.filter((c) => c.path.endsWith("editor/save"));
-  assert.equal(saves.length, 2);
+  assert.equal(saves.length, 3);
   assert.equal(saves[0].body.requestId, saves[1].body.requestId);
+  assert.equal(saves[0].body.requestId, saves[2].body.requestId);
   await page
     .locator(".library-result-list li")
     .filter({ hasText: "ASSEMBLY-NativeScene" })

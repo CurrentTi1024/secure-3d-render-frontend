@@ -7,6 +7,7 @@ export function QueueSixViews({
   attemptNo,
   name,
   teamId,
+  expectedWorkspaceId,
   onReady,
   availableViews,
 }: {
@@ -14,13 +15,21 @@ export function QueueSixViews({
   attemptNo: number;
   name: string;
   teamId?: string;
+  expectedWorkspaceId?: string;
   onReady: () => void;
   availableViews?: PreviewView[];
 }) {
   const fetchView = useCallback(
     (view: PreviewView, signal: AbortSignal) =>
-      queuePreviewImage(jobId, attemptNo, view, teamId, signal),
-    [jobId, attemptNo, teamId],
+      queuePreviewImage(
+        jobId,
+        attemptNo,
+        view,
+        teamId,
+        signal,
+        expectedWorkspaceId,
+      ),
+    [jobId, attemptNo, teamId, expectedWorkspaceId],
   );
   return (
     <BinarySixViews
