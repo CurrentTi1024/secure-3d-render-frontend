@@ -263,7 +263,7 @@ export function WorkshopRouter() {
       );
     if (!context.permissions?.canEdit) return <RouteError />;
     return (
-      <main className="workshop-editor-v23">
+      <main className="workshop-editor">
         <StageAssemblyEditor
           key={JSON.stringify([scopeKey, current.mode, current.id])}
           teamId={teamId}

@@ -155,7 +155,7 @@ export function requestFor(
     // Legacy local-preview calls have no implicit fallback. Never call old GET or write endpoints in production.
     if (/^[a-z-]+\/[a-z-]+$/u.test(path))
       return postWorkshop<T>(path, body ?? {}, config);
-    throw Error("This action is not supported by the V2.3 API.");
+    throw Error("This action is not supported by the current Workshop API.");
   };
 }
 export const request = requestFor();

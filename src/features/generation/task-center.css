@@ -263,7 +263,7 @@
     min-block-size: 44px;
   }
 }
-/* V2.3 decision modal uses a vertical flow; legacy section flex must not
+/* Workshop decision modal uses a vertical flow; legacy section flex must not
    collapse the six-view grid beside the name or the decision buttons. */
 .workshop .stage-task-page .task-center {
   display: block;

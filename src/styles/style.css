@@ -465,25 +465,25 @@ footer {
   height: 100%;
   object-fit: contain;
 }
-.workshop-editor-v23 {
+.workshop-editor {
   padding: 18px;
   min-height: 100dvh;
   background: #f5f7fa;
 }
-.workshop-editor-v23 .stage-assembly-editor {
+.workshop-editor .stage-assembly-editor {
   background: white;
   padding: 18px;
   border-radius: 14px;
   border: 1px solid #dce5ef;
 }
-.workshop-editor-v23 .stage-assembly-editor header,
-.workshop-editor-v23 .stage-assembly-editor footer {
+.workshop-editor .stage-assembly-editor header,
+.workshop-editor .stage-assembly-editor footer {
   display: flex;
   gap: 12px;
   align-items: center;
   justify-content: space-between;
 }
-.workshop-editor-v23 .stage-assembly-layout aside {
+.workshop-editor .stage-assembly-layout aside {
   background: #f8fafc;
   border: 1px solid #e4eaf2;
   border-radius: 10px;

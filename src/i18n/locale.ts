@@ -1,6 +1,6 @@
-import { textFormatMessages } from "./text-format";
+import { textPromptMessages } from "./text-prompt";
 import { previewMessages } from "./preview-views";
-import { v23Messages } from "./workshop-v23";
+import { workshopMessages } from "./workshop";
 import { workspaceScopeMessages } from "./workspace-scope";
 import { generationQueueMessages } from "./generation-queue";
 import { editorToolMessages } from "./editor-tools";
@@ -129,13 +129,13 @@ export function t(key: string, values: readonly unknown[] = []): string {
           ...archiveImportMessages[locale],
           ...workspaceScopeMessages[locale],
           ...(previewMessages[locale] as Dictionary),
-          ...(textFormatMessages[locale] as Dictionary),
+          ...(textPromptMessages[locale] as Dictionary),
         };
   const translated =
     locale === defaultLocale
       ? key
-      : Object.hasOwn(v23Messages[locale], key)
-        ? v23Messages[locale][key]
+      : Object.hasOwn(workshopMessages[locale], key)
+        ? workshopMessages[locale][key]
         : extra && Object.hasOwn(extra, key)
           ? extra[key]
           : local && Object.hasOwn(local, key)

@@ -89,8 +89,8 @@ import {
   type GenerateArtwork,
 } from "./features/generation/GeneratePage";
 import { Studio } from "./features/editor/Studio";
-import { GenerateV23 } from "./features/generation/GenerateV23";
-import { sha256, nameSuffix } from "./features/generation/media-v23";
+import { GenerateWorkshop } from "./features/generation/GenerateWorkshop";
+import { sha256, nameSuffix } from "./features/generation/media";
 import { postWorkshop } from "./shared/stage-http";
 import { Workbench, type ToolIntent } from "./features/workbench/Workbench";
 import { assetPath, draftFromModels, uid } from "./shared/workshop-flow";
@@ -1032,7 +1032,7 @@ export function Workshop({
           )}
           {(tab === "image" || tab === "text") &&
             (queueStage ? (
-              <GenerateV23
+              <GenerateWorkshop
                 key={tab + (intent || "") + teamId}
                 mode={tab}
                 teamId={teamId}

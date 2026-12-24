@@ -87,15 +87,15 @@ try {
     const copy = await page.evaluate(async () => {
       const { t, prepareLanguage } = await import("/src/i18n/locale.ts");
       await prepareLanguage();
-      const { v23Keys } = await import("/src/i18n/workshop-v23.ts");
+      const { workshopKeys } = await import("/src/i18n/workshop.ts");
       const { previewMessages } = await import("/src/i18n/preview-views.ts");
-      const { textFormatMessages } = await import("/src/i18n/text-format.ts");
+      const { textPromptMessages } = await import("/src/i18n/text-prompt.ts");
       const { surfaceCutKeys } = await import("/src/i18n/surface-cut.ts");
       const keys = [
-        ...v23Keys,
+        ...workshopKeys,
         ...surfaceCutKeys,
         ...Object.keys(previewMessages["zh-TW"]),
-        ...Object.keys(textFormatMessages["zh-TW"]),
+        ...Object.keys(textPromptMessages["zh-TW"]),
         "已切換至精確顯示，請重新點選。",
         "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。",
       ];
@@ -138,7 +138,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: V2.3/V2.4 and GLB surface-cut localized keys resolve in all 18 actual browser locales; default zh-TW and RTL correct; no page errors.",
+    "PASS: Workshop and GLB surface-cut localized keys resolve in all 18 actual browser locales; default zh-TW and RTL correct; no page errors.",
   );
 } finally {
   await browser.close();

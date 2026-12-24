@@ -1,6 +1,6 @@
 import type { Locale } from "./locale";
 
-export const v23Keys = [
+export const workshopKeys = [
   "準備影片",
   "追蹤影片",
   "{0} 個影格",
@@ -26,7 +26,7 @@ export const v23Keys = [
 type SameLength<T extends readonly unknown[]> = {
   readonly [I in keyof T]: string;
 };
-type Row = SameLength<typeof v23Keys>;
+type Row = SameLength<typeof workshopKeys>;
 const packs = {
   "zh-TW": [
     "準備影片",
@@ -443,9 +443,9 @@ const packs = {
     "Удалить из сцены",
   ],
 } satisfies Record<Locale, Row>;
-export const v23Messages = Object.fromEntries(
+export const workshopMessages = Object.fromEntries(
   Object.entries(packs).map(([locale, row]) => [
     locale,
-    Object.fromEntries(v23Keys.map((key, index) => [key, row[index]])),
+    Object.fromEntries(workshopKeys.map((key, index) => [key, row[index]])),
   ]),
 ) as Record<Locale, Record<string, string>>;

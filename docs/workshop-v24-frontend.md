@@ -1,0 +1,103 @@
+# Workshop V2.4 前端整合、功能與驗收
+
+本文件是目前唯一有效的前端設計說明；API schema、狀態機、PG 資料與業務規則以 [API V2.4 契約](https://github.com/CurrentTi1024/secure-3d-render-api/tree/main/docs/v2.4) 為準。歷史設計版本由 Git 紀錄保存，不再作為正式操作指引。
+
+## 路由與通訊
+
+- React 18 + TypeScript + Vite，React Router 維護可深連結的正式路由（見 README）。切換頁面或隊伍時取消舊查詢，未儲存／處理中的編輯和生成有離開保護。舊網址導向對應現行路由，已停用的 legacy 路徑回 404。
+- `src/shared/stage-http.ts` 是單一 Axios instance 與精確路由白名單。業務 API 使用同源 `POST /api/v1/…`；HTTP 非 200 顯示 error，HTTP 200 但 code 非 0 顯示後端英文 message 的 warning；缺欄位／多欄位、錯誤二進位回應不得視為成功。原始 PNG 必須符合 MIME、大小、簽名與解碼檢查；關閉、切換作用域時釋放短期 object URL。
+- 官網在掛載前提供記憶體內 token callback `window.workshopIdentity = { getToken: () => … }`，或直接呼叫 `configureWorkshopIdentity`；不可將 token 放 URL、localStorage 或 demo 預設。缺少 token 時授權路由不送出請求。互動式 `image/segment`、`video/*` 不傳 Workshop bearer 或 scope；同源閘道負責存取控制，轉發上游時清除 cookie/token。Worker-only 私有路由不可由瀏覽器請求。
+- 團隊隔離使用服務端已驗證的 `access/context`，明確切隊時 URL teamId／`X-Workspace-Id` 是範圍選擇，不是身分聲明；使用隱含隊伍時以 `X-Expected-Workspace-Id` 防止作用域漂移。角色、寫入能力及全域 Library Admin 由伺服器驗證。Admin 可明確選擇其他有效隊伍，仍用自己 bearer 與 NT、不可代報；本人為該隊有效成員才依普通成員申請報名。切換隊伍重置任務、模型選擇與草稿。裁切、管理功能同時需正式服務能力與授權，不從網址或本機角色推斷。
+
+## 建模及任務
+
+- 影像上傳 PNG/JPEG 或 MP4/WebM；保留原始位元組及 SHA-256，凍結分割遮罩與選擇 revision。影片使用 `requestVideoFrameCallback` 的實際 mediaTime 相對首個呈現樣本，對映服務端 PTS（不猜 FPS 或以 seek 時間自認成功）；確認追蹤後須取得 16 個不同的匹配遮罩。切換來源後丟棄前次 session/revision，釋放 session，穩定的 requestId 保護不確定送出時的重試。
+- Text2CAD 固定產出 URDF ZIP、不提供 GLB/URDF 格式選擇。使用者一個按鈕送出，前端發 `job/text-create`：`{requestId,name,prompt,locale}`（不含 options）；API 先驗證 Prompt Check，通過才新增任務並回 JobResult；品質不合格的成功 envelope 回 `{passed:false,feedback:[…]}`，不建任務。修改 Prompt 後才能再檢查。等待時用緊湊的追逐方塊機器人動畫、真實文字狀態，支援 prefers-reduced-motion，沒有假進度。瀏覽器 timeout 100 s、API 75 s、閘道至少 90 s；檢查不使用生成並發 slot。
+- Prompt 去除首尾空白一次，不作 Unicode normalization；1–32,000 Unicode code points（非 UTF-16 長度）。保留 Tab、CR、LF，拒絕不支援控制字元與孤立 surrogate。名稱使用固定 SINGLE- 前綴和使用者輸入後綴；同一 payload 的重送沿用 requestId，驗證 receipt，確定 queued/running/pending_review 等合法狀態後才導入任務頁。
+- 任務 8 階段：uploading / upload_failed / queued / running / pending_review / failed / saved / discarded。任務中心支持搜尋、來源與狀態篩選、9/18/36 分頁；工作臺讀取未篩選待檢視總數。可見時每 60 秒依活動狀態更新、返回前景重新更新、背景暫停；不由瀏覽器觸發 Worker。失敗重試保留同一任務並檢查 attempt；接受結果需在 pending_review 且預覽全部解碼後，選「儲存並校正尺寸」或「廢棄結果」。成功儲存才進正式模型編輯，不新增無依據的任務或資產。
+
+## 受保護多視角共用元件
+
+- 新生成結果、受支援的新匯入和新組裝：front, back, left, right, top, bottom, iso（+X,+Y,+Z）七向 PNG。舊已存資產若缺 metadata，保留六向相容；明確空陣列意為無圖。忽略未知或重複值，不用其他圖片偽造 iso。讀取 job/list、job/detail、asset/list 與庫內資產的 availableViews；縮圖只取第一個有效視角。沒有視角就不發請求。
+- 共用視窗桌面約 80% 寬，先看所有有效圖片，點選左側大圖、右側縮圖以滾輪循環切換。最多兩個預覽請求同時執行；關閉、切隊取消未完成讀取，全部已解碼才開啟結果決策。組裝預覽從渲染服務取七個獨立畫面，失敗不替換假圖。所有前端只接收 PNG/no-model-download metadata，不外露原始 GLB、URDF、MinIO URL 或私有 Render 路由。
+
+## 我的模型與 Robot Library
+
+- 固定名稱為 SINGLE- 或 ASSEMBLY-，副檔名不作模型名稱。匯入最大 32 MiB；自包含 GLB／URDF 或保留 mesh 依賴的單一 URDF + ZIP/7z，且未加密。使用者選單體／組裝分類；匯入組裝檔視為一個來源物件、不臆測原始獨立裝配。保留原版本與關節。名稱、revision、預覽、編輯/刪除由正式 POST API 處理；軟刪除不刪 DB/MinIO 原件。
+- Library 分類與廠商聯動篩選、可複選廠商，切分類清除廠商選項、回第一頁並保留搜尋；換頁大小重設第一頁，不清分類/搜尋。未指定廠商不猜品牌。分類包括手臂、夾爪、末端、靈巧手、四足與零件，管理員可新增類別。分類與廠商的穩定 ASCII ID 取自 common config，管理表單單選、遠端搜尋、新增後選取。僅實際有效分類可供上傳；未知分類可檢視。
+- 上傳只對 `libraryAdmin` 已授權管理員顯示，寫入前再確認。使用 `config/query`、`config/upsert`、`library/upload`、`library/visibility`、`library/reference` 等正式路由；先上傳未公開檔，確認後獨立上架，管理員可查看未公開及撤下，使用 revision CAS 與 requestId，重試不重複入庫。URL 只允許 http/https 且點擊前不載入；各廠商官網產品參考可見但不代表資產庫存。本機 demo 不授予正式管理權。
+- 「挑選參賽」使用行內確認列，不開預覽彈窗；只有實際團隊成員可將組裝的 assemblyId 與 assemblyVersion 導至同源報名頁。工作臺不提交報名，不寫正式報名紀錄；官網仍須重新驗證角色、所屬與版本。既有模型修改會影響版本驗證，舊版本不可當作最新作品。
+
+## 3D 編輯器
+
+- 服務端提供 PNG、位置、選取、相機與完整原生關節資料，前端 Canvas/DOM 只做視覺過渡；無模型原始檔。左鍵旋轉，右鍵或 Shift+左鍵平移，滾輪縮放，可折疊雙側欄；預覽收合側欄，空場景由「選擇模型」聚焦繼續。模型庫可依類別／廠商逐頁載入，不全量拉；非模態來源預覽後才明確加入。標準庫尺寸鎖定，自有模型可等比例或按規則調整尺寸，單位換算成 mm；URDF 原生 joint 角度、attachment parent/link、選取與兩點測量不猜物理坐標。
+- 開啟組裝由 API 提供授權不可變原始 pins；加入既有組裝，原位只 remap instance/parent ID，保留來源資產 ID/revision、原 pin ID、姿態與關節。不將 pin 注入可選資產庫。Save 完整 scene、frameSeq、關節、尺寸與 revision CAS；初始 revision 0 有效。只有場景 leaf 可移除，存在子物件的 parent 拒絕刪除，不刪來源資產。
+- 一個 active frame + 一個可替換 pending frame 避免每次輸入都造成重疊 CPU 渲染；等待現有請求 settle，忽略過時回應，僅送最新 pose。Unmount 中止 transport 及待送項；這不是服務端全域並發管理。等待 frame 時禁用風險 Save/Preview。近似畫面明確標示，點選或量測先請求精確顯示，禁止在 proxy 上作權威精確量測；原始幾何不改。Undo/Redo 記錄本地場景 add/remove、transform、joint、dimensions、attachment，最多 40 步，每次完整手勢一筆；相機、選取、量測、名稱輸入與服務端寫入均不入歷史。保存、載入、渲染期間受限，使用原生輸入的快捷鍵不被覆蓋。
+- GLB 表面裁切屬受控能力，預設關閉。僅已保存、單體、可寫入的 Image/Video-to-CAD AI GLB（已校正、一個未 pin instance），不允許 URDF、上傳、庫內、組裝、read-only 或未存變更。伺服器 capability 回傳精確 authored AABB，前端不以圖像像素或已校正尺寸猜幾何；六個正交方向可拖曳矩形、預設居中或直接輸入 authored metre 範圍（Y up）。預覽必須同一攝影機前後真實 PNG，1000×700 驗證、顯示結果畫面才允許確認；ISO 與六方向可供獨立檢視。receipt 與 asset/revision/view/recipe/expiry 識別，座標或視角變動撤銷舊意圖，非同步鎖定與手勢結束防止 race。取消 known intent，未連線由 TTL 清理。僅覆寫同一 asset ID/revision+1；若結果不確定回模型庫重新開啟，未確認不重試。保護既有組裝 pin；裁切回傳七向 PNG。面數 receipt 硬上限各 1,000,000；伺服器部署預算可更低。不是 Boolean 閉合實體挖空、不生成封蓋；禁止將研究當正式功能。
+
+## 語系與教學
+
+預設臺灣繁體 zh-TW，18 語系、ar-SA RTL。使用 i18n/locale t() 與語系表，保留 placeholder、原始檔名／識別碼與後端英文錯誤。支援桌面／窄畫面、鍵盤、讀屏和減少動態效果；避免裁切長文及需要 hover 才見關鍵資訊。
+
+Live-demo 是目前教學入口、18 步實際 React DOM 操作與獨立 fixture transport，使用示範機臺／夾爪插圖，僅示範資料；其舊型手臂已有六向而非虛構 iso。播放前靜止、上下步和暫停有真實狀態；不聯網或下載模型。歷史凍結的 V2 HTML 只作視覺對照及離線 regression fixture，v1 已移除；不是第二套業務設計。[UI 驗收清單](ui-acceptance.md) 和 [對照測量](visual-parity/README.md) 分開保存可重現證據。
+
+## 驗收證據與重跑
+
+### V2.4 整合驗收（2026-12-24）
+
+- 已合併的前端原生整合基準 a1023801e22aa1e3cf194c9c43510fac64f73e32：真實 Chrome / API / PG / MinIO / Render disposable stack。Prompt Check 6 canonical POST，約 10 秒，拒絕原因保留、修改後通過；刻意丟失成功回應後相同 requestId 取得同一 jobId。驗證隱含工作區確認標頭、固定 URDF、無直接生成服務或模型檔流量。上游檢查器為合成 HTTP fixture、非真實 AI 模型；七向生成由 Worker 聯調驗收。
+- 同一組聯合實際服務 GLB 裁切：28 POST、revision 1→2、12→20 三角面、七張 512×360 原生 PNG、零瀏覽器錯誤／模型下載。功能預設關閉，受來源／角色／版本／資源限制，不能宣稱實體挖空。
+- 正式建置 c4553445cdc82c93fbed66d274640fe299e1d9de：修正全域 section 高度，桌機 1440×900 約 62 px、手機 390×844 約 64 px；animation/status/submit 均未遮擋。Prettier、TypeScript、54/54 units、12/12 Chromium 套件與 18 個 demo checkpoint 通過。後續 31570cc 修復慢影片回應的測試 race，不改正式產品功能。這是發佈基準證據，不代表正式部署已完成。
+
+### 仍有參考價值的早期功能實驗
+
+以下是對應原始提交的**歷史實測證據**，不是現行 V2.4 再執行或目前 SLA。完整過往驗證與實驗分支由 Git 查閱。
+
+- 實際 Vite/API/PG/MinIO/VTK browser fixture 驗證 GLB 匯入、預覽、校正覆寫、組裝儲存重開、URDF revolute 關節弧度╱角度轉換與保存。初期 render/save 競爭引發 503，現行 Save/Preview 有 frame guard。慢 HTTP fixture X=1→10→100，只保留 1 與最新 100；100 個連續待送動作收斂為一個。
+- 兩個合成 indexed ripple-grid GLB 原始 1,280,000 / 1,008,200 三角面、各 <32 MiB，實際單 CPU/1GiB/inflight=1 Render：單體顯示 750,000 面/1.524 s；合計 2,288,200 面，顯示 983,040 面/9.736 s；保存 4.437 s。保留原始 pins、proxy 標示、禁止 proxy 精確量測。這是舊資源配置的單一 browser 場景，現行資源容量參考 Render 的最新報告，不將它當新上限。
+- Delegated-admin 實際 Edge Chromium synthetic identity + API a685ad68e56a19a0a3954d2b150014b208647d93 + PG/MinIO/Render，35 POST，真實 1000×700 PNG，異隊 rename revision 2→3，實際 admin actor 保留，外隊報名受拒、自己隊伍可導入。測試資料三筆生成 row 綁正確隊伍／actor；測試時 Worker 停用。官方 roster/SSO/正式報名未驗收。
+- 裁切安全實驗揭露 pointer held + keyboard Preview 競爭，舊 recipe 回應可能套用至新座標。現行 capture 取消、鎖定與 exact recipe receipt 對應保留，測試重現釋放 pointer 不變座標／舊結果失效。裁切基準測試確認前後同攝影機 PNG 不同、局部表面移除保留後面，非挖空。正式最新整合成果以本節上方 V2.4 數據為準。
+
+- 凍結 V2 視覺原型的早期測試 SHA-256 ff2520f935e069c071300d9d950ff75ad21a64b56c87fd277345ed55bdae76b6 曾以兩種瀏覽器模擬 100 次（10 類×10），不是 100 名真人，也不是現行 V2.4 的重測報告。
+- 已移除已失效的舊 HTTP 路由專用測試（生成、舊 queue、目錄／廠商、上架、單位、場景移動與裝配、歷史 URDF 檔案預覽等）。保留下列仍有價值的測試情境：排除遮罩背景並保留鍵盤標記、切換來源與重複送出；任務 source/status/keyword 合併查詢、變更頁型重設分頁、晚回舊請求不可覆蓋、窄螢幕與 RTL；廠商 OR、分類/名稱 AND、切分類清空廠商；管理員搜尋/新增 taxonomy、自動選取、權限撤銷；拖曳停止後延遲 PNG 不回跳、無 autosave、單位轉換與 URDF link 安裝；同一模型重複加入且獨立姿態；受保護輪廓、遮蔽、拖曳選取和 Esc；非模態卡片錨點與捲動、舊搜尋結果取消，匯入原始 ZIP/7z bytes 與檔名、報名單選/取消/版本異動、iframe 手機版與 no autosave。現行 canonical suite 對應多數核心案例，實際未重跑的細分矩陣保留為回歸驗收要求，不虛報通過。
+- 舊真實 Chrome archive 測試曾驗證相對 mesh、7z 魔數、URDF visual GLB ZIP/7z、hinge revolute 與 jaw link、六張 PNG 解碼且 SHA 不全相同。舊 GET 介面已失效，測試不再當作最新版可執行 gate；後續在正式實際模型 corpus 驗收需以目前七向 POST、現行角色／資產 revision 和可拋棄環境執行這些檢查。現行 API/Render 的 archive tests 與前端真實原生 URDF/GLB harness 仍有效。
+
+### 重跑方式
+
+```powershell
+npm run check
+npm run build
+npm run test:routing
+node tests/e2e/workshop-contract.test.mjs
+node tests/e2e/v24-text-contract.test.mjs
+node tests/e2e/v24-contract-hardening.test.mjs
+node tests/e2e/v24-preview-views.test.mjs
+npm run test:stage4:browser
+node tests/e2e/workshop-editor.test.mjs
+node tests/e2e/workshop-workspace.test.mjs
+node tests/e2e/workshop-admin-scope.test.mjs
+node tests/e2e/workshop-locales.test.mjs
+node tests/e2e/workshop-nested-assembly.test.mjs
+node tests/e2e/workshop-scene-history.test.mjs
+node tests/e2e/workshop-surface-cut.test.mjs
+```
+
+上述為隔離 Chromium contract fixtures，真正 API 互動需可拋棄 loopback stack，使用以下目前保留的 opt-in harness，**不可使用公司 credential、正式 DB、正式資產**：
+
+| 驗收 | Harness / 明確啟用 |
+| --- | --- |
+| Prompt Check 與回應遺失重試 | `v24-prompt-real.test.mjs` / WORKSHOP_PROMPT_BROWSER_JSON |
+| Library 發佈、角色與 preview | `v24-library-real.test.mjs` / WORKSHOP_V24_STAGE4_BROWSER_FIXTURE |
+| Admin scope | `workshop-admin-scope-real.test.mjs` / WORKSHOP_ADMIN_BROWSER_FIXTURE |
+| GLB 裁切 | `workshop-surface-cut-real.test.mjs` / WORKSHOP_CUT_BROWSER_FIXTURE=1，API port、合成 token/team/asset/revision/AABB |
+| 模型匯入、關節、組裝與 dense 場景 | `workshop-real-platform.test.mjs` / `workshop-dense-real.test.mjs`；保留既有 fixture 環境變數名稱 WORKSHOP_V23_BROWSER_FIXTURE=1、WORKSHOP_V23_BROWSER_TOKEN、WORKSHOP_API_PORT、WORKSHOP_V23_BROWSER_PORT，非舊業務版本 |
+| 視覺矩陣 | `workshop-visual-parity.test.mjs` / WORKSHOP_VISUAL_LOCALES=1（18×9），輸出至暫存目錄 |
+
+工作臺教學以建置後 `tests/e2e/workshop-demo-build.test.cjs`（凍結 fixture）和 `workshop-live-demo.test.mjs`（現行 React）驗證；執行完整指令見 CI。真實 mutation fixture 由啟動者清理 PG/MinIO/Render，不可留有運行中的舊服務擾動下一輪。
+
+**正式上線 Gate：** 真實官網身份/roster、閘道 ACL 與逾時、兩個正式 CAD provider（含 Prompt Check）、代表性的實際影像／影片 PTS/VFR、多檔 vendor URDF 與材質組裝、正式報名 sandbox、部署環境容量/壓力/失敗恢復、全面可及性與裝置覆蓋。通過本機、合成服務或遠端 CI 不是正式 PROD 認證。GLB surface-cut 僅在經資格確認且啟用的部署使用；閉合實體挖空不在正式路由。
+
+### 本次版本整理驗收
+
+- 在獨立的 chore/workshop-v24-cleanup 分支重新執行 Prettier/TypeScript、54 單元、正式 Vite build、12 個現行 Chromium 契約與功能 suites，全數通過。更新後的 root 與 /robotic-workshop/ 兩條 SPA 路徑實測深連結、瀏覽器前進/返回、reload、舊網址改寫、無權管理、編輯器及 404，全部 canonical POST。
+- 15 個現行視覺捕捉狀態無記錄錯誤；凍結離線 Chrome 展示及現行 React 18 步教學均通過，另有離線組裝、視角切換／名稱／分頁回歸。這是整理後實際測試結果，不是所有真實部署功能重測。隔離 PG/MinIO/Render 的 opt-in harness 保持原協定，未在本次文件及命名整理重啟完整真實服務，請勿將既有驗收數據誤作本輪新資料。

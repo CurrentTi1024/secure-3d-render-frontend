@@ -450,8 +450,6 @@ const activities = [
 ];
 async function main() {
   const hash = digest(FILE);
-  const v1File = join(__dirname, "../../prototypes/prototype.html");
-  const v1Hash = digest(v1File);
   const browsers = {
     chrome: await chromium.launch({ channel: "chrome", headless: true }),
     msedge: await chromium.launch({ channel: "msedge", headless: true }),
@@ -520,7 +518,6 @@ async function main() {
     await Promise.all(Object.values(browsers).map((b) => b.close()));
   }
   assert.equal(digest(FILE), hash, "V2 HTML changed during test");
-  assert.equal(digest(v1File), v1Hash, "V1 HTML changed during test");
   outcomes.sort((a, b) => a.id - b.id);
   const groups = cases.map((name, i) => ({
     name,

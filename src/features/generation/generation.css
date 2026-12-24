@@ -307,19 +307,3 @@
   padding-block-start: 0;
   border-block-start: 0;
 }
-
-.generation-page .generation-format-field {
-  display: grid;
-  gap: 8px;
-}
-.generation-page .generation-format-field small {
-  font-weight: 400;
-  color: #52647a;
-  line-height: 1.5;
-}
-.generation-page .generation-format-field .segmented-control {
-  width: 100%;
-}
-.generation-page .generation-format-field .segmented-control > button {
-  flex-basis: 0;
-}

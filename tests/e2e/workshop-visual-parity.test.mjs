@@ -8,7 +8,7 @@ import { createServer } from "vite";
 
 const output =
   process.env.WORKSHOP_VISUAL_DIR ||
-  fs.mkdtempSync(path.join(os.tmpdir(), "workshop-v23-visual-"));
+  fs.mkdtempSync(path.join(os.tmpdir(), "workshop-visual-"));
 fs.mkdirSync(output, { recursive: true });
 const ref = pathToFileURL(path.resolve("prototypes/prototype-v2.html")).href;
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });

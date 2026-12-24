@@ -264,18 +264,18 @@
 }
 /* Restore the prototype's full-height editor geometry without simulating
    model geometry in the browser. Real server-rendered images remain fitted. */
-.workshop-editor-v23:has(.stage-assembly-editor) {
+.workshop-editor:has(.stage-assembly-editor) {
   padding: 0;
   background: #f4f6f9;
 }
-.workshop-editor-v23 .stage-assembly-editor {
+.workshop-editor .stage-assembly-editor {
   border: 0;
   border-radius: 0;
   padding: 0;
   gap: 0;
   min-height: 100dvh;
 }
-.workshop-editor-v23 .stage-editor-header {
+.workshop-editor .stage-editor-header {
   height: auto;
   min-height: 62px;
   padding: 10px 20px;
@@ -353,7 +353,7 @@
 .stage-assembly-layout.left-collapsed.right-collapsed {
   grid-template-columns: minmax(0, 1fr);
 }
-.workshop-editor-v23 .stage-assembly-layout .stage-editor-drawer {
+.workshop-editor .stage-assembly-layout .stage-editor-drawer {
   background: #fff;
   border-radius: 0;
   padding: 14px;
@@ -567,7 +567,7 @@
   gap: 5px;
   color: #627991;
 }
-.workshop-editor-v23 .stage-editor-footer {
+.workshop-editor .stage-editor-footer {
   padding: 8px 20px;
   gap: 10px;
   flex-wrap: wrap;
@@ -595,7 +595,7 @@
   .stage-assembly-layout.left-collapsed.right-collapsed {
     grid-template-columns: 1fr;
   }
-  .workshop-editor-v23 .stage-assembly-layout .stage-editor-drawer {
+  .workshop-editor .stage-assembly-layout .stage-editor-drawer {
     max-height: 300px;
   }
   .stage-view-surface {

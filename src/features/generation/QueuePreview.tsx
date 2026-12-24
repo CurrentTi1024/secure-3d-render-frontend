@@ -26,7 +26,7 @@ import { TASK_POLL_MS } from "./task-polling";
 import type { PageSize } from "../../shared/types";
 import { Pager, Modal } from "../../shared/components";
 import { ModelNameField } from "../../shared/ModelNameField";
-import { nameSuffix } from "./media-v23";
+import { nameSuffix } from "./media";
 import { QueueSixViews } from "./QueueSixViews";
 import { availablePreviewViews } from "../../shared/preview-views";
 import "./task-center.css";

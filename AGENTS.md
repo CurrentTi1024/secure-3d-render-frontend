@@ -1,0 +1,7 @@
+# Robotic Workshop frontend development
+
+- Active release: V2.4. Read [README](README.md), [frontend integration and acceptance](docs/workshop-v24-frontend.md), [UI acceptance](docs/ui-acceptance.md), and the [authoritative API/PG design](https://github.com/CurrentTi1024/secure-3d-render-api/tree/main/docs/v2.4) before changing business behavior.
+- Maintain only the current design and implementation. Merge still-valid unique design/evidence into the canonical documents and remove superseded duplicates; preserve needed wire/data compatibility, tests, and documented historical evidence without presenting it as current behavior. Do not rewrite history.
+- Begin from the latest remote main on a dedicated change branch. Verify and push that branch; leave main unchanged unless explicitly instructed otherwise. Keep the same branch name across the three repositories for coordinated changes, so the company can merge independently.
+- Browser business requests use the central Axios whitelist, protected PNG or code/message/data JSON, not private geometry/storage URLs. Authorization is server-owned; fixture/demo behavior must not become a real authorization path.
+- Test through the actual user entry point. Use npm run check, npm run build, and affected canonical Chromium suites. Preserve the approved frozen visual fixture and the live 18-step synthetic demo, and mark fixture vs real-service evidence. Never target production credentials or assets with mutating integration tests.

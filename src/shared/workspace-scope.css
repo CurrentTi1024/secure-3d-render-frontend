@@ -45,7 +45,7 @@
     flex-wrap: wrap;
     padding-block: 8px;
   }
-  .workshop-editor-v23 .stage-editor-header:has(.workspace-scope-control) {
+  .workshop-editor .stage-editor-header:has(.workspace-scope-control) {
     flex-wrap: wrap;
     gap: 5px;
   }

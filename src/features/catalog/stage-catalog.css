@@ -1,4 +1,4 @@
-/* V2.3 catalog owns vertical flow; legacy section/header rules must not leak. */
+/* Workshop catalog owns vertical flow; legacy section/header rules must not leak. */
 .workshop .stage-catalog {
   display: block;
   width: 100%;

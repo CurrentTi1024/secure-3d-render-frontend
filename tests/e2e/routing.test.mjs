@@ -1,240 +1,170 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { framePng } from "./fixtures/render-frame.mjs";
 
-const model = {
-  id: "asset-1",
-  name: "Route fixture part",
-  source: "upload",
-  version: 1,
-  dimensions: [30, 20, 10],
-  locked: false,
-  editable: false,
+const permissions = {
+  canRead: true,
+  canEdit: true,
+  canSubmitRegistration: true,
 };
-const assembly = {
-  ...model,
-  id: "assembly-1",
-  name: "Route fixture assembly",
-  source: "assembly",
-  editable: true,
+const job = {
+  jobId: "job-1",
+  name: "SINGLE-Route fixture",
+  sourceType: "text",
+  phase: "pending_review",
+  attemptNo: 1,
+  createdBy: "fixture",
+  createdAt: "2026-12-24T00:00:00Z",
+  updatedAt: "2026-12-24T00:00:00Z",
+  canRetry: false,
+  availableViews: [],
 };
-const part = {
-  id: "part-1",
-  assetId: model.id,
-  assetVersion: 1,
-  name: model.name,
-  positionMm: [0, 0, 0],
-  rotationDeg: [0, 0, 0],
-  joints: {},
-  parentId: "",
-  linkId: "",
+const summary = {
+  uploading: 0,
+  upload_failed: 0,
+  queued: 0,
+  running: 0,
+  pending_review: 1,
+  failed: 0,
+  saved: 0,
+  discarded: 0,
 };
-const task = {
-  id: "task-1",
-  name: "Route fixture task",
-  status: "ready",
-  stage: "ready",
-  kind: "text",
-};
-const png = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aCd0AAAAASUVORK5CYII=",
-  "base64",
-);
-
 const browser = await chromium.launch(
   process.env.WORKSHOP_CHROMIUM
     ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
     : { channel: "chrome", headless: true },
 );
-async function fixture(context, admin = false) {
-  await context.route("**/api/**", (route) => {
-    const request = route.request(),
-      url = new URL(request.url());
-    const endpoint = url.pathname.slice(5);
-    const ok = (data, code = 0, message = "") =>
-      route.fulfill({ json: { code, message, data } });
-    if (endpoint === "access")
-      return ok({ role: "editor", libraryAdmin: admin });
-    if (endpoint === "tasks")
-      return ok({ items: [task], total: 1, revision: 1, activeTotal: 0 });
-    if (endpoint === "jobs/task-1") return ok({ ...task, revision: 1 });
-    if (endpoint === "jobs/task-saved")
-      return ok({ ...task, id: "task-saved", status: "saved", revision: 2 });
-    if (endpoint === "jobs/missing") return ok(null, 404, "Task not found.");
-    if (endpoint === "catalog") {
-      const scope = url.searchParams.get("scope");
-      const items =
-        scope === "assembly" ? [assembly] : scope === "single" ? [model] : [];
-      return ok({
-        items,
-        total: items.length,
-        revision: 1,
-        categories: [],
-        vendors: [],
-      });
-    }
-    if (endpoint === "library/taxonomy")
-      return ok({ categories: [], vendors: [] });
-    if (endpoint === "drafts/assembly-1" || endpoint === "drafts/asset-1") {
-      return ok({
-        asset: endpoint.endsWith("assembly-1") ? assembly : model,
-        sources: [model],
-        revision: 1,
-        scene: { schemaVersion: 1, instances: [part] },
-      });
-    }
-    if (endpoint === "drafts/frame") {
-      const body = request.postDataJSON();
-      return ok({
-        frameSeq: body.frameSeq,
-        view: body.view,
-        selected: body.selected,
-        center: body.center,
-        right: [1, 0, 0],
-        up: [0, 0, 1],
-        span: 700,
-        azimuth: 0,
-        elevation: 0,
-        image: png.toString("base64"),
-        calibrated: true,
-      });
-    }
-    if (endpoint === "drafts/save") return ok({ id: assembly.id, revision: 2 });
-    if (/^thumb\/|\/preview\/|^preview\//.test(endpoint))
-      return route.fulfill({ contentType: "image/png", body: png });
-    return ok(null, 404, "Fixture resource not found.");
-  });
-}
-const button = (scope, name) =>
-  scope.getByRole("button", { name, exact: true });
-
-for (const base of ["/", "/robotic-workshop/"]) {
-  const server = await createServer({
-    base,
-    server: { host: "127.0.0.1", port: 0 },
-  });
-  await server.listen();
-  const origin = new URL(server.resolvedUrls.local[0]).origin;
-  const url = (path = "") => origin + base + path;
-  const context = await browser.newContext({
-    viewport: { width: 1440, height: 920 },
-  });
-  await fixture(context);
-  const page = await context.newPage();
-  page.setDefaultTimeout(8000);
-  try {
-    await page.goto(url("?lang=zh-TW"));
-    const nav = page.getByRole("navigation", { name: "主選單" });
-    await page.locator(".workbench-step").first().waitFor();
-    assert.ok(
-      (
-        await page.locator(".workbench-demo-link").getAttribute("href")
-      ).startsWith(base + "workshop-live-demo.html?"),
-    );
-    if (base !== "/") {
-      const demo = await page.request.get(url("workshop-live-demo.html"));
-      assert.equal(demo.status(), 200);
-      assert.match(await demo.text(), /Robotic Workshop/);
-    }
-    await page.evaluate(() => {
-      window.workshopHistoryIdentity = 17;
+try {
+  for (const base of ["/", "/robotic-workshop/"]) {
+    const server = await createServer({
+      base,
+      server: { host: "127.0.0.1", port: 0 },
     });
-    await button(nav, "Image/Video to CAD").click();
-    await page.waitForURL(url("generate/image?lang=zh-TW"));
-    await page.getByRole("heading", { name: "用照片或影片做模型" }).waitFor();
-    const sampleRequest = page.waitForResponse(
-      (res) =>
-        new URL(res.url()).pathname === base + "demo/cleanroom-sample.png",
-    );
-    await button(page, "使用範例照片").click();
-    assert.ok((await sampleRequest).ok());
-    const sample = page.locator(".generation-photo img");
-    await sample.evaluate((image) => image.decode());
-
-    await button(nav, "任務中心").click();
-    await page.waitForURL(url("tasks?lang=zh-TW"));
-    await page.getByRole("button", { name: "檢視結果", exact: true }).click();
-    await page.waitForURL(url("tasks/task-1?lang=zh-TW"));
-    await page.getByRole("heading", { name: task.name }).waitFor();
-    assert.equal(await page.evaluate(() => window.workshopHistoryIdentity), 17);
-    await page.reload();
-    await page.getByRole("heading", { name: task.name }).waitFor();
-    await page.goBack();
-    await page.waitForURL(url("tasks?lang=zh-TW"));
-    await page.locator(".task-center").waitFor();
-    await page.goForward();
-    await page.getByRole("heading", { name: task.name }).waitFor();
-    await page.goto(url("tasks/task-saved?lang=zh-TW"));
-    await page.getByRole("heading", { name: task.name }).waitFor();
-    await page.getByRole("status").filter({ hasText: "已儲存" }).waitFor();
-    assert.equal(
-      await page.getByRole("region", { name: "六向預覽" }).count(),
-      0,
-    );
-    assert.equal(await button(page, "僅儲存").count(), 0);
-    assert.equal(await button(page, "廢棄結果").count(), 0);
-    await page.goto(url("tasks/missing"));
-    await page
-      .getByRole("alert")
-      .filter({ hasText: "Task not found." })
-      .waitFor();
-
-    await page.goto(url("?view=workbench&tab=assembly&lang=zh-TW"));
-    await page.waitForURL(url("models/assemblies?lang=zh-TW"));
-    await button(page, "編輯組裝").click();
-    await page.waitForURL(url("editor/assemblies/assembly-1?lang=zh-TW"));
-    const scene = page.locator(".studio");
-    await scene.waitFor();
-    await scene.locator(".studio-scene-item").first().click();
-    await button(scene, "複製").click();
-    assert.equal(await scene.locator(".studio-scene-item").count(), 2);
-    const dismiss = page.waitForEvent("dialog");
-    await page.evaluate(() => history.back());
-    await (await dismiss).dismiss();
-    await page.waitForURL(url("editor/assemblies/assembly-1?lang=zh-TW"));
-    assert.equal(page.url(), url("editor/assemblies/assembly-1?lang=zh-TW"));
-    assert.equal(await scene.locator(".studio-scene-item").count(), 2);
-    const accept = page.waitForEvent("dialog");
-    await page.evaluate(() => history.back());
-    await (await accept).accept();
-    await page.waitForURL(url("models/assemblies?lang=zh-TW"));
-    await page
-      .getByRole("heading", { name: "我的模型", exact: true })
-      .waitFor();
-    await page.goForward();
-    await scene.waitFor();
-    assert.equal(await scene.locator(".studio-scene-item").count(), 1);
-    await page.reload();
-    await scene.waitFor();
-    assert.equal(await scene.locator(".studio-scene-item").count(), 1);
-    await page.goto(url("editor/new?model=asset-1"));
-    await scene.waitFor();
-    await scene.getByText(model.name, { exact: true }).first().waitFor();
-
-    await page.goto(url("library/upload"));
-    await page
-      .getByRole("alert")
-      .filter({ hasText: "無法確認官網上傳權限" })
-      .waitFor();
-    assert.equal(await page.locator(".library-admin-form").count(), 0);
-    await page.goto(
-      url("registration?assemblyId=assembly-1&assemblyVersion=1"),
-    );
-    await page.getByRole("heading", { name: assembly.name }).waitFor();
-    await page.getByRole("link", { name: "返回組裝模型", exact: true }).click();
-    await page.waitForURL(url("models/assemblies"));
-    await page.goto(url("missing-page"));
-    await page.getByRole("heading", { name: "404", exact: true }).waitFor();
-    await page.getByRole("link", { name: "返回工作臺", exact: true }).click();
-    await page.waitForURL(url());
-    console.log(
-      "PASS routed Workbench: " +
-        base +
-        "; canonical/legacy links, assets, deep links, reload, back/forward, dirty block, admin denial and 404",
-    );
-  } finally {
-    await context.close();
-    await server.close();
+    await server.listen();
+    const origin = new URL(server.resolvedUrls.local[0]).origin;
+    const url = (path = "") => origin + base + path;
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 920 },
+    });
+    const page = await context.newPage();
+    const mistakes = [];
+    page.on("pageerror", (error) => mistakes.push(error.message));
+    await page.addInitScript(() => {
+      window.workshopIdentity = { getToken: () => "route-fixture" };
+    });
+    await page.route("**/api/**", async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      assert.equal(request.method(), "POST");
+      assert(path.startsWith("/api/v1/"));
+      assert.equal(request.headers().authorization, "Bearer route-fixture");
+      const body = request.postDataJSON();
+      const ok = (data) =>
+        route.fulfill({ json: { code: 0, message: "OK", data } });
+      const error = (message) =>
+        route.fulfill({ json: { code: 404, message, data: null } });
+      if (path.endsWith("access/context"))
+        return ok({
+          actorNt: "route-fixture",
+          isAdmin: false,
+          libraryAdmin: false,
+          activeWorkspaceId: "team",
+          permissions,
+          workspaces: [{ id: "team", teamName: "Team", role: permissions }],
+        });
+      if (path.endsWith("job/list"))
+        return ok({ items: [job], total: 1, summary });
+      if (path.endsWith("job/detail"))
+        return body.jobId === job.jobId ? ok(job) : error("Task not found.");
+      if (path.endsWith("asset/list") || path.endsWith("config/query"))
+        return ok({ items: [], total: 0, vendors: [], categories: [] });
+      if (path.endsWith("editor/frame"))
+        return ok({
+          frameSeq: body.frameSeq,
+          imageBase64: framePng,
+          view: body.view,
+          originalTriangles: 0,
+          renderedTriangles: 0,
+          approximate: false,
+          spanMm: 500,
+          centerMm: [0, 0, 0],
+          selected: "",
+          azimuth: 45,
+          elevation: body.elevation,
+        });
+      mistakes.push("Unexpected API " + path);
+      return error("Unexpected fixture route.");
+    });
+    try {
+      page.setDefaultTimeout(12000);
+      await page.goto(url("?lang=zh-TW"));
+      await page.locator(".workbench-step").first().waitFor();
+      const nav = page.getByRole("navigation", { name: "主選單" });
+      assert(
+        (
+          await page.locator(".workbench-demo-link").getAttribute("href")
+        ).startsWith(base + "workshop-live-demo.html?"),
+      );
+      assert.equal(
+        (await page.request.get(url("workshop-live-demo.html"))).status(),
+        200,
+      );
+      await page.evaluate(() => {
+        window.workshopHistoryIdentity = 17;
+      });
+      await nav
+        .getByRole("button", { name: "Image/Video to CAD", exact: true })
+        .click();
+      await page.waitForURL(url("generate/image?lang=zh-TW"));
+      await page.locator(".generation-page").waitFor();
+      await nav.getByRole("button", { name: "任務中心", exact: true }).click();
+      await page.waitForURL(url("tasks?lang=zh-TW"));
+      await page.locator(".task-center-review").click();
+      await page.waitForURL(url("tasks/job-1?lang=zh-TW"));
+      await page.locator(".stage-queue-review").waitFor();
+      assert.equal(
+        await page.evaluate(() => window.workshopHistoryIdentity),
+        17,
+      );
+      await page.reload();
+      await page.locator(".stage-queue-review").waitFor();
+      await page.goBack();
+      await page.waitForURL(url("tasks?lang=zh-TW"));
+      await page.locator(".task-center").waitFor();
+      await page.goForward();
+      await page.locator(".stage-queue-review").waitFor();
+      await page.goto(url("tasks/missing?lang=zh-TW"));
+      await page
+        .getByText("Task not found.", { exact: true })
+        .first()
+        .waitFor();
+      await page.goto(url("?view=workbench&tab=assembly&lang=zh-TW"));
+      await page.waitForURL(url("models/assemblies?lang=zh-TW"));
+      await page.goto(url("editor/new?lang=zh-TW"));
+      await page.locator(".stage-assembly-editor").waitFor();
+      await page.reload();
+      await page.locator(".stage-assembly-editor").waitFor();
+      await page.goto(url("library/upload?lang=zh-TW"));
+      await page.locator(".workspace-pane").waitFor();
+      assert.equal(await page.locator(".library-admin-form").count(), 0);
+      await page.goto(url("registration?lang=zh-TW"));
+      await page.locator(".registration-preview").waitFor();
+      await page.goto(url("missing-page?lang=zh-TW"));
+      await page.getByRole("heading", { name: "404", exact: true }).waitFor();
+      await page.getByRole("link", { name: "返回工作臺", exact: true }).click();
+      await page.waitForURL(url());
+      assert.deepEqual(mistakes, []);
+      console.log(
+        "PASS canonical routed Workshop: " +
+          base +
+          " (deep link, SPA history, reload, legacy redirect, admin denial, editor and 404)",
+      );
+    } finally {
+      await context.close();
+      await server.close();
+    }
   }
+} finally {
+  await browser.close();
 }
-await browser.close();

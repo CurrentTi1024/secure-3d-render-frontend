@@ -26,7 +26,7 @@ import {
   type VideoHit,
   type VideoSelection,
   type MaskBatch,
-} from "./media-v23";
+} from "./media";
 import "./generation.css";
 
 function useRequestKey() {
@@ -40,7 +40,7 @@ function useRequestKey() {
 const png = (value: string) => `data:image/png;base64,${value}`;
 const accepted =
   "image/png,image/jpeg,video/mp4,video/webm,.png,.jpg,.jpeg,.mp4,.webm";
-export function GenerateV23({
+export function GenerateWorkshop({
   mode,
   teamId,
   expectedWorkspaceId,

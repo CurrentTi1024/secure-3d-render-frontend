@@ -4,7 +4,7 @@ import {
   validateTextPrompt,
   TEXT_PROMPT_LIMIT,
 } from "../../src/features/generation/text-prompt.ts";
-import { textFormatMessages } from "../../src/i18n/text-format.ts";
+import { textPromptMessages } from "../../src/i18n/text-prompt.ts";
 
 test("prompt accepts exact Unicode scalars including supplementary planes and combining marks", () => {
   const prompt = "晶圓 🤖 e\u0301\n\t夹爪";
@@ -39,10 +39,10 @@ test("prompt rejects NUL, disallowed controls, DEL and lone surrogate, not tab C
   }
   assert.equal(validateTextPrompt("a\tb\r\nc").issue, undefined);
 });
-test("all 18 locales localize format and validation messages", () => {
-  assert.equal(Object.keys(textFormatMessages).length, 18);
-  const keys = Object.keys(textFormatMessages["zh-TW"]);
-  for (const [locale, messages] of Object.entries(textFormatMessages)) {
+test("all 18 locales localize prompt validation messages", () => {
+  assert.equal(Object.keys(textPromptMessages).length, 18);
+  const keys = Object.keys(textPromptMessages["zh-TW"]);
+  for (const [locale, messages] of Object.entries(textPromptMessages)) {
     assert.deepEqual(Object.keys(messages), keys);
     for (const key of keys) {
       assert.ok(messages[key].trim());

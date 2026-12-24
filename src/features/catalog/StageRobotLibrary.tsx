@@ -30,7 +30,7 @@ import "./library-category-filter.css";
 const fetchPreview = binaryStagePreview("robot-library");
 import type { AssetSummary, AssetList } from "../../shared/request";
 import type { PageSize } from "../../shared/types";
-import { sha256 } from "../generation/media-v23";
+import { sha256 } from "../generation/media";
 const catalog = stageHttp("robot-library");
 const taxonomy = stageHttp("common-config");
 const upload = stageHttp("robot-library-admin");

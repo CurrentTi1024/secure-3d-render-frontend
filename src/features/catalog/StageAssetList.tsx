@@ -12,7 +12,7 @@ import type { AssetSummary, AssetList } from "../../shared/request";
 import type { PageSize } from "../../shared/types";
 import { ImportModelDialog } from "./ImportModelDialog";
 import { QueueIssue } from "../generation/QueuePreview";
-import { sha256, nameSuffix } from "../generation/media-v23";
+import { sha256, nameSuffix } from "../generation/media";
 import { modelNameSuffix } from "../../shared/model-names";
 import { registrationDestination } from "../../shared/registration";
 import { workshopHref } from "../../shared/workshop-path";

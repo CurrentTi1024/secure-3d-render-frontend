@@ -1,4 +1,3 @@
-export type TextFormat = "glb" | "urdf";
 export const TEXT_PROMPT_LIMIT = 32000;
 
 export function validateTextPrompt(raw: string) {

@@ -6,7 +6,7 @@ import {
   QueueRequestError,
 } from "../../src/shared/stage-http.ts";
 
-test("V2.3 envelopes unwrap zero and preserve English business warnings", () => {
+test("Workshop envelopes unwrap zero and preserve English business warnings", () => {
   assert.equal(envelope({ code: 0, message: "Success", data: 0 }), 0);
   assert.throws(
     () =>

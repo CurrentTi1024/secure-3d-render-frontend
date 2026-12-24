@@ -28,7 +28,7 @@ import {
   type ImportKind,
 } from "../catalog/ImportModelDialog";
 import { modelNameSuffix } from "../../shared/model-names";
-import { sha256 } from "../generation/media-v23";
+import { sha256 } from "../generation/media";
 import { isDrag, rotatePart, translate } from "./handles";
 import { JointControl } from "./JointControl";
 import { AxisInputs } from "./AxisInputs";
@@ -38,7 +38,7 @@ import type {
   AccessContext,
 } from "../../shared/request";
 import { WorkspaceScopeControl } from "../../shared/WorkspaceScopeControl";
-import { nameSuffix } from "../generation/media-v23";
+import { nameSuffix } from "../generation/media";
 import type { Control } from "../../shared/types";
 import {
   useEffect,
