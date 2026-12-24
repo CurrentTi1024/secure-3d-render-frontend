@@ -1,4 +1,8 @@
-const keys = [
+import {
+  surfaceCutShapeKeys,
+  surfaceCutShapeMessages,
+} from "./surface-cut-shapes.ts";
+const baseKeys = [
   "移除表面",
   "先儲存目前的修改，再移除表面。",
   "僅移除裁切範圍內的表面，不會填補切口或挖空實體。",
@@ -22,12 +26,13 @@ const keys = [
   "裁切前",
   "裁切後",
 ] as const;
+const keys = [...baseKeys, ...surfaceCutShapeKeys] as const;
 type Key = (typeof keys)[number];
 type Row = readonly string[];
 // Locale order follows the canonical workshop locale catalog. These are feature-local strings,
 // not API error messages (which remain the exact backend English text).
 const rows = {
-  "zh-TW": keys,
+  "zh-TW": baseKeys,
   "en-US": [
     "Remove surface",
     "Save current changes before removing a surface.",
@@ -454,16 +459,19 @@ const reviewRows = {
 export const surfaceCutMessages = Object.fromEntries(
   Object.entries(rows).map(([code, row]) => [
     code,
-    Object.fromEntries(
-      keys.map((key, index) => [
-        key,
-        index < 16
-          ? row[index]
-          : index < 18
-            ? pickerRows[code as keyof typeof pickerRows][index - 16]
-            : reviewRows[code as keyof typeof reviewRows][index - 18],
-      ]),
-    ) as Record<Key, string>,
+    {
+      ...Object.fromEntries(
+        baseKeys.map((key, index) => [
+          key,
+          index < 16
+            ? row[index]
+            : index < 18
+              ? pickerRows[code as keyof typeof pickerRows][index - 16]
+              : reviewRows[code as keyof typeof reviewRows][index - 18],
+        ]),
+      ),
+      ...surfaceCutShapeMessages[code as keyof typeof surfaceCutShapeMessages],
+    } as Record<Key, string>,
   ]),
 ) as Record<keyof typeof rows, Record<Key, string>>;
 export { keys as surfaceCutKeys };

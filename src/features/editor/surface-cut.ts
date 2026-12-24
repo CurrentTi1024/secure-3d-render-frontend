@@ -71,33 +71,6 @@ export function cutCapability(value: unknown): CutBounds | undefined {
     return { min, max };
 }
 
-/** Authored metres, no scene-space inference. Empty fields never coerce to zero. */
-export function cutBox(
-  minFields: string[],
-  maxFields: string[],
-  bounds: CutBounds,
-): CutBounds | undefined {
-  const parse = (fields: string[]) =>
-    fields.map((s) => (s.trim() === "" ? NaN : Number(s)));
-  const min = parse(minFields),
-    max = parse(maxFields);
-  if (!vec(min) || !vec(max)) return;
-  if (
-    !min.every(
-      (n, i) =>
-        Math.abs(n) <= 20 &&
-        Math.abs(max[i]) <= 20 &&
-        max[i] - n >= 0.0001 - 1e-12 &&
-        n < bounds.max[i] &&
-        max[i] > bounds.min[i],
-    )
-  )
-    return;
-  if (min.every((n, i) => n <= bounds.min[i] && max[i] >= bounds.max[i]))
-    return;
-  return { min, max };
-}
-
 export function cutReceipt(
   value: unknown,
   assetId: string,
@@ -142,69 +115,61 @@ export function cutApplied(value: unknown, assetId: string, revision: number) {
   );
 }
 
-// Orthographic camera axes match Render ANGLES and Y-up camera up vectors.
-// Schematic is normalized model bounds, not a ray cast or a rendered pixel selection.
-const projectionAxes: Record<
-  CutView,
-  [number, number, number, number, number]
-> = {
-  front: [0, 1, 2, 1, -1],
-  back: [0, 1, 2, -1, -1],
-  right: [2, 1, 0, -1, -1],
-  left: [2, 1, 0, 1, -1],
-  top: [0, 2, 1, 1, 1],
-  bottom: [0, 2, 1, -1, 1],
+export type CutSource = {
+  assetId: string;
+  revision: number;
+  view: CutView;
+  projectionId: string;
+  width: 1000;
+  height: 700;
+  spanM: number;
+  centerM: CutVec;
+  right: CutVec;
+  up: CutVec;
+  depthMaxMm: number;
+  imagePng: string;
+  boundsMinM: CutVec;
+  boundsMaxM: CutVec;
 };
-export function projectCutBox(
-  view: CutView,
-  start: [number, number],
-  end: [number, number],
-  bounds: CutBounds,
-): CutBounds | undefined {
-  const [u, v, d, us, vs] = projectionAxes[view];
-  if (![...start, ...end].every((n) => Number.isFinite(n) && n >= 0 && n <= 1))
-    return;
-  const min = [...bounds.min] as CutVec,
-    max = [...bounds.max] as CutVec;
-  for (const [axis, coordinate, sign] of [
-    [u, 0, us],
-    [v, 1, vs],
-  ] as const) {
-    const extent = max[axis] - min[axis];
-    if (extent <= 0) return;
-    const at = (n: number) => min[axis] + extent * (sign > 0 ? n : 1 - n);
-    const a = at(start[coordinate]),
-      b = at(end[coordinate]);
-    min[axis] = Math.min(a, b);
-    max[axis] = Math.max(a, b);
-  }
-  const pad = Math.max(0.001, (max[d] - min[d]) * 0.01);
-  min[d] = Math.max(-20, min[d] - pad);
-  max[d] = Math.min(20, max[d] + pad);
-  if (min[d] >= bounds.min[d] || max[d] <= bounds.max[d]) return;
-  return cutBox(min.map(String), max.map(String), bounds);
-}
 
-/** Visualize current region against the bounds schematic, never the protected model image. */
-export function cutSchematicRect(
+const dot = (a: CutVec, b: CutVec) => a.reduce((n, v, i) => n + v * b[i], 0);
+export function cutSource(
+  value: unknown,
+  assetId: string,
+  revision: number,
   view: CutView,
-  box: CutBounds,
-  bounds: CutBounds,
-): [[number, number], [number, number]] | undefined {
-  const [u, v, , us, vs] = projectionAxes[view];
-  const unit = (axis: number, n: number, sign: number) => {
-    const extent = bounds.max[axis] - bounds.min[axis];
-    if (extent <= 0) return NaN;
-    const value = (n - bounds.min[axis]) / extent;
-    return Math.min(1, Math.max(0, sign > 0 ? value : 1 - value));
-  };
-  const a: [number, number] = [
-    unit(u, box.min[u], us),
-    unit(v, box.min[v], vs),
-  ];
-  const b: [number, number] = [
-    unit(u, box.max[u], us),
-    unit(v, box.max[v], vs),
-  ];
-  return [...a, ...b].every(Number.isFinite) ? [a, b] : undefined;
+): CutSource | undefined {
+  if (
+    !record(value) ||
+    value.assetId !== assetId ||
+    value.revision !== revision ||
+    value.view !== view ||
+    !views.includes(view) ||
+    value.width !== 1000 ||
+    value.height !== 700 ||
+    typeof value.projectionId !== "string" ||
+    !/^[a-f0-9]{64}$/u.test(value.projectionId) ||
+    typeof value.spanM !== "number" ||
+    !Number.isFinite(value.spanM) ||
+    value.spanM <= 0 ||
+    value.spanM > 80 ||
+    typeof value.depthMaxMm !== "number" ||
+    !Number.isFinite(value.depthMaxMm) ||
+    value.depthMaxMm < 0.1 ||
+    value.depthMaxMm > 40000 ||
+    !vec(value.centerM) ||
+    !vec(value.right) ||
+    !vec(value.up) ||
+    Math.abs(dot(value.right, value.right) - 1) > 1e-5 ||
+    Math.abs(dot(value.up, value.up) - 1) > 1e-5 ||
+    Math.abs(dot(value.right, value.up)) > 1e-5 ||
+    !cutCapability({
+      enabled: true,
+      boundsMinM: value.boundsMinM,
+      boundsMaxM: value.boundsMaxM,
+    }) ||
+    !validPng(value.imagePng)
+  )
+    return;
+  return value as CutSource;
 }

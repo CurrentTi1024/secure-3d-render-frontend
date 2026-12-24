@@ -2238,7 +2238,6 @@ export function StageAssemblyEditor({
           assetId={opened.id}
           revision={opened.revision}
           name={opened.name}
-          bounds={cutBounds}
           teamId={teamId}
           expectedWorkspaceId={expectedWorkspaceId}
           onBusy={setCutBusy}

@@ -8,15 +8,27 @@ import { QueueIssue } from "../generation/QueuePreview";
 import { orthographicViews } from "../../shared/workshop-flow";
 import {
   cutApplied,
-  cutBox,
   cutReceipt,
-  type CutBounds,
+  cutSource,
   type CutReceipt,
+  type CutSource,
   type CutView,
   type CutPreviewView,
 } from "./surface-cut";
+import { validSelection, type CutSelection } from "./surface-cut-selection";
 import { CutRegionPicker } from "./CutRegionPicker";
 import "./surface-cut.css";
+
+const displayMm = (n: number) => String(Number(n.toFixed(2)));
+const localIssue = () =>
+  new QueueRequestError("Invalid preview response.", "error");
+async function decodePng(value: string) {
+  const image = new Image();
+  image.src = "data:image/png;base64," + value;
+  await image.decode();
+  if (image.naturalWidth !== 1000 || image.naturalHeight !== 700)
+    throw localIssue();
+}
 
 export function SurfaceCutDialog({
   assetId,
@@ -24,7 +36,6 @@ export function SurfaceCutDialog({
   teamId,
   expectedWorkspaceId,
   name,
-  bounds,
   close,
   onSaved,
   onBusy,
@@ -34,16 +45,24 @@ export function SurfaceCutDialog({
   teamId?: string;
   expectedWorkspaceId?: string;
   name: string;
-  bounds: CutBounds;
   close: () => void;
   onSaved: () => void;
   onBusy: (busy: boolean) => void;
 }) {
-  // Never convert calibrated dimensions or screen pixels into authored GLB coordinates.
-  const [min, setMin] = useState(["", "", ""]);
-  const [max, setMax] = useState(["", "", ""]);
   const [view, setView] = useState<CutView>("front");
   const [reviewView, setReviewView] = useState<CutPreviewView>("iso");
+  const [source, setSource] = useState<CutSource>();
+  const [sourceLoading, setSourceLoading] = useState(true);
+  const [sourceIssue, setSourceIssue] = useState<QueueRequestError>();
+  const [reload, setReload] = useState(0);
+  const [selection, setSelection] = useState<CutSelection>();
+  const [depth, setDepth] = useState(0.1);
+  const [through, setThrough] = useState(false);
+  const [depthText, setDepthText] = useState("0.1");
+  const [depthError, setDepthError] = useState(false);
+  const shallowDepth = useRef(25);
+  const [editing, setEditing] = useState(false);
+  const editingRef = useRef(false);
   const [showBefore, setShowBefore] = useState(false);
   const [previewed, setPreviewed] = useState<{
     receipt: CutReceipt;
@@ -59,30 +78,82 @@ export function SurfaceCutDialog({
   const intent = useRef<CutReceipt>();
   const resultPanel = useRef<HTMLElement>(null);
   const inFlight = useRef(false);
-  const box = cutBox(min, max, bounds);
-  // The API receipt binds the server recipe. A preview can only be shown or
-  // applied while the controls still represent the exact requested recipe.
-  const recipe = box
-    ? JSON.stringify([box.min, box.max, reviewView])
-    : undefined;
-  const receipt = previewed?.recipe === recipe ? previewed?.receipt : undefined;
+
+  // The raster and projection must belong to the active asset, revision and view.
+  const activeSource =
+    source?.assetId === assetId &&
+    source.revision === revision &&
+    source.view === view
+      ? source
+      : undefined;
+  const requestOptions = { teamId, expectedWorkspaceId, timeout: 65000 };
+  const payload =
+    activeSource &&
+    validSelection(selection) &&
+    Number.isFinite(depth) &&
+    depth >= 0.1 &&
+    depth <= activeSource.depthMaxMm &&
+    (!through || depth === activeSource.depthMaxMm)
+      ? {
+          assetId,
+          expectedRevision: revision,
+          selectionView: view,
+          projectionId: activeSource.projectionId,
+          selection,
+          depthMm: depth,
+          through,
+          view: reviewView,
+        }
+      : undefined;
+  const recipe = payload ? JSON.stringify(payload) : undefined;
+  // A receipt cannot authorize any changed selection, depth, source or review view.
+  const receipt =
+    !editing && previewed?.recipe === recipe ? previewed?.receipt : undefined;
   const expired = !!receipt && Date.parse(receipt.expiresAt) <= now;
   const busy =
     status === "preview" || status === "apply" || status === "cancel";
   const uncertain = status === "uncertain";
-  const requestOptions = { teamId, expectedWorkspaceId, timeout: 65000 };
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    setSource(undefined);
+    setSourceIssue(undefined);
+    setSourceLoading(true);
+    void postWorkshop<unknown>(
+      "editor/surface-cut-source",
+      { assetId, expectedRevision: revision, view },
+      { teamId, expectedWorkspaceId, signal: ctrl.signal, timeout: 65000 },
+    )
+      .then(async (value) => {
+        const checked = cutSource(value, assetId, revision, view);
+        if (!checked) throw localIssue();
+        await decodePng(checked.imagePng);
+        if (ctrl.signal.aborted) return;
+        const initial = Math.min(25, checked.depthMaxMm);
+        shallowDepth.current = initial;
+        setDepth(initial);
+        setDepthText(displayMm(initial));
+        setThrough(initial === checked.depthMaxMm);
+        setDepthError(false);
+        setSource(checked);
+      })
+      .catch((error) => {
+        if (!ctrl.signal.aborted)
+          setSourceIssue(
+            error instanceof QueueRequestError ? error : localIssue(),
+          );
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setSourceLoading(false);
+      });
+    return () => ctrl.abort();
+  }, [assetId, revision, view, teamId, expectedWorkspaceId, reload]);
 
   useEffect(() => {
     if (!receipt) return;
     let active = true;
     void Promise.all(
-      [receipt.sourcePreviewPng, receipt.previewPng].map(async (value) => {
-        const img = new Image();
-        img.src = "data:image/png;base64," + value;
-        await img.decode();
-        if (img.naturalWidth !== 1000 || img.naturalHeight !== 700)
-          throw Error("Invalid preview response.");
-      }),
+      [receipt.sourcePreviewPng, receipt.previewPng].map(decodePng),
     )
       .then(() => {
         if (active) {
@@ -94,7 +165,7 @@ export function SurfaceCutDialog({
       .catch(() => {
         if (active) {
           setImageReady(false);
-          setIssue(new QueueRequestError("Invalid preview response.", "error"));
+          setIssue(localIssue());
         }
       });
     return () => {
@@ -103,16 +174,10 @@ export function SurfaceCutDialog({
   }, [receipt]);
   useEffect(() => {
     if (!receipt) return;
-    const id = window.setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(id);
+    const timer = window.setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(timer);
   }, [receipt]);
-  useEffect(
-    () => () => {
-      controller.current?.abort();
-    },
-    [],
-  );
-
+  useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => {
     if (status !== "apply") return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -136,12 +201,65 @@ export function SurfaceCutDialog({
     setShowBefore(false);
     setIssue(undefined);
   }
-  function changeField(kind: "min" | "max", index: number, value: string) {
+  function edit(active: boolean) {
+    editingRef.current = active;
+    setEditing(active);
+    if (active) setImageReady(false);
+  }
+  function choose(next?: CutSelection) {
     if (inFlight.current || uncertain) return;
-    const update = (previous: string[]) =>
-      previous.map((s, i) => (i === index ? value : s));
-    (kind === "min" ? setMin : setMax)(update);
+    if (JSON.stringify(next) !== JSON.stringify(selection)) {
+      setSelection(next);
+      clearDisplay();
+    }
+  }
+  function changeView(next: CutView) {
+    if (inFlight.current || uncertain || next === view) return;
+    setSource(undefined);
+    setSelection(undefined);
+    edit(false);
     clearDisplay();
+    setView(next);
+  }
+  function changeDepth(next: number, exactThrough = false) {
+    if (inFlight.current || uncertain || !activeSource) return;
+    const max = activeSource.depthMaxMm;
+    if (exactThrough) next = max;
+    if (!Number.isFinite(next) || next < 0.1 || next > max) return;
+    const full = exactThrough || next === max;
+    if (!full) shallowDepth.current = next;
+    if (next !== depth || full !== through) clearDisplay();
+    setDepth(next);
+    setThrough(full);
+    setDepthText(displayMm(next));
+    setDepthError(false);
+  }
+  function toggleThrough() {
+    if (!activeSource || inFlight.current || uncertain) return;
+    if (!through) changeDepth(activeSource.depthMaxMm, true);
+    else if (activeSource.depthMaxMm > 0.1)
+      changeDepth(
+        Math.max(
+          0.1,
+          Math.min(shallowDepth.current, activeSource.depthMaxMm - 0.1),
+        ),
+      );
+  }
+  function changeDepthText() {
+    if (inFlight.current || uncertain || !activeSource) {
+      edit(false);
+      return;
+    }
+    const value = depthText.trim() === "" ? NaN : Number(depthText);
+    if (
+      !Number.isFinite(value) ||
+      value < 0.1 ||
+      value > activeSource.depthMaxMm
+    ) {
+      setDepthError(true);
+      setDepthText(displayMm(depth));
+    } else if (depthText !== displayMm(depth)) changeDepth(value);
+    edit(false);
   }
   async function release(signal?: AbortSignal) {
     const previous = intent.current;
@@ -160,7 +278,14 @@ export function SurfaceCutDialog({
     setStatus("idle");
   }
   async function preview() {
-    if (!box || !recipe || inFlight.current || uncertain) return;
+    if (
+      !payload ||
+      !recipe ||
+      inFlight.current ||
+      editingRef.current ||
+      uncertain
+    )
+      return;
     inFlight.current = true;
     const ctrl = new AbortController();
     controller.current = ctrl;
@@ -168,23 +293,15 @@ export function SurfaceCutDialog({
     setStatus("preview");
     clearDisplay();
     try {
-      // Do not leave an active prior intent when generating a new recipe.
       await release(ctrl.signal);
-      const response = await postWorkshop<unknown>(
+      const value = await postWorkshop<unknown>(
         "editor/surface-cut-preview",
-        {
-          assetId,
-          expectedRevision: revision,
-          cutterMinM: box.min,
-          cutterMaxM: box.max,
-          view: reviewView,
-        },
+        payload,
         { ...requestOptions, signal: ctrl.signal },
       );
       if (ctrl.signal.aborted) return;
-      const next = cutReceipt(response, assetId, revision, reviewView);
-      if (!next)
-        throw new QueueRequestError("Invalid preview response.", "error");
+      const next = cutReceipt(value, assetId, revision, reviewView);
+      if (!next) throw localIssue();
       intent.current = next;
       setPreviewed({ receipt: next, recipe });
       setNow(Date.now());
@@ -201,8 +318,9 @@ export function SurfaceCutDialog({
       !imageReady ||
       showBefore ||
       Date.parse(receipt.expiresAt) <= Date.now() ||
-      !box ||
+      !payload ||
       inFlight.current ||
+      editingRef.current ||
       uncertain
     )
       return;
@@ -231,8 +349,7 @@ export function SurfaceCutDialog({
       onSaved();
     } catch (error) {
       if (ctrl.signal.aborted) return;
-      // Lost response/timeout can mean the write committed. Do not resume stale editor or retry
-      // with another id. Force reload from the authoritative asset catalogue.
+      // A lost storage response can mean the write committed: don't retry or assume old revision.
       issueFor(error);
       setStatus("uncertain");
       controller.current = undefined;
@@ -250,8 +367,7 @@ export function SurfaceCutDialog({
       controller.current?.abort();
       onBusy(false);
       close();
-      // The server-side TTL also bounds a preview that completed after the client aborted.
-      return;
+      return; // Server-side TTL bounds an aborted intent.
     }
     if (inFlight.current) return;
     if (!intent.current) {
@@ -265,12 +381,13 @@ export function SurfaceCutDialog({
     controller.current = ctrl;
     void release(ctrl.signal)
       .catch(() => {
-        // Cancellation does not mutate an asset; server expiry is the final cleanup boundary.
+        /* No asset mutation; server expiry is cleanup fallback. */
       })
       .finally(() => {
-        if (ctrl.signal.aborted) return;
-        onBusy(false);
-        close();
+        if (!ctrl.signal.aborted) {
+          onBusy(false);
+          close();
+        }
       });
   }
 
@@ -285,114 +402,190 @@ export function SurfaceCutDialog({
       <p className="surface-cut-summary">
         {t("僅移除裁切範圍內的表面，不會填補切口或挖空實體。")}
       </p>
-      <QueueIssue issue={issue} />
+      <QueueIssue issue={issue ?? sourceIssue} />
       <div className="surface-cut-grid">
         <div className="surface-cut-fields">
+          <h3>
+            <span className="surface-cut-step">1</span>
+            {t("選取裁切區域")}
+          </h3>
           <fieldset disabled={busy || uncertain} className="surface-cut-views">
             <legend>{t("裁切方向")}</legend>
             <div>
               {orthographicViews.map(([id, label]) => (
                 <button
-                  key={id}
                   type="button"
+                  key={id}
+                  data-testid={"cut-view-" + id}
                   aria-pressed={view === id}
-                  onClick={() => {
-                    if (!inFlight.current && !uncertain && view !== id) {
-                      setView(id);
-                    }
-                  }}
+                  onClick={() => changeView(id)}
                 >
                   {t(label)}
                 </button>
               ))}
             </div>
           </fieldset>
-          <CutRegionPicker
-            view={view}
-            bounds={bounds}
-            selected={box}
-            disabled={busy || uncertain}
-            choose={(value) => {
-              if (inFlight.current || uncertain) return;
-              setMin(value.min.map((n) => String(Number(n.toFixed(9)))));
-              setMax(value.max.map((n) => String(Number(n.toFixed(9)))));
-              clearDisplay();
-            }}
-          />
-          <fieldset disabled={busy || uncertain}>
-            <legend>{t("模型座標（公尺，Y 軸向上）")}</legend>
-            <div className="surface-cut-coordinates">
-              <span aria-hidden="true" />
-              <strong>{t("最小值")}</strong>
-              <strong>{t("最大值")}</strong>
-              {(["X", "Y", "Z"] as const).map((axis, i) => (
-                <div key={axis} className="surface-cut-axis">
-                  <span>{axis}</span>
-                  <input
-                    type="number"
-                    step="any"
-                    min={-20}
-                    max={20}
-                    aria-label={axis + " " + t("最小值")}
-                    value={min[i]}
-                    onChange={(event) =>
-                      changeField("min", i, event.target.value)
-                    }
-                    placeholder={String(Number(bounds.min[i].toFixed(6)))}
-                  />
-                  <input
-                    type="number"
-                    step="any"
-                    min={-20}
-                    max={20}
-                    aria-label={axis + " " + t("最大值")}
-                    value={max[i]}
-                    onChange={(event) =>
-                      changeField("max", i, event.target.value)
-                    }
-                    placeholder={String(Number(bounds.max[i].toFixed(6)))}
-                  />
+          {activeSource ? (
+            <>
+              <CutRegionPicker
+                key={activeSource.projectionId}
+                source={activeSource}
+                selected={selection}
+                disabled={busy || uncertain}
+                choose={choose}
+                onEditing={edit}
+              />
+              <fieldset
+                disabled={busy || uncertain}
+                className="surface-cut-depth"
+              >
+                <legend>{t("裁切深度")}</legend>
+                <div className="surface-cut-depth-top">
+                  <output dir="ltr">{displayMm(depth)} mm</output>
+                  <button
+                    type="button"
+                    data-testid="cut-through"
+                    aria-pressed={through}
+                    disabled={activeSource.depthMaxMm <= 0.1}
+                    onClick={toggleThrough}
+                  >
+                    {t("貫穿")}
+                  </button>
                 </div>
-              ))}
+                <div className="surface-cut-depth-row">
+                  <small>{t("淺")}</small>
+                  <input
+                    type="range"
+                    data-testid="cut-depth"
+                    aria-label={t("裁切深度")}
+                    min={0.1}
+                    max={activeSource.depthMaxMm}
+                    step="any"
+                    value={depth}
+                    onChange={(e) => {
+                      const v = Number(e.target.value),
+                        max = activeSource.depthMaxMm;
+                      changeDepth(
+                        v >= max
+                          ? max
+                          : Math.min(
+                              max,
+                              Math.max(0.1, Math.round(v * 10) / 10),
+                            ),
+                      );
+                    }}
+                  />
+                  <small>{t("貫穿")}</small>
+                  <svg viewBox="0 0 100 24" aria-hidden="true">
+                    <rect
+                      x="2"
+                      y="4"
+                      width="96"
+                      height="16"
+                      rx="4"
+                      fill="#e0e8f2"
+                      stroke="#a5b5c8"
+                    />
+                    <rect
+                      x="2"
+                      y="4"
+                      width={Math.max(
+                        1,
+                        (96 * depth) / activeSource.depthMaxMm,
+                      )}
+                      height="16"
+                      rx="3"
+                      fill="#5c98ed"
+                    />
+                    <path d="M 2 1 V 23" stroke="#336db8" strokeWidth="2" />
+                  </svg>
+                </div>
+                <details className="surface-cut-depth-precision">
+                  <summary>{t("精確深度（選用）")}</summary>
+                  <label>
+                    {t("裁切深度")} · mm
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      data-testid="cut-depth-mm"
+                      aria-label={t("裁切深度") + " (mm)"}
+                      min={0.1}
+                      max={activeSource.depthMaxMm}
+                      step="any"
+                      value={depthText}
+                      onFocus={() => edit(true)}
+                      onChange={(e) => setDepthText(e.target.value)}
+                      onBlur={changeDepthText}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.stopPropagation();
+                          e.currentTarget.blur();
+                        }
+                      }}
+                    />
+                  </label>
+                  {depthError && (
+                    <span role="alert" className="surface-cut-validation">
+                      {t("輸入的深度超出模型範圍。")}
+                    </span>
+                  )}
+                </details>
+              </fieldset>
+            </>
+          ) : (
+            <div className="surface-cut-source-empty" role="status">
+              {sourceLoading ? (
+                <>
+                  <LoaderCircle size={29} className="surface-cut-spinner" />
+                  <p>{t("載入中…")}</p>
+                </>
+              ) : (
+                <>
+                  <BoxSelect size={29} />
+                  <p>{t("無法載入模型影像。")}</p>
+                  <button
+                    type="button"
+                    disabled={busy || uncertain}
+                    onClick={() => setReload((n) => n + 1)}
+                  >
+                    {t("重新載入影像")}
+                  </button>
+                </>
+              )}
             </div>
-            <div className="surface-cut-bounds">
-              <small>{t("模型座標範圍")}</small>
-              {(["X", "Y", "Z"] as const).map((axis, i) => (
-                <span
-                  dir="ltr"
-                  key={axis}
-                  title={bounds.min[i] + " ~ " + bounds.max[i] + " m"}
-                >
-                  {axis} {Number(bounds.min[i].toFixed(6))} ~{" "}
-                  {Number(bounds.max[i].toFixed(6))} m
-                </span>
-              ))}
-            </div>
-            {!box && min.every(Boolean) && max.every(Boolean) && (
-              <p role="alert" className="surface-cut-validation">
-                {t("裁切範圍需與模型重疊，且不可覆蓋整個模型。")}
-              </p>
-            )}
-          </fieldset>
-          <button
-            type="button"
-            className="surface-cut-preview-button"
-            disabled={!box || busy || uncertain}
-            onClick={() => void preview()}
-          >
-            {status === "preview" ? (
-              <LoaderCircle className="surface-cut-spinner" size={17} />
-            ) : (
-              <Eye size={17} />
-            )}
-            {t("預覽")}
-          </button>
+          )}
         </div>
         <section
           ref={resultPanel}
           aria-label={t("裁切結果")}
           className="surface-cut-result"
         >
+          <div className="surface-cut-result-header">
+            <h3>
+              <span className="surface-cut-step">2</span>
+              {t("確認裁切結果")}
+            </h3>
+            <button
+              type="button"
+              data-testid="cut-preview"
+              className="surface-cut-preview-button"
+              disabled={
+                !payload ||
+                editing ||
+                busy ||
+                uncertain ||
+                (!!receipt && !expired && !issue)
+              }
+              onClick={() => void preview()}
+            >
+              {status === "preview" ? (
+                <LoaderCircle size={17} className="surface-cut-spinner" />
+              ) : (
+                <Eye size={17} />
+              )}
+              {t("預覽")}
+            </button>
+          </div>
           <fieldset
             className="surface-cut-views surface-cut-review"
             disabled={busy || uncertain}
@@ -402,8 +595,9 @@ export function SurfaceCutDialog({
               {([["iso", "ISO"], ...orthographicViews] as const).map(
                 ([id, label]) => (
                   <button
-                    key={id}
                     type="button"
+                    key={id}
+                    data-testid={"cut-review-" + id}
                     aria-pressed={reviewView === id}
                     onClick={() => {
                       if (
@@ -433,40 +627,35 @@ export function SurfaceCutDialog({
                   alt={showBefore ? t("裁切前") : t("裁切結果")}
                   onError={() => {
                     setImageReady(false);
-                    setIssue(
-                      new QueueRequestError(
-                        "Invalid preview response.",
-                        "error",
-                      ),
-                    );
+                    setIssue(localIssue());
                   }}
                 />
-                {receipt.sourcePreviewPng && (
-                  <div
-                    className="surface-cut-compare"
-                    role="group"
-                    aria-label={t("裁切結果")}
+                <div
+                  className="surface-cut-compare"
+                  role="group"
+                  aria-label={t("裁切結果")}
+                >
+                  <button
+                    type="button"
+                    data-testid="cut-before"
+                    aria-pressed={showBefore}
+                    disabled={busy || uncertain}
+                    onClick={() => setShowBefore(true)}
                   >
-                    <button
-                      type="button"
-                      aria-pressed={showBefore}
-                      disabled={busy || uncertain}
-                      onClick={() => setShowBefore(true)}
-                    >
-                      {t("裁切前")}
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={!showBefore}
-                      disabled={busy || uncertain}
-                      onClick={() => setShowBefore(false)}
-                    >
-                      {t("裁切後")}
-                    </button>
-                  </div>
-                )}
+                    {t("裁切前")}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="cut-after"
+                    aria-pressed={!showBefore}
+                    disabled={busy || uncertain}
+                    onClick={() => setShowBefore(false)}
+                  >
+                    {t("裁切後")}
+                  </button>
+                </div>
                 <div className="surface-cut-stats">
-                  {t("模型面數")}{" "}
+                  {t("模型面數")}
                   <b dir="ltr">
                     {receipt.sourceFaces.toLocaleString()} →{" "}
                     {receipt.resultFaces.toLocaleString()}
@@ -479,14 +668,16 @@ export function SurfaceCutDialog({
             ) : (
               <div className="surface-cut-empty" role="status">
                 {status === "preview" ? (
-                  <LoaderCircle className="surface-cut-spinner" size={34} />
+                  <LoaderCircle size={34} className="surface-cut-spinner" />
                 ) : (
                   <BoxSelect size={34} />
                 )}
                 <p>
-                  {status === "preview"
-                    ? t("載入中…")
-                    : t("設定範圍後，即可預覽裁切結果。")}
+                  {t(
+                    status === "preview"
+                      ? "載入中…"
+                      : "設定範圍後，即可預覽裁切結果。",
+                  )}
                 </p>
               </div>
             )}
@@ -512,12 +703,20 @@ export function SurfaceCutDialog({
           </button>
           <button
             type="button"
+            data-testid="cut-apply"
             className="primary"
-            disabled={!receipt || !imageReady || showBefore || expired || busy}
+            disabled={
+              !receipt ||
+              !imageReady ||
+              showBefore ||
+              expired ||
+              busy ||
+              editing
+            }
             onClick={() => void apply()}
           >
             {status === "apply" && (
-              <LoaderCircle className="surface-cut-spinner" size={16} />
+              <LoaderCircle size={16} className="surface-cut-spinner" />
             )}
             {t("確認並儲存")}
           </button>

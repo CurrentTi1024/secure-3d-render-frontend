@@ -4,7 +4,6 @@
   padding: 12px 0;
   border-top: 1px solid #e5e7eb;
 }
-
 .surface-cut-trigger button,
 .surface-cut-preview-button,
 .surface-cut-footer button {
@@ -15,236 +14,31 @@
   min-height: 40px;
   border-radius: 10px;
 }
-
 .surface-cut-trigger small,
 .surface-cut-subtitle,
 .surface-cut-summary,
 .surface-cut-footer p {
   color: #667085;
   margin: 0;
-  font-size: 0.88rem;
-}
-
-.surface-cut-modal {
-  width: min(960px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
-}
-
-.surface-cut-modal .detail {
-  width: 100%;
-  box-sizing: border-box;
-  display: grid;
-  gap: 12px;
-  padding: 24px;
-}
-
-.surface-cut-grid {
-  display: grid;
-  grid-template-columns: minmax(240px, 0.8fr) minmax(320px, 1.2fr);
-  align-items: stretch;
-  gap: 20px;
-}
-
-.surface-cut-fields {
-  display: grid;
-  align-content: start;
-  gap: 14px;
-}
-
-.surface-cut-fields fieldset {
-  min-inline-size: 0;
-  padding: 10px 12px;
-  border: 1px solid #d9dfe7;
-  border-radius: 12px;
-  margin: 0;
-}
-
-.surface-cut-fields legend {
-  font-size: 0.82rem;
-  font-weight: 600;
-  padding: 0 5px;
-}
-
-.surface-cut-coordinates {
-  display: grid;
-  grid-template-columns: 22px repeat(2, minmax(0, 1fr));
-  align-items: center;
-  gap: 8px;
-  direction: ltr;
-}
-
-.surface-cut-coordinates strong {
-  font-size: 0.75rem;
-  text-align: center;
-  color: #667085;
-}
-
-.surface-cut-axis {
-  display: contents;
-}
-
-.surface-cut-axis > span {
-  font-weight: 600;
   font-size: 0.86rem;
 }
-
-.surface-cut-axis input {
-  min-width: 0;
-  width: 100%;
-  box-sizing: border-box;
-  padding: 8px;
-  border: 1px solid #cfd6e0;
-  border-radius: 8px;
-  color: #1d2939;
-  font-variant-numeric: tabular-nums;
-  background: #fff;
-}
-
-.surface-cut-axis input:focus-visible,
-.surface-cut-views button:focus-visible {
-  outline: 2px solid #1677ff;
-  outline-offset: 2px;
-}
-
-.surface-cut-bounds {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  color: #667085;
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-  margin: 14px 0 0;
-  overflow-wrap: anywhere;
-}
-
-.surface-cut-validation {
-  color: #b42318;
-  font-size: 0.8rem;
-  margin: 10px 0 0;
-}
-
-.surface-cut-views > div {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  padding: 3px;
-  background: #f2f4f7;
-  border-radius: 10px;
-}
-
-.surface-cut-views button {
-  font-size: 0.82rem;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  min-height: 36px;
-  padding: 5px 7px;
-  white-space: normal;
-}
-
-.surface-cut-views button[aria-pressed="true"] {
-  color: #175cd3;
-  background: #fff;
-  box-shadow: 0 1px 4px #18223022;
-}
-
-.surface-cut-result {
-  display: grid;
-  align-content: center;
-  min-width: 0;
-  min-height: 270px;
-  background: #f5f7fa;
-  border-radius: 14px;
-  border: 1px solid #e1e6ee;
-  overflow: hidden;
-  text-align: center;
-  color: #667085;
-  font-size: 0.85rem;
-}
-
-.surface-cut-result img {
-  width: 100%;
-  aspect-ratio: 10 / 7;
-  object-fit: contain;
-  display: block;
-  background: #fff;
-}
-
-.surface-cut-stats {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
-  font-variant-numeric: tabular-nums;
-}
-
-.surface-cut-empty {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  padding: 24px;
-}
-
-.surface-cut-empty svg {
-  color: #98a2b3;
-}
-
-.surface-cut-empty p {
-  margin: 0;
-}
-
-.surface-cut-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  border-top: 1px solid #e5e7eb;
-  padding-top: 16px;
-}
-
-.surface-cut-footer p {
-  flex: 1 1 260px;
-}
-
-.surface-cut-spinner {
-  animation: surface-cut-spin 1s linear infinite;
-}
-
-@keyframes surface-cut-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .surface-cut-spinner {
-    animation: none;
-  }
-}
-
-@media (max-width: 700px) {
-  .surface-cut-grid {
-    grid-template-columns: 1fr;
-  }
-  .surface-cut-modal .detail {
-    padding: 16px;
-  }
-  .surface-cut-result {
-    min-height: 180px;
-  }
-}
-
-/* The legacy stage has a global section height; the protected preview must not
-   inherit it, or the confirmation footer would disappear below the viewport. */
 .surface-cut-modal {
+  width: min(80vw, 1260px);
+  max-height: calc(100dvh - 28px);
+  max-width: calc(100vw - 24px);
   border: 0;
   padding: 0;
   border-radius: 18px;
   box-shadow: 0 20px 75px #15243d44;
   color: #1c2c40;
   overflow: auto;
+}
+.surface-cut-modal .detail {
+  width: 100%;
+  box-sizing: border-box;
+  display: grid;
+  gap: 10px;
+  padding: 20px 24px;
 }
 .surface-cut-modal .detail > .line {
   display: flex;
@@ -254,73 +48,335 @@
 }
 .surface-cut-modal .detail > .line h2 {
   margin: 0;
-  font-size: 19px;
+  font-size: 20px;
 }
-.surface-cut-modal .surface-cut-result {
-  height: auto;
-  align-content: center;
-}
-.surface-cut-modal .surface-cut-result img {
-  height: auto;
-}
-.stage-assembly-editor .surface-cut-modal :is(button, input) {
-  margin: 0;
-}
-.stage-assembly-editor
-  .surface-cut-modal
-  .surface-cut-views
-  button:not([aria-pressed="true"]) {
-  background: transparent;
-  border-color: transparent;
-}
-.surface-cut-picker {
+.surface-cut-grid {
   display: grid;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
 }
-.surface-cut-picker small {
-  line-height: 1.4;
-}
-.surface-cut-picker svg {
-  width: 100%;
-  height: 100px;
-  cursor: crosshair;
-  touch-action: none;
-}
-.surface-cut-picker svg.unavailable {
-  cursor: default;
-  opacity: 0.6;
-}
-.surface-cut-picker button {
-  justify-self: start;
-}
-.surface-cut-modal .surface-cut-footer {
-  position: sticky;
-  bottom: 0;
-  background: white;
-  padding-bottom: 10px;
-  z-index: 2;
-}
-@media (max-width: 700px) {
-  .surface-cut-modal .surface-cut-footer {
-    bottom: 0;
-  }
-}
-
-.surface-cut-modal .surface-cut-result {
+.surface-cut-fields,
+.surface-cut-result {
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #dfe6f0;
+  border-radius: 14px;
+  background: #fff;
 }
+.surface-cut-fields h3,
+.surface-cut-result h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.98rem;
+  margin: 0;
+  color: #203249;
+}
+.surface-cut-step {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: #e9f2ff;
+  color: #1765ce;
+  font-size: 0.86rem;
+  flex-shrink: 0;
+  font-weight: 700;
+}
+.surface-cut-fields fieldset,
 .surface-cut-review {
-  margin: 12px 12px 0;
-  border: 0;
-  padding: 0;
   min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
 }
+.surface-cut-fields legend,
 .surface-cut-review legend {
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 600;
-  margin-bottom: 4px;
+  margin-bottom: 5px;
+  color: #536479;
+  padding: 0;
+}
+.surface-cut-views > div,
+.surface-cut-compare {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 4px;
+  background: #edf1f6;
+  border-radius: 9px;
+}
+.surface-cut-views button,
+.surface-cut-compare button {
+  font-size: 0.79rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  min-width: 0;
+  min-height: 31px;
+  padding: 5px 3px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.surface-cut-views button[aria-pressed="true"],
+.surface-cut-compare button[aria-pressed="true"] {
+  color: #175cd3;
+  background: #fff;
+  box-shadow: 0 1px 4px #1822301b;
+  font-weight: 600;
+}
+.surface-cut-tool-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.surface-cut-tool-row button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid #dce4ee;
+  min-width: 0;
+  min-height: 38px;
+  border-radius: 9px;
+  background: #fff;
+  color: #283f57;
+  padding: 6px 3px;
+  font-size: 0.78rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.surface-cut-tool-row svg {
+  flex: none;
+}
+.surface-cut-tool-row button[aria-pressed="true"],
+.surface-cut-picker-actions button[aria-pressed="true"],
+.surface-cut-depth-top button[aria-pressed="true"] {
+  border-color: #9dc5f5;
+  background: #eaf3ff;
+  color: #1764cf;
+  font-weight: 600;
+}
+.surface-cut-picker {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.surface-cut-pick-canvas {
+  border: 1px solid #e0e7ef;
+  border-radius: 11px;
+  overflow: hidden;
+  background: #f4f7fa;
+  position: relative;
+  min-width: 0;
+}
+.surface-cut-pick-canvas > svg {
+  display: block;
+  width: 100%;
+  height: clamp(240px, 35vh, 340px);
+  touch-action: none;
+  background: #f4f7fa;
+  cursor: crosshair;
+}
+.surface-cut-pick-canvas > svg[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.85;
+}
+.surface-cut-pick-canvas > svg:focus-visible {
+  outline: 2px solid #2b80de;
+  outline-offset: -3px;
+}
+.surface-cut-gesture-hint {
+  display: block;
+  padding: 5px 8px;
+  text-align: center;
+  color: #60738a;
+  font-size: 0.72rem;
+  background: #fff;
+}
+.surface-cut-selection {
+  fill: #2e7de735;
+  stroke: #1265d5;
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
+  cursor: move;
+}
+.surface-cut-node {
+  cursor: grab;
+}
+.surface-cut-node-visible {
+  fill: #fff;
+  stroke: #1768d9;
+  stroke-width: 1.8;
+  vector-effect: non-scaling-stroke;
+}
+.surface-cut-node-start {
+  fill: #1768d9;
+  stroke: white;
+  stroke-width: 1.8;
+  vector-effect: non-scaling-stroke;
+}
+.surface-cut-draft {
+  stroke: #1768d9;
+  stroke-width: 2;
+  stroke-dasharray: 5 3;
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.surface-cut-keyboard-cursor {
+  stroke: #175cd3;
+  stroke-width: 1.8;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.surface-cut-picker-actions,
+.surface-cut-depth-top,
+.surface-cut-depth-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.surface-cut-dimensions {
+  margin-inline-end: auto;
+  font-size: 0.79rem;
+  font-weight: 600;
+  color: #1765c9;
+  white-space: nowrap;
+}
+.surface-cut-picker-actions button,
+.surface-cut-depth-top button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid #dce5ef;
+  border-radius: 7px;
+  min-height: 31px;
+  padding: 4px 7px;
+  font-size: 0.75rem;
+  background: #f6f8fb;
+}
+.surface-cut-fields .surface-cut-depth {
+  background: #f6f8fb;
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+.surface-cut-depth legend {
+  background: #f6f8fb;
+  border-radius: 6px;
+  padding: 4px 6px;
+  margin: 0;
+}
+.surface-cut-depth-top {
+  justify-content: flex-end;
+  padding: 0 0 6px;
+}
+.surface-cut-depth output {
+  font-weight: 600;
+  color: #2167b8;
+  font-size: 0.8rem;
+  margin-inline-end: auto;
+}
+.surface-cut-depth-row {
+  flex-wrap: nowrap;
+}
+.surface-cut-depth-row small {
+  font-size: 0.72rem;
+  color: #65758a;
+  white-space: nowrap;
+}
+.surface-cut-depth-row input[type="range"] {
+  flex: 1;
+  min-width: 35px;
+  width: 100%;
+  padding: 0;
+  accent-color: #176bd8;
+  direction: ltr;
+}
+.surface-cut-depth-row svg {
+  width: 82px;
+  height: 24px;
+  flex: none;
+  direction: ltr;
+}
+.surface-cut-precision,
+.surface-cut-depth-precision {
+  padding-top: 3px;
+  color: #64748b;
+  font-size: 0.75rem;
+}
+.surface-cut-precision summary,
+.surface-cut-depth-precision summary {
+  cursor: pointer;
+}
+.surface-cut-precision fieldset {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+.surface-cut-precision label,
+.surface-cut-depth-precision label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.7rem;
+}
+.surface-cut-precision input,
+.surface-cut-depth-precision input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid #d4deea;
+  border-radius: 7px;
+  color: #1d2939;
+  background: #fff;
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
+}
+.surface-cut-depth-precision label {
+  max-width: 200px;
+  margin-top: 6px;
+}
+.surface-cut-validation {
+  color: #b42318;
+  font-size: 0.78rem;
+  margin: 2px 0 0;
+  grid-column: 1/-1;
+}
+.surface-cut-result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+}
+.surface-cut-preview-button {
+  background: #175fd0 !important;
+  border-color: #175fd0 !important;
+  color: white !important;
+  min-height: 34px;
+  font-size: 0.8rem;
+  flex-shrink: 0;
+}
+.surface-cut-preview-button:disabled {
+  opacity: 0.45;
+}
+.surface-cut-modal .surface-cut-result {
+  height: auto;
+  min-height: 0;
+  align-content: start;
+  text-align: center;
 }
 .surface-cut-review > div {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -329,16 +385,160 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  align-content: center;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+.surface-cut-raster img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 10/7;
+  object-fit: contain;
+  display: block;
+  background: #f4f7fa;
+  border: 1px solid #e0e7ef;
+  border-radius: 11px;
+}
+.surface-cut-modal .surface-cut-raster img {
+  height: clamp(240px, 35vh, 340px);
 }
 .surface-cut-compare {
   display: flex;
   justify-content: center;
-  gap: 4px;
-  padding: 6px;
+  margin: 0 auto;
+  width: min(220px, 100%);
 }
-.stage-assembly-editor .surface-cut-compare button[aria-pressed="true"] {
-  color: #175cd3;
-  background: #e7efff;
-  border-color: #a9c7f0;
+.surface-cut-compare button {
+  flex: 1;
+}
+.surface-cut-stats {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 8px;
+  color: #65758a;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.surface-cut-empty,
+.surface-cut-source-empty {
+  min-height: clamp(240px, 35vh, 340px);
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 14px;
+  text-align: center;
+  background: #f4f7fa;
+  border: 1px solid #e0e7ef;
+  border-radius: 11px;
+  color: #78899d;
+  font-size: 0.84rem;
+}
+.surface-cut-empty p,
+.surface-cut-source-empty p {
+  margin: 0;
+}
+.surface-cut-empty svg,
+.surface-cut-source-empty svg {
+  color: #9aafc5;
+}
+.surface-cut-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  border-top: 1px solid #e5e7eb;
+  padding-top: 13px;
+}
+.surface-cut-footer p {
+  flex: 1 1 220px;
+}
+.surface-cut-modal .surface-cut-footer {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  padding-bottom: 6px;
+  z-index: 2;
+}
+.stage-assembly-editor .surface-cut-modal :is(button, input) {
+  margin: 0;
+}
+.stage-assembly-editor
+  .surface-cut-modal
+  .surface-cut-views
+  button:not([aria-pressed="true"]),
+.stage-assembly-editor
+  .surface-cut-modal
+  .surface-cut-compare
+  button:not([aria-pressed="true"]) {
+  background: transparent;
+  border-color: transparent;
+}
+.surface-cut-modal button:focus-visible,
+.surface-cut-modal input:focus-visible {
+  outline: 2px solid #2b80de;
+  outline-offset: 2px;
+}
+.surface-cut-spinner {
+  animation: surface-cut-spin 1s linear infinite;
+}
+@keyframes surface-cut-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .surface-cut-spinner {
+    animation: none;
+  }
+}
+@media (min-width: 1200px) {
+  .surface-cut-fields .surface-cut-views > div {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .surface-cut-review > div {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .surface-cut-modal {
+    width: calc(100vw - 24px);
+  }
+}
+@media (max-width: 700px) {
+  .surface-cut-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .surface-cut-modal .detail {
+    padding: 14px;
+  }
+  .surface-cut-fields,
+  .surface-cut-result {
+    padding: 11px;
+  }
+  .surface-cut-pick-canvas > svg,
+  .surface-cut-modal .surface-cut-raster img {
+    height: auto;
+    aspect-ratio: 10/7;
+  }
+  .surface-cut-depth-row svg {
+    width: 62px;
+  }
+  .surface-cut-precision fieldset {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .surface-cut-tool-row button {
+    padding: 5px 2px;
+    font-size: 0.73rem;
+  }
+  .surface-cut-tool-row svg {
+    width: 14px;
+  }
+  .surface-cut-picker-actions button {
+    min-height: 36px;
+  }
 }

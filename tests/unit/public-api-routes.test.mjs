@@ -11,7 +11,7 @@ test("public gateway allowlist excludes callbacks, producer execution and privat
   const image = new RegExp(publicRoutePattern(imageRoutes));
   const app = new RegExp(publicRoutePattern(platformRoutes));
   assert.equal(imageRoutes.length, 6);
-  assert.equal(platformRoutes.length, 29);
+  assert.equal(platformRoutes.length, 30);
   for (const name of imageRoutes) {
     assert(image.test("/api/v1/" + name));
     assert(!app.test("/api/v1/" + name));

@@ -26,6 +26,7 @@ export const platformRoutes = [
   "editor/frame",
   "editor/save",
   "editor/surface-cut-capability",
+  "editor/surface-cut-source",
   "editor/surface-cut-preview",
   "editor/surface-cut-apply",
   "editor/surface-cut-cancel",
