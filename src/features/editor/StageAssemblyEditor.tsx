@@ -379,6 +379,7 @@ export function StageAssemblyEditor({
   const [pictures, setPictures] = useState<Record<PreviewView, string>>();
   const [picturesApproximate, setPicturesApproximate] = useState(false);
   const [issue, setIssue] = useState<QueueRequestError>();
+  const [saveBusy, setSaveBusy] = useState(false);
   const [sourceIssue, setSourceIssue] = useState<QueueRequestError>();
   const [waiting, setWaiting] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -1336,6 +1337,7 @@ export function StageAssemblyEditor({
     const ctrl = new AbortController();
     action.current = ctrl;
     setSaving(true);
+    if (kind === "save") setSaveBusy(false);
     setIssue(undefined);
     try {
       // Foreground save/preview shares one CPU admission lane with the
@@ -1428,7 +1430,11 @@ export function StageAssemblyEditor({
         }
       }
     } catch (error) {
-      if (!ctrl.signal.aborted) setIssue(issueFor(error));
+      if (!ctrl.signal.aborted) {
+        const failure = issueFor(error);
+        setIssue(failure);
+        if (kind === "save" && failure.code === 503) setSaveBusy(true);
+      }
     } finally {
       if (!ctrl.signal.aborted) {
         action.current = undefined;
@@ -1734,6 +1740,15 @@ export function StageAssemblyEditor({
         </div>
       </header>
       <QueueIssue issue={issue} />
+      {saveBusy && (
+        <p
+          className="stage-save-busy"
+          role="status"
+          data-testid="save-busy-notice"
+        >
+          {t("伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。")}
+        </p>
+      )}
       <div
         className={
           "stage-assembly-layout" +

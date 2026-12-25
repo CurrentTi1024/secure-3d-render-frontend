@@ -1322,3 +1322,13 @@
   clip-path: polygon(100% 0, 0 33.33%, 0 100%, 100% 66.67%);
   padding: 0 !important;
 }
+.stage-assembly-editor .stage-save-busy {
+  flex: none;
+  margin: 0;
+  padding: 8px 16px;
+  background: #fff6e0;
+  color: #775019;
+  font-size: 13px;
+  line-height: 1.5;
+  border-bottom: 1px solid #efd6a2;
+}

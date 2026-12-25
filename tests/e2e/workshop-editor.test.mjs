@@ -347,6 +347,24 @@ try {
   const saveButton = page.locator(".stage-editor-footer button").last();
   await saveButton.click();
   await saveButton.waitFor({ state: "visible" });
+  await page.getByTestId("save-busy-notice").waitFor();
+  assert.equal(
+    await page.locator(".stage-editor-footer input").inputValue(),
+    "NativeScene",
+  );
+  assert.match(page.url(), /\/editor\/new/);
+  assert.equal(calls.filter((c) => c.path.endsWith("editor/save")).length, 1);
+  await page.waitForTimeout(300);
+  assert.equal(
+    calls.filter((c) => c.path.endsWith("editor/save")).length,
+    1,
+    "503 must not automatically retry mutation",
+  );
+  // A subsequent successful non-mutating frame must not hide the save warning.
+  await page.locator(".stage-view-picker select").selectOption("back");
+  await page.locator(".stage-assembly-canvas[aria-busy=false]").waitFor();
+  assert(await page.getByTestId("save-busy-notice").isVisible());
+
   await page.waitForFunction(
     () =>
       !document.querySelector(".stage-editor-footer button:last-child")
@@ -365,6 +383,8 @@ try {
   assert.equal(saves.length, 3);
   assert.equal(saves[0].body.requestId, saves[1].body.requestId);
   assert.equal(saves[0].body.requestId, saves[2].body.requestId);
+  assert.deepEqual(saves[0].body, saves[1].body);
+  assert.deepEqual(saves[0].body, saves[2].body);
   await page
     .locator(".library-result-list li")
     .filter({ hasText: "ASSEMBLY-NativeScene" })

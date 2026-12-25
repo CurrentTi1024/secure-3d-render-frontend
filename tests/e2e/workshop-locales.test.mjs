@@ -96,6 +96,7 @@ try {
         ...surfaceCutKeys,
         ...Object.keys(previewMessages["zh-TW"]),
         ...Object.keys(textPromptMessages["zh-TW"]),
+        "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。",
         "已切換至精確顯示，請重新點選。",
         "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。",
       ];
