@@ -971,6 +971,11 @@ export function StageAssemblyEditor({
       interact();
       return;
     }
+    // Capture the resolved camera from the currently displayed raster before
+    // editing the instance. Otherwise a previously implicit auto-fit camera
+    // re-centers every translated scene, making an actual pose change look
+    // stationary. Explicit view/zoom reset still clears the camera.
+    setCamera(current.camera);
     updatePose((row) => {
       if (start.mode === "rotate")
         return {

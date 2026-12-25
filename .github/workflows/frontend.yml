@@ -45,6 +45,7 @@ jobs:
       - run: node tests/e2e/workshop-nested-assembly.test.mjs
       - run: node tests/e2e/workshop-scene-history.test.mjs
       - run: node tests/e2e/workshop-surface-cut.test.mjs
+      - run: npm run test:visual
       - name: Verify the built demo playback
         shell: bash
         run: |

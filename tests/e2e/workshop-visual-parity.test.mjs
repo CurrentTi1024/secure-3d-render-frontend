@@ -13,7 +13,11 @@ fs.mkdirSync(output, { recursive: true });
 const ref = pathToFileURL(path.resolve("prototypes/prototype-v2.html")).href;
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+const browser = await chromium.launch(
+  process.env.WORKSHOP_CHROMIUM
+    ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
+    : { channel: "chrome", headless: true },
+);
 const origin = server.resolvedUrls.local[0];
 const photo = fs.readFileSync("public/demo/cleanroom-sample.png");
 const arm = fs.readFileSync("public/demo/text-arm.png"),
