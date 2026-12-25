@@ -152,6 +152,34 @@ try {
     .locator(".stage-assembly-canvas img[data-frame-bitmap=composite]")
     .first()
     .waitFor({ timeout: 60000 });
+  // Calibration uses camera-only navigation; dragging must not persist a
+  // world transform, which is valid only for assembly instances.
+  const canvas = page.locator(".stage-assembly-canvas");
+  const beforeOrbit = await canvas.getAttribute("data-frame");
+  const bitmap = await canvas
+    .locator('[data-frame-bitmap="composite"]')
+    .boundingBox();
+  assert(bitmap);
+  await page.mouse.move(
+    bitmap.x + bitmap.width / 2,
+    bitmap.y + bitmap.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    bitmap.x + bitmap.width / 2 + 45,
+    bitmap.y + bitmap.height / 2 + 16,
+    { steps: 5 },
+  );
+  await page.mouse.up();
+  await page.waitForFunction(
+    (before) =>
+      document
+        .querySelector(".stage-assembly-canvas")
+        .getAttribute("data-frame") !== before,
+    beforeOrbit,
+    { timeout: 60000 },
+  );
+  await canvas.locator('[data-frame-bitmap="composite"]').waitFor();
   const dimension = page.locator(".stage-assembly-editor .axes input").first();
   await dimension.fill("150");
   await dimension.press("Tab");
@@ -159,8 +187,14 @@ try {
   const saveResponse = page.waitForResponse((r) =>
     r.url().endsWith("/api/v1/editor/save"),
   );
-  await page.locator(".stage-assembly-editor footer button").last().click();
+  await page.locator(".stage-editor-footer button").last().click();
   const savedResponse = await saveResponse;
+  const singleSave = JSON.parse(savedResponse.request().postData());
+  assert.equal(singleSave.kind, "single");
+  assert.deepEqual(singleSave.scene.instances[0].positionMm, [0, 0, 0]);
+  assert.deepEqual(singleSave.scene.instances[0].rotationDeg, [0, 0, 0]);
+  assert.equal(singleSave.scene.instances[0].dimensionsMm[0], 150);
+
   assert(
     savedResponse.ok(),
     "editor/save: " +
@@ -180,10 +214,8 @@ try {
     .locator(".stage-assembly-canvas img[data-frame-bitmap=composite]")
     .first()
     .waitFor({ timeout: 60000 });
-  await page
-    .locator(".stage-assembly-editor footer input")
-    .fill(unique + "-scene");
-  await page.locator(".stage-assembly-editor footer button").last().click();
+  await page.locator(".stage-editor-footer input").fill(unique + "-scene");
+  await page.locator(".stage-editor-footer button").last().click();
   await page.waitForURL(/\/models\/assemblies$/, { timeout: 120000 });
   const saved = page
     .locator(".library-result-list li")
@@ -248,7 +280,7 @@ try {
   const urdfSave = page.waitForResponse((r) =>
     r.url().endsWith("/api/v1/editor/save"),
   );
-  await page.locator(".stage-assembly-editor footer button").last().click();
+  await page.locator(".stage-editor-footer button").last().click();
   const urdfSaved = await urdfSave;
   assert(
     urdfSaved.ok(),

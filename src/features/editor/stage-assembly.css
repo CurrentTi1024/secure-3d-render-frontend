@@ -602,3 +602,434 @@
     min-height: 360px;
   }
 }
+
+/* V2 editor chrome: compact header controls, floating tool palette, attached
+   non-modal model card; no changes to the protected raster contract. */
+.workshop-editor .stage-assembly-editor {
+  min-height: 100dvh;
+  max-width: none;
+  height: 100dvh;
+  overflow: hidden;
+  color: #1c2330;
+  background: white;
+}
+.workshop-editor .stage-editor-header {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 10px;
+  justify-content: space-between;
+  min-height: 62px;
+  flex: 0 0 auto;
+  padding: 8px 16px;
+}
+.workshop-editor .stage-editor-header .stage-editor-footer {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+  flex: 1;
+  justify-content: flex-end;
+  background: transparent;
+}
+.stage-editor-header .stage-editor-footer .model-name-field {
+  flex: 0 1 300px;
+}
+.stage-editor-header .stage-editor-footer button {
+  white-space: nowrap;
+  flex: none;
+}
+.stage-assembly-editor button {
+  margin: 0;
+  border-radius: 8px;
+}
+.stage-assembly-layout {
+  grid-template-columns: clamp(236px, 19vw, 288px) minmax(0, 1fr) clamp(
+      264px,
+      21vw,
+      316px
+    );
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.stage-assembly-layout.left-collapsed {
+  grid-template-columns: minmax(0, 1fr) clamp(264px, 21vw, 316px);
+}
+.stage-assembly-layout.right-collapsed {
+  grid-template-columns: clamp(236px, 19vw, 288px) minmax(0, 1fr);
+}
+.stage-assembly-layout.left-collapsed.right-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+.workshop-editor .stage-assembly-layout .stage-editor-drawer {
+  max-height: none;
+  padding: 0 12px 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.stage-editor-drawer > h3,
+.stage-scene-heading {
+  min-height: 52px;
+  margin: 0;
+  padding: 0 5px;
+  border: 0;
+}
+.stage-editor-drawer > h3 {
+  border-bottom: 1px solid #e5e8ed;
+}
+.stage-editor-drawer ul {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+}
+.stage-source-list > li > button,
+.stage-scene-instance > button:first-child {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 0;
+  text-align: start;
+  border-radius: 8px;
+}
+.stage-source-list > li > button {
+  padding-inline-start: 27px;
+}
+.stage-scene-instance > button[aria-pressed="true"] {
+  background: #eaf3ff;
+  color: #006add;
+}
+.stage-source-list > li > button[aria-pressed="true"] {
+  background: #eaf3ff;
+  color: #006add;
+}
+.stage-left-tools {
+  margin: 10px 0;
+}
+.stage-left-tools label {
+  border: 0;
+  background: #f3f5f7;
+  min-height: 36px;
+}
+.stage-view-column {
+  overflow: hidden;
+  min-height: 0;
+}
+.stage-editor-toolbar {
+  position: absolute;
+  inset-block-start: 17px;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  gap: 3px;
+  padding: 5px;
+  border-radius: 15px;
+  white-space: nowrap;
+  flex-wrap: nowrap;
+}
+.stage-editor-toolbar button {
+  height: 34px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+}
+.stage-editor-toolbar button[aria-pressed="true"] {
+  background: #006add;
+  color: white;
+}
+.stage-view-surface {
+  min-height: 0;
+  width: 100%;
+  background: radial-gradient(ellipse at 46% 40%, #fff, #eff2f6);
+}
+.stage-assembly-canvas {
+  max-height: 100%;
+  min-height: 0;
+  width: 100%;
+}
+.stage-assembly-canvas:has(.stage-editor-empty) {
+  min-height: 0;
+  height: 100%;
+}
+.stage-view-picker {
+  position: absolute;
+  bottom: 18px;
+  inset-inline-start: 18px;
+  z-index: 4;
+  padding: 5px 9px;
+  border-radius: 15px;
+  border: 1px solid #dae1eb;
+  background: #fff;
+  box-shadow: 0 3px 10px #33496c0b;
+}
+.stage-view-picker select {
+  border: 0 !important;
+  padding: 4px 7px !important;
+  margin: 0;
+  max-width: none;
+}
+.stage-editor-help {
+  flex: none;
+  height: 32px;
+  padding: 7px 12px;
+  white-space: nowrap;
+  overflow: auto;
+}
+.stage-source-preview {
+  position: absolute;
+  inset-inline-start: 8px;
+  top: var(--source-popover-top, 8px);
+  z-index: 9;
+  width: min(248px, calc(100% - 16px));
+  margin: 0;
+  padding: 12px;
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  display: grid;
+  gap: 8px;
+  border: 1px solid #e0e6ee;
+  background: white;
+  border-radius: 14px;
+  box-shadow: 0 12px 32px #152b4326;
+}
+.stage-source-preview[hidden] {
+  display: none !important;
+}
+.stage-source-preview-head {
+  height: auto;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.stage-source-preview-head strong {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.stage-source-preview-head button {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #f1f4f8;
+  color: #586a81;
+}
+.stage-source-preview-art {
+  aspect-ratio: 10/7;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #f4f7fb;
+}
+.stage-source-preview-art img {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+}
+.stage-source-preview-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.stage-source-preview-views button {
+  padding: 3px 6px;
+  font-size: 11px;
+  background: white;
+  color: #294968;
+  border: 1px solid #dce6f3;
+}
+.stage-source-preview-views button[aria-pressed="true"] {
+  color: #006add;
+  background: #eaf3ff;
+  border-color: #bad7fa;
+}
+.stage-source-preview .stage-source-add {
+  width: 100%;
+  height: 36px;
+  margin: 0;
+}
+/* Full-screen hit target must never paint over the protected image, including
+   hover/focus/active states. Specificity beats the general editor button rule. */
+.stage-assembly-editor .stage-assembly-canvas .stage-assembly-hit,
+.stage-assembly-editor .stage-assembly-canvas .stage-assembly-hit:hover,
+.stage-assembly-editor .stage-assembly-canvas .stage-assembly-hit:active,
+.stage-assembly-editor .stage-assembly-canvas .stage-assembly-hit:focus {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  margin: 0;
+  transform: none;
+}
+.stage-axis-fieldset label {
+  border: 1px solid #dee4ec;
+  background: #f9fafc;
+  border-radius: 6px;
+  padding: 0 5px;
+  display: flex;
+  align-items: center;
+  height: 34px;
+  gap: 4px;
+}
+.stage-assembly-editor .stage-axis-fieldset label input {
+  border: 0;
+  background: transparent;
+  text-align: right;
+  padding: 0 2px;
+}
+@media (max-width: 1050px) {
+  .stage-assembly-layout {
+    grid-template-columns: 210px minmax(0, 1fr) 244px;
+  }
+  .stage-assembly-layout.left-collapsed {
+    grid-template-columns: minmax(0, 1fr) 244px;
+  }
+  .stage-assembly-layout.right-collapsed {
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+  .stage-editor-header h2 {
+    display: none;
+  }
+}
+@media (max-width: 850px) {
+  .workshop-editor .stage-assembly-editor {
+    height: auto;
+    overflow: visible;
+  }
+  .workshop-editor .stage-editor-header {
+    flex-wrap: wrap;
+  }
+  .stage-assembly-layout,
+  .stage-assembly-layout.left-collapsed,
+  .stage-assembly-layout.right-collapsed {
+    grid-template-columns: 1fr;
+  }
+  .workshop-editor .stage-assembly-layout .stage-editor-drawer {
+    max-height: 260px;
+  }
+  .stage-view-surface {
+    min-height: 360px;
+  }
+}
+
+.stage-view-surface {
+  background-color: #f4f6f9;
+  background-image:
+    repeating-linear-gradient(
+      25deg,
+      transparent 0,
+      transparent 149px,
+      #c9d5e440 150px,
+      transparent 151px
+    ),
+    repeating-linear-gradient(
+      155deg,
+      transparent 0,
+      transparent 149px,
+      #c9d5e440 150px,
+      transparent 151px
+    ),
+    radial-gradient(ellipse at 46% 40%, #fff, #eff2f6);
+}
+.stage-editor-header-drawers {
+  display: none !important;
+}
+.stage-assembly-editor .stage-fold {
+  position: absolute;
+  top: 44%;
+  z-index: 5;
+  width: 25px;
+  height: 54px;
+  padding: 0;
+  background: white;
+  border: 1px solid #e5e8ed;
+  box-shadow: 0 2px 9px #17243b1c;
+}
+.stage-fold-left {
+  inset-inline-start: 0;
+  border-radius: 0 10px 10px 0 !important;
+}
+.stage-fold-right {
+  inset-inline-end: 0;
+  border-radius: 10px 0 0 10px !important;
+}
+.stage-zoom {
+  position: absolute;
+  bottom: 18px;
+  inset-inline-end: 18px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 12px;
+  border: 1px solid #dae1eb;
+  background: white;
+  box-shadow: 0 3px 10px #33496c0b;
+}
+.stage-zoom button {
+  height: 28px;
+  padding: 0 7px;
+  border: 0;
+}
+.stage-editor-empty strong {
+  font-size: 18px;
+}
+.stage-source-list > li > button {
+  font-size: 13px;
+}
+.stage-assembly-layout aside details > summary {
+  font-weight: 650;
+  color: #1c2330;
+  padding: 8px 5px;
+}
+.stage-editor-header .stage-editor-footer .model-name-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 385px;
+}
+.stage-editor-header .stage-editor-footer .model-name-field > span:first-child {
+  white-space: nowrap;
+  font-size: 12px;
+  color: #657386;
+}
+.stage-assembly-editor .stage-editor-toolbar button {
+  min-width: 36px;
+}
+.stage-dimension-panel .axes label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid #dee4ec;
+  background: #f9fafc;
+  border-radius: 6px;
+  height: 34px;
+  padding: 0 6px;
+}
+.stage-assembly-editor .stage-dimension-panel .axes input {
+  border: 0;
+  background: transparent;
+  text-align: right;
+  padding: 0;
+}
+@media (max-width: 850px) {
+  .stage-editor-header-drawers {
+    display: flex !important;
+  }
+  .stage-fold {
+    display: none !important;
+  }
+  .stage-editor-header .stage-editor-footer .model-name-field {
+    display: grid;
+  }
+}

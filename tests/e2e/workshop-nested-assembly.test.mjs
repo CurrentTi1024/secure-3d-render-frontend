@@ -207,10 +207,8 @@ try {
       count * 2,
     );
   }
-  await page
-    .locator(".stage-assembly-editor footer input")
-    .fill("Nested twice");
-  await page.locator(".stage-assembly-editor footer button").last().click();
+  await page.locator(".stage-editor-footer input").fill("Nested twice");
+  await page.locator(".stage-editor-footer button").last().click();
   await page.waitForURL(/\/models\/assemblies$/);
   assert(submitted);
   assert.deepEqual(issues, []);

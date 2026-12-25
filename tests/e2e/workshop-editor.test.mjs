@@ -194,6 +194,15 @@ try {
   await source.click();
   await page.locator(".stage-source-preview img").waitFor();
   assert.equal(
+    await page.locator(".stage-source-preview-views button").count(),
+    6,
+  );
+  assert(
+    await page.locator(".stage-view-column .stage-source-preview").isVisible(),
+  );
+  await page.locator(".stage-source-preview-views button").nth(1).click();
+  await page.locator(".stage-source-preview img").waitFor();
+  assert.equal(
     await page
       .locator(".stage-assembly-canvas img[data-frame-bitmap=composite]")
       .count(),
@@ -228,6 +237,13 @@ try {
   assert(
     await page.locator(".stage-scene-instance button").first().isEnabled(),
     "list selection remains available",
+  );
+  await page.locator(".stage-assembly-hit").hover();
+  assert.equal(
+    await page
+      .locator(".stage-assembly-hit")
+      .evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgba(0, 0, 0, 0)",
   );
   const bitmapBefore = await page
     .locator('[data-frame-bitmap="composite"]')
@@ -285,7 +301,7 @@ try {
   );
   while (!releaseMeasurement)
     await new Promise((resolve) => setTimeout(resolve, 10));
-  await page.locator(".stage-editor-toolbar select").selectOption("front");
+  await page.locator(".stage-view-picker select").selectOption("front");
   releaseMeasurement();
   await page.locator(".stage-assembly-canvas[aria-busy=false]").waitFor();
   assert.equal(
@@ -295,7 +311,7 @@ try {
   );
   await ruler.click();
   const beforeGallery = calls.length;
-  await page.locator(".stage-assembly-editor footer button").first().click();
+  await page.locator(".stage-editor-footer button").first().click();
   await page.locator("dialog.asset-six-modal").waitFor();
   const gallery = calls
     .slice(beforeGallery)
@@ -311,21 +327,19 @@ try {
   assert.equal(exact.body.elevation, 30, "editor orbit remains legacy 30°");
   await page.keyboard.press("Escape");
   await page.locator("dialog.asset-six-modal").waitFor({ state: "detached" });
-  await page.locator(".stage-assembly-editor footer input").fill("NativeScene");
-  const saveButton = page
-    .locator(".stage-assembly-editor footer button")
-    .last();
+  await page.locator(".stage-editor-footer input").fill("NativeScene");
+  const saveButton = page.locator(".stage-editor-footer button").last();
   await saveButton.click();
   await saveButton.waitFor({ state: "visible" });
   await page.waitForFunction(
     () =>
-      !document.querySelector(".stage-assembly-editor footer button:last-child")
+      !document.querySelector(".stage-editor-footer button:last-child")
         .disabled,
   );
   await saveButton.click();
   await page.waitForFunction(
     () =>
-      !document.querySelector(".stage-assembly-editor footer button:last-child")
+      !document.querySelector(".stage-editor-footer button:last-child")
         .disabled,
   );
   assert.match(page.url(), /\/editor\/new/);

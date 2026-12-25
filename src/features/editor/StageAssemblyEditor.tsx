@@ -13,6 +13,12 @@ import {
   Undo2,
   Redo2,
   BoxSelect,
+  Move,
+  Rotate3D,
+  Minus,
+  Plus,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { newSceneHistory, sceneHistoryReducer } from "./scene-history";
 import { LatestFrameQueue } from "./latest-frame-queue";
@@ -57,7 +63,7 @@ import { orthographicViews } from "../../shared/workshop-flow";
 import { previewViews, type PreviewView } from "../../shared/preview-views";
 import { QueueIssue } from "../generation/QueuePreview";
 import { StudioFrameVisual } from "./StudioFrameVisual";
-import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
+import { StageCatalogPreview } from "./StageCatalogPreview";
 import { SurfaceCutDialog } from "./SurfaceCutDialog";
 import { cutCapability, type CutBounds } from "./surface-cut";
 import "./stage-assembly.css";
@@ -250,6 +256,7 @@ export function StageAssemblyEditor({
   const [initialName, setInitialName] = useState("");
   const [sources, setSources] = useState<Source[]>([]);
   const [sourcePreview, setSourcePreview] = useState<Source>();
+  const sourceAnchor = useRef<HTMLButtonElement>();
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
   const [sourceSearch, setSourceSearch] = useState("");
@@ -337,6 +344,9 @@ export function StageAssemblyEditor({
   const cancelClick = useRef(false);
   const [points, setPoints] = useState<Point[]>([]);
   const [measure, setMeasure] = useState(false);
+  const [pointerTool, setPointerTool] = useState<"select" | "move" | "rotate">(
+    "select",
+  );
   const anchor = useRef<DisplayFrame>();
   const [exactIntent, setExactIntent] = useState<DisplayFrame>();
   const [retryGeneration, setRetryGeneration] = useState(0);
@@ -884,7 +894,10 @@ export function StageAssemblyEditor({
       target: selected,
       frameSeq: current.frameSeq,
       height: viewport.height,
-      mode: event.button === 2 || event.shiftKey ? "move" : "rotate",
+      mode:
+        event.button === 2 || event.shiftKey || pointerTool === "move"
+          ? "move"
+          : "rotate",
     };
   }
   function endPointer(event: React.PointerEvent<HTMLDivElement>) {
@@ -916,6 +929,32 @@ export function StageAssemblyEditor({
     if (!basis || current.selected !== start.target) return;
     const { right, up } = basis;
     const span = current.camera.span;
+    if (mode === "model") {
+      if (start.mode === "rotate") {
+        setCamera({
+          ...current.camera,
+          azimuth: ((current.camera.azimuth + dx * 0.45 + 540) % 360) - 180,
+          elevation: Math.max(
+            -89,
+            Math.min(89, current.camera.elevation - dy * 0.45),
+          ),
+        });
+        setView("iso");
+      } else {
+        const displacement = right.map(
+          (axis, index) => ((axis * dx - up[index] * dy) * span) / start.height,
+        );
+        const center = translate(current.camera.center, displacement, "move");
+        if (
+          center.every(
+            (value) => Number.isFinite(value) && Math.abs(value) <= 10000000,
+          )
+        )
+          setCamera({ ...current.camera, center: center as Vec });
+      }
+      interact();
+      return;
+    }
     updatePose((row) => {
       if (start.mode === "rotate")
         return {
@@ -1529,42 +1568,15 @@ export function StageAssemblyEditor({
                 type="button"
                 aria-pressed={sourcePreview?.assetId === source.assetId}
                 disabled={mode === "model" || opening || saving}
-                onClick={() =>
+                onClick={(event) => {
+                  sourceAnchor.current = event.currentTarget;
                   setSourcePreview((previous) =>
                     previous?.assetId === source.assetId ? undefined : source,
-                  )
-                }
+                  );
+                }}
               >
                 {source.name}
               </button>
-              {sourcePreview?.assetId === source.assetId && (
-                <div className="stage-source-preview">
-                  <ProtectedThumbnail
-                    assetId={source.assetId}
-                    revision={source.revision}
-                    source={source.source}
-                    teamId={teamId}
-                    expectedWorkspaceId={expectedWorkspaceId}
-                    name={source.name}
-                    availableViews={source.availableViews}
-                  />
-                  {[source.category, source.vendor].filter(Boolean).length >
-                    0 && (
-                    <small>
-                      {[source.category, source.vendor]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </small>
-                  )}
-                  <button
-                    type="button"
-                    disabled={rows.length >= 24 || adding || saving}
-                    onClick={() => void add(source)}
-                  >
-                    {t("加入到場景")}
-                  </button>
-                </div>
-              )}
             </li>
           ))}
       </ul>
@@ -1590,7 +1602,10 @@ export function StageAssemblyEditor({
               leftCollapsed ? "展開場景與模型庫" : "收起場景與模型庫",
             )}
             aria-expanded={!leftCollapsed}
-            onClick={() => setLeftCollapsed(!leftCollapsed)}
+            onClick={() => {
+              if (!leftCollapsed) setSourcePreview(undefined);
+              setLeftCollapsed(!leftCollapsed);
+            }}
           >
             <PanelLeft size={18} />
           </button>
@@ -1601,6 +1616,43 @@ export function StageAssemblyEditor({
             onClick={() => setRightCollapsed(!rightCollapsed)}
           >
             <PanelRight size={18} />
+          </button>
+        </div>
+        <div className="stage-editor-footer">
+          <ModelNameField
+            prefix={mode === "model" ? "SINGLE-" : "ASSEMBLY-"}
+            suffixLimit={128}
+            value={name}
+            disabled={saving}
+            onChange={setName}
+          />
+          <button
+            type="button"
+            disabled={!rows.length || saving || waiting || adding || opening}
+            onClick={() => {
+              setSourcePreview(undefined);
+              setLeftCollapsed(true);
+              setRightCollapsed(true);
+              void command("preview");
+            }}
+          >
+            <Eye size={16} />
+            {t("預覽")}
+          </button>
+          <button
+            type="button"
+            disabled={
+              !rows.length ||
+              saving ||
+              waiting ||
+              adding ||
+              opening ||
+              !name.trim()
+            }
+            className="primary"
+            onClick={() => void command("save")}
+          >
+            {t("儲存")}
           </button>
         </div>
       </header>
@@ -1673,7 +1725,10 @@ export function StageAssemblyEditor({
                 aria-label={t("搜尋模型名稱")}
                 placeholder={t("搜尋模型名稱")}
                 value={sourceSearch}
-                onChange={(e) => setSourceSearch(e.target.value)}
+                onChange={(e) => {
+                  setSourceSearch(e.target.value);
+                  setSourcePreview(undefined);
+                }}
               />
             </label>
             {mode !== "model" && (
@@ -1761,17 +1816,60 @@ export function StageAssemblyEditor({
           </details>
         </aside>
         <div className="stage-view-column">
+          {sourcePreview && !leftCollapsed && (
+            <StageCatalogPreview
+              key={
+                sourcePreview.source +
+                sourcePreview.assetId +
+                sourcePreview.revision
+              }
+              source={sourcePreview}
+              anchor={sourceAnchor.current}
+              teamId={teamId}
+              expectedWorkspaceId={expectedWorkspaceId}
+              close={() => setSourcePreview(undefined)}
+              disabled={rows.length >= 24 || adding || saving}
+              add={() => void add(sourcePreview)}
+            />
+          )}
           <div className="stage-editor-toolbar">
             <button
               type="button"
               aria-label={t("選擇 / 環視")}
-              aria-pressed={!measure}
+              aria-pressed={!measure && pointerTool === "select"}
               onClick={() => {
+                setPointerTool("select");
                 setMeasure(false);
                 interact(false);
               }}
             >
               <MousePointer2 size={18} />
+            </button>
+            <button
+              type="button"
+              aria-label={t("\u5e73\u79fb")}
+              title={t("\u5e73\u79fb")}
+              aria-pressed={!measure && pointerTool === "move"}
+              onClick={() => {
+                setPointerTool("move");
+                setMeasure(false);
+                interact(false);
+              }}
+            >
+              <Move size={18} />
+            </button>
+            <button
+              type="button"
+              aria-label={t("\u65cb\u8f49")}
+              title={t("\u65cb\u8f49")}
+              aria-pressed={!measure && pointerTool === "rotate"}
+              onClick={() => {
+                setPointerTool("rotate");
+                setMeasure(false);
+                interact(false);
+              }}
+            >
+              <Rotate3D size={18} />
             </button>
             <button
               type="button"
@@ -1791,29 +1889,14 @@ export function StageAssemblyEditor({
             >
               <Redo2 size={18} />
             </button>
-            <select
-              aria-label={t("切換視角")}
-              value={view}
-              disabled={saving}
-              onChange={(event) => {
-                setView(event.target.value as typeof view);
-                setCamera(undefined);
-                interact();
-              }}
-            >
-              <option value="iso">ISO</option>
-              {orthographicViews.map(([id, label]) => (
-                <option key={id} value={id}>
-                  {t(label)}
-                </option>
-              ))}
-            </select>
+
             <button
               type="button"
               disabled={saving || waiting || !current}
               aria-pressed={measure}
               onClick={() => {
                 setMeasure(!measure);
+                setPointerTool("select");
                 interact(false);
                 if (!measure && current?.approximate) requestExact(current);
               }}
@@ -1978,6 +2061,109 @@ export function StageAssemblyEditor({
                   </output>
                 )}
             </div>
+            <button
+              type="button"
+              className="stage-fold stage-fold-left"
+              aria-label={t(
+                leftCollapsed
+                  ? "\u5c55\u958b\u5834\u666f\u8207\u6a21\u578b\u5eab"
+                  : "\u6536\u8d77\u5834\u666f\u8207\u6a21\u578b\u5eab",
+              )}
+              onClick={() => {
+                if (!leftCollapsed) setSourcePreview(undefined);
+                setLeftCollapsed(!leftCollapsed);
+              }}
+            >
+              {leftCollapsed ? (
+                <ChevronRight size={16} />
+              ) : (
+                <ChevronLeft size={16} />
+              )}
+            </button>
+            <button
+              type="button"
+              className="stage-fold stage-fold-right"
+              aria-label={t(
+                rightCollapsed
+                  ? "\u5c55\u958b\u5c6c\u6027\u6b04"
+                  : "\u6536\u8d77\u5c6c\u6027\u6b04",
+              )}
+              onClick={() => setRightCollapsed(!rightCollapsed)}
+            >
+              {rightCollapsed ? (
+                <ChevronLeft size={16} />
+              ) : (
+                <ChevronRight size={16} />
+              )}
+            </button>
+            <div
+              className="stage-zoom"
+              role="group"
+              aria-label={t("\u7e2e\u653e")}
+            >
+              <button
+                type="button"
+                aria-label={t("\u7e2e\u5c0f")}
+                disabled={!current?.camera || waiting || saving}
+                onClick={() => {
+                  if (current?.camera) {
+                    setCamera({
+                      ...current.camera,
+                      span: Math.min(10000000, current.camera.span * 1.13),
+                    });
+                    interact();
+                  }
+                }}
+              >
+                <Minus size={16} />
+              </button>
+              <button
+                type="button"
+                aria-label={t("\u91cd\u7f6e")}
+                disabled={!current?.camera || waiting || saving}
+                onClick={() => {
+                  setCamera(undefined);
+                  interact();
+                }}
+              >
+                {t("\u91cd\u7f6e")}
+              </button>
+              <button
+                type="button"
+                aria-label={t("\u653e\u5927")}
+                disabled={!current?.camera || waiting || saving}
+                onClick={() => {
+                  if (current?.camera) {
+                    setCamera({
+                      ...current.camera,
+                      span: Math.max(0.01, current.camera.span / 1.13),
+                    });
+                    interact();
+                  }
+                }}
+              >
+                <Plus size={16} />
+              </button>
+            </div>
+            <div className="stage-view-picker">
+              <select
+                aria-label={t("切換視角")}
+                value={view}
+                disabled={saving}
+                onChange={(event) => {
+                  setView(event.target.value as typeof view);
+                  setCamera(undefined);
+                  interact();
+                }}
+              >
+                <option value="iso">ISO</option>
+                {orthographicViews.map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {t(label)}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
           <div className="stage-editor-help">
             {t("左鍵選擇／旋轉")} · {t("右鍵／Shift + 左鍵平移")} ·{" "}
@@ -1997,6 +2183,7 @@ export function StageAssemblyEditor({
             </div>
           )}
           {active &&
+            mode !== "model" &&
             (["positionMm", "rotationDeg"] as const).map((key) => (
               <fieldset
                 className="stage-axis-fieldset"
@@ -2197,42 +2384,7 @@ export function StageAssemblyEditor({
           )}
         </aside>
       </div>
-      <footer className="stage-editor-footer">
-        <ModelNameField
-          prefix={mode === "model" ? "SINGLE-" : "ASSEMBLY-"}
-          suffixLimit={128}
-          value={name}
-          disabled={saving}
-          onChange={setName}
-        />
-        <button
-          type="button"
-          disabled={!rows.length || saving || waiting || adding || opening}
-          onClick={() => {
-            setLeftCollapsed(true);
-            setRightCollapsed(true);
-            void command("preview");
-          }}
-        >
-          <Eye size={16} />
-          {t("預覽")}
-        </button>
-        <button
-          type="button"
-          disabled={
-            !rows.length ||
-            saving ||
-            waiting ||
-            adding ||
-            opening ||
-            !name.trim()
-          }
-          className="primary"
-          onClick={() => void command("save")}
-        >
-          {t("儲存")}
-        </button>
-      </footer>
+
       {cutOpen && cutBounds && opened && (
         <SurfaceCutDialog
           assetId={opened.id}
