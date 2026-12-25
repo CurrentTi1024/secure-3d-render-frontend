@@ -1306,6 +1306,7 @@ export function StageAssemblyEditor({
     interact();
   }
   function updatePose(update: (row: Instance) => Instance) {
+    if (action.current) return;
     setRows((current) =>
       current.map((row) => (row.id === selected ? update(row) : row)),
     );
@@ -1337,6 +1338,12 @@ export function StageAssemblyEditor({
     setSaving(true);
     setIssue(undefined);
     try {
+      // Foreground save/preview shares one CPU admission lane with the
+      // editor frame and optional cut capability. Aborting an HTTP fetch
+      // cannot stop native work already running on Render.
+      await frameQueue.current.whenIdle();
+      if (ctrl.signal.aborted || !mounted.current || latest.current !== intent)
+        return;
       if (kind === "preview") {
         const views = {} as Record<PreviewView, string>;
         let approximate = false;
@@ -1538,25 +1545,42 @@ export function StageAssemblyEditor({
       ])
     : "";
   const cutReady =
-    cutEligible && !!current && !waiting && current.manifest === manifest;
+    cutEligible &&
+    !!current &&
+    !waiting &&
+    !saving &&
+    current.manifest === manifest;
+  const latestCutKey = useRef(cutKey);
+  useLayoutEffect(() => {
+    latestCutKey.current = cutKey;
+  }, [cutKey]);
   useEffect(() => {
-    if (!cutReady || !opened || cutGate?.key === cutKey) return;
-    const ctrl = new AbortController();
-    void postWorkshop<unknown>(
-      "editor/surface-cut-capability",
-      { assetId: opened.id, expectedRevision: opened.revision },
-      { teamId, expectedWorkspaceId, signal: ctrl.signal },
-    )
-      .then((value) => {
-        if (!ctrl.signal.aborted) {
-          const bounds = cutCapability(value);
-          setCutGate({ key: cutKey, bounds });
-        }
-      })
-      .catch(() => {
-        if (!ctrl.signal.aborted) setCutGate({ key: cutKey });
-      });
-    return () => ctrl.abort();
+    if (!cutReady || !opened || cutGate?.key === cutKey || action.current)
+      return;
+    // Capability probing can consume the same native render slot as a frame
+    // or preview-six. Keep its running transport alive despite camera/pose
+    // changes; a stale queued probe may be replaced by the newest frame.
+    frameQueue.current.enqueue(async (signal) => {
+      if (
+        !mounted.current ||
+        signal.aborted ||
+        latestCutKey.current !== cutKey ||
+        action.current
+      )
+        return;
+      const live = () =>
+        mounted.current && !signal.aborted && latestCutKey.current === cutKey;
+      try {
+        const value = await postWorkshop<unknown>(
+          "editor/surface-cut-capability",
+          { assetId: opened.id, expectedRevision: opened.revision },
+          { teamId, expectedWorkspaceId, signal },
+        );
+        if (live()) setCutGate({ key: cutKey, bounds: cutCapability(value) });
+      } catch {
+        if (live()) setCutGate({ key: cutKey });
+      }
+    });
   }, [cutKey, cutReady, cutGate?.key, opened, teamId, expectedWorkspaceId]);
   const cutBounds =
     cutEligible && cutGate?.key === cutKey ? cutGate.bounds : undefined;
@@ -2324,6 +2348,7 @@ export function StageAssemblyEditor({
               {!profile.locked && profile.dimensions_mm.length === 3 && (
                 <div className="stage-dimension-panel">
                   <AxisInputs
+                    disabled={saving}
                     title={t("尺寸")}
                     control={
                       <LengthUnitSelect

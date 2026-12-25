@@ -80,3 +80,31 @@ test("unmount cancels active transport and clears pending, errors cannot strand 
   await turn();
   assert.deepEqual(seen, ["fresh"]);
 });
+
+test("foreground action waits for active native work and its latest pending replacement", async () => {
+  const queue = new LatestFrameQueue();
+  const capability = hold();
+  const frame = hold();
+  const seen = [];
+  queue.enqueue(async () => {
+    seen.push("capability");
+    await capability.promise;
+  });
+  await turn();
+  queue.enqueue(async () => {
+    seen.push("stale");
+  });
+  queue.enqueue(async () => {
+    seen.push("new frame");
+    await frame.promise;
+  });
+  const save = queue.whenIdle().then(() => seen.push("save"));
+  await turn();
+  assert.deepEqual(seen, ["capability"]);
+  capability.resolve();
+  await turn();
+  assert.deepEqual(seen, ["capability", "new frame"]);
+  frame.resolve();
+  await save;
+  assert.deepEqual(seen, ["capability", "new frame", "save"]);
+});
