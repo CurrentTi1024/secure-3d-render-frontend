@@ -20,7 +20,15 @@ assert(
 assert.equal(base.pathname, "/");
 const timeout = 120_000;
 const views = ["front", "back", "left", "right", "top", "bottom", "iso"];
-const proof = { steps: [], errors: [], modelLeaks: [], calls: 0 };
+const proof = {
+  steps: [],
+  errors: [],
+  modelLeaks: [],
+  calls: 0,
+  cutCapabilityCalls: 0,
+  renderBusy: [],
+};
+const requireCut = process.env.WORKSHOP_REQUIRE_SURFACE_CUT === "1";
 const out = process.env.WORKSHOP_EDITOR_EVIDENCE;
 if (out) mkdirSync(out, { recursive: true });
 const report = (step, details = {}) => {
@@ -45,6 +53,12 @@ const req = async (key, body) => {
 const info = await req("access/context", {});
 assert.equal(info.isAdmin, false);
 assert(info.permissions.canEdit);
+if (requireCut)
+  assert.equal(
+    info.features?.surfaceCut,
+    true,
+    "Surface edit must be enabled for the capacity regression",
+  );
 const asset = await req("asset/detail", { assetId, source: "workspace" });
 assert.equal(asset.format, "glb");
 assert.equal(
@@ -74,12 +88,16 @@ try {
     const u = new URL(r.url());
     if (u.pathname.startsWith("/api/")) {
       proof.calls++;
+      if (u.pathname.endsWith("/editor/surface-cut-capability"))
+        proof.cutCapabilityCalls++;
       assert.equal(r.method(), "POST");
       assert.equal(u.origin, base.origin);
     }
   });
   page.on("response", (r) => {
     const type = r.headers()["content-type"] ?? "";
+    if (r.status() === 503 && /\/editor\//u.test(new URL(r.url()).pathname))
+      proof.renderBusy.push(new URL(r.url()).pathname);
     if (/model\/|application\/(octet-stream|zip)/iu.test(type))
       proof.modelLeaks.push(new URL(r.url()).pathname);
   });
@@ -439,6 +457,21 @@ try {
   });
   assert.deepEqual(proof.errors, []);
   assert.deepEqual(proof.modelLeaks, []);
+  if (requireCut) {
+    assert(
+      proof.cutCapabilityCalls >= 1,
+      "Native capability probe was not exercised",
+    );
+    assert.deepEqual(
+      proof.renderBusy,
+      [],
+      "No self-induced native capacity 503 in disposable sequential run",
+    );
+    report(
+      "Surface edit enabled; actual native capability and editor requests did not produce self-induced 503",
+      { capabilityCalls: proof.cutCapabilityCalls },
+    );
+  }
   report("All actual network requests canonical POST; no raw model bytes", {
     calls: proof.calls,
   });

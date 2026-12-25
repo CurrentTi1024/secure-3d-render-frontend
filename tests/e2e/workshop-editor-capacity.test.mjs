@@ -29,6 +29,22 @@ const hold = () => {
   const promise = new Promise((r) => (resolve = r));
   return { promise, resolve };
 };
+async function entered(gate, label) {
+  let timer;
+  try {
+    await Promise.race([
+      gate.promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(Error(label + " did not start")),
+          10000,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 try {
   for (const scenario of [
     "save-during-capability",
@@ -183,7 +199,7 @@ try {
           ".stage-assembly-canvas[aria-busy=false] [data-frame-bitmap=composite]",
         )
         .waitFor();
-      await capStarted.promise;
+      await entered(capStarted, "capability");
       const save = p.locator(".stage-editor-footer button").last();
       if (scenario === "preview-during-capability") {
         // Preview-seven has the same native admission constraints as save.
@@ -223,7 +239,7 @@ try {
         );
         assert(await save.isDisabled(), "New frame must complete before save");
         capability.resolve();
-        await frameStarted.promise;
+        await entered(frameStarted, "latest frame");
         assert.equal(frames, 2, "Superseded frame coalesces to latest");
         assert(await save.isDisabled());
         frameGate.resolve();

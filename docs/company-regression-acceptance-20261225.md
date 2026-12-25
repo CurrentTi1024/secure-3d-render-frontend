@@ -7,7 +7,7 @@
 - **C**：真實 Chromium 但 API 回應為 fixture，或單元/結構測試。能驗證 UI 與規約，不能替代 A/B。
 - **D**：僅公司實際整合才可證實的外部依賴，未測。
 
-本輪本機 Compose 已通過 13 個 checkpoint、102 個 canonical POST。這是實際五個應用服務與儲存/渲染整合，不是每個 UI 操作與公司 AI 的全量驗收。CI 分開跑 API、Render、Frontend：FE CI 多數是 C，API CI 是帶隔離 PG/MinIO/Render 的 B（固定 Render commit、所選 release suite 不允許 skip），不是同一個流程中的三倉真實整合。正式交付以三個修復分支的固定 SHA 與公司聯調結果為準。
+本輪本機 Compose 已通過 13 個 checkpoint、129 個 canonical POST。這是實際五個應用服務與儲存/渲染整合，不是每個 UI 操作與公司 AI 的全量驗收。CI 分開跑 API、Render、Frontend：FE CI 多數是 C，API CI 是帶隔離 PG/MinIO/Render 的 B（固定 Render commit、所選 release suite 不允許 skip），不是同一個流程中的三倉真實整合。正式交付以三個修復分支的固定 SHA 與公司聯調結果為準。
 
 | 功能／情境 | 證據與檢查入口（相對該倉根目錄） | 等級／缺口 |
 |---|---|---|
@@ -19,7 +19,7 @@
 | GLB / URDF / ZIP / 7z 匯入，單體/組裝 | FE `tests/e2e/workshop-real-platform.test.mjs` GLB 及原生 URDF，實際 browser/import；API `tests/test_v23_native_archives_e2e.py` 真實 PG/MinIO/Render：原始檔、GLB visual 依賴、壓縮格式、無效/加密/截斷、保存重開及 pin；`tests/test_v24_upload_boundary.py` 邊界；新增 `tests/e2e/workshop-vendor-archive-real.test.mjs` 真實廠商 archive 瀏覽器驗收入口。 | A/B；實際 Techman TM12S ZIP 瀏覽器匯入七視角與關節 assembly 重開通過，詳細見下；7z 真實 API 原生隔離驗證，但未用真實廠商 7z 在瀏覽器重測；其他公司私有模型 D。 |
 | Robot Library 管理者上傳、廠商/類別、上架/下架、七向 HQ PNG | API `tests/test_v24_platform_stage4_e2e.py` 真實 PG/MinIO/Render、權限/配置/上架 CAS、修復後 768×540 HQ；FE `tests/e2e/v24-library-visibility.test.mjs` mock provider browser，draft 版面 898px 縮為約 147px、手機不溢出；`tests/e2e/v24-library-real.test.mjs` 實際服務的可重現入口，更新 HQ 尺寸斷言；Render `docs/verification/catalog-seven-view-quality-20261225.md` 24 個本地真實廠商/fixture ZIP、168 HQ PNG、原始面數等於渲染面數。 | B/C；公司真實 admin SSO D。HQ 只影響新上傳；修復前已儲存的低解析 PNG **不會自動重製**，需另行規劃有權限的 backfill。 |
 | 工作區隔離、管理者與成員 | FE `tests/e2e/workshop-admin-scope-real.test.mjs` real fixture，API `tests/test_v24_role_watermark_pg.py`、`test_v23_admin_policy.py`、`test_v24_platform_stage4_e2e.py`；會員真實 Compose 登入，匿名及私有路由拒絕。 | A/B/C；公司 SSO、正式 roster、proxy 與 TLS D。 |
-| 編輯器選取、orbit、平移、量測、兩側折疊、貼邊預覽 | FE `tests/e2e/workshop-editor.test.mjs` mock browser 視覺與 hover/interactions；`tests/e2e/workshop-real-platform.test.mjs` actual browser orbit；API `tests/test_v24_render_stage3_e2e.py` 真實 render/pick/measure；另有本輪生成 GLB 實際操作回歸驗收：貼邊七視角、量測 hover 不遮擋、60.076mm、平移 [29.772,-7.656,0] 且 raster 只由舊切至新一次、35 POST 無資料洩露。 | A/B/C；維持區分合成生成結果與公司真實模型。 |
+| 編輯器選取、orbit、平移、量測、兩側折疊、貼邊預覽 | FE `tests/e2e/workshop-editor.test.mjs` mock browser 視覺與 hover/interactions；`tests/e2e/workshop-real-platform.test.mjs` actual browser orbit；API `tests/test_v24_render_stage3_e2e.py` 真實 render/pick/measure；另有本輪生成 GLB 實際操作回歸驗收：貼邊七視角、量測 hover 不遮擋、60.076mm、平移 [29.772,-7.656,0] 且 raster 只由舊切至新一次、39 POST 無資料洩露，且 surface edit 啟用時無自我競用 503。 | A/B/C；維持區分合成生成結果與公司真實模型。 |
 | 尺寸、關節、混合組裝保存/覆蓋/重開 | API Compose acceptance 生成 GLB 150 mm 修改、Text URDF hinge、混合 assembly；FE `tests/e2e/workshop-real-platform.test.mjs` 實際單體及 URDF joint overwrite、assembly；API `tests/test_v23_native_archives_e2e.py` 原始檔 pin/刪除後保持、巢狀組裝；FE `tests/e2e/workshop-scene-history.test.mjs` undo/redo、`workshop-nested-assembly.test.mjs` mock。 | A/B/C；真實 TM12S joint_1 完成端點與內部值復測，保存/重開保留關節值；未逐一測試所有廠商所有軸。實際公司生成 GLB 性質 D。 |
 | 場景降面、效能邊界、裁切 | FE `tests/e2e/workshop-dense-real.test.mjs` >150 萬面場景 proxy、禁精確量測、原始 pin save/open；`workshop-surface-prism-v2-real.test.mjs` 實際經 PG/MinIO/Render 四類裁切與保存；Render 1 CPU/2 GiB 效能報告。 | A/B（既有基準）；本輪不提高面數預算；公司硬體、真實模型、並發尾延遲 D。挖空研究未上線。 |
 | 參賽挑選與外部跳轉 | FE `tests/e2e/workshop-admin-scope-real.test.mjs` 真實 scope、跨隊禁止；API `tests/test_normalized_assembly_create_pg.py` registration 重查/衝突；FE 既有路由及 visual 截圖。 | A/B/C；正式官網報名交接與最終結果 D。 |
@@ -31,6 +31,17 @@
 - 進入 3D 編輯器，貼邊預覽七個切換控制，實際渲染 76,862 面，非 proxy。原始 Chrome `input[type=range]` 的 End 序列化結果 `6.28318530717959` 大於 URDF 上限 `6.283185307179586`，舊程式嚴格檢查拒絕，真實廠商關節操作無回應。修正範圍只有瀏覽器輸入邊界：不超過八倍縮放 binary64 epsilon 的數值漂移收斂到原始上下限；正常、真正越界與非有限值均保留嚴格語意。兩個單元測試通過。
 - 修正後 Web build `2827da0c204ed60904b21cf303af3dd55fc2d652`，直接透過原隔離 fixture 重開既有匯入檔：Home/End 真實 native frame 分別收到精確的 `-6.283185307179586`、`+6.283185307179586`；接著內部值 `6.157521601036` 產生不同真實 raster。組裝保存、重開後 pin 與此關節值正確保留；此輪 34 authenticated POST、沒有模型下載或瀏覽器錯誤。等價 2π 端點不以圖案必須不同來判斷，獨立用真實請求值證明。
 - 重現：`WORKSHOP_COMPOSE_FIXTURE=1`、合成 gateway `WORKSHOP_E2E_ORIGIN`、一次性測試 `WORKSHOP_FIXTURE_TOKEN`、本機已核准廠商 ZIP/7z 的 `WORKSHOP_VENDOR_ARCHIVE`，執行 `node tests/e2e/workshop-vendor-archive-real.test.mjs`。可選 `WORKSHOP_VENDOR_EXISTING_NAME` 在同一 disposable fixture 重用已匯入檔，以及 `WORKSHOP_VENDOR_SCREENSHOT`。不要使用公司憑證或在正式服務執行。本報告不包含任何實際憑證或模型二進位。
+
+
+## 最終三倉實際執行與 Render 競用回歸
+
+- 固定執行版本：API `7d485a8`、Render `9d6e4e5`、Frontend `4e66fe1`，隔離 Compose 真實 Chromium 全流程 **13/13** checkpoint、129 次 canonical POST，無瀏覽器錯誤、無模型資料下載。耗時 26.324 秒（本機隔離合成服務，非公司 AI 推理效能）。
+- 實際聯調曾復現 Render 單一 native slot 下，背景 GLB 裁切 capability 與下一個 frame／儲存產生的 preview-six 競用，回傳 503；取消 HTTP 不等於取消正在執行的原生 CPU 工作。
+- 修正：capability 與 frame 共用一個限量序列 lane；已派發的工作自然結束，待處理 frame 僅保留最新；前景儲存與七視角預覽等待 lane 真正閒置並確認 draft 未異動，不自動重送 mutation。保留既有 HTTP timeout；儲存中禁止修改尺寸，其他使用者的資源耗盡仍依正常 503 處理。
+- FE `tests/e2e/workshop-editor-capacity.test.mjs` 三種確定性競用情境通過（立即儲存、七視角預覽、連續尺寸 145→150），無原生請求重疊。最新 FE 全部 64 項 unit checks、TypeScript、production build、editor/history/cut browser regression 皆通過。
+- 在同一固定執行版本、surface edit 啟用下，`tests/e2e/workshop-generated-glb-editor-real.test.mjs` **6/6** checkpoint、39 次 canonical POST：真實 capability 1 次、editor 503 為 0；相機旋轉及 150 mm 校準、七視角重新儲存、貼邊七圖、量測 60.076 mm、平移 [29.772, -7.656, 0] mm（固定同一原生 camera/span、raster 舊→新僅切換一次）與組裝儲存均通過。此輪為合成生成服務產出的實際 GLB，並非公司模型。
+- 重現：上述測試限定 `WORKSHOP_COMPOSE_FIXTURE=1`、隔離 `WORKSHOP_E2E_ORIGIN`、合成 `WORKSHOP_FIXTURE_TOKEN`、既有生成 GLB 的 `WORKSHOP_EDITOR_ASSET_ID`，另設 `WORKSHOP_REQUIRE_SURFACE_CUT=1` 啟用本次競用斷言。可選 `WORKSHOP_EDITOR_EVIDENCE` 寫入 PNG 與 JSON；不可在公司正式服務上執行或寫入憑證。
+
 
 ## 下一步公司驗收閘門
 
