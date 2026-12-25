@@ -307,3 +307,30 @@
   padding-block-start: 0;
   border-block-start: 0;
 }
+
+/* V2 panel controls: separate action from marking tools and from input. */
+.generation-page .generation-controls .generation-segment {
+  margin-inline-start: auto;
+  min-height: 38px;
+  padding-inline: 14px;
+  color: white;
+  background: #1259ba;
+  border-color: #1259ba;
+}
+.generation-page .generation-controls .generation-segment:disabled {
+  opacity: 0.55;
+}
+.generation-page .generation-panel .generation-submit {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  margin-block-start: 20px;
+}
+.generation-page .generation-panel .generation-fill {
+  display: flex;
+  width: fit-content;
+  margin-block: 9px 12px;
+}
+.generation-page .generation-panel input[aria-invalid="true"] {
+  border-color: #a62b39;
+}

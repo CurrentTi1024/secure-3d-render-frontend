@@ -326,3 +326,128 @@
 .stage-review-decision .stage-discard:hover {
   background: #fae8ed;
 }
+
+/* Keep the status chips and query controls aligned on desktop.
+   Long translated status labels scroll locally instead of forcing the search
+   and type selector onto a stray row. */
+.workshop .task-center-toolbar {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px;
+}
+.workshop .task-center-filters {
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-block: 3px;
+  gap: 5px;
+}
+.workshop .task-center-filter {
+  flex: none;
+  padding-inline: 5px;
+  font-size: 0.75rem;
+  gap: 3px;
+}
+.workshop .task-center-filter > span {
+  min-inline-size: 1em;
+  padding: 1px 3px;
+}
+.workshop .task-center-query-tools {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.workshop .task-center-query-tools .task-center-search {
+  flex: 0 1 128px;
+  width: 128px;
+  min-width: 100px;
+}
+.workshop .stage-task-page .task-center-query-tools .task-center-search {
+  flex: 0 1 128px;
+}
+.workshop .task-center-query-tools > button {
+  flex: none;
+  min-height: 42px;
+  white-space: nowrap;
+}
+.workshop .task-center-query-tools > .task-center-search-submit {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  padding: 0;
+  color: #245ca7;
+}
+.workshop .task-center-search-submit svg {
+  width: 17px;
+  height: 17px;
+}
+.workshop .task-center-sources {
+  flex: none;
+  flex-wrap: nowrap;
+}
+.workshop .task-center-sources > button {
+  padding-inline: 6px;
+}
+.workshop .stage-queue-review {
+  gap: 16px;
+}
+.workshop .stage-review-decision {
+  margin-block-start: 10px;
+  padding-block-start: 18px;
+  padding-block-end: 4px;
+  align-items: end;
+}
+@media (max-width: 900px) {
+  .workshop .task-center-toolbar {
+    flex-wrap: wrap;
+  }
+  .workshop .task-center-filters,
+  .workshop .task-center-query-tools {
+    flex: 1 1 100%;
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .workshop .task-center-query-tools .task-center-search,
+  .workshop .stage-task-page .task-center-query-tools .task-center-search {
+    flex: 1 1 158px;
+  }
+}
+@media (max-width: 550px) {
+  .workshop .task-center-query-tools {
+    flex-wrap: wrap;
+  }
+  .workshop .task-center-sources {
+    max-width: 100%;
+  }
+}
+
+/* The modal must leave room for review decision controls, rather than
+   filling the viewport with the two preview rows. Focused views stay large. */
+.workshop
+  .stage-queue-review
+  .six-gallery-grid:not(.six-gallery-focused)
+  .six-gallery-media {
+  height: clamp(105px, 20dvh, 360px);
+}
+
+@media (min-width: 901px) and (max-width: 1399px) {
+  .workshop .task-center-filters {
+    gap: 3px;
+  }
+  .workshop .task-center-filter {
+    padding-inline: 3px;
+  }
+  .workshop .task-center-query-tools {
+    gap: 5px;
+  }
+  .workshop .task-center-query-tools .task-center-search,
+  .workshop .stage-task-page .task-center-query-tools .task-center-search {
+    flex-basis: 120px;
+    width: 120px;
+  }
+}
+.workshop .task-center-filters {
+  scrollbar-color: #a7b9d0 transparent;
+}

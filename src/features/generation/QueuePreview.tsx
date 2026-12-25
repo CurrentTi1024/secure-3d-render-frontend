@@ -356,7 +356,6 @@ export function QueuePreview({
             }}
           >
             <label className="workspace-search task-center-search">
-              <Search aria-hidden="true" />
               <input
                 type="search"
                 aria-label={t("搜索模型名稱")}
@@ -366,7 +365,14 @@ export function QueuePreview({
                 onChange={(e) => setKeyword(e.target.value)}
               />
             </label>
-            <button type="submit">{t("搜尋")}</button>
+            <button
+              type="submit"
+              className="task-center-search-submit"
+              aria-label={t("搜尋")}
+              title={t("搜尋")}
+            >
+              <Search aria-hidden="true" />
+            </button>
             <SegmentedControl<"all" | "image_video" | "text">
               className="task-center-sources"
               label={t("來源")}

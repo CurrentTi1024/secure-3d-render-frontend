@@ -136,6 +136,19 @@ const jobs = [
   createdAt: now,
   updatedAt: now,
   canRetry: phase === "failed",
+  ...(phase === "pending_review"
+    ? {
+        availableViews: [
+          "front",
+          "back",
+          "left",
+          "right",
+          "top",
+          "bottom",
+          "iso",
+        ],
+      }
+    : {}),
   progress: phase === "running" ? 0.45 : undefined,
 }));
 const summary = {
@@ -152,6 +165,7 @@ const emptySummary = Object.fromEntries(
   Object.keys(summary).map((k) => [k, 0]),
 );
 async function actualPage(seed = true, locale = "zh-TW", width = 1440) {
+  let submissions = 0;
   const p = await browser.newPage({ viewport: { width, height: 980 } });
   const mistakes = [];
   p.on("pageerror", (e) => mistakes.push(e.message));
@@ -278,13 +292,29 @@ async function actualPage(seed = true, locale = "zh-TW", width = 1440) {
             : facets.categories,
         total: 2,
       });
-    if (r.endsWith("image/segment"))
+    if (r.endsWith("job/create")) {
+      submissions++;
+      if (submissions === 1)
+        return route.fulfill({
+          json: {
+            code: 409,
+            message: "This model name is already in use in the workspace.",
+            data: null,
+          },
+        });
+      return ok({ jobId: "job-new", attemptNo: 1, phase: "queued" });
+    }
+    if (r.endsWith("image/segment")) {
+      const multipart = req.postDataBuffer().toString("utf8");
+      assert.match(multipart, /name="points"\r\n\r\n\[/);
+      assert.doesNotMatch(multipart, /name="points"; filename=/);
       return ok({
         width: 2,
         height: 2,
         maskBase64:
           "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAAAAABX3VL4AAAADElEQVR4nGP4zwAEAAUBAQC7GRCuAAAAAElFTkSuQmCC",
       });
+    }
     return route.fulfill({
       status: 404,
       body: "Unexpected synthetic API " + r,
@@ -293,6 +323,7 @@ async function actualPage(seed = true, locale = "zh-TW", width = 1440) {
   return {
     p,
     mistakes,
+    submissions: () => submissions,
     url: (sub) =>
       origin + sub + (sub.includes("?") ? "&" : "?") + "lang=" + locale,
   };
@@ -333,6 +364,110 @@ async function capture(p, name) {
 }
 const results = [];
 try {
+  // Company regression: use actual routes rather than demo-only widgets.
+  {
+    const { p, url, submissions, mistakes } = await actualPage(
+      true,
+      "zh-TW",
+      1440,
+    );
+    try {
+      await p.goto(url("generate/image"));
+      const segment = p.getByRole("button", { name: "分割預覽", exact: true });
+      await segment.waitFor();
+      assert(await segment.isDisabled());
+      await p
+        .locator("input[type=file]")
+        .setInputFiles({
+          name: "fixture.png",
+          mimeType: "image/png",
+          buffer: Buffer.from(
+            "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAAAAABX3VL4AAAADElEQVR4nGP4zwAEAAUBAQC7GRCuAAAAAElFTkSuQmCC",
+            "base64",
+          ),
+        });
+      await p.locator(".generation-photo").click();
+      assert(await segment.isEnabled());
+      await segment.click();
+      await p.locator(".generation-mask").waitFor();
+      const submit = p.getByRole("button", {
+        name: "確認目標並送出",
+        exact: true,
+      });
+      const name = p.locator(".model-name-control input");
+      assert(await submit.isEnabled());
+      await submit.click();
+      assert.equal(submissions(), 0);
+      assert.equal(await name.getAttribute("aria-invalid"), "true");
+      assert(await name.evaluate((e) => e === document.activeElement));
+      await name.fill("重複");
+      await submit.click();
+      await p.locator("#generation-name-issue").waitFor();
+      assert.match(
+        await p.locator("#generation-name-issue").innerText(),
+        /already in use/,
+      );
+      assert(await name.evaluate((e) => e === document.activeElement));
+      await capture(p, "actual-image-validation");
+      await name.fill("新機台");
+      await submit.click();
+      await p.waitForURL(/tasks/);
+      assert.equal(submissions(), 2);
+      for (const width of [1440, 1280]) {
+        await p.setViewportSize({ width, height: 980 });
+        const bounds = await p.evaluate(() => {
+          const a = document
+            .querySelector(".task-center-filters")
+            .getBoundingClientRect();
+          const b = document
+            .querySelector(".task-center-query-tools")
+            .getBoundingClientRect();
+          return {
+            sameRow: Math.abs(a.y + a.height / 2 - b.y - b.height / 2) < 4,
+            overflow: document.documentElement.scrollWidth - innerWidth,
+          };
+        });
+        assert(
+          bounds.sameRow,
+          "Task filters and search must share a desktop row",
+        );
+        assert(bounds.overflow <= 1);
+        await capture(p, "actual-task-toolbar-" + width);
+      }
+      await p
+        .getByRole("button", { name: "檢視結果", exact: true })
+        .first()
+        .click();
+      await p.locator(".stage-review-decision").waitFor();
+      assert(
+        await p
+          .locator(".stage-review-decision")
+          .evaluate(
+            (e) =>
+              e.getBoundingClientRect().top -
+                e.previousElementSibling.getBoundingClientRect().bottom >=
+              12,
+          ),
+      );
+      await capture(p, "actual-task-decision-spacing");
+      await p.goto(url("generate/text"));
+      await p.locator(".generation-submit").waitFor();
+      assert(
+        await p
+          .locator(".generation-submit")
+          .evaluate(
+            (e) =>
+              e.getBoundingClientRect().top -
+                e.previousElementSibling.getBoundingClientRect().bottom >=
+              12,
+          ),
+      );
+      await capture(p, "actual-text-spacing");
+      assert.deepEqual(mistakes, []);
+    } finally {
+      await p.close();
+    }
+  }
   for (const [name, index, route, seed] of [
     ["home", 0, "", false],
     ["image", 1, "generate/image", false],

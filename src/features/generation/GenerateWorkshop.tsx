@@ -38,6 +38,10 @@ function useRequestKey() {
     return state.current.id;
   };
 }
+const isDuplicateName = (error: unknown) =>
+  error instanceof QueueRequestError &&
+  error.code === 409 &&
+  error.message === "This model name is already in use in the workspace.";
 const png = (value: string) => `data:image/png;base64,${value}`;
 const accepted =
   "image/png,image/jpeg,video/mp4,video/webm,.png,.jpg,.jpeg,.mp4,.webm";
@@ -57,6 +61,8 @@ export function GenerateWorkshop({
   onBusy?: (busy: boolean) => void;
 }) {
   const [name, setName] = useState("");
+  const [nameIssue, setNameIssue] = useState("");
+  const nameInput = useRef<HTMLInputElement>(null);
   const [prompt, setPrompt] = useState("");
   const [quality, setQuality] = useState<PromptQuality>();
   const promptCopy = promptCheckMessages[locale];
@@ -85,6 +91,9 @@ export function GenerateWorkshop({
   const [selection, setSelection] = useState<VideoSelection>();
   const [batch, setBatch] = useState<MaskBatch>();
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!busy && nameIssue) nameInput.current?.focus();
+  }, [busy, nameIssue]);
   useEffect(() => {
     if (!busy) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -170,6 +179,10 @@ export function GenerateWorkshop({
           sessionRef.current
         )
           restartVideoSession();
+        if (isDuplicateName(error)) {
+          setNameIssue((error as QueueRequestError).message);
+          return;
+        }
         setIssue(
           error instanceof QueueRequestError
             ? issueCopy(error)
@@ -392,6 +405,21 @@ export function GenerateWorkshop({
       setBatch(undefined);
     }
   }
+  function submitWithValidation() {
+    try {
+      nameSuffix(name);
+    } catch (error) {
+      setNameIssue(
+        error instanceof QueueRequestError
+          ? issueCopy(error)
+          : t("請填寫模型名稱。"),
+      );
+      nameInput.current?.focus();
+      return;
+    }
+    setNameIssue("");
+    void run(submit);
+  }
   async function submit(signal: AbortSignal) {
     const normalized = nameSuffix(name);
     if (mode === "text") {
@@ -422,7 +450,10 @@ export function GenerateWorkshop({
         setQuality({ phase: "accepted" });
         await new Promise((resolve) => setTimeout(resolve, 350));
       } catch (error) {
-        if (!signal.aborted) setQuality({ phase: "unavailable" });
+        if (!signal.aborted)
+          setQuality(
+            isDuplicateName(error) ? undefined : { phase: "unavailable" },
+          );
         throw error;
       }
     } else {
@@ -476,14 +507,28 @@ export function GenerateWorkshop({
           )
         : t("做一個放晶圓的支架，底座約 300 mm 寬，四角預留安裝孔。");
   const nameField = (
-    <ModelNameField
-      fieldClass="generation-field"
-      prefix="SINGLE-"
-      suffixLimit={128}
-      value={name}
-      onChange={setName}
-      placeholder={t("例如：晶圓機臺")}
-    />
+    <>
+      <ModelNameField
+        fieldClass="generation-field"
+        prefix="SINGLE-"
+        suffixLimit={128}
+        value={name}
+        onChange={(value) => {
+          setName(value);
+          setNameIssue("");
+        }}
+        inputRef={nameInput}
+        aria-invalid={!!nameIssue}
+        aria-describedby={nameIssue ? "generation-name-issue" : undefined}
+        required
+        placeholder={t("例如：晶圓機臺")}
+      />
+      {nameIssue && (
+        <p id="generation-name-issue" role="alert">
+          {nameIssue}
+        </p>
+      )}
+    </>
   );
   return (
     <div className="generation-page">
@@ -701,6 +746,7 @@ export function GenerateWorkshop({
                 </button>
                 <button
                   type="button"
+                  className="primary generation-segment"
                   disabled={!frame || !points.some((p) => p.positive)}
                   onClick={() => void run(segment)}
                 >
@@ -785,10 +831,9 @@ export function GenerateWorkshop({
               </p>
               {issue && <p role="alert">{issue}</p>}
               <button
-                className="primary"
+                className="primary generation-submit"
                 type="button"
                 disabled={
-                  !name.trim() ||
                   !(video
                     ? selection &&
                       hit &&
@@ -797,7 +842,7 @@ export function GenerateWorkshop({
                       !maskPending
                     : mask)
                 }
-                onClick={() => void run(submit)}
+                onClick={submitWithValidation}
               >
                 <Send />
                 {t("確認目標並送出")}
@@ -846,10 +891,10 @@ export function GenerateWorkshop({
               )}
               {issue && <p role="alert">{issue}</p>}
               <button
-                className="primary"
+                className="primary generation-submit"
                 type="button"
-                disabled={!name.trim() || !!textPrompt.issue || rejected}
-                onClick={() => void run(submit)}
+                disabled={!!textPrompt.issue || rejected}
+                onClick={submitWithValidation}
               >
                 <Send />
                 {promptCopy[0]}
