@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useMemo, useState } from "react";
 import {
+  Boxes,
+  House,
+  Image,
+  Text,
+  Bot,
+  ListChecks,
+  ScanLine,
+} from "lucide-react";
+import {
   Navigate,
   useBlocker,
   useLocation,
@@ -264,6 +273,46 @@ export function WorkshopRouter() {
     if (!context.permissions?.canEdit) return <RouteError />;
     return (
       <main className="workshop-editor">
+        <nav className="stage-editor-rail" aria-label={t("\u4e3b\u9078\u55ae")}>
+          <span className="stage-editor-brand">
+            <Boxes size={23} aria-hidden="true" />
+          </span>
+          <div className="stage-editor-rail-links">
+            {(
+              [
+                ["home", t("\u5de5\u4f5c\u81fa"), House],
+                ["image", "Image/Video to CAD", Image],
+                ["text", "Text to CAD", Text],
+                ["tasks", t("\u4efb\u52d9\u4e2d\u5fc3"), ListChecks],
+                ["library", "Robot Library", Bot],
+                ["single", t("\u6211\u7684\u6a21\u578b"), Boxes],
+              ] as const
+            ).map(([tab, label, Icon]) => (
+              <button
+                key={tab}
+                type="button"
+                title={label}
+                aria-label={label}
+                onClick={() => move({ kind: "page", tab })}
+              >
+                <Icon size={19} aria-hidden="true" />
+              </button>
+            ))}
+            <button
+              type="button"
+              className="active"
+              aria-current="page"
+              title={t("3D \u7de8\u8f2f\u5668")}
+              aria-label={t("3D \u7de8\u8f2f\u5668")}
+              disabled
+            >
+              <ScanLine size={20} />
+            </button>
+          </div>
+          <span className="stage-editor-rail-team" title={context.actorNt}>
+            {context.actorNt?.slice(0, 3) ?? "\u2014"}
+          </span>
+        </nav>
         <StageAssemblyEditor
           key={JSON.stringify([scopeKey, current.mode, current.id])}
           teamId={teamId}

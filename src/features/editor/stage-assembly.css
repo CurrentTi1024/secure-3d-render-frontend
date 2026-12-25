@@ -1033,3 +1033,292 @@
     display: grid;
   }
 }
+
+/* The frozen V2 editor contains the same icon rail as the surrounding
+   workshop. All navigation goes through the router's dirty/busy blocker. */
+.workshop-editor:has(.stage-editor-rail) {
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr);
+  padding: 0;
+}
+.stage-editor-rail {
+  background: #edf1f6;
+  border-inline-end: 1px solid #dce5ef;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 7px;
+  height: 100dvh;
+  overflow: auto;
+}
+.stage-editor-brand {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: #151e2e;
+  color: white;
+  flex: none;
+}
+.stage-editor-rail-links {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.stage-editor-rail-links button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #43556e;
+}
+.stage-editor-rail-links button:hover,
+.stage-editor-rail-links button.active {
+  background: #e4efff;
+  color: #006add;
+}
+.stage-editor-rail-links button.active:disabled {
+  opacity: 1;
+}
+.stage-editor-rail-team {
+  margin-top: auto;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  background: #dce8fa;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+  font-size: 11px;
+  color: #285caa;
+}
+.stage-editor-header {
+  gap: 8px !important;
+}
+.stage-editor-header h2 {
+  color: #657386;
+  font-weight: 500;
+  font-size: 13px;
+}
+.stage-editor-header .stage-editor-footer .model-name-field {
+  flex: 0 1 240px;
+  max-width: 240px;
+}
+.stage-editor-header .stage-editor-footer .model-name-field > span:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.stage-editor-header .stage-editor-footer .model-name-control {
+  border: 1px solid #e5e8ed;
+  min-height: 32px;
+}
+.stage-editor-header .stage-editor-footer .model-name-prefix {
+  padding: 0 5px;
+  font-size: 12px;
+  background: transparent;
+  border: 0;
+  color: #1c2330;
+}
+.stage-editor-header .stage-editor-footer .model-name-control input {
+  padding: 5px 4px !important;
+  width: 100%;
+}
+.stage-editor-header .stage-name-edit {
+  border: 0;
+  padding: 4px;
+  color: #657386;
+}
+.stage-editor-header .stage-fullscreen {
+  border: 1px solid #dce5ef;
+  padding: 7px;
+}
+.stage-library-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 52px;
+  padding: 0 5px;
+  border-top: 1px solid #e5e8ed;
+}
+.stage-library-heading h3 {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  gap: 6px;
+  font-size: 13px;
+}
+.stage-library-heading h3 span {
+  font-size: 11px;
+  padding: 2px 5px;
+  background: #eef3f9;
+  border-radius: 5px;
+  color: #657386;
+}
+.stage-assembly-editor .stage-library-heading button {
+  border: 0;
+  padding: 3px 4px;
+  color: #006add;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.stage-left-tools {
+  margin: 0 0 10px;
+}
+.stage-left-tools label {
+  height: 36px;
+  padding: 0 8px;
+}
+.stage-property-model {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid #e5e8ed;
+}
+.stage-property-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 8px;
+  background: #eef3fb;
+  color: #60738e;
+}
+.stage-property-model > div {
+  min-width: 0;
+}
+.stage-property-model strong {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.stage-property-model small {
+  font-size: 11px;
+  color: #657386;
+}
+.stage-axis-fieldset input {
+  box-shadow: none !important;
+  outline-offset: 0;
+}
+.stage-view-cube {
+  position: absolute;
+  z-index: 4;
+  top: 84px;
+  inset-inline-end: 18px;
+  width: 80px;
+  height: 80px;
+}
+.stage-assembly-editor .stage-view-cube .cube-face {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  color: #506582;
+  font:
+    12px Arial,
+    sans-serif;
+  border-radius: 0;
+  transform: none;
+}
+.stage-view-cube .cube-top {
+  clip-path: polygon(50% 0, 100% 25%, 50% 50%, 0 25%);
+  background: #e7effb;
+  padding-bottom: 36px !important;
+}
+.stage-view-cube .cube-front {
+  clip-path: polygon(0 25%, 50% 50%, 50% 100%, 0 75%);
+  background: #dce7f5;
+  padding-right: 40px !important;
+  padding-top: 24px !important;
+}
+.stage-view-cube .cube-right {
+  clip-path: polygon(100% 25%, 50% 50%, 50% 100%, 100% 75%);
+  background: #cdddf0;
+  padding-left: 40px !important;
+  padding-top: 24px !important;
+}
+.stage-assembly-editor .stage-view-cube .cube-face:hover:not(:disabled),
+.stage-assembly-editor .stage-view-cube .cube-face[aria-pressed="true"] {
+  background: #a9c8fa;
+  color: #164e9d;
+}
+@media (max-width: 1050px) {
+  .stage-view-cube {
+    width: 64px;
+    height: 64px;
+  }
+  .stage-editor-header .stage-editor-footer .model-name-field {
+    max-width: 210px;
+  }
+  .stage-editor-header .stage-name-edit {
+    display: none;
+  }
+}
+@media (max-width: 850px) {
+  .workshop-editor:has(.stage-editor-rail) {
+    grid-template-columns: 1fr;
+  }
+  .stage-editor-rail {
+    display: none;
+  }
+  .stage-view-cube {
+    display: none;
+  }
+}
+
+.stage-editor-header .stage-editor-footer .stage-name-edit {
+  margin-inline-start: 0;
+  padding: 4px;
+  border: 0;
+}
+.stage-editor-header .stage-editor-footer .stage-fullscreen {
+  margin-inline-start: auto;
+}
+.stage-editor-header .stage-editor-footer .model-name-field {
+  flex: 0 1 240px;
+}
+.stage-zoom button {
+  white-space: nowrap;
+}
+/* Give each actual face its own bounding rectangle: keyboard and
+   pointer hit targets are no longer three overlapping rectangles. */
+.stage-assembly-editor .stage-view-cube .cube-top {
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 50%;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  padding: 0 !important;
+}
+.stage-assembly-editor .stage-view-cube .cube-front {
+  top: 25%;
+  left: 0;
+  width: 50%;
+  height: 75%;
+  clip-path: polygon(0 0, 100% 33.33%, 100% 100%, 0 66.67%);
+  padding: 0 !important;
+}
+.stage-assembly-editor .stage-view-cube .cube-right {
+  top: 25%;
+  right: 0;
+  width: 50%;
+  height: 75%;
+  clip-path: polygon(100% 0, 0 33.33%, 0 100%, 100% 66.67%);
+  padding: 0 !important;
+}

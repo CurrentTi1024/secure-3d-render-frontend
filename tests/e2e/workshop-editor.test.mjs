@@ -225,6 +225,16 @@ try {
       .includes("°"),
   );
   await page.locator(".stage-approximate").waitFor();
+  // The compact icon rail must use the same unsaved-draft route blocker.
+  let prompted = false;
+  page.once("dialog", async (dialog) => {
+    prompted = true;
+    await dialog.dismiss();
+  });
+  await page.locator(".stage-editor-rail-links button").first().click();
+  await page.waitForFunction(() => location.pathname.endsWith("/editor/new"));
+  assert(prompted, "dirty editor rail navigation must prompt");
+
   const ruler = page.locator(".stage-editor-toolbar button").last();
   assert.equal(await ruler.isDisabled(), false);
   await ruler.click();
@@ -310,8 +320,14 @@ try {
     "late measurement cannot reappear on changed camera",
   );
   await ruler.click();
+  await page.locator(".stage-view-cube .cube-top").click();
+  await page.locator(".stage-assembly-canvas[aria-busy=false]").waitFor();
+  assert.equal(
+    calls.filter((c) => c.path.endsWith("editor/frame")).at(-1).body.view,
+    "top",
+  );
   const beforeGallery = calls.length;
-  await page.locator(".stage-editor-footer button").first().click();
+  await page.locator(".stage-editor-footer .stage-preview-action").click();
   await page.locator("dialog.asset-six-modal").waitFor();
   const gallery = calls
     .slice(beforeGallery)

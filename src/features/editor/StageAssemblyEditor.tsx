@@ -19,6 +19,11 @@ import {
   Plus,
   ChevronLeft,
   ChevronRight,
+  Layers,
+  SlidersHorizontal,
+  Pencil,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import { newSceneHistory, sceneHistoryReducer } from "./scene-history";
 import { LatestFrameQueue } from "./latest-frame-queue";
@@ -260,6 +265,17 @@ export function StageAssemblyEditor({
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
   const [sourceSearch, setSourceSearch] = useState("");
+  const [fullscreen, setFullscreen] = useState(false);
+  const nameInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const sync = () =>
+      setFullscreen(
+        document.fullscreenElement?.classList.contains("workshop-editor") ??
+          false,
+      );
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
   const [dimensionUnit, setDimensionUnit] = useState<LengthUnit>("mm");
   const [uniform, setUniform] = useState(true);
   const [importOpen, setImportOpen] = useState(false);
@@ -1620,6 +1636,8 @@ export function StageAssemblyEditor({
         </div>
         <div className="stage-editor-footer">
           <ModelNameField
+            inputRef={nameInput}
+            placeholder={t("\u6a21\u578b\u540d\u7a31")}
             prefix={mode === "model" ? "SINGLE-" : "ASSEMBLY-"}
             suffixLimit={128}
             value={name}
@@ -1628,6 +1646,36 @@ export function StageAssemblyEditor({
           />
           <button
             type="button"
+            className="stage-name-edit"
+            aria-label={t("\u6a21\u578b\u540d\u7a31")}
+            title={t("\u6a21\u578b\u540d\u7a31")}
+            onClick={() => nameInput.current?.focus()}
+          >
+            <Pencil size={15} />
+          </button>
+          <button
+            type="button"
+            className="stage-fullscreen"
+            aria-label={t(
+              fullscreen ? "\u9000\u51fa\u5168\u5c4f" : "\u5168\u5c4f",
+            )}
+            title={t(fullscreen ? "\u9000\u51fa\u5168\u5c4f" : "\u5168\u5c4f")}
+            disabled={!document.fullscreenEnabled}
+            onClick={() => {
+              const target = canvas.current?.closest(".workshop-editor");
+              if (fullscreen) {
+                void document.exitFullscreen().catch(() => {});
+              } else if (target) {
+                void target.requestFullscreen().catch(() => {});
+              }
+            }}
+          >
+            {fullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </button>
+
+          <button
+            type="button"
+            className="stage-preview-action"
             disabled={!rows.length || saving || waiting || adding || opening}
             onClick={() => {
               setSourcePreview(undefined);
@@ -1669,7 +1717,10 @@ export function StageAssemblyEditor({
           hidden={leftCollapsed}
         >
           <div className="stage-scene-heading">
-            <h3>{t("場景物件")}</h3>
+            <h3>
+              <Layers size={17} />
+              {t("\u5834\u666f\u7269\u4ef6")}
+            </h3>
             <span>{rows.length}</span>
           </div>
           {!rows.length && (
@@ -1713,17 +1764,29 @@ export function StageAssemblyEditor({
               </li>
             ))}
           </ul>
-          <h3>
-            <Boxes size={17} />
-            {t("模型庫")}
-          </h3>
+          <div className="stage-library-heading">
+            <h3>
+              <Boxes size={17} />
+              {t("\u6a21\u578b\u5eab")} <span>{sources.length}</span>
+            </h3>
+            {mode !== "model" && (
+              <button
+                type="button"
+                disabled={saving || adding || rows.length >= 24}
+                onClick={() => setImportOpen(true)}
+              >
+                <Upload size={14} />
+                {t("\u532f\u5165\u6a21\u578b")}
+              </button>
+            )}
+          </div>
           <div className="stage-left-tools">
             <label>
               <Search size={15} />
               <input
                 type="search"
-                aria-label={t("搜尋模型名稱")}
-                placeholder={t("搜尋模型名稱")}
+                aria-label={t("\u641c\u5c0b\u6a21\u578b\u540d\u7a31")}
+                placeholder={t("\u641c\u5c0b\u6a21\u578b\u540d\u7a31")}
                 value={sourceSearch}
                 onChange={(e) => {
                   setSourceSearch(e.target.value);
@@ -1731,16 +1794,6 @@ export function StageAssemblyEditor({
                 }}
               />
             </label>
-            {mode !== "model" && (
-              <button
-                type="button"
-                disabled={saving || adding || rows.length >= 24}
-                onClick={() => setImportOpen(true)}
-              >
-                <Upload size={15} />
-                {t("匯入模型")}
-              </button>
-            )}
           </div>
           <div className="generation-controls">
             {(["single", "assembly", "library"] as const)
@@ -1847,8 +1900,8 @@ export function StageAssemblyEditor({
             </button>
             <button
               type="button"
-              aria-label={t("\u5e73\u79fb")}
-              title={t("\u5e73\u79fb")}
+              aria-label={t("\u79fb\u52d5")}
+              title={t("\u79fb\u52d5")}
               aria-pressed={!measure && pointerTool === "move"}
               onClick={() => {
                 setPointerTool("move");
@@ -1906,6 +1959,33 @@ export function StageAssemblyEditor({
             </button>
           </div>
           <div className="stage-view-surface">
+            <div
+              className="stage-view-cube"
+              role="group"
+              aria-label={t("\u5207\u63db\u8996\u89d2")}
+            >
+              {(["top", "front", "right"] as const).map((id) => (
+                <button
+                  key={id}
+                  className={"cube-face cube-" + id}
+                  type="button"
+                  disabled={saving}
+                  aria-pressed={view === id}
+                  title={t(orthographicViews.find(([key]) => key === id)![1])}
+                  aria-label={t(
+                    orthographicViews.find(([key]) => key === id)![1],
+                  )}
+                  onClick={() => {
+                    setView(id);
+                    setCamera(undefined);
+                    interact();
+                  }}
+                >
+                  {id === "top" ? "Z" : id === "front" ? "Y" : "X"}
+                </button>
+              ))}
+            </div>
+
             <div
               ref={canvas}
               className="stage-assembly-canvas"
@@ -2099,7 +2179,7 @@ export function StageAssemblyEditor({
             <div
               className="stage-zoom"
               role="group"
-              aria-label={t("\u7e2e\u653e")}
+              aria-label={t("\u756b\u5e03\u7e2e\u653e")}
             >
               <button
                 type="button"
@@ -2119,14 +2199,14 @@ export function StageAssemblyEditor({
               </button>
               <button
                 type="button"
-                aria-label={t("\u91cd\u7f6e")}
+                aria-label={t("\u9084\u539f 100%")}
                 disabled={!current?.camera || waiting || saving}
                 onClick={() => {
                   setCamera(undefined);
                   interact();
                 }}
               >
-                {t("\u91cd\u7f6e")}
+                100%
               </button>
               <button
                 type="button"
@@ -2174,12 +2254,26 @@ export function StageAssemblyEditor({
           className="stage-editor-drawer stage-right"
           hidden={rightCollapsed}
         >
-          <h3>{t("模型屬性")}</h3>
+          <h3>
+            <SlidersHorizontal size={17} />
+            {t("\u6a21\u578b\u5c6c\u6027")}
+          </h3>
           {!active && (
             <div className="stage-drawer-empty">
               <MousePointer2 size={25} />
               <p>{t("選擇場景中的模型")}</p>
               <small>{t("檢視並調整屬性")}</small>
+            </div>
+          )}
+          {active && (
+            <div className="stage-property-model">
+              <span className="stage-property-icon">
+                <Boxes size={24} />
+              </span>
+              <div>
+                <strong>{active.name}</strong>
+                {profile && <small>{profile.format.toUpperCase()}</small>}
+              </div>
             </div>
           )}
           {active &&
