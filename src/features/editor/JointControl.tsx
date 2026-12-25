@@ -1,6 +1,7 @@
 import { t } from "../../i18n/locale";
 import { useState, useEffect } from "react";
 import type { Control } from "../../shared/types";
+import { normalizeJointSlider } from "./joint-range";
 export function JointControl({
   control,
   value,
@@ -35,7 +36,14 @@ export function JointControl({
         max={control.upper}
         step="any"
         value={current}
-        onChange={(e) => set(+e.target.value)}
+        onChange={(e) => {
+          const next = normalizeJointSlider(
+            e.currentTarget.valueAsNumber,
+            control.lower,
+            control.upper,
+          );
+          if (next !== undefined) set(next);
+        }}
         onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerUp={release}
         onKeyUp={release}
