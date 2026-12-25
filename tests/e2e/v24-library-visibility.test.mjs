@@ -289,6 +289,44 @@ try {
   await form.locator("button[type=submit]").click();
   await form.locator("button[type=submit]").click();
   await page.getByText("Not published yet", { exact: true }).waitFor();
+  const draftPanel = page.locator(".workspace-panel").filter({
+    has: page.getByText("Not published yet", { exact: true }),
+  });
+  await draftPanel.waitFor();
+  if (process.env.WORKSHOP_DRAFT_SCREENSHOT)
+    await page.screenshot({ path: process.env.WORKSHOP_DRAFT_SCREENSHOT });
+  const draftGeometry = await draftPanel.evaluate((panel) => {
+    const bounds = panel.getBoundingClientRect();
+    const heading = panel.querySelector("h2").getBoundingClientRect();
+    const actions = panel
+      .querySelector(".stage-visibility-confirm")
+      .getBoundingClientRect();
+    return { height: bounds.height, actionGap: actions.top - heading.bottom };
+  });
+  assert(
+    draftGeometry.height < 400,
+    `Draft panel unexpectedly tall: ${draftGeometry.height}`,
+  );
+  assert(
+    draftGeometry.actionGap >= 12,
+    `Draft actions must follow heading: ${draftGeometry.actionGap}`,
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  const narrowGeometry = await draftPanel.evaluate((panel) => ({
+    panel: panel.getBoundingClientRect().width,
+    content: panel.scrollWidth,
+    page: document.documentElement.scrollWidth,
+    viewport: innerWidth,
+  }));
+  assert(
+    narrowGeometry.content <= narrowGeometry.panel + 1,
+    "Draft must not clip its actions on mobile",
+  );
+  assert(
+    narrowGeometry.page <= narrowGeometry.viewport + 1,
+    "Draft must not overflow the page on mobile",
+  );
+  await page.setViewportSize({ width: 1440, height: 960 });
   const uploads = calls.filter((c) => c.path.endsWith("library/upload"));
   assert.equal(uploads.length, 2);
   const uploadId = (s) => s.match(/name="requestId"\r\n\r\n([^\r]+)/)[1];

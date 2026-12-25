@@ -853,7 +853,7 @@ function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
           <p role="alert">{t("操作失敗，請重試。")}</p>
         )
       ) : draft ? (
-        <section className="workspace-panel">
+        <section className="workspace-panel stage-library-draft">
           <h2>{t("已儲存")}</h2>
           <p>
             <span
@@ -882,6 +882,7 @@ function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
               <button
                 type="button"
                 disabled={busy}
+                className="primary"
                 onClick={() => void publish()}
               >
                 {robotLibraryStageMessages[locale][1]}

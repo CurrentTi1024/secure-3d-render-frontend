@@ -271,3 +271,30 @@
   overflow-wrap: anywhere;
   font-weight: 600;
 }
+
+/* A successful upload is a compact review/publish card, not an editor shell. */
+.workshop .stage-library-draft {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  height: auto;
+}
+.workshop .stage-library-draft > h2,
+.workshop .stage-library-draft > p {
+  margin: 0;
+}
+.workshop .stage-library-draft .stage-visibility-confirm {
+  margin-top: 4px;
+}
+.workshop .stage-library-draft .stage-visibility-confirm button:not(.primary) {
+  border: 1px solid #d4deec;
+  border-radius: 10px;
+  background: #fff;
+  color: #244460;
+}
+.workshop
+  .stage-library-draft
+  .stage-visibility-confirm
+  button:not(.primary):hover {
+  background: #eef3fa;
+}
