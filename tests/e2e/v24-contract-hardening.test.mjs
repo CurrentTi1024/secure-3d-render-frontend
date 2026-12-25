@@ -215,7 +215,7 @@ try {
   await page.goto(origin + "generate/text");
   const name = page.locator(".model-name-control input");
   const prompt = page.locator(".generation-panel textarea");
-  const submit = page.locator(".generation-panel button.primary");
+  const submit = page.locator(".generation-panel button.generation-submit");
   await name.fill("Fixture");
   await prompt.fill("A fixture plate");
   await submit.click();
@@ -296,14 +296,14 @@ try {
   await page.locator(".generation-photo").click();
   const segment = page.getByRole("button", { name: "分割預覽", exact: true });
   const track = page.getByRole("button", { name: "追蹤影片", exact: true });
-  const confirm = page.locator(".generation-panel button.primary");
+  const confirm = page.locator(".generation-panel button.generation-submit");
   const waitIdle = () =>
     page
       .locator(".generation-page fieldset:enabled")
       .waitFor({ timeout: 10_000 });
   const waitConfirm = () =>
     page
-      .locator(".generation-panel button.primary:enabled")
+      .locator(".generation-panel button.generation-submit:enabled")
       .waitFor({ timeout: 10_000 });
   const generationAlert = page.locator(".generation-panel [role=alert]");
   async function waitForRejectedTracking() {

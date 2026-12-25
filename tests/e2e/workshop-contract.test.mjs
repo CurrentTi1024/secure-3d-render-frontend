@@ -129,7 +129,13 @@ try {
       const raw = bytes.toString("latin1");
       assert(raw.includes('name="requestId"'));
       assert(raw.includes('name="points"'));
-      assert(raw.includes("Content-Type: application/json"));
+      const pointPart = raw.match(/name="points"\r\n\r\n([^\r\n]+)\r\n/);
+      assert(
+        pointPart,
+        "points must be a plain multipart string, not a JSON file",
+      );
+      const points = JSON.parse(pointPart[1]);
+      assert(Array.isArray(points) && points.length > 0);
       assert(bytes.includes(png));
       return ok({ width: 2, height: 2, maskBase64: png64 });
     }
@@ -199,7 +205,7 @@ try {
   await page.locator(".generation-controls button").last().click();
   await page.locator(".generation-mask img").last().waitFor();
   await page.locator(".model-name-control input").fill("Test");
-  await page.locator(".generation-panel button.primary").click();
+  await page.locator(".generation-panel button.generation-submit").click();
   await page.waitForURL(/\/tasks\?teamId=team-1/);
   await page.locator(".task-center-review").click();
   await page.waitForURL(/\/tasks\/job-1\?teamId=team-1/);
