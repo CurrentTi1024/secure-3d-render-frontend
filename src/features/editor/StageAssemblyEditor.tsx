@@ -2200,6 +2200,7 @@ export function StageAssemblyEditor({
               <button
                 type="button"
                 aria-label={t("\u9084\u539f 100%")}
+                title={t("\u9084\u539f 100%")}
                 disabled={!current?.camera || waiting || saving}
                 onClick={() => {
                   setCamera(undefined);
