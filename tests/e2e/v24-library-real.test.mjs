@@ -160,8 +160,8 @@ async function seven(p, name, privateScope) {
     );
   assert.equal(dimensions.length, 7);
   assert(
-    dimensions.every(([w, h]) => w === 512 && h === 360),
-    "new library assets must contain real 512×360 PNG views",
+    dimensions.every(([w, h]) => w === 768 && h === 540),
+    "new library assets must contain real 768×540 PNG views",
   );
   const previewRequests = calls.filter(
     (x) =>
