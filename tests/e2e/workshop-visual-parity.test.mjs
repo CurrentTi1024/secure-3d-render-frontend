@@ -520,6 +520,64 @@ try {
           .locator(".stage-assembly-canvas img[data-frame-bitmap=composite]")
           .waitFor();
       }
+      if (name.startsWith("editor")) {
+        const metrics = await p.evaluate(() => {
+          const box = (selector) => {
+            const node = document.querySelector(selector);
+            if (!node || !node.getClientRects().length)
+              throw Error("Missing editor chrome: " + selector);
+            const { x, y, width, height } = node.getBoundingClientRect();
+            return { x, y, width, height };
+          };
+          return {
+            rail: box(".stage-editor-rail"),
+            header: box(".stage-editor-header"),
+            left: box(".stage-left"),
+            stage: box(".stage-view-column"),
+            right: box(".stage-right"),
+            tools: box(".stage-editor-toolbar"),
+            actions: box(".stage-editor-footer"),
+            view: box(".stage-view-picker"),
+            zoom: box(".stage-zoom"),
+            cube: box(".stage-view-cube"),
+          };
+        });
+        assert(
+          Math.abs(metrics.rail.width - 66) <= 1,
+          "V2 compact navigation rail lost",
+        );
+        assert(
+          Math.abs(metrics.header.height - 62) <= 8,
+          "V2 header height regression",
+        );
+        assert(
+          Math.abs(metrics.left.y - metrics.right.y) <= 1,
+          "Editor sidebar tops not aligned",
+        );
+        assert(
+          metrics.actions.y >= metrics.header.y &&
+            metrics.actions.y + metrics.actions.height <=
+              metrics.header.y + metrics.header.height + 1,
+          "Editor actions left the header",
+        );
+        assert(
+          metrics.tools.y < metrics.stage.y + 48,
+          "Floating tools displaced",
+        );
+        assert(
+          metrics.view.y > metrics.stage.y + metrics.stage.height * 0.8,
+          "View switcher must stay in the lower canvas",
+        );
+        assert(
+          metrics.zoom.y > metrics.stage.y + metrics.stage.height * 0.8,
+          "Zoom controls must stay in the lower canvas",
+        );
+        assert(
+          metrics.cube.x > metrics.stage.x + metrics.stage.width * 0.7,
+          "View cube not at canvas top-right",
+        );
+        record.editorChrome = metrics;
+      }
       record.actual = await capture(p, "actual-" + name);
       record.errors = mistakes;
     } catch (e) {
