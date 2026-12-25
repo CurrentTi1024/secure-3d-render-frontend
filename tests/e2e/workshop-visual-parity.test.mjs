@@ -376,16 +376,14 @@ try {
       const segment = p.getByRole("button", { name: "分割預覽", exact: true });
       await segment.waitFor();
       assert(await segment.isDisabled());
-      await p
-        .locator("input[type=file]")
-        .setInputFiles({
-          name: "fixture.png",
-          mimeType: "image/png",
-          buffer: Buffer.from(
-            "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAAAAABX3VL4AAAADElEQVR4nGP4zwAEAAUBAQC7GRCuAAAAAElFTkSuQmCC",
-            "base64",
-          ),
-        });
+      await p.locator("input[type=file]").setInputFiles({
+        name: "fixture.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAAAAABX3VL4AAAADElEQVR4nGP4zwAEAAUBAQC7GRCuAAAAAElFTkSuQmCC",
+          "base64",
+        ),
+      });
       await p.locator(".generation-photo").click();
       assert(await segment.isEnabled());
       await segment.click();
