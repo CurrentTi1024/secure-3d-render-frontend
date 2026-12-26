@@ -275,6 +275,11 @@ try {
   });
   assert.equal(frozen.status, 302);
   assert.equal(
+    frozen.headers.get("location"),
+    base + "workshop-live-demo.html?lang=zh-TW",
+    "Proxy-relative Location must not expose internal port",
+  );
+  assert.equal(
     new URL(frozen.headers.get("location"), origin).pathname,
     base + "workshop-live-demo.html",
   );
