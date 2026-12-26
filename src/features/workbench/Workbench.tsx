@@ -146,7 +146,7 @@ export function Workbench(p: Props) {
             <small>{t("最近儲存的組裝")}</small>
             <h2>{p.recent}</h2>
           </div>
-          <button onClick={p.onHistory}>{t("檢視組裝歷史")}</button>
+          <button onClick={p.onHistory}>{t("組裝模型")}</button>
         </div>
       )}
       {p.waiting > 0 && (

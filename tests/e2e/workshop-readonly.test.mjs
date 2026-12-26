@@ -342,6 +342,13 @@ try {
   await menu.locator('[data-workspace-id="foreign-one"]').click();
   await page.getByTestId("workspace-readonly-home").waitFor();
   await page.getByTestId("workspace-readonly-badge").waitFor();
+  assert.equal(await page.locator(".readonly-recent").count(), 0);
+  const readonlyNav = page.locator(".readonly-workbench-entries button");
+  assert.equal(await readonlyNav.count(), 3);
+  await readonlyNav.first().click();
+  await page.locator(".stage-catalog").waitFor();
+  await goto("/", "foreign-one", "zh-TW");
+  await page.getByTestId("workspace-readonly-home").waitFor();
   assert.equal(await page.locator(".workbench-step").count(), 0);
   assert.equal(
     await page.locator(".rail-links button[title='Text to CAD']").count(),

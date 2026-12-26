@@ -529,27 +529,6 @@
   margin: 0;
   color: #63748b;
 }
-.readonly-recent {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border: 1px solid #dce6ef;
-  border-radius: 16px;
-  background: white;
-  padding: 22px;
-}
-.readonly-recent h2 {
-  margin: 8px 0 0;
-  font-size: 20px;
-  overflow-wrap: anywhere;
-}
-.readonly-recent button {
-  color: #326495;
-  border: 1px solid #d5e1ef;
-  border-radius: 8px;
-  flex: none;
-}
 .readonly-workbench-entries {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -610,9 +589,6 @@
   .readonly-workbench-entries button {
     min-height: 75px;
   }
-  .readonly-recent {
-    flex-wrap: wrap;
-  }
 }
 @media (max-width: 480px) {
   .readonly-workbench-title {
@@ -621,9 +597,6 @@
   .readonly-hero-icon {
     width: 42px;
     height: 42px;
-  }
-  .readonly-recent {
-    padding: 15px;
   }
   .readonly-workbench-entries button {
     padding: 12px;

@@ -341,8 +341,6 @@ export function WorkshopRouter() {
           <ReadOnlyWorkbench
             key={scopeKey}
             move={move}
-            teamId={teamId}
-            expectedWorkspaceId={expectedWorkspaceId}
             selectionRequired={workspaceRequiresSelection(context)}
           />
         </WorkshopStageShell>
