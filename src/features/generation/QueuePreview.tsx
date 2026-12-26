@@ -257,6 +257,7 @@ export function QueuePreview({
   onOpenJob,
   onCloseJob,
   onCalibrate,
+  onBusyChange,
 }: {
   teamId?: string;
   expectedWorkspaceId?: string;
@@ -265,6 +266,7 @@ export function QueuePreview({
   onOpenJob?: (id: string) => void;
   onCloseJob?: () => void;
   onCalibrate?: (assetId: string) => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const client = useMemo(
     () => queueClient(teamId, expectedWorkspaceId),
@@ -493,6 +495,7 @@ export function QueuePreview({
                 teamId={teamId}
                 expectedWorkspaceId={expectedWorkspaceId}
                 canWrite={canWrite}
+                onBusyChange={onBusyChange}
                 onDecided={(assetId) => {
                   if (assetId && onCalibrate) {
                     onCalibrate(assetId);
@@ -516,12 +519,14 @@ function QueueReview({
   expectedWorkspaceId,
   canWrite,
   onDecided,
+  onBusyChange,
 }: {
   job: QueueJob;
   teamId?: string;
   expectedWorkspaceId?: string;
   canWrite: boolean;
   onDecided: (assetId?: string) => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const viewKey = availablePreviewViews(job.availableViews)
     .map(([id]) => id)
@@ -529,6 +534,10 @@ function QueueReview({
   const [readyKey, setReadyKey] = useState("");
   const ready = !!viewKey && readyKey === viewKey;
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    onBusyChange?.(busy);
+    return () => onBusyChange?.(false);
+  }, [busy, onBusyChange]);
   const [issue, setIssue] = useState<QueueRequestError>();
   const [name, setName] = useState(job.name.replace(/^SINGLE-/u, ""));
   const active = useRef<AbortController>();

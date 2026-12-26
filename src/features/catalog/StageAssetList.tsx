@@ -37,6 +37,7 @@ export function StageAssetList({
   onStartAssembly,
   initialImport = false,
   onCloseImport,
+  onBusyChange,
 }: {
   kind: Kind;
   teamId?: string;
@@ -48,6 +49,7 @@ export function StageAssetList({
   onStartAssembly?: (id?: string) => void;
   initialImport?: boolean;
   onCloseImport?: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const heading = kind === "assembly" ? t("組裝模型") : t("我的模型");
   const [preview, setPreview] = useState<AssetSummary>();
@@ -66,6 +68,10 @@ export function StageAssetList({
   const [issue, setIssue] = useState<QueueRequestError>();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    onBusyChange?.(busy);
+    return () => onBusyChange?.(false);
+  }, [busy, onBusyChange]);
   const [rename, setRename] = useState<AssetSummary>();
   const [name, setName] = useState("");
   const writing = useRef<AbortController>();
@@ -122,6 +128,7 @@ export function StageAssetList({
       importAttempt.current = { file, signature, id: randomRequestId() };
     const c = new AbortController();
     writing.current = c;
+    setBusy(true);
     try {
       const digest = await sha256(file);
       if (c.signal.aborted) return;
@@ -147,7 +154,10 @@ export function StageAssetList({
         onKindChange(target);
       }
     } finally {
-      if (writing.current === c) writing.current = undefined;
+      if (writing.current === c) {
+        writing.current = undefined;
+        if (!c.signal.aborted) setBusy(false);
+      }
     }
   }
   async function change(asset: AssetSummary, action: "rename" | "delete") {

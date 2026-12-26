@@ -101,11 +101,13 @@ export function StageRobotLibrary({
   adminPage,
   onAdmin,
   onCancel,
+  onBusyChange,
 }: {
   adminUi: boolean;
   adminPage: boolean;
   onAdmin: () => void;
   onCancel: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const [preview, selectPreview] = useState<Model>();
   const [includeUnlisted, setIncludeUnlisted] = useState(false);
@@ -114,6 +116,10 @@ export function StageRobotLibrary({
   const [adminVerified, setAdminVerified] = useState(false);
   const [confirmVisibility, setConfirmVisibility] = useState<Model>();
   const [visibilityBusy, setVisibilityBusy] = useState(false);
+  useEffect(() => {
+    onBusyChange?.(visibilityBusy);
+    return () => onBusyChange?.(false);
+  }, [visibilityBusy, onBusyChange]);
   const visibilityRequest = useRef<AbortController>();
   const visibilityAttempt = useRef<{ signature: string; id: string }>();
   const adminRequest = useRef<AbortController>();
@@ -314,7 +320,7 @@ export function StageRobotLibrary({
     privateList,
   ]);
   return adminPage ? (
-    <StageRobotAdmin onCancel={onCancel} />
+    <StageRobotAdmin onCancel={onCancel} onBusyChange={onBusyChange} />
   ) : (
     <section className="stage-catalog" aria-label="Robot Library">
       <div className="workshop-page-head stage-catalog-heading">
@@ -623,7 +629,13 @@ function StageRobotPreview({
   );
 }
 
-function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
+function StageRobotAdmin({
+  onCancel,
+  onBusyChange,
+}: {
+  onCancel: () => void;
+  onBusyChange?: (busy: boolean) => void;
+}) {
   const [authorization, setAuthorization] = useState<
     "loading" | "granted" | "denied"
   >("loading");
@@ -636,6 +648,10 @@ function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
   const [reviewDraft, setReviewDraft] = useState(false);
   const [issue, setIssue] = useState<QueueRequestError>();
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    onBusyChange?.(busy);
+    return () => onBusyChange?.(false);
+  }, [busy, onBusyChange]);
   const publishRequest = useRef<AbortController>();
   const publishKey = useRef(randomRequestId());
   const configKeys = useRef(new Map<string, string>());
@@ -901,6 +917,7 @@ function StageRobotAdmin({ onCancel }: { onCancel: () => void }) {
       ) : (
         <LibraryAdminUpload
           adapter={adapter}
+          onBusyChange={onBusyChange}
           onCancel={onCancel}
           onAccessLost={onCancel}
           onUploaded={() => setIssue(undefined)}

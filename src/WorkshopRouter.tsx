@@ -7,6 +7,7 @@ import {
   Bot,
   ListChecks,
   ScanLine,
+  UsersRound,
 } from "lucide-react";
 import {
   Navigate,
@@ -36,6 +37,10 @@ import {
 } from "./shared/workshop-route";
 import { workshopPath } from "./shared/workshop-path";
 import { t } from "./i18n/locale";
+import {
+  actorDisplayName,
+  actorInitials,
+} from "./shared/WorkspaceScopeControl";
 
 const libraryAdmin =
   import.meta.env.MODE === "local-preview"
@@ -137,6 +142,7 @@ export function WorkshopRouter() {
   );
   const current = routeFor(location.pathname, query);
   const desiredLegacy = oldRoute(location.pathname, query);
+  const [stageBusy, setStageBusy] = useState(false);
   const guard = useRef({ dirty: false, busy: false });
   const savedNavigation = useRef(false);
 
@@ -207,6 +213,7 @@ export function WorkshopRouter() {
   if (!globalLibrary && teamId && context.activeWorkspaceId !== teamId)
     return <RouteError />;
   function switchWorkspace(id: string, preserveDestination = false) {
+    if (stageBusy || guard.current.busy) return;
     if (id && !context?.workspaces.some((workspace) => workspace.id === id))
       return;
     const params = new URLSearchParams();
@@ -224,26 +231,56 @@ export function WorkshopRouter() {
             : routePath({ kind: "page", tab: "home" });
     navigate(path + (params.size ? "?" + params.toString() : ""));
   }
-  if (
-    !globalLibrary &&
-    !context.activeWorkspaceId &&
-    context.workspaces.length > 0
-  )
+  if (!globalLibrary && !context.activeWorkspaceId) {
+    const choose = context.workspaces.length > 0;
+    const title = choose
+      ? t("選擇隊伍")
+      : context.isAdmin
+        ? t("尚無可操作的隊伍")
+        : t("目前無複賽參賽資格");
     return (
-      <main className="registration-preview">
-        <h1>{t("選擇隊伍")}</h1>
-        {context.workspaces.map((w) => (
-          <button key={w.id} onClick={() => switchWorkspace(w.id, true)}>
-            {w.teamName}
-          </button>
-        ))}
-      </main>
+      <WorkshopStageShell
+        current={current}
+        move={move}
+        context={context}
+        onWorkspace={(id) => switchWorkspace(id, true)}
+      >
+        <div
+          className="workspace-unavailable"
+          data-testid="workspace-unavailable"
+        >
+          <div className="workspace-unavailable-icon">
+            <UsersRound size={25} aria-hidden="true" />
+          </div>
+          <h1>{title}</h1>
+          <p>
+            {choose
+              ? t("請從左下角選擇欲操作的隊伍。")
+              : context.isAdmin
+                ? t("目前沒有可用的隊伍資料。")
+                : t(
+                    "此登入帳號目前沒有可用的複賽隊伍，建模、任務與報名功能尚未開放。",
+                  )}
+          </p>
+          {!choose && !context.isAdmin && (
+            <p>
+              {t("若已取得複賽資格，請確認登入帳號或向活動方核對隊伍資料。")}
+            </p>
+          )}
+          {!choose && (
+            <button
+              type="button"
+              className="primary"
+              onClick={() => move({ kind: "page", tab: "library" })}
+            >
+              {t("瀏覽 Robot Library")}
+            </button>
+          )}
+        </div>
+      </WorkshopStageShell>
     );
-  if (
-    !globalLibrary &&
-    (!context.activeWorkspaceId || !context.permissions?.canRead)
-  )
-    return <RouteError />;
+  }
+  if (!globalLibrary && !context.permissions?.canRead) return <RouteError />;
   if (current.kind === "registration") {
     if (!context)
       return (
@@ -309,8 +346,15 @@ export function WorkshopRouter() {
               <ScanLine size={20} />
             </button>
           </div>
-          <span className="stage-editor-rail-team" title={context.actorNt}>
-            {context.actorNt?.slice(0, 3) ?? "\u2014"}
+          <span
+            className="stage-editor-rail-team"
+            title={
+              actorDisplayName(context) === context.actorNt
+                ? context.actorNt
+                : actorDisplayName(context) + " · " + context.actorNt
+            }
+          >
+            {actorInitials(context)}
           </span>
         </nav>
         <StageAssemblyEditor
@@ -357,6 +401,7 @@ export function WorkshopRouter() {
         move={move}
         context={context}
         onWorkspace={switchWorkspace}
+        busy={stageBusy}
       >
         {stageLibrary ? (
           <StageRobotLibrary
@@ -366,6 +411,7 @@ export function WorkshopRouter() {
               context.actorNt,
               context.libraryAdmin,
             ])}
+            onBusyChange={setStageBusy}
             adminUi={context?.libraryAdmin === true}
             adminPage={current.kind === "admin"}
             onAdmin={() => move({ kind: "admin" })}
@@ -377,6 +423,7 @@ export function WorkshopRouter() {
             canSubmitRegistration={
               context?.permissions?.canSubmitRegistration === true
             }
+            onBusyChange={setStageBusy}
             kind={stageAssets}
             initialImport={
               current.kind === "page" && current.importModel === true
@@ -405,6 +452,7 @@ export function WorkshopRouter() {
             key={scopeKey}
             teamId={teamId}
             expectedWorkspaceId={expectedWorkspaceId}
+            onBusyChange={setStageBusy}
             initialJobId={current.kind === "task" ? current.id : undefined}
             canWrite={context?.permissions?.canEdit === true}
             onOpenJob={(id) => move({ kind: "task", id })}

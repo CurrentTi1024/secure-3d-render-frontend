@@ -14,10 +14,7 @@ import {
 import { t } from "./i18n/locale";
 import { LocaleSelect } from "./i18n/LocaleSelect";
 import type { AccessContext } from "./shared/request";
-import {
-  WorkspaceScopeControl,
-  workspaceName,
-} from "./shared/WorkspaceScopeControl";
+import { WorkspaceRailIdentity } from "./shared/WorkspaceScopeControl";
 import type {
   WorkshopRoute,
   RouteBridge,
@@ -31,12 +28,14 @@ export function WorkshopStageShell({
   move,
   context,
   onWorkspace,
+  busy = false,
 }: {
   children: ReactNode;
   current: WorkshopRoute;
   move: RouteBridge["move"];
   context?: AccessContext;
   onWorkspace: (id: string) => void;
+  busy?: boolean;
 }) {
   const [compact, setCompact] = useState(
     () => window.matchMedia("(max-width:780px)").matches,
@@ -49,6 +48,8 @@ export function WorkshopStageShell({
         : current.kind === "page"
           ? current.tab
           : "home";
+  const scopeUnavailable =
+    !!context && (!context.activeWorkspaceId || !context.permissions?.canRead);
   const groups = [
     [t("工作臺"), [["home", t("工作臺"), House]]],
     [
@@ -118,6 +119,10 @@ export function WorkshopStageShell({
                         ? "active"
                         : ""
                     }
+                    disabled={
+                      busy ||
+                      (scopeUnavailable && id !== "home" && id !== "library")
+                    }
                     onClick={() => move({ kind: "page", tab: id as PageTab })}
                   >
                     <Icon />
@@ -130,7 +135,7 @@ export function WorkshopStageShell({
               <small>{t("場景組裝")}</small>
               <button
                 title={t("3D 編輯器")}
-                disabled={!context?.permissions?.canEdit}
+                disabled={busy || !context?.permissions?.canEdit}
                 onClick={() => move({ kind: "editor", mode: "new" })}
               >
                 <ScanLine />
@@ -139,12 +144,11 @@ export function WorkshopStageShell({
             </div>
           </div>
         </nav>
-        <div className="rail-team">
-          <span aria-hidden="true">{context?.actorNt?.slice(0, 3) ?? "—"}</span>
-          <strong>
-            {context ? workspaceName(context) : t("Workshop 團隊")}
-          </strong>
-        </div>
+        <WorkspaceRailIdentity
+          context={context}
+          onWorkspace={onWorkspace}
+          disabled={busy}
+        />
       </div>
       <div className="workspace-pane">
         <header className="workspace-crumb">
@@ -152,13 +156,7 @@ export function WorkshopStageShell({
           <strong>{t("Robotic Workshop 3D 建模工作站")}</strong>
           <ChevronRight aria-hidden="true" />
           <span>{title}</span>
-          {context && (
-            <WorkspaceScopeControl
-              context={context}
-              onWorkspace={onWorkspace}
-            />
-          )}
-          <LocaleSelect blocked={false} />
+          <LocaleSelect blocked={busy} />
         </header>
         <main className="content">{children}</main>
       </div>

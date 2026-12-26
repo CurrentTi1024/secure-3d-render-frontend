@@ -2,6 +2,8 @@ import { framePng } from "./fixtures/render-frame.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
+import { mkdirSync } from "node:fs";
+import { teamTrigger, selectWorkspace } from "./fixtures/workspace-menu.mjs";
 
 // Built production UI; all HTTP responses in this fixture are synthetic.
 const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
@@ -43,7 +45,14 @@ const workspaces = () =>
       ]
     : actor === "member"
       ? [{ id: "owned-two", teamName: "Owned team", role: own }]
-      : [{ id: "foreign-one", teamName: "Foreign team", role: judge }];
+      : actor === "multi"
+        ? [
+            { id: "owned-one", teamName: "First team", role: own },
+            { id: "owned-two", teamName: "Owned team", role: own },
+          ]
+        : actor === "none"
+          ? []
+          : [{ id: "foreign-one", teamName: "Foreign team", role: judge }];
 const model = (team, kind = "single", revision = 0, name) => ({
   id: kind + "-" + team,
   kind,
@@ -108,7 +117,19 @@ try {
             ? "ADMIN001"
             : actor === "member"
               ? "MEMBER002"
-              : "JUDGE003",
+              : actor === "multi"
+                ? "MULTI004"
+                : actor === "none"
+                  ? "UNQUALIFIED005"
+                  : "JUDGE003",
+        actorName:
+          actor === "admin"
+            ? "Alex Admin"
+            : actor === "member"
+              ? "王小明"
+              : actor === "multi"
+                ? "Multi Member"
+                : null,
         isAdmin: actor === "admin",
         workspaces: list,
         activeWorkspaceId: active || null,
@@ -249,10 +270,8 @@ try {
     page.goto(
       origin + path + "?lang=" + lang + (team ? "&teamId=" + team : ""),
     );
-  const scope = page.getByRole("combobox", {
-    name: "Workshop team",
-    exact: true,
-  });
+  const scope = teamTrigger(page);
+  mkdirSync(".local", { recursive: true });
   const step4 = page.locator(".workbench-step[data-step='04']");
   const badge = page.locator(".workspace-admin-badge");
   const waitForApi = (name, team) =>
@@ -266,16 +285,42 @@ try {
     .getByRole("heading", { name: "Select team", exact: true })
     .waitFor();
   assert(calls.every((c) => c.path.endsWith("access/context")));
-  await page.getByRole("button", { name: "Foreign team", exact: true }).click();
+  await scope.focus();
+  await scope.press("ArrowDown");
+  await page
+    .getByRole("option", { name: "Foreign team", exact: true })
+    .waitFor();
+  await page
+    .getByRole("option", { name: "Foreign team", exact: true })
+    .press("Enter");
   await badge.waitFor();
-  assert.equal(await scope.inputValue(), "foreign-one");
-  assert.match(await badge.innerText(), /ADMIN001/u);
+  assert.equal(await scope.getAttribute("data-workspace-id"), "foreign-one");
+  assert.equal(
+    await page.locator(".workspace-actor-nt").innerText(),
+    "ADMIN001",
+  );
+  assert.equal(
+    await page.locator(".workspace-actor-name").innerText(),
+    "Alex Admin",
+  );
+  assert.equal(await badge.innerText(), "Admin");
   await step4.waitFor();
   assert.equal(await step4.locator("a").count(), 0);
   assert.match(await step4.innerText(), /Only team members can register/u);
 
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: ".local/roster-admin-desktop.png" });
+  await scope.click();
+  await page.getByTestId("workspace-team-popover").waitFor();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: ".local/roster-admin-menu-desktop.png" });
+  await page
+    .getByRole("option", { name: "Foreign team", exact: true })
+    .press("Escape");
+  assert.equal(await page.getByTestId("workspace-team-popover").count(), 0);
   // The administrative context stays readable on a compact touchscreen.
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".rail-brand button[aria-expanded=true]").click();
   const selectorBounds = await scope.boundingBox();
   const badgeBounds = await badge.boundingBox();
   const languageBounds = await page
@@ -291,11 +336,55 @@ try {
         box.x >= 0 &&
         box.x + box.width <= 390 &&
         box.y >= 0 &&
-        box.y + box.height < 210,
+        box.y + box.height <= 844,
       label + " must remain in viewport",
     );
   }
+  await scope.click();
+  const menuBox = await page
+    .getByTestId("workspace-team-popover")
+    .boundingBox();
+  assert(
+    menuBox &&
+      menuBox.x >= 0 &&
+      menuBox.x + menuBox.width <= 390 &&
+      menuBox.y >= 0 &&
+      menuBox.y + menuBox.height <= 844,
+  );
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: ".local/roster-admin-mobile.png" });
+  await page
+    .getByRole("option", { name: "Foreign team", exact: true })
+    .press("Escape");
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator(".rail-brand button[aria-expanded=false]").click();
+  // Confirm the desktop text occupies two readable lines, and capture the default locale.
+  const nameBox = await page.locator(".workspace-actor-name").boundingBox();
+  const ntBox = await page.locator(".workspace-actor-nt").boundingBox();
+  const cardBox = await page
+    .getByTestId("workspace-rail-identity")
+    .boundingBox();
+  assert(
+    nameBox.height < 20 && ntBox.height < 20 && cardBox.height < 150,
+    "Compact identity lines must not wrap vertically",
+  );
+  await page.goto(home("foreign-one", "zh-TW"));
+  await scope.waitFor();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: ".local/roster-admin-zh-TW-desktop.png" });
+  await scope.click();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: ".local/roster-admin-menu-zh-TW-desktop.png" });
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".rail-brand button[aria-expanded=true]").click();
+  await scope.click();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: ".local/roster-admin-zh-TW-mobile.png" });
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(home("foreign-one"));
+  await scope.waitFor();
   // Switching while drafting clears the old team's draft and intent state.
   await page
     .locator(".rail-links")
@@ -305,7 +394,7 @@ try {
     .locator(".generation-text textarea")
     .fill("Old team unsaved prompt");
   await page.locator(".generation-text input").first().fill("Unsaved");
-  await scope.selectOption("owned-two");
+  await selectWorkspace(page, "owned-two");
   await page.waitForURL(/teamId=owned-two/);
   await page.locator(".generation-text textarea").waitFor();
   assert.equal(
@@ -318,7 +407,7 @@ try {
   );
 
   // Actual acting admin bearer plus explicit workspace on the submitted job.
-  await scope.selectOption("foreign-one");
+  await selectWorkspace(page, "foreign-one");
   await page.waitForURL(/teamId=foreign-one/);
   await page.locator(".generation-text textarea").fill("Build a test support");
   await page.locator(".generation-text input").first().fill("Admin generated");
@@ -331,7 +420,10 @@ try {
   const status = waitForApi("job/detail", "foreign-one");
   await goto("/tasks/job-foreign", "foreign-one");
   await status;
-  await scope.selectOption("owned-two");
+  await page.locator("dialog[open]").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("dialog[open]").waitFor({ state: "detached" });
+  await selectWorkspace(page, "owned-two");
   await page.waitForURL(
     (url) =>
       url.pathname === "/tasks" &&
@@ -413,6 +505,103 @@ try {
   await step4.locator("a").waitFor();
   assert.equal(await badge.count(), 0);
   assert.equal(await scope.count(), 0);
+  assert.equal(
+    await page.locator(".workspace-actor-name").innerText(),
+    "王小明",
+  );
+  assert.equal(
+    await page.locator(".workspace-actor-nt").innerText(),
+    "MEMBER002",
+  );
+  assert.equal(
+    await page
+      .getByTestId("workspace-team-static")
+      .getAttribute("data-workspace-id"),
+    "owned-two",
+  );
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: ".local/roster-member-desktop.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".rail-brand button[aria-expanded=true]").click();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: ".local/roster-member-mobile.png" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForLoadState("networkidle");
+  actor = "multi";
+  const beforeMulti = calls.length;
+  await page.goto(home());
+  await page
+    .getByRole("heading", { name: "Select team", exact: true })
+    .waitFor();
+  assert(
+    calls.slice(beforeMulti).every((c) => c.path.endsWith("access/context")),
+  );
+  assert.equal(
+    await page.locator(".workspace-actor-nt").innerText(),
+    "MULTI004",
+  );
+  await scope.click();
+  await page.getByRole("option", { name: "First team", exact: true }).waitFor();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: ".local/roster-multi-desktop.png" });
+  await page
+    .getByRole("option", { name: "First team", exact: true })
+    .press("End");
+  assert.equal(
+    await page
+      .getByRole("option", { name: "Owned team", exact: true })
+      .evaluate((el) => el === document.activeElement),
+    true,
+  );
+  await page
+    .getByRole("option", { name: "Owned team", exact: true })
+    .press("Enter");
+  await page.waitForURL(/teamId=owned-two/);
+  await step4.locator("a").waitFor();
+  assert.equal(await scope.getAttribute("data-workspace-id"), "owned-two");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".rail-brand button[aria-expanded=true]").click();
+  await scope.click();
+  await page.getByTestId("workspace-team-popover").waitFor();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: ".local/roster-multi-mobile.png" });
+  await page
+    .getByRole("option", { name: "Owned team", exact: true })
+    .press("Escape");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForLoadState("networkidle");
+  actor = "none";
+  const beforeNone = calls.length;
+  await goto("/generate/text");
+  await page
+    .getByRole("heading", {
+      name: "No current semifinal eligibility",
+      exact: true,
+    })
+    .waitFor();
+  assert.equal(await page.getByTestId("workspace-team-trigger").count(), 0);
+  assert.equal(await page.locator(".workspace-actor-name").count(), 0);
+  assert.equal(
+    await page.locator(".workspace-actor-nt").innerText(),
+    "UNQUALIFIED005",
+  );
+  assert.equal(await page.locator(".generation-text").count(), 0);
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Text to CAD", exact: true })
+      .isDisabled(),
+    true,
+  );
+  assert(
+    calls.slice(beforeNone).every((c) => c.path.endsWith("access/context")),
+  );
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: ".local/roster-none-desktop.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".rail-brand button[aria-expanded=true]").click();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: ".local/roster-none-mobile.png" });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForLoadState("networkidle");
   actor = "judge";
   await goto("/models", "foreign-one");

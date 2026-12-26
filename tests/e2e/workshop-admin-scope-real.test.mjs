@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
+import { teamTrigger, selectWorkspace } from "./fixtures/workspace-menu.mjs";
 
 // Explicit disposable loopback fixture only. Never run against staging/PROD.
 const fixturePath = process.env.WORKSHOP_ADMIN_BROWSER_FIXTURE;
@@ -51,8 +52,7 @@ const elapsed = Date.now();
 const calls = [],
   errors = [],
   violations = [];
-const scope = (p) =>
-  p.getByRole("combobox", { name: "Workshop team", exact: true });
+const scope = teamTrigger;
 const step4 = (p) => p.locator(".workbench-step[data-step='04']");
 const url = (path, team) =>
   origin +
@@ -119,26 +119,22 @@ try {
   assert.equal(permissions.permissions.canSubmitRegistration, false);
   await step4(page).waitFor();
   assert.equal(await step4(page).locator("a").count(), 0);
-  assert.equal(await scope(page).inputValue(), foreignId);
-  assert(
-    (await page.locator(".workspace-admin-badge").innerText()).includes(
-      adminNt,
-    ),
-  );
+  assert.equal(await scope(page).getAttribute("data-workspace-id"), foreignId);
+  assert.equal(await page.locator(".workspace-actor-nt").innerText(), adminNt);
 
   // Team switch drops old draft; generation request uses target team but acting admin.
   await page.goto(url("/generate/text", foreignId));
   await page
     .locator(".generation-text textarea")
     .fill("Unsubmitted prior team prompt");
-  await scope(page).selectOption(ownId);
+  await selectWorkspace(page, ownId);
   await page.waitForURL((u) => u.searchParams.get("teamId") === ownId);
   await page.locator(".generation-text textarea").waitFor();
   assert.equal(
     await page.locator(".generation-text textarea").inputValue(),
     "",
   );
-  await scope(page).selectOption(foreignId);
+  await selectWorkspace(page, foreignId);
   await page.waitForURL((u) => u.searchParams.get("teamId") === foreignId);
   const name = "AdminGate-" + Date.now();
   await page
@@ -161,7 +157,10 @@ try {
   const detail = await success(await detailResponse);
   assert.equal(detail.createdBy, adminNt, "Audit retains actual actor");
   assert.equal(detail.jobId, job.jobId);
-  await scope(page).selectOption(ownId);
+  await page.locator("dialog[open]").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("dialog[open]").waitFor({ state: "detached" });
+  await selectWorkspace(page, ownId);
   await page.waitForURL(
     (u) => u.pathname === "/tasks" && u.searchParams.get("teamId") === ownId,
   );

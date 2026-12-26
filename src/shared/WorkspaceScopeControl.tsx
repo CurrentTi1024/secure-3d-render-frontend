@@ -1,3 +1,6 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Check, ChevronsUpDown, UsersRound } from "lucide-react";
 import type { AccessContext } from "./request";
 import { t } from "../i18n/locale";
 import "./workspace-scope.css";
@@ -6,45 +9,38 @@ export function workspaceName(context: AccessContext) {
   return (
     context.workspaces.find(
       (workspace) => workspace.id === context.activeWorkspaceId,
-    )?.teamName ?? t("選擇隊伍")
+    )?.teamName ?? (context.workspaces.length ? t("選擇隊伍") : t("尚無隊伍"))
   );
 }
 
-// This only displays the authenticated actor and server-selected workspace.
-// It never alters the identity provider or grants permission.
-export function WorkspaceScopeControl({
-  context,
-  onWorkspace,
-  disabled = false,
-}: {
-  context: AccessContext;
-  onWorkspace?: (id: string) => void;
-  disabled?: boolean;
-}) {
-  const canSelect =
-    !!onWorkspace && (context.isAdmin || context.workspaces.length > 1);
-  if (!canSelect && !context.isAdmin) return null;
+export function actorDisplayName(context: AccessContext) {
+  const name =
+    typeof context.actorName === "string" ? context.actorName.trim() : "";
+  return name || context.actorNt;
+}
+
+export function actorInitials(context: AccessContext) {
+  const display = actorDisplayName(context);
+  if (/[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]/u.test(display))
+    return Array.from(display).slice(0, 2).join("");
+  const words = display.trim().split(/\s+/u).filter(Boolean);
+  if (words.length > 1)
+    return [words[0], words.at(-1)!]
+      .map((word) => Array.from(word)[0])
+      .join("")
+      .toUpperCase();
+  return Array.from(display).slice(0, 2).join("").toUpperCase() || "—";
+}
+
+/** Non-interactive context retained on editor headers; no workspace selection may
+ * bypass the navigation guard while an editor session is open. */
+export function WorkspaceScopeControl({ context }: { context: AccessContext }) {
+  if (!context.isAdmin && context.workspaces.length <= 1) return null;
   return (
     <div className="workspace-scope-control">
-      {canSelect ? (
-        <select
-          aria-label={t("Workshop 團隊")}
-          value={context.activeWorkspaceId ?? ""}
-          onChange={(event) => onWorkspace?.(event.target.value)}
-          disabled={disabled}
-        >
-          <option value="">{t("選擇隊伍")}</option>
-          {context.workspaces.map((workspace) => (
-            <option key={workspace.id} value={workspace.id}>
-              {workspace.teamName}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <span className="workspace-scope-target" title={workspaceName(context)}>
-          {workspaceName(context)}
-        </span>
-      )}
+      <span className="workspace-scope-target" title={workspaceName(context)}>
+        {workspaceName(context)}
+      </span>
       {context.isAdmin && (
         <span
           className="workspace-admin-badge"
@@ -52,6 +48,338 @@ export function WorkspaceScopeControl({
         >
           {t("管理員操作：{0}", [context.actorNt])}
         </span>
+      )}
+    </div>
+  );
+}
+
+type MenuBounds = {
+  left: number;
+  width: number;
+  maxHeight: number;
+  top?: number;
+  bottom?: number;
+};
+
+/** The portal is fixed to the trigger, not clipped by the scrollable V2 rail. */
+function workspaceMenuBounds(trigger: HTMLButtonElement): MenuBounds {
+  const rect = trigger.getBoundingClientRect();
+  const width = Math.min(Math.max(260, rect.width), window.innerWidth - 16);
+  const rtl = document.documentElement.dir === "rtl";
+  const left = Math.max(
+    8,
+    Math.min(
+      rtl ? rect.right - width : rect.left,
+      window.innerWidth - width - 8,
+    ),
+  );
+  const above = rect.top - 16;
+  const below = window.innerHeight - rect.bottom - 16;
+  if (above >= 190 || above >= below)
+    return {
+      left,
+      width,
+      bottom: Math.max(8, window.innerHeight - rect.top + 8),
+      maxHeight: Math.max(64, Math.min(360, above)),
+    };
+  return {
+    left,
+    width,
+    top: Math.max(8, rect.bottom + 8),
+    maxHeight: Math.max(64, Math.min(360, below)),
+  };
+}
+
+function Person({
+  context,
+  popup = false,
+}: {
+  context: AccessContext;
+  popup?: boolean;
+}) {
+  const display = actorDisplayName(context);
+  const named = display !== context.actorNt;
+  return (
+    <div
+      className={"workspace-person" + (popup ? " workspace-person-popup" : "")}
+      role="group"
+      aria-label={named ? display + " · " + context.actorNt : context.actorNt}
+      title={named ? display + " · " + context.actorNt : context.actorNt}
+    >
+      <span className="workspace-person-avatar" aria-hidden="true">
+        {actorInitials(context)}
+      </span>
+      <div className="workspace-person-copy">
+        {named && (
+          <strong className="workspace-actor-name" dir="auto">
+            {display}
+          </strong>
+        )}
+        <span
+          className={"workspace-actor-nt" + (named ? "" : " standalone")}
+          dir="auto"
+        >
+          {context.actorNt}
+        </span>
+      </div>
+      {context.isAdmin && (
+        <span
+          className="workspace-admin-badge workspace-role-badge"
+          aria-label={t("管理員操作：{0}", [context.actorNt])}
+          title={t("管理員操作：{0}", [context.actorNt])}
+        >
+          {t("管理員")}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Team choice affects only the verified active-workspace route. No identity or
+ * permission is invented here; the backend remains authoritative. */
+export function WorkspaceRailIdentity({
+  context,
+  onWorkspace,
+  disabled = false,
+}: {
+  context?: AccessContext;
+  onWorkspace?: (id: string) => void;
+  disabled?: boolean;
+}) {
+  const popupId = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const items = useRef<(HTMLButtonElement | null)[]>([]);
+  const [open, setOpen] = useState(false);
+  const [bounds, setBounds] = useState<MenuBounds>();
+  const canSelect =
+    !!context &&
+    !!onWorkspace &&
+    context.workspaces.length > 0 &&
+    (context.isAdmin || context.workspaces.length > 1);
+  const selected =
+    context?.workspaces.findIndex((w) => w.id === context.activeWorkspaceId) ??
+    -1;
+  function dismiss(restore = false) {
+    setOpen(false);
+    if (restore) trigger.current?.focus();
+  }
+  function toggle() {
+    if (disabled || !canSelect || !trigger.current) return;
+    if (open) {
+      dismiss(true);
+      return;
+    }
+    setBounds(workspaceMenuBounds(trigger.current));
+    setOpen(true);
+  }
+  useLayoutEffect(() => {
+    if (!open || !trigger.current) return;
+    const anchor = trigger.current;
+    function position() {
+      if (anchor.isConnected) setBounds(workspaceMenuBounds(anchor));
+    }
+    position();
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    const resize =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(position)
+        : undefined;
+    resize?.observe(anchor);
+    return () => {
+      resize?.disconnect();
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+    };
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(() =>
+      items.current[Math.max(0, selected)]?.focus(),
+    );
+    function outside(event: PointerEvent) {
+      if (!(event.target instanceof Node)) return;
+      if (
+        !trigger.current?.contains(event.target) &&
+        !list.current?.contains(event.target)
+      )
+        setOpen(false);
+    }
+    function focusOutside(event: FocusEvent) {
+      if (!(event.target instanceof Node)) return;
+      if (
+        !trigger.current?.contains(event.target) &&
+        !list.current?.contains(event.target)
+      )
+        setOpen(false);
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", focusOutside);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", focusOutside);
+    };
+  }, [open, selected]);
+  useEffect(() => {
+    if (disabled || !canSelect) setOpen(false);
+  }, [disabled, canSelect]);
+
+  if (!context)
+    // Frozen offline demo fixture: keep the historical non-production footer.
+    return (
+      <div className="rail-team">
+        <span aria-hidden="true">T01</span>
+        <strong>{t("Workshop 團隊")}</strong>
+      </div>
+    );
+
+  const label = workspaceName(context);
+  function choose(id: string) {
+    if (disabled || !canSelect) return;
+    dismiss(true);
+    if (id !== context!.activeWorkspaceId) onWorkspace?.(id);
+  }
+  const options = context.workspaces;
+  return (
+    <div
+      className="workspace-rail-identity"
+      data-testid="workspace-rail-identity"
+    >
+      <Person context={context} />
+      <div className="workspace-rail-separator" />
+      {canSelect ? (
+        <>
+          <button
+            type="button"
+            ref={trigger}
+            className="workspace-team-trigger"
+            data-testid="workspace-team-trigger"
+            data-workspace-id={context.activeWorkspaceId ?? ""}
+            aria-label={t("Workshop 團隊")}
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            aria-controls={open ? popupId : undefined}
+            disabled={disabled}
+            title={label}
+            onClick={toggle}
+            onKeyDown={(event) => {
+              if (
+                !open &&
+                (event.key === "ArrowDown" || event.key === "ArrowUp")
+              ) {
+                event.preventDefault();
+                toggle();
+              }
+            }}
+          >
+            <UsersRound size={17} aria-hidden="true" />
+            <span className="workspace-team-copy">
+              <span>{t("目前隊伍")}</span>
+              <strong dir="auto">{label}</strong>
+            </span>
+            <ChevronsUpDown
+              className="workspace-team-chevron"
+              size={15}
+              aria-hidden="true"
+            />
+          </button>
+          {open &&
+            bounds &&
+            createPortal(
+              <div
+                className="workspace-team-popover"
+                ref={list}
+                style={bounds}
+                data-testid="workspace-team-popover"
+              >
+                <div className="workspace-popover-person">
+                  <Person context={context} popup />
+                </div>
+                <div className="workspace-team-popover-label">
+                  {t("選擇隊伍")}
+                </div>
+                <div
+                  role="listbox"
+                  id={popupId}
+                  aria-label={t("Workshop 團隊")}
+                  className="workspace-team-options"
+                  onKeyDown={(event) => {
+                    const count = options.length;
+                    const focused = items.current.findIndex(
+                      (el) => el === document.activeElement,
+                    );
+                    let next: number | undefined;
+                    if (event.key === "ArrowDown")
+                      next = (focused + 1 + count) % count;
+                    if (event.key === "ArrowUp")
+                      next = (focused - 1 + count) % count;
+                    if (event.key === "Home") next = 0;
+                    if (event.key === "End") next = count - 1;
+                    if (next !== undefined) {
+                      event.preventDefault();
+                      items.current[next]?.focus();
+                    } else if (event.key === "Escape" || event.key === "Tab") {
+                      event.preventDefault();
+                      dismiss(true);
+                    } else if (
+                      event.key.length === 1 &&
+                      event.key !== " " &&
+                      !event.ctrlKey &&
+                      !event.metaKey &&
+                      !event.altKey
+                    ) {
+                      const key = event.key.toLocaleLowerCase();
+                      const offset = options
+                        .slice(focused + 1)
+                        .concat(options.slice(0, focused + 1))
+                        .find((w) =>
+                          w.teamName.toLocaleLowerCase().startsWith(key),
+                        );
+                      if (offset)
+                        items.current[options.indexOf(offset)]?.focus();
+                    }
+                  }}
+                >
+                  {options.map((workspace, i) => (
+                    <button
+                      type="button"
+                      key={workspace.id}
+                      role="option"
+                      aria-selected={workspace.id === context.activeWorkspaceId}
+                      tabIndex={-1}
+                      ref={(el) => {
+                        items.current[i] = el;
+                      }}
+                      data-workspace-id={workspace.id}
+                      onClick={() => choose(workspace.id)}
+                    >
+                      <span dir="auto">{workspace.teamName}</span>
+                      {workspace.id === context.activeWorkspaceId && (
+                        <Check size={16} aria-hidden="true" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>,
+              document.body,
+            )}
+        </>
+      ) : (
+        <div
+          className="workspace-team-static"
+          title={label}
+          aria-label={t("目前隊伍") + ": " + label}
+          data-testid="workspace-team-static"
+          data-workspace-id={context.activeWorkspaceId ?? ""}
+        >
+          <UsersRound size={17} aria-hidden="true" />
+          <span className="workspace-team-copy">
+            <span>{t("目前隊伍")}</span>
+            <strong dir="auto">{label}</strong>
+          </span>
+        </div>
       )}
     </div>
   );

@@ -690,7 +690,9 @@ try {
     /Only team members can register/,
   );
   assert.equal(
-    await p.getByRole("combobox", { name: "Workshop team" }).inputValue(),
+    await p
+      .getByTestId("workspace-team-trigger")
+      .getAttribute("data-workspace-id"),
     "team",
   );
   admin = false;

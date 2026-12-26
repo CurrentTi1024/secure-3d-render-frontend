@@ -2,10 +2,7 @@ import { randomRequestId } from "./shared/browser-crypto";
 import { useWorkshopMedia } from "./shared/workshop-media";
 import { t } from "./i18n/locale";
 import { LocaleSelect } from "./i18n/LocaleSelect";
-import {
-  WorkspaceScopeControl,
-  workspaceName,
-} from "./shared/WorkspaceScopeControl";
+import { WorkspaceRailIdentity } from "./shared/WorkspaceScopeControl";
 import type { AccessContext } from "./shared/request";
 import {
   useCallback,
@@ -812,16 +809,11 @@ export function Workshop({
             </div>
           </div>
         </nav>
-        <div className="rail-team">
-          <span aria-hidden="true">
-            {workspaceAccess?.actorNt?.slice(0, 3) ?? "T01"}
-          </span>
-          <strong>
-            {workspaceAccess
-              ? workspaceName(workspaceAccess)
-              : t("Workshop 團隊")}
-          </strong>
-        </div>
+        <WorkspaceRailIdentity
+          context={workspaceAccess}
+          onWorkspace={onWorkspace}
+          disabled={busy || generationBusy}
+        />
       </div>
       <div className="workspace-pane">
         <header className="workspace-crumb">
@@ -831,13 +823,6 @@ export function Workshop({
           </strong>
           <ChevronRight aria-hidden="true" />
           <span>{detail && "status" in detail ? t("產生結果") : title}</span>
-          {workspaceAccess && (
-            <WorkspaceScopeControl
-              context={workspaceAccess}
-              onWorkspace={onWorkspace}
-              disabled={busy || generationBusy}
-            />
-          )}
           <LocaleSelect blocked={busy || generationBusy} />
         </header>
         <main className="content" aria-busy={(!adminUpload && loading) || busy}>

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { selectWorkspace } from "./fixtures/workspace-menu.mjs";
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
 const browser = await chromium.launch(
@@ -74,7 +75,7 @@ try {
         response.request().headers()["x-workspace-id"] === team,
     );
   const foreignAssets = assetListFor("foreign-one");
-  await page.getByRole("button", { name: "Foreign", exact: true }).click();
+  await selectWorkspace(page, "foreign-one");
   await page.waitForURL(/teamId=foreign-one/);
   await foreignAssets;
   await page.getByRole("heading", { name: "My models" }).waitFor();
@@ -95,9 +96,7 @@ try {
     ),
   );
   const ownedAssets = assetListFor("owned-two");
-  await page
-    .getByRole("combobox", { name: "Workshop team" })
-    .selectOption("owned-two");
+  await selectWorkspace(page, "owned-two");
   await page.waitForURL(/teamId=owned-two/);
   await ownedAssets;
   await page

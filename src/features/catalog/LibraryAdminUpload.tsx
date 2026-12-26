@@ -32,11 +32,13 @@ export function LibraryAdminUpload({
   onCancel,
   onUploaded,
   onAccessLost,
+  onBusyChange,
 }: {
   adapter: LibraryAdminAdapter;
   onCancel: () => void;
   onUploaded: () => void;
   onAccessLost: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const { title, offline } = libraryAdminLabels();
   const { description, optional } = libraryAdminLayoutLabels();
@@ -53,6 +55,10 @@ export function LibraryAdminUpload({
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    onBusyChange?.(busy);
+    return () => onBusyChange?.(false);
+  }, [busy, onBusyChange]);
   const request = useRef<AbortController>();
   const attempt = useRef<{ file: File; signature: string; id: string }>();
   const heading = useRef<HTMLHeadingElement>(null);
