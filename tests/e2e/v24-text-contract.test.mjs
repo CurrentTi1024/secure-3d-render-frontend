@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
-const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
+const server = await createServer({
+  server: { host: "127.0.0.1", port: 0, hmr: false },
+});
 await server.listen();
 const browser = await chromium.launch(
   process.env.WORKSHOP_CHROMIUM
@@ -19,6 +21,10 @@ const previews = [];
 let phase = "queued";
 let releaseQuality;
 const holdQuality = new Promise((resolve) => (releaseQuality = resolve));
+let releaseCancelled;
+const holdCancelled = new Promise((resolve) => {
+  releaseCancelled = resolve;
+});
 let accepted = false;
 let modelName = "";
 try {
@@ -147,6 +153,18 @@ try {
           feedback: "",
           job: { jobId: "job-2", attemptNo: 1, phase: "queued" },
         });
+      }
+      if (round === 12) {
+        await holdCancelled;
+        try {
+          return await ok({
+            stage: "question",
+            passed: false,
+            feedback: "STALE QUESTION",
+          });
+        } catch {
+          return;
+        }
       }
       throw Error("unexpected round");
     }
@@ -399,6 +417,18 @@ try {
   await page.waitForURL(/\/tasks\?teamId=team-1$/);
   assert.equal(submitCalls.length, 11);
   assert.notEqual(submitCalls[9].conversationId, submitCalls[0].conversationId);
+  await openText();
+  await name.fill("Cancelled example");
+  await prompt.fill("Preserve this draft");
+  await submit.click();
+  await page.locator("[data-phase=checking]").waitFor();
+  await page.getByTestId("prompt-return").click();
+  await prompt.waitFor();
+  assert.equal(await prompt.inputValue(), "Preserve this draft");
+  releaseCancelled();
+  await page.waitForTimeout(250);
+  assert.equal(await page.getByText("STALE QUESTION").count(), 0);
+  assert.equal(await page.getByTestId("prompt-interview").count(), 0);
   console.log(
     "PASS: native history, guided stage contract, single/multi/plain Markdown, unsafe HTML and malformed fences, final review + N/Y, stable retries, HTTP vs business error, Unicode limits, queue polling and protected seven PNG.",
   );
