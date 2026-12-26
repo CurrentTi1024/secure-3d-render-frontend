@@ -1,3 +1,4 @@
+import { RobotLoading } from "../../shared/RobotRunner";
 import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
 import { useWorkshopMedia } from "../../shared/workshop-media";
 import { workshopHref } from "../../shared/workshop-path";
@@ -92,7 +93,7 @@ export function RegistrationPreview({
           ) : unavailable ? (
             <p role="alert">{t("這個組裝或版本不可用，請重新挑選。")}</p>
           ) : (
-            <p role="status">{t("正在核對所選組裝…")}</p>
+            <RobotLoading label={t("正在核對所選組裝…")} />
           )}
         </section>
       ) : (

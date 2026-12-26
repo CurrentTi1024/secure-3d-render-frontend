@@ -1,3 +1,4 @@
+import { RobotLoading } from "./shared/RobotRunner";
 import { randomRequestId } from "./shared/browser-crypto";
 import { useWorkshopMedia } from "./shared/workshop-media";
 import { t } from "./i18n/locale";
@@ -1131,7 +1132,7 @@ export function Workshop({
                   <p className="secondary-text">{t(MODEL_FILE_FORMATS)}</p>
                 )}
                 {loading || vendorFacetsLoading ? (
-                  <p role="status">{t("正在讀取模型…")}</p>
+                  <RobotLoading label={t("正在讀取模型…")} />
                 ) : (
                   <>
                     <div

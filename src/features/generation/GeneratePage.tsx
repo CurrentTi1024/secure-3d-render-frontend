@@ -1,3 +1,4 @@
+import { RobotLoading } from "../../shared/RobotRunner";
 import { workshopPath } from "../../shared/workshop-path";
 import { locale, t } from "../../i18n/locale";
 import { promptCheckMessages } from "../../i18n/prompt-check";
@@ -396,10 +397,10 @@ export function GeneratePage({
                     }
                     onError={() => setError(t("影片無法讀取。"))}
                   />
+                ) : error ? (
+                  <p role="alert">{t("請重新選擇素材。")}</p>
                 ) : (
-                  <p role="status">
-                    {error ? t("請重新選擇素材。") : t("正在讀取素材…")}
-                  </p>
+                  <RobotLoading label={t("正在讀取素材…")} />
                 )}
               </div>
               {source?.video && (
@@ -490,7 +491,9 @@ export function GeneratePage({
                 style={{ "--mask-aspect": frameAspect } as React.CSSProperties}
                 aria-busy={maskBusy && hasPositive}
               >
-                {mask ? (
+                {maskBusy && hasPositive && !mask ? (
+                  <RobotLoading label={t("正在計算分割預覽…")} />
+                ) : mask ? (
                   <div className="generation-mask">
                     <img src={frame} alt="" />
                     <img
@@ -614,7 +617,7 @@ export function GeneratePage({
           </>
         )}
       </fieldset>
-      {busy && media && <p role="status">{t("正在送出…")}</p>}
+      {busy && media && <RobotLoading label={t("正在送出…")} />}
     </div>
   );
 }

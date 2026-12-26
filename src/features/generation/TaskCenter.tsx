@@ -1,3 +1,4 @@
+import { RobotRunner } from "../../shared/RobotRunner";
 import { useWorkshopMedia } from "../../shared/workshop-media";
 import type { PageSize } from "../../shared/types";
 import {
@@ -52,80 +53,7 @@ function statusFor(task: Task): Status {
 }
 
 export function TaskRobot({ running = false }: { running?: boolean }) {
-  return (
-    <svg
-      className={running ? "task-robot task-robot-live" : "task-robot"}
-      aria-hidden="true"
-      focusable="false"
-      viewBox="0 0 72 54"
-      fill="none"
-    >
-      <ellipse
-        cx="36"
-        cy="47"
-        rx="21"
-        ry="3"
-        fill="currentColor"
-        opacity=".12"
-      />
-      <g className="task-robot-body">
-        <path
-          d="M35.5 12V7.5"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-        />
-        <circle cx="35.5" cy="6" r="3" fill="currentColor" />
-        <rect
-          x="20"
-          y="14"
-          width="32"
-          height="27"
-          rx="9"
-          fill="white"
-          stroke="currentColor"
-          strokeWidth="2.4"
-        />
-        <path
-          d="M20 24h-3a2.5 2.5 0 0 0-2.5 2.5v4A2.5 2.5 0 0 0 17 33h3m32-9h3a2.5 2.5 0 0 1 2.5 2.5v4A2.5 2.5 0 0 1 55 33h-3"
-          stroke="currentColor"
-          strokeWidth="2"
-        />
-        <rect
-          x="25"
-          y="20"
-          width="22"
-          height="15"
-          rx="5"
-          fill="currentColor"
-          opacity=".16"
-        />
-        <g className="task-robot-eyes" fill="currentColor">
-          <circle cx="31" cy="26" r="1.9" />
-          <circle cx="41" cy="26" r="1.9" />
-        </g>
-        <path
-          d="M33 31c1 1.6 5 1.6 6 0"
-          stroke="currentColor"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-        />
-        <path
-          d="M28 41v3m16-3v3"
-          stroke="currentColor"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-        />
-      </g>
-      <path
-        className="task-robot-glint"
-        d="M61 10v7m-3.5-3.5h7M9 16v5m-2.5-2.5h5"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
+  return <RobotRunner running={running} className="task-robot" />;
 }
 
 function TaskThumb({ task, status }: { task: Task; status: Status }) {
@@ -152,7 +80,7 @@ function TaskThumb({ task, status }: { task: Task; status: Status }) {
           onError={() => setBroken(source)}
         />
       ) : status === "queued" || status === "running" ? (
-        <TaskRobot running={status === "running"} />
+        <TaskRobot running />
       ) : status === "saved" ? (
         <FileCheck2 />
       ) : status === "discarded" ? (

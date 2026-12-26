@@ -1,3 +1,4 @@
+import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Trash2, Search, Upload, Plus } from "lucide-react";
@@ -341,7 +342,7 @@ export function StageAssetList({
       )}
       <QueueIssue issue={issue} />
       {loading ? (
-        <p role="status">{t("載入中…")}</p>
+        <RobotLoading label={t("載入中…")} />
       ) : data?.items.length === 0 ? (
         <div className="workspace-panel stage-catalog-empty">
           <strong>

@@ -1,3 +1,4 @@
+import { RobotLoading } from "../../shared/RobotRunner";
 import { QueueRequestError } from "../../shared/stage-http";
 import { t } from "../../i18n/locale";
 import { FileBox, Upload } from "lucide-react";
@@ -197,6 +198,7 @@ export function ImportModelDialog({
             {error}
           </p>
         )}
+        {busy && <RobotLoading label={t("正在匯入…")} />}
         <footer className="dialog-actions model-import-actions">
           <button type="button" disabled={busy} onClick={close}>
             {t("取消")}

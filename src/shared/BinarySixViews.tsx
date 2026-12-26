@@ -1,3 +1,4 @@
+import { RobotLoading } from "./RobotRunner";
 import { issueCopy } from "./issue-copy";
 import { useEffect, useState } from "react";
 import { t } from "../i18n/locale";
@@ -98,7 +99,7 @@ function BinaryViewsSession({
         </button>
       </>
     );
-  if (!images) return <p role="status">{t("載入中…")}</p>;
+  if (!images) return <RobotLoading label={t("載入中…")} />;
   return (
     <SixViewGallery
       name={name}

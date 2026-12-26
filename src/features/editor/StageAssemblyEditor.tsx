@@ -1,3 +1,4 @@
+import { RobotRunner } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import {
   X,
@@ -2111,10 +2112,10 @@ export function StageAssemblyEditor({
                   highlight={!!current.layer}
                 />
               )}
-              {waiting && (
+              {(waiting || saving || opening || adding) && (
                 <small role="status" className="stage-render-wait">
-                  <span aria-hidden="true" />
-                  {t("載入中…")}
+                  <RobotRunner compact />
+                  {t(saving || adding ? "處理中" : "載入中…")}
                 </small>
               )}
               {precisionNotice && (

@@ -251,6 +251,18 @@ try {
     await bot.evaluate((el) => getComputedStyle(el).animationName),
     "none",
   );
+  const runner = page.locator("[data-phase=checking] .robot-runner-live");
+  assert.equal(await runner.getAttribute("aria-hidden"), "true");
+  assert.equal(await runner.locator('[fill="#F96D64"]').count(), 1);
+  assert.equal(await runner.locator('[fill="#FFCF56"]').count(), 2);
+  const initialTransform = await bot.evaluate(
+    (el) => getComputedStyle(el).transform,
+  );
+  await page.waitForTimeout(320);
+  assert.notEqual(
+    await bot.evaluate((el) => getComputedStyle(el).transform),
+    initialTransform,
+  );
   await page.emulateMedia({ reducedMotion: "reduce" });
   assert.equal(
     await bot.evaluate((el) => getComputedStyle(el).animationName),
@@ -396,6 +408,7 @@ try {
     compact && compact.width <= 481 && compact.height >= 150,
     JSON.stringify(compact),
   );
+  await page.locator("dialog .robot-runner-live").waitFor();
   assert.deepEqual(previews, []);
   phase = "running";
   await page
@@ -409,6 +422,7 @@ try {
     .last()
     .waitFor({ timeout: 10000 });
   await page.locator("dialog .generation-controls .primary").waitFor();
+  assert.equal(await page.locator("dialog .robot-runner-live").count(), 0);
   assert.equal(await page.locator("dialog .six-gallery-view").count(), 7);
   assert.deepEqual([...new Set(previews)].sort(), views.slice().sort());
   await openText();

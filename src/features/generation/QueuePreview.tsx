@@ -1,3 +1,4 @@
+import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import {
   Archive,
@@ -510,7 +511,7 @@ export function QueuePreview({
                 }}
               />
             ) : (
-              <p role="status">{t("載入中…")}</p>
+              <RobotLoading label={t("載入中…")} />
             )}
           </Modal>
         )}
@@ -690,6 +691,7 @@ function QueueReview({
           {t("重新提交")}
         </button>
       )}
+      {busy && !confirmDiscard && <RobotLoading label={t("處理中")} />}
       {!confirmDiscard && <QueueIssue issue={issue} />}
       {confirmDiscard && showActions && (
         <Modal
@@ -701,6 +703,7 @@ function QueueReview({
         >
           <p className="queue-discard-name">{job.name}</p>
           <QueueIssue issue={issue} />
+          {busy && <RobotLoading compact label={t("處理中")} />}
           <div className="queue-discard-actions">
             <button
               type="button"

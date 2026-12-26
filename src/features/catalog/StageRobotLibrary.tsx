@@ -1,3 +1,4 @@
+import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import {
   Upload,
@@ -548,7 +549,7 @@ export function StageRobotLibrary({
         }
       />
       <QueueIssue issue={issue} />
-      {!data && !issue && <p role="status">{t("載入中…")}</p>}
+      {!data && !issue && <RobotLoading label={t("載入中…")} />}
       {data?.items.length === 0 && (
         <p className="stage-catalog-empty">{t("沒有匹配的模型")}</p>
       )}
@@ -898,7 +899,7 @@ function StageRobotPreview({
           allowOverview={false}
         />
       ) : (
-        !issue && <p role="status">{t("載入中…")}</p>
+        !issue && <RobotLoading label={t("載入中…")} />
       )}
     </Modal>
   );
@@ -1087,7 +1088,7 @@ function StageRobotAdmin({
       <QueueIssue issue={issue} />
       {authorization !== "granted" ? (
         authorization === "loading" ? (
-          <p role="status">{t("載入中…")}</p>
+          <RobotLoading label={t("載入中…")} />
         ) : (
           <p role="alert">{t("操作失敗，請重試。")}</p>
         )

@@ -1,6 +1,7 @@
+import { RobotRunner } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import { useEffect, useRef, useState } from "react";
-import { BoxSelect, Eye, LoaderCircle } from "lucide-react";
+import { BoxSelect, Eye } from "lucide-react";
 import { t } from "../../i18n/locale";
 import { Modal } from "../../shared/components";
 import { QueueRequestError, postWorkshop } from "../../shared/stage-http";
@@ -536,7 +537,7 @@ export function SurfaceCutDialog({
             <div className="surface-cut-source-empty" role="status">
               {sourceLoading ? (
                 <>
-                  <LoaderCircle size={29} className="surface-cut-spinner" />
+                  <RobotRunner />
                   <p>{t("載入中…")}</p>
                 </>
               ) : (
@@ -579,7 +580,7 @@ export function SurfaceCutDialog({
               onClick={() => void preview()}
             >
               {status === "preview" ? (
-                <LoaderCircle size={17} className="surface-cut-spinner" />
+                <RobotRunner compact />
               ) : (
                 <Eye size={17} />
               )}
@@ -668,7 +669,7 @@ export function SurfaceCutDialog({
             ) : (
               <div className="surface-cut-empty" role="status">
                 {status === "preview" ? (
-                  <LoaderCircle size={34} className="surface-cut-spinner" />
+                  <RobotRunner />
                 ) : (
                   <BoxSelect size={34} />
                 )}
@@ -715,9 +716,7 @@ export function SurfaceCutDialog({
             }
             onClick={() => void apply()}
           >
-            {status === "apply" && (
-              <LoaderCircle size={16} className="surface-cut-spinner" />
-            )}
+            {status === "apply" && <RobotRunner compact />}
             {t("確認並儲存")}
           </button>
         </footer>

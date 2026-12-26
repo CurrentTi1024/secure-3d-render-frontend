@@ -1,3 +1,4 @@
+import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import { useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
@@ -589,7 +590,7 @@ function MediaWorkshop({
                 onError={() => setIssue(t("影片無法讀取。"))}
               />
             ) : (
-              <p role="status">{t("正在讀取素材…")}</p>
+              <RobotLoading label={t("正在讀取素材…")} />
             )}
           </div>
           {video && (
@@ -702,8 +703,15 @@ function MediaWorkshop({
                   alt={t("服務端產生的分割預覽")}
                 />
               </div>
+            ) : busy ? (
+              <RobotLoading label={t("處理中")} />
             ) : (
               <small>{t("至少加入一個保留點")}</small>
+            )}
+            {busy && mask && (
+              <span className="robot-loading-mask">
+                <RobotLoading compact label={t("處理中")} />
+              </span>
             )}
           </div>
           {video && mask && (
@@ -776,7 +784,6 @@ function MediaWorkshop({
           </button>
         </div>
       </fieldset>
-      {busy && <p role="status">{t("處理中")}</p>}
     </div>
   );
 }

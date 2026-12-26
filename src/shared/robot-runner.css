@@ -1,0 +1,137 @@
+.robot-runner {
+  display: block;
+  width: 168px;
+  max-width: 100%;
+  height: auto;
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+.robot-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 4px;
+  color: #40556d;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.robot-loading-inline {
+  display: inline-flex;
+  flex-direction: row;
+  gap: 8px;
+  padding: 0;
+  text-align: start;
+}
+.robot-runner-compact {
+  width: 52px;
+}
+.robot-runner-compact .robot-runner-world {
+  opacity: 0.5;
+}
+.robot-runner-live .robot-runner-chase {
+  animation: robot-runner-chase 2.6s ease-in-out infinite;
+}
+.robot-runner-live .robot-runner-body {
+  animation: robot-runner-bounce 0.42s ease-in-out infinite alternate;
+}
+.robot-runner-live .robot-runner-target {
+  animation: robot-runner-target 2.6s ease-in-out infinite;
+}
+.robot-runner-live .robot-runner-leg-a,
+.robot-runner-live .robot-runner-leg-b,
+.robot-runner-live .robot-runner-arm-a,
+.robot-runner-live .robot-runner-arm-b {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: robot-runner-stride 0.36s ease-in-out infinite alternate;
+}
+.robot-runner-live .robot-runner-leg-b,
+.robot-runner-live .robot-runner-arm-a {
+  animation-direction: alternate-reverse;
+}
+.robot-runner-live .robot-runner-dust {
+  animation: robot-runner-dust 0.72s ease-out infinite;
+}
+@keyframes robot-runner-chase {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  48% {
+    transform: translate(38px, -3px);
+  }
+  67% {
+    transform: translate(46px, -7px);
+  }
+  83% {
+    transform: translate(20px, 0);
+  }
+}
+@keyframes robot-runner-target {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  60% {
+    transform: translate(7px, -7px);
+  }
+}
+@keyframes robot-runner-bounce {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-2.5px);
+  }
+}
+@keyframes robot-runner-stride {
+  from {
+    transform: rotate(-28deg);
+  }
+  to {
+    transform: rotate(28deg);
+  }
+}
+@keyframes robot-runner-dust {
+  from {
+    opacity: 0.75;
+    transform: translateX(2px);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-7px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .robot-runner *,
+  .robot-runner-live * {
+    animation: none !important;
+  }
+}
+.workshop-access-wait {
+  min-height: 60vh;
+  display: grid;
+  place-items: center;
+}
+.stage-render-wait .robot-runner {
+  width: 52px;
+  height: 25px;
+}
+
+.generation-page .robot-loading-mask {
+  position: absolute;
+  top: 8px;
+  inset-inline-start: 8px;
+  z-index: 2;
+  border: 1px solid #d5e2f2;
+  background: #f8fbff;
+  border-radius: 10px;
+  padding: 6px 10px;
+  pointer-events: none;
+  max-width: calc(100% - 16px);
+}

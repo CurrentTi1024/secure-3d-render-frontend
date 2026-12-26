@@ -1,3 +1,4 @@
+import { RobotLoading } from "./shared/RobotRunner";
 import {
   useCallback,
   useEffect,
@@ -261,9 +262,12 @@ export function WorkshopRouter() {
   }
   if (!context)
     return (
-      <main role={access?.error ? "alert" : "status"}>
-        {(access?.epoch === identityEpoch ? access?.error : undefined) ??
-          t("載入中…")}
+      <main className="workshop-access-wait">
+        {access?.epoch === identityEpoch && access?.error ? (
+          <p role="alert">{access.error}</p>
+        ) : (
+          <RobotLoading label={t("載入中…")} />
+        )}
       </main>
     );
   if (!context.activeWorkspaceId && context.workspaces.length === 0)
@@ -350,9 +354,12 @@ export function WorkshopRouter() {
   if (current.kind === "registration") {
     if (!context)
       return (
-        <main role={access?.error ? "alert" : "status"}>
-          {(access?.epoch === identityEpoch ? access?.error : undefined) ??
-            t("載入中…")}
+        <main className="workshop-access-wait">
+          {access?.epoch === identityEpoch && access?.error ? (
+            <p role="alert">{access.error}</p>
+          ) : (
+            <RobotLoading label={t("載入中…")} />
+          )}
         </main>
       );
     if (!context.permissions?.canSubmitRegistration) return <RouteError />;
@@ -370,9 +377,12 @@ export function WorkshopRouter() {
   if (queueStage && current.kind === "editor") {
     if (!context)
       return (
-        <main role={access?.error ? "alert" : "status"}>
-          {(access?.epoch === identityEpoch ? access?.error : undefined) ??
-            t("載入中…")}
+        <main className="workshop-access-wait">
+          {access?.epoch === identityEpoch && access?.error ? (
+            <p role="alert">{access.error}</p>
+          ) : (
+            <RobotLoading label={t("載入中…")} />
+          )}
         </main>
       );
     if (!context.permissions?.canEdit) return <RouteError />;

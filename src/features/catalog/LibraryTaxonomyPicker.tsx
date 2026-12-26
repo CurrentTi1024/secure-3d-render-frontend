@@ -1,3 +1,4 @@
+import { RobotLoading } from "../../shared/RobotRunner";
 import { ChevronDown, Plus, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { t } from "../../i18n/locale";
@@ -263,7 +264,7 @@ export function LibraryTaxonomyPicker({
               </li>
             ))}
           </ul>
-          {loading && <p role="status">{t("正在讀取模型…")}</p>}
+          {loading && <RobotLoading compact label={t("正在讀取模型…")} />}
           {!loading && failed && (
             <div className="library-taxonomy-feedback">
               <p role="alert">{copy.failed}</p>

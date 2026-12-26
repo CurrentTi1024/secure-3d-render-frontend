@@ -1,3 +1,4 @@
+import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import { ArrowLeft, FileBox, Upload } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -364,6 +365,7 @@ export function LibraryAdminUpload({
             {error}
           </p>
         )}
+        {busy && <RobotLoading label={t("正在匯入…")} />}
         <div className="library-admin-actions">
           <button type="button" onClick={onCancel} disabled={busy}>
             {t("取消")}
