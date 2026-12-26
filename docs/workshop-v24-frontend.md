@@ -6,7 +6,7 @@
 
 - React 18 + TypeScript + Vite，React Router 維護可深連結的正式路由（見 README）。切換頁面或隊伍時取消舊查詢，未儲存／處理中的編輯和生成有離開保護。舊網址導向對應現行路由，已停用的 legacy 路徑回 404。
 - `src/shared/stage-http.ts` 是單一 Axios instance 與精確路由白名單。業務 API 使用同源 `POST /api/v1/…`；HTTP 非 200 顯示 error，HTTP 200 但 code 非 0 顯示後端英文 message 的 warning；缺欄位／多欄位、錯誤二進位回應不得視為成功。原始 PNG 必須符合 MIME、大小、簽名與解碼檢查；關閉、切換作用域時釋放短期 object URL。
-- 官網在掛載前提供記憶體內 token callback `window.workshopIdentity = { getToken: () => … }`，或直接呼叫 `configureWorkshopIdentity`；不可將 token 放 URL、localStorage 或 demo 預設。缺少 token 時授權路由不送出請求。互動式 `image/segment`、`video/*` 不傳 Workshop bearer 或 scope；同源閘道負責存取控制，轉發上游時清除 cookie/token。Worker-only 私有路由不可由瀏覽器請求。
+- 官網在掛載前提供記憶體內 token callback `window.workshopIdentity = { getToken: () => … }`，或直接呼叫 `configureWorkshopIdentity`；不可將 token 放 URL、localStorage 或 demo 預設。缺少 token 時授權路由不送出請求。互動式 `image/segment`、`video/*` 為 A 路由，不傳 Workshop bearer 或 scope，只傳供瀏覽器使用的公開 `X-API-Key`；官網 OAuth2 Proxy 負責登入驗證並依既有路徑直達 Image2CAD，獨立 Web 部署則保留可信閘道/隔離 fixture 門禁。Web Runtime `IMAGE_CAD_BROWSER_API_KEY` 或僅限 Vite 開發的公開變數 `VITE_IMAGE_CAD_BROWSER_API_KEY` 決定其值（開發環境 test-browser、正式環境獨立 A-only key，不可當作使用者授權）。平台 C 路由不傳公開 key，仍使用官方 bearer 與 scope；`WORKSHOP_INTERNAL_API_KEY` 不得出現在瀏覽器。Worker-only 私有路由不可由瀏覽器請求。
 - 團隊隔離使用服務端已驗證的 `access/context`，明確切隊時 URL teamId／`X-Workspace-Id` 是範圍選擇，不是身分聲明；使用隱含隊伍時以 `X-Expected-Workspace-Id` 防止作用域漂移。角色、寫入能力及全域 Library Admin 由伺服器驗證。Admin 可明確選擇其他有效隊伍，仍用自己 bearer 與 NT、不可代報；本人為該隊有效成員才依普通成員申請報名。切換隊伍重置任務、模型選擇與草稿。裁切、管理功能同時需正式服務能力與授權，不從網址或本機角色推斷。
 
 ## 建模及任務
@@ -104,4 +104,4 @@ node tests/e2e/workshop-surface-cut.test.mjs
 
 ## Docker Compose deployment
 
-See the current [README deployment entry](../README.md#docker-compose--lan-deployment). Same-origin browser requests, shared canonical exact POST allowlist, configurable public origin, non-root Web, fixture-only HTTP bearer and guarded production A routes are part of the V2.4 application boundary. Production auth requires HTTPS, and synthetic test credentials are never persisted or bundled. Browser SHA-256 streams large videos and uses a pinned implementation on insecure LAN HTTP; UUID still uses cryptographic randomness.
+See the current [README deployment entry](../README.md#docker-compose--lan-deployment). Same-origin browser requests, shared canonical exact POST allowlist, configurable public origin, non-root Web, fixture-only HTTP bearer and guarded production A routes are part of the V2.4 application boundary. Production auth requires HTTPS, and synthetic user credentials and the private internal key are never persisted or bundled. The A-only browser key is intentionally public and cannot authorize any private service route. Browser SHA-256 streams large videos and uses a pinned implementation on insecure LAN HTTP; UUID still uses cryptographic randomness.

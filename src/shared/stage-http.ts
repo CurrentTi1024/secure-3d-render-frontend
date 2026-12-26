@@ -158,9 +158,37 @@ export async function postWorkshop<T>(
       "X-Workspace-Id": undefined,
       "X-Expected-Workspace-Id": undefined,
       "X-Workshop": undefined,
+      "X-API-Key": undefined,
+      "X-Provider-Source": undefined,
+      "X-Workshop-Gateway-Key": undefined,
     },
   };
-  if (!isImage) {
+  if (isImage) {
+    // The A media key is intentionally public and scoped to Image2CAD A routes.
+    // Do not attach the private provider key, browser bearer, or workspace scope.
+    const deployment =
+      typeof window === "undefined" ? undefined : window.workshopDeployment;
+    const viteDevelopment = import.meta.env?.DEV === true;
+    const development = viteDevelopment || deployment?.development === true;
+    const key =
+      deployment?.imageCadBrowserApiKey ??
+      (viteDevelopment
+        ? (import.meta.env?.VITE_IMAGE_CAD_BROWSER_API_KEY ?? "test-browser")
+        : undefined);
+    if (
+      typeof key !== "string" ||
+      (!(development && key === "test-browser") &&
+        !/^[A-Za-z0-9_-]{32,512}$/u.test(key))
+    )
+      throw notify(
+        new QueueRequestError(
+          "Image2CAD browser API key is unavailable.",
+          "error",
+          401,
+        ),
+      );
+    config.headers = { ...config.headers, "X-API-Key": key };
+  } else {
     if (
       typeof window !== "undefined" &&
       window.isSecureContext === false &&
@@ -185,7 +213,7 @@ export async function postWorkshop<T>(
           401,
         ),
       );
-    config.headers = { Authorization: `Bearer ${token}` };
+    config.headers = { ...config.headers, Authorization: `Bearer ${token}` };
     if (options.teamId !== undefined) {
       if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(options.teamId))
         throw notify(

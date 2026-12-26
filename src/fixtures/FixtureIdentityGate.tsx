@@ -7,6 +7,8 @@ declare global {
     workshopDeployment?: Readonly<{
       fixtureMode: boolean;
       promptCheckTimeoutSeconds?: number;
+      imageCadBrowserApiKey?: string;
+      development?: boolean;
     }>;
   }
 }

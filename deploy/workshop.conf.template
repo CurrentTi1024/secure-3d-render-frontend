@@ -58,6 +58,9 @@ server {
         proxy_buffering off;
         proxy_set_header Connection "";
         proxy_set_header Host $proxy_host;
+        # Only the public browser A key is forwarded. Never inject private credentials.
+        proxy_set_header X-API-Key $http_x_api_key;
+        proxy_set_header X-Provider-Source "";
         proxy_set_header Authorization "";
         proxy_set_header Cookie "";
         proxy_set_header Origin "";
@@ -98,6 +101,9 @@ server {
         proxy_buffering off;
         proxy_set_header Connection "";
         proxy_set_header Host $http_host;
+        # Platform C routes use official browser authorization, not the media key.
+        proxy_set_header X-API-Key "";
+        proxy_set_header X-Provider-Source "";
         proxy_set_header Authorization $http_authorization;
         proxy_set_header Cookie "";
         proxy_set_header X-Workshop "";

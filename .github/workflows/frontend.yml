@@ -57,6 +57,7 @@ jobs:
           WORKSHOP_DEMO_CHANNELS=chrome WORKSHOP_DEMO_EXECUTABLE="$WORKSHOP_CHROMIUM" node tests/e2e/workshop-demo-build.test.cjs http://127.0.0.1:4173
           node tests/e2e/workshop-live-demo.test.mjs http://127.0.0.1:4173
 
+      - run: node tests/integration/gateway-vite.test.mjs
       - name: Docker Web gateway security and routing
         shell: bash
         run: |

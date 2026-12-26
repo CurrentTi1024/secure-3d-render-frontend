@@ -92,6 +92,7 @@ try {
       });
     }
     if (route.includes("/video/")) {
+      assert.equal(headers["x-api-key"], "test-browser");
       assert.equal(headers.authorization, undefined);
       assert.equal(headers["x-expected-workspace-id"], undefined);
       if (route.endsWith("upload")) {

@@ -47,9 +47,11 @@ try {
     const a =
       path.startsWith("/api/v1/image/") || path.startsWith("/api/v1/video/");
     if (a) {
+      assert.equal(headers["x-api-key"], "test-browser");
       assert(!headers.authorization);
       assert(!headers["x-workspace-id"]);
     } else {
+      assert.equal(headers["x-api-key"], undefined);
       assert.equal(headers.authorization, "Bearer test-official-token");
       assert.equal(headers["x-workspace-id"], "team-1");
     }

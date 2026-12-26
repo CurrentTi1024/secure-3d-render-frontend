@@ -11,6 +11,7 @@ const prefix = "workshop-gate-" + randomBytes(5).toString("hex");
 const upstream = prefix + "-up";
 const web = prefix + "-web";
 const secret = randomBytes(48).toString("base64url");
+const browserKey = randomBytes(48).toString("base64url");
 const server = net.createServer();
 await new Promise((resolve, reject) => {
   server.once("error", reject);
@@ -20,14 +21,18 @@ const port = server.address().port;
 await new Promise((resolve) => server.close(resolve));
 const origin = "http://127.0.0.1:" + port;
 const echo = `
-import json
+import json, os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 class Echo(BaseHTTPRequestHandler):
     def do_POST(self):
         self.rfile.read(int(self.headers.get("Content-Length",0)))
         names=["Authorization","Cookie","X-Workspace-Id","X-Expected-Workspace-Id","X-Workshop","X-Workshop-Gateway-Key","Forwarded","X-Forwarded-For","Origin"]
-        body=json.dumps({"path":self.path,"headers":{name:bool(self.headers.get(name)) for name in names}}).encode()
-        self.send_response(200)
+        keys=self.headers.get_all("X-API-Key", [])
+        valid=keys==[os.environ["TEST_BROWSER_KEY"]]
+        dev=keys==["test-browser"]
+        a_route=self.path.startswith("/api/v1/image/") or self.path.startswith("/api/v1/video/")
+        body=json.dumps({"path":self.path,"headers":{name:bool(self.headers.get(name)) for name in names},"keyCount":len(keys),"validBrowserKey":valid,"developmentKey":dev,"providerSource":bool(self.headers.get("X-Provider-Source"))}).encode()
+        self.send_response(200 if not a_route or valid or dev else 401)
         self.send_header("Content-Type","application/json")
         self.send_header("Content-Length",str(len(body)))
         self.end_headers()
@@ -76,6 +81,10 @@ async function webStart(key, config = {}) {
     "WORKSHOP_PUBLIC_ORIGIN=" + origin,
     "-e",
     "WORKSHOP_FIXTURE_MODE=0",
+    "-e",
+    "WORKSHOP_ENV=production",
+    "-e",
+    "IMAGE_CAD_BROWSER_API_KEY=" + browserKey,
     "-e",
     "WORKSHOP_GATEWAY_SHARED_SECRET=" + key,
     ...Object.entries(config).flatMap(([name, value]) => [
@@ -128,6 +137,8 @@ try {
     prefix,
     "--network-alias",
     "echo",
+    "-e",
+    "TEST_BROWSER_KEY=" + browserKey,
     upstreamImage,
     "python",
     "-c",
@@ -161,6 +172,9 @@ try {
   docker("stop", web);
   await webStart(secret);
   const key = { "X-Workshop-Gateway-Key": secret };
+  await request("/api/v1/image/segment", 403, { "X-API-Key": browserKey });
+  await request("/api/v1/image/segment", 401, key);
+  await request("/api/v1/image/segment", 401, { ...key, "X-API-Key": "wrong" });
   await request("/api/v1/image/segment", 403, {
     "X-Workshop-Gateway-Key": "invalid",
   });
@@ -173,6 +187,8 @@ try {
   const imageResult = await (
     await request("/api/v1/image/segment", 200, {
       ...key,
+      "X-API-Key": browserKey,
+      "X-Provider-Source": "text",
       Authorization: "Bearer synthetic",
       Cookie: "session=fixture",
       Origin: origin,
@@ -183,6 +199,23 @@ try {
     })
   ).json();
   assert.equal(imageResult.path, "/api/v1/image/segment");
+  assert(
+    imageResult.validBrowserKey &&
+      imageResult.keyCount === 1 &&
+      !imageResult.providerSource,
+  );
+  for (const path of [
+    "/api/v1/video/upload",
+    "/api/v1/video/segment",
+    "/api/v1/video/propagate",
+    "/api/v1/video/masks",
+    "/api/v1/video/close",
+  ]) {
+    const videoResult = await (
+      await request(path, 200, { ...key, "X-API-Key": browserKey })
+    ).json();
+    assert(videoResult.validBrowserKey && videoResult.keyCount === 1);
+  }
   assert(
     Object.values(imageResult.headers).every((value) => value === false),
     "A leaked a credential or forwarded header",
@@ -198,6 +231,8 @@ try {
   assert.equal(result.headers.Authorization, true);
   assert.equal(result.headers["X-Workspace-Id"], true);
   assert.equal(result.headers["X-Workshop-Gateway-Key"], false);
+  assert.equal(result.keyCount, 0);
+  assert.equal(result.providerSource, false);
   for (const path of [
     "/api/v1/job/callback",
     "/api/v1/generation/prompt-check",
@@ -220,6 +255,8 @@ try {
     await request(base + "runtime-config.js", 200, {}, "GET")
   ).text();
   assert(runtime.includes("fixtureMode: false") && !runtime.includes(secret));
+  assert(runtime.includes('imageCadBrowserApiKey: "' + browserKey + '"'));
+  assert(runtime.includes("development: false"));
   assert(runtime.includes("promptCheckTimeoutSeconds: 390"));
   const defaultConf = docker("exec", web, "cat", "/tmp/workshop.conf");
   assert.match(
@@ -269,11 +306,64 @@ try {
   );
   assert.notEqual(invalid.status, 0);
   assert.match(invalid.stderr, /Gateway timeout needs at least 30 seconds/u);
+  const badConfig = (config) =>
+    spawnSync(
+      "docker",
+      [
+        "run",
+        "--rm",
+        "--network",
+        "none",
+        "-e",
+        "WORKSHOP_API_ORIGIN=http://echo:8080",
+        "-e",
+        "WORKSHOP_IMAGE_ORIGIN=http://echo:8080",
+        "-e",
+        "WORKSHOP_PUBLIC_ORIGIN=" + origin,
+        ...Object.entries(config).flatMap(([k, v]) => ["-e", k + "=" + v]),
+        image,
+      ],
+      { encoding: "utf8", timeout: 10_000 },
+    );
+  for (const config of [
+    {},
+    { IMAGE_CAD_BROWSER_API_KEY: "test-browser" },
+    { IMAGE_CAD_BROWSER_API_KEY: "bad;key" },
+    { WORKSHOP_ENV: "dev", IMAGE_CAD_BROWSER_API_KEY: browserKey },
+  ]) {
+    const rejected = badConfig(config);
+    assert.notEqual(rejected.status, 0);
+    assert.match(
+      rejected.stderr,
+      /Invalid (?:IMAGE_CAD_BROWSER_API_KEY|WORKSHOP_ENV)/u,
+    );
+  }
+  await webStart(secret, {
+    WORKSHOP_ENV: "development",
+    IMAGE_CAD_BROWSER_API_KEY: "test-browser",
+  });
+  const development = await (
+    await request("/api/v1/image/segment", 200, {
+      ...key,
+      "X-API-Key": "test-browser",
+    })
+  ).json();
+  assert(development.developmentKey && development.keyCount === 1);
+  assert(
+    (
+      await (await request(base + "runtime-config.js", 200, {}, "GET")).text()
+    ).includes('imageCadBrowserApiKey: "test-browser", development: true'),
+  );
+  await request("/api/v1/image/segment", 403, { "X-API-Key": "test-browser" });
+  docker("stop", web);
+  console.log(
+    "PASS browser public X-API-Key: six A routes, no bearer/private source forwarding, C stripping, public runtime key, prod invalid config, dev test retains gateway gate",
+  );
   console.log(
     "PASS Prompt Check runtime config: default 300/360/390, override 420/480/510, invalid ordering refused, other routes unchanged",
   );
   console.log(
-    "PASS actual nginx: fail-closed no/wrong key, exact A/C split and stripped headers, private denial, CORS/origin, GET, runtime secret absence, SPA base " +
+    "PASS actual nginx: fail-closed missing gateway proof or wrong browser key, exact A/C split, private credential stripping, private denial, CORS/origin, GET, SPA base " +
       base,
   );
 } finally {
