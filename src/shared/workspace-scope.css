@@ -691,3 +691,22 @@
 .readonly-workbench .readonly-workbench-title h1 {
   margin: 0 0 5px;
 }
+
+.workspace-team-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 29px;
+  height: 29px;
+  border-radius: 9px;
+  background: #e6eef9;
+  color: #53739a;
+}
+.workspace-team-avatar svg {
+  color: inherit;
+}
+.workspace-team-copy .workspace-active-dot {
+  box-shadow:
+    0 0 0 2px #d9f2e6,
+    0 0 7px #23956a55;
+}

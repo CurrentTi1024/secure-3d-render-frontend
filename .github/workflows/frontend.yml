@@ -40,6 +40,7 @@ jobs:
       - run: node tests/e2e/v24-contract-hardening.test.mjs
       - run: node tests/e2e/v24-preview-views.test.mjs
       - run: npm run test:stage4:browser
+      - run: node tests/e2e/workshop-library-maintenance.test.mjs
       - run: node tests/e2e/workshop-editor.test.mjs
       - run: node tests/e2e/workshop-editor-capacity.test.mjs
       - run: node tests/e2e/workshop-workspace.test.mjs

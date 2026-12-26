@@ -1,5 +1,5 @@
 import { randomRequestId } from "../../shared/browser-crypto";
-import { Search, Upload, Eye, EyeOff } from "lucide-react";
+import { Search, Upload, Eye, EyeOff, Pencil, Trash2 } from "lucide-react";
 import "./stage-catalog.css";
 import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
 import { Modal, Pager } from "../../shared/components";
@@ -21,11 +21,17 @@ import { SegmentedControl } from "../../shared/SegmentedControl";
 import { QueueIssue } from "../generation/QueuePreview";
 import { LibraryReference, ManufacturerLineups } from "./LibraryReference";
 import { VendorFilter } from "./VendorFilter";
+import {
+  LibraryMetadataDialog,
+  type LibraryMetadataFields,
+} from "./LibraryMetadataDialog";
+import { libraryMaintenanceMessages } from "../../i18n/library-maintenance";
+import {
+  searchLibraryTaxonomy,
+  createLibraryTaxonomy,
+} from "./library-admin-taxonomy";
 import { LibraryAdminUpload } from "./LibraryAdminUpload";
-import type {
-  LibraryAdminAdapter,
-  LibraryTaxonomyKind,
-} from "./library-admin-contract";
+import type { LibraryAdminAdapter } from "./library-admin-contract";
 import "./library-category-filter.css";
 
 const fetchPreview = binaryStagePreview("robot-library");
@@ -33,12 +39,10 @@ import type { AssetSummary, AssetList } from "../../shared/request";
 import type { PageSize } from "../../shared/types";
 import { sha256 } from "../generation/media";
 const catalog = stageHttp("robot-library");
-const taxonomy = stageHttp("common-config");
 const upload = stageHttp("robot-library-admin");
 type Facet = { id: string; displayName: string; slug: string };
 type Model = AssetSummary;
 type Results = AssetList;
-const makeGroup = (kind: LibraryTaxonomyKind) => kind;
 const option = (item: Facet) => ({ id: item.id, name: item.displayName });
 function toIssue(error: unknown) {
   return error instanceof QueueRequestError
@@ -117,15 +121,22 @@ export function StageRobotLibrary({
   privateSelection.current = includeUnlisted;
   const [adminVerified, setAdminVerified] = useState(false);
   const [confirmVisibility, setConfirmVisibility] = useState<Model>();
+  const [editing, setEditing] = useState<Model>();
+  const [deleting, setDeleting] = useState<Model>();
+  const [metadataBusy, setMetadataBusy] = useState(false);
+  const [metadataIssue, setMetadataIssue] = useState<QueueRequestError>();
+  const metadataRequest = useRef<AbortController>();
+  const metadataAttempt = useRef<{ signature: string; id: string }>();
+  const maintenanceCopy = libraryMaintenanceMessages[locale];
   const [visibilityBusy, setVisibilityBusy] = useState(false);
   useEffect(() => {
-    onBusyChange?.(visibilityBusy);
+    onBusyChange?.(visibilityBusy || metadataBusy);
     return () => onBusyChange?.(false);
-  }, [visibilityBusy, onBusyChange]);
+  }, [visibilityBusy, metadataBusy, onBusyChange]);
   const visibilityRequest = useRef<AbortController>();
   const visibilityAttempt = useRef<{ signature: string; id: string }>();
   const adminRequest = useRef<AbortController>();
-  const adminAllowed = adminVerified;
+  const adminAllowed = adminUi && adminVerified;
   const privateList = adminAllowed && includeUnlisted;
   const copy = libraryVisibilityMessages[locale];
   const [query, setQuery] = useState("");
@@ -143,6 +154,8 @@ export function StageRobotLibrary({
   function clearCatalogScope() {
     selectPreview(undefined);
     setConfirmVisibility(undefined);
+    setEditing(undefined);
+    setDeleting(undefined);
     selectCategory(undefined);
     selectVendors([]);
     setPage(1);
@@ -152,6 +165,10 @@ export function StageRobotLibrary({
   }
   function loseAdmin() {
     setAdminVerified(false);
+    metadataRequest.current?.abort();
+    setEditing(undefined);
+    setDeleting(undefined);
+    setMetadataBusy(false);
     setIncludeUnlisted(false);
     if (privateSelection.current) {
       clearCatalogScope();
@@ -175,6 +192,10 @@ export function StageRobotLibrary({
         setCategoryChoices([]);
       }
       setAdminVerified(false);
+      if (metadataRequest.current) metadataRequest.current.abort();
+      setEditing(undefined);
+      setDeleting(undefined);
+      setMetadataBusy(false);
       void verifyAdmin(controller.signal)
         .then((allowed) => {
           if (!controller.signal.aborted) {
@@ -195,6 +216,7 @@ export function StageRobotLibrary({
     return () => {
       adminRequest.current?.abort();
       visibilityRequest.current?.abort();
+      metadataRequest.current?.abort();
       window.removeEventListener("focus", focused);
       document.removeEventListener("visibilitychange", focused);
     };
@@ -252,6 +274,97 @@ export function StageRobotLibrary({
         setVisibilityBusy(false);
       }
     }
+  }
+  async function submitMetadata(model: Model, fields?: LibraryMetadataFields) {
+    if (
+      !adminAllowed ||
+      metadataRequest.current ||
+      visibilityRequest.current ||
+      !validRevision(model.revision)
+    )
+      return;
+    const ctrl = new AbortController();
+    metadataRequest.current = ctrl;
+    setMetadataBusy(true);
+    setMetadataIssue(undefined);
+    const operation = fields ? "update" : "delete";
+    const payload = {
+      assetId: model.id,
+      expectedRevision: model.revision,
+      ...fields,
+    };
+    const signature = JSON.stringify([operation, payload]);
+    if (metadataAttempt.current?.signature !== signature)
+      metadataAttempt.current = { signature, id: randomRequestId() };
+    try {
+      if (!(await verifyAdmin(ctrl.signal))) {
+        if (!ctrl.signal.aborted) loseAdmin();
+        return;
+      }
+      if (ctrl.signal.aborted) return;
+      const { data: receipt } = await upload.post<{
+        id: string;
+        revision: number;
+        deleted?: boolean;
+        name?: string;
+        vendorId?: string;
+        categoryId?: string;
+        referenceUrl?: string | null;
+      }>(
+        operation,
+        { ...payload, requestId: metadataAttempt.current.id },
+        { signal: ctrl.signal, timeout: 65000 },
+      );
+      if (ctrl.signal.aborted) return;
+      if (
+        !receipt ||
+        receipt.id !== model.id ||
+        !validRevision(receipt.revision) ||
+        receipt.revision <= model.revision ||
+        (fields
+          ? receipt.name !== fields.name ||
+            receipt.vendorId !== fields.vendorId ||
+            receipt.categoryId !== fields.categoryId ||
+            (receipt.referenceUrl ?? null) !== fields.referenceUrl
+          : receipt.deleted !== true)
+      )
+        throw new QueueRequestError(
+          "Invalid library maintenance receipt.",
+          "error",
+        );
+      metadataAttempt.current = undefined;
+      setEditing(undefined);
+      setDeleting(undefined);
+      selectPreview(undefined);
+      bump((n) => n + 1);
+    } catch (error) {
+      if (!ctrl.signal.aborted) {
+        const value = toIssue(error);
+        setMetadataIssue(value);
+        if ([401, 403].includes(value.code)) loseAdmin();
+        else if (
+          value.code === 404 ||
+          (value.code === 409 &&
+            value.message.startsWith("The object has changed"))
+        ) {
+          setEditing(undefined);
+          setDeleting(undefined);
+          bump((n) => n + 1);
+        }
+      }
+    } finally {
+      if (metadataRequest.current === ctrl) {
+        metadataRequest.current = undefined;
+        setMetadataBusy(false);
+      }
+    }
+  }
+  function startMaintenance(model: Model, kind: "edit" | "delete") {
+    if (!adminAllowed || metadataBusy || visibilityBusy) return;
+    setMetadataIssue(undefined);
+    metadataAttempt.current = undefined;
+    if (kind === "edit") setEditing(model);
+    else setDeleting(model);
   }
   const readKey = JSON.stringify([
     privateList,
@@ -478,6 +591,35 @@ export function StageRobotLibrary({
                 {model.visible ? copy[2] : robotLibraryStageMessages[locale][1]}
               </button>
             )}
+            {adminAllowed && (
+              <div
+                className="stage-library-maintenance"
+                aria-label={maintenanceCopy[0]}
+              >
+                <button
+                  type="button"
+                  data-testid="library-edit"
+                  disabled={metadataBusy || visibilityBusy}
+                  title={maintenanceCopy[0]}
+                  aria-label={maintenanceCopy[0] + " " + model.name}
+                  onClick={() => startMaintenance(model, "edit")}
+                >
+                  <Pencil size={15} aria-hidden="true" />
+                  <span>{maintenanceCopy[0]}</span>
+                </button>
+                <button
+                  type="button"
+                  className="stage-library-delete"
+                  data-testid="library-delete"
+                  disabled={metadataBusy || visibilityBusy}
+                  title={t("刪除")}
+                  aria-label={t("刪除") + " " + model.name}
+                  onClick={() => startMaintenance(model, "delete")}
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                </button>
+              </div>
+            )}
           </li>
         ))}
       </ul>
@@ -501,6 +643,62 @@ export function StageRobotLibrary({
           onDenied={loseAdmin}
           close={() => selectPreview(undefined)}
         />
+      )}
+      {editing && adminAllowed && (
+        <LibraryMetadataDialog
+          model={editing}
+          vendorName={
+            data?.vendors?.find((v) => v.id === editing.vendorId)?.displayName
+          }
+          categoryName={
+            data?.categories?.find((v) => v.id === editing.categoryId)
+              ?.displayName
+          }
+          busy={metadataBusy}
+          issue={metadataIssue}
+          onChange={() => setMetadataIssue(undefined)}
+          verifyAdmin={verifyAdmin}
+          onAccessLost={loseAdmin}
+          close={() => {
+            if (!metadataBusy) setEditing(undefined);
+          }}
+          save={(fields) => void submitMetadata(editing, fields)}
+        />
+      )}
+      {deleting && adminAllowed && (
+        <Modal
+          title={t("刪除")}
+          close={() => {
+            if (!metadataBusy) setDeleting(undefined);
+          }}
+          closeDisabled={metadataBusy}
+          initialFocus="cancel"
+          className="library-delete-dialog"
+        >
+          <div data-testid="library-delete-dialog">
+            <p className="stage-visibility-model">{deleting.name}</p>
+            <QueueIssue issue={metadataIssue} />
+            <div className="stage-visibility-confirm">
+              <button
+                type="button"
+                data-modal-cancel
+                disabled={metadataBusy}
+                onClick={() => setDeleting(undefined)}
+              >
+                {t("取消")}
+              </button>
+              <button
+                type="button"
+                className="library-delete-confirm"
+                data-testid="library-delete-confirm"
+                disabled={metadataBusy}
+                onClick={() => void submitMetadata(deleting)}
+              >
+                {t("刪除")}
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
       {confirmVisibility && privateList && (
         <Modal
@@ -676,53 +874,9 @@ function StageRobotAdmin({
           ).libraryAdmin === true
         );
       },
-      async searchTaxonomy(kind, query, signal) {
-        const { data } = await taxonomy.post<{ items: Facet[] }>(
-          "query",
-          {
-            group: makeGroup(kind),
-            keyword: query || undefined,
-            page: 1,
-            pageSize: 36,
-          },
-          { signal },
-        );
-        return data.items.map(option);
-      },
-      async createTaxonomy(kind, name, signal) {
-        const normalized = name
-          .normalize("NFKD")
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-|-$/g, "")
-          .slice(0, 55)
-          .replace(/-$/u, "");
-        const key =
-          normalized ||
-          "custom-" +
-            (await sha256(new Blob([name.normalize("NFC").trim()]))).slice(
-              0,
-              40,
-            );
-        const configSignature = JSON.stringify([kind, key, name]);
-        let requestId = configKeys.current.get(configSignature);
-        if (!requestId) {
-          requestId = randomRequestId();
-          configKeys.current.set(configSignature, requestId);
-        }
-        const { data } = await taxonomy.post<{ id: string }>(
-          "upsert",
-          {
-            group: makeGroup(kind),
-            key,
-            displayName: name,
-            value: {},
-            requestId,
-          },
-          { signal },
-        );
-        return { id: data.id, name };
-      },
+      searchTaxonomy: searchLibraryTaxonomy,
+      createTaxonomy: (kind, name, signal) =>
+        createLibraryTaxonomy(kind, name, signal, configKeys.current),
       async upload(input, signal) {
         const file = new FormData();
         file.set("requestId", input.requestId);

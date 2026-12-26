@@ -298,3 +298,124 @@
   button:not(.primary):hover {
   background: #eef3fa;
 }
+
+.stage-library-maintenance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid #e6ecf3;
+  padding-top: 9px;
+  margin-top: 11px;
+}
+.stage-library-maintenance button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 33px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #436485;
+  font-size: 12px;
+}
+.stage-library-maintenance button:hover:not(:disabled) {
+  background: #edf4fe;
+  color: #1656ac;
+}
+.stage-library-maintenance button.stage-library-delete {
+  margin-inline-start: auto;
+  border-inline-start: 1px solid #e7edf3;
+  min-width: 34px;
+  color: #8592a1;
+}
+.stage-library-maintenance button.stage-library-delete:hover:not(:disabled) {
+  color: #b42336;
+  background: #fff0f1;
+  border-color: #f4d5da;
+}
+.stage-library-maintenance button:focus-visible {
+  outline: 2px solid #93b8e8;
+  outline-offset: 2px;
+}
+.workshop dialog.library-metadata-modal {
+  width: min(94vw, 600px);
+  max-width: 600px;
+  border-radius: 18px;
+  overflow: visible;
+}
+.library-metadata-form {
+  display: grid;
+  gap: 18px;
+}
+.library-metadata-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #e3eaf2;
+  border-radius: 10px;
+  background: #f7f9fc;
+  color: #597391;
+}
+.library-metadata-file > div {
+  display: grid;
+  gap: 3px;
+}
+.library-metadata-file strong {
+  font-size: 13px;
+  color: #38526e;
+}
+.library-metadata-file small {
+  font-size: 11px;
+}
+.workshop .library-metadata-form .library-admin-fields {
+  gap: 14px;
+}
+.library-metadata-full {
+  grid-column: 1/-1;
+}
+.library-metadata-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  border-top: 1px solid #e3eaf2;
+  padding-top: 14px;
+}
+.library-metadata-actions button,
+.library-delete-dialog .stage-visibility-confirm button {
+  min-height: 38px;
+  border: 1px solid #dce4ed;
+  border-radius: 8px;
+  padding: 7px 14px;
+}
+.library-metadata-actions button.primary {
+  background: #1659b7;
+  color: #fff;
+  border-color: #1659b7;
+}
+.workshop dialog.library-delete-dialog {
+  width: min(94vw, 390px);
+  border-radius: 16px;
+}
+.library-delete-dialog .stage-visibility-confirm .library-delete-confirm {
+  background: #bd3245;
+  border-color: #bd3245;
+  color: #fff;
+}
+.library-delete-dialog
+  .stage-visibility-confirm
+  .library-delete-confirm:hover:not(:disabled) {
+  background: #9d2234;
+  color: #fff;
+}
+@media (max-width: 600px) {
+  .workshop dialog.library-metadata-modal {
+    max-height: 90vh;
+    overflow: auto;
+  }
+  .workshop .library-metadata-form .library-admin-fields {
+    grid-template-columns: 1fr;
+  }
+}

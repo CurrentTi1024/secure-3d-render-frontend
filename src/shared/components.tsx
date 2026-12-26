@@ -82,12 +82,14 @@ export function Modal({
   children,
   className,
   closeDisabled = false,
+  initialFocus,
 }: {
   title: string;
   close: () => void;
   children: React.ReactNode;
   className?: string;
   closeDisabled?: boolean;
+  initialFocus?: "cancel";
 }) {
   const element = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -95,7 +97,9 @@ export function Modal({
     const previous = document.activeElement;
     const dialog = element.current;
     dialog?.showModal();
-    closeButton.current?.focus();
+    if (initialFocus === "cancel")
+      dialog?.querySelector<HTMLButtonElement>("[data-modal-cancel]")?.focus();
+    else closeButton.current?.focus();
     return () => {
       dialog?.close();
       if (previous instanceof HTMLElement && previous.isConnected)

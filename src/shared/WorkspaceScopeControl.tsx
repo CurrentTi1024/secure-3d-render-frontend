@@ -389,9 +389,10 @@ export function WorkspaceRailIdentity({
               }
             }}
           >
-            <UsersRound size={17} aria-hidden="true" />
+            <span className="workspace-team-avatar" aria-hidden="true">
+              <UsersRound size={17} />
+            </span>
             <span className="workspace-team-copy">
-              <span>{t("目前隊伍")}</span>
               <strong dir="auto">
                 {context.activeWorkspaceId && (
                   <i className="workspace-active-dot" aria-hidden="true" />
@@ -546,9 +547,10 @@ export function WorkspaceRailIdentity({
           data-testid="workspace-team-static"
           data-workspace-id={context.activeWorkspaceId ?? ""}
         >
-          <UsersRound size={17} aria-hidden="true" />
+          <span className="workspace-team-avatar" aria-hidden="true">
+            <UsersRound size={17} />
+          </span>
           <span className="workspace-team-copy">
-            <span>{t("目前隊伍")}</span>
             <strong dir="auto">
               {context.activeWorkspaceId && (
                 <i className="workspace-active-dot" aria-hidden="true" />
