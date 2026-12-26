@@ -251,7 +251,13 @@ export function StageAssetList({
       <div className="workshop-page-head stage-catalog-heading">
         <div>
           <h1>{t("我的模型")}</h1>
-          <p>{t("從這裡選一個零件放進場景，或開啟之前儲存的整套組裝。")}</p>
+          <p>
+            {t(
+              canWrite
+                ? "從這裡選一個零件放進場景，或開啟之前儲存的整套組裝。"
+                : "檢視已儲存的單體與組裝模型。",
+            )}
+          </p>
         </div>
         {canWrite && (
           <div className="stage-catalog-actions">
@@ -312,7 +318,7 @@ export function StageAssetList({
         <div
           className="entry-selection-bar"
           role="region"
-          aria-label={t("前往複賽報名")}
+          aria-label={t("前往參賽提交")}
         >
           <div className="entry-selection-info">
             <p>
@@ -329,7 +335,7 @@ export function StageAssetList({
               {t("取消")}
             </button>
             <a className="assembly-pick" href={registration(selectedEntry)}>
-              {t("前往複賽報名")}
+              {t("前往參賽提交")}
             </a>
           </div>
         </div>
@@ -339,10 +345,16 @@ export function StageAssetList({
         <p role="status">{t("載入中…")}</p>
       ) : data?.items.length === 0 ? (
         <div className="workspace-panel stage-catalog-empty">
-          <strong>{t("先找一個模型放進場景")}</strong>
-          <p>
-            {t("上傳已有檔案，或到機器人庫選一個標準模型。不會下載模型檔案。")}
-          </p>
+          <strong>
+            {t(canWrite ? "先找一個模型放進場景" : "尚無模型可檢視")}
+          </strong>
+          {canWrite && (
+            <p>
+              {t(
+                "上傳已有檔案，或到機器人庫選一個標準模型。不會下載模型檔案。",
+              )}
+            </p>
+          )}
         </div>
       ) : null}
       {data && (

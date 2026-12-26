@@ -1,6 +1,9 @@
 import "../styles/style.css";
 import { createRoot } from "react-dom/client";
-import { WorkspaceEligibilityPage } from "../shared/WorkspaceScopeControl";
+import {
+  WorkspaceEligibilityPage,
+  workspaceRequiresSelection,
+} from "../shared/WorkspaceScopeControl";
 import { type AccessContext } from "../shared/request";
 import { postWorkshop } from "../shared/stage-http";
 import { configureDocumentLanguage, prepareLanguage } from "../i18n/locale";
@@ -26,6 +29,15 @@ void prepareLanguage()
       (teamId && teamId !== context.activeWorkspaceId)
     )
       throw new Error("Workshop access denied");
+    if (context.readOnly || workspaceRequiresSelection(context)) {
+      const params = new URLSearchParams(location.search);
+      params.delete("demo");
+      params.delete("from");
+      location.replace(
+        import.meta.env.BASE_URL + (params.size ? "?" + params.toString() : ""),
+      );
+      return;
+    }
     const { DemoPlayer } = await import("./DemoPlayer");
     root.render(<DemoPlayer />);
   })

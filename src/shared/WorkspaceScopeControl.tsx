@@ -1,10 +1,20 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronsUpDown, UsersRound } from "lucide-react";
+import { Check, ChevronsUpDown, LockKeyhole, UsersRound } from "lucide-react";
 import type { AccessContext } from "./request";
 import { t } from "../i18n/locale";
 import "./workspace-scope.css";
 
+export function workspaceRequiresSelection(context?: AccessContext) {
+  return (
+    !!context?.isAdmin &&
+    !context.readOnly &&
+    !context.permissions.canEdit &&
+    context.workspaces.some(
+      (w) => w.id === context.activeWorkspaceId && w.role.canEdit,
+    )
+  );
+}
 export function workspaceName(context: AccessContext) {
   return (
     context.workspaces.find(
@@ -70,7 +80,23 @@ export function CurrentWorkspaceBadge({
       <i className="workspace-active-dot" aria-hidden="true" />
       <span>{t("目前隊伍")}</span>
       <strong dir="auto">{name}</strong>
+      {context.readOnly && <ReadOnlyIndicator />}
+      {workspaceRequiresSelection(context) && (
+        <span className="workspace-readonly-badge">{t("選擇隊伍以編輯")}</span>
+      )}
     </div>
+  );
+}
+
+export function ReadOnlyIndicator() {
+  return (
+    <span
+      className="workspace-readonly-badge"
+      data-testid="workspace-readonly-badge"
+    >
+      <LockKeyhole size={12} aria-hidden="true" />
+      {t("唯讀模式")}
+    </span>
   );
 }
 
@@ -97,17 +123,17 @@ export function WorkspaceEligibilityPage({
           <UsersRound size={25} aria-hidden="true" />
         </div>
         <h1 id="workspace-eligibility-title">
-          {t(context.isAdmin ? "尚無可操作的隊伍" : "目前無複賽參賽資格")}
+          {t(context.isAdmin ? "尚無可操作的隊伍" : "目前無參賽資格")}
         </h1>
         <p>
           {t(
             context.isAdmin
               ? "目前沒有可用的隊伍資料。"
-              : "此登入帳號目前沒有可用的複賽隊伍，建模、任務與報名功能尚未開放。",
+              : "此登入帳號目前沒有可用的參賽隊伍。",
           )}
         </p>
         {!context.isAdmin && (
-          <p>{t("若已取得複賽資格，請確認登入帳號或向活動方核對隊伍資料。")}</p>
+          <p>{t("若已取得參賽資格，請確認登入帳號或向活動方核對隊伍資料。")}</p>
         )}
         <div className="workspace-eligibility-account">
           <Person context={context} />
@@ -128,7 +154,10 @@ type MenuBounds = {
 /** The portal is fixed to the trigger, not clipped by the scrollable V2 rail. */
 function workspaceMenuBounds(trigger: HTMLButtonElement): MenuBounds {
   const rect = trigger.getBoundingClientRect();
-  const width = Math.min(Math.max(260, rect.width), window.innerWidth - 16);
+  const width = Math.min(
+    rect.width < 80 ? 216 : rect.width,
+    window.innerWidth - 16,
+  );
   const rtl = document.documentElement.dir === "rtl";
   const left = Math.max(
     8,
@@ -165,7 +194,11 @@ function Person({
   const named = display !== context.actorNt;
   return (
     <div
-      className={"workspace-person" + (popup ? " workspace-person-popup" : "")}
+      className={
+        "workspace-person" +
+        (context.isAdmin ? " workspace-person-admin" : "") +
+        (popup ? " workspace-person-popup" : "")
+      }
       role="group"
       aria-label={named ? display + " · " + context.actorNt : context.actorNt}
       title={named ? display + " · " + context.actorNt : context.actorNt}
@@ -214,6 +247,16 @@ export function WorkspaceRailIdentity({
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const items = useRef<(HTMLButtonElement | null)[]>([]);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [filter, setFilter] = useState("");
+  const canSearch = (context?.workspaces.length ?? 0) >= 8;
+  const options = (context?.workspaces ?? []).filter(
+    (w) =>
+      w.teamName
+        .toLocaleLowerCase()
+        .includes(filter.trim().toLocaleLowerCase()) ||
+      w.id.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()),
+  );
   const [open, setOpen] = useState(false);
   const [bounds, setBounds] = useState<MenuBounds>();
   const canSelect =
@@ -221,9 +264,9 @@ export function WorkspaceRailIdentity({
     !!onWorkspace &&
     context.workspaces.length > 0 &&
     (context.isAdmin || context.workspaces.length > 1);
-  const selected =
-    context?.workspaces.findIndex((w) => w.id === context.activeWorkspaceId) ??
-    -1;
+  const selected = options.findIndex(
+    (w) => w.id === context?.activeWorkspaceId,
+  );
   function dismiss(restore = false) {
     setOpen(false);
     if (restore) trigger.current?.focus();
@@ -234,6 +277,7 @@ export function WorkspaceRailIdentity({
       dismiss(true);
       return;
     }
+    setFilter("");
     setBounds(workspaceMenuBounds(trigger.current));
     setOpen(true);
   }
@@ -259,9 +303,10 @@ export function WorkspaceRailIdentity({
   }, [open]);
   useEffect(() => {
     if (!open) return;
-    const frame = requestAnimationFrame(() =>
-      items.current[Math.max(0, selected)]?.focus(),
-    );
+    const frame = requestAnimationFrame(() => {
+      if (canSearch) searchRef.current?.focus();
+      else items.current[Math.max(0, selected)]?.focus();
+    });
     function outside(event: PointerEvent) {
       if (!(event.target instanceof Node)) return;
       if (
@@ -285,7 +330,7 @@ export function WorkspaceRailIdentity({
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("focusin", focusOutside);
     };
-  }, [open, selected]);
+  }, [open, canSearch]);
   useEffect(() => {
     if (disabled || !canSelect) setOpen(false);
   }, [disabled, canSelect]);
@@ -303,9 +348,12 @@ export function WorkspaceRailIdentity({
   function choose(id: string) {
     if (disabled || !canSelect) return;
     dismiss(true);
-    if (id !== context!.activeWorkspaceId) onWorkspace?.(id);
+    if (
+      id !== context!.activeWorkspaceId ||
+      workspaceRequiresSelection(context)
+    )
+      onWorkspace?.(id);
   }
-  const options = context.workspaces;
   return (
     <div
       className="workspace-rail-identity"
@@ -350,6 +398,11 @@ export function WorkspaceRailIdentity({
                 )}
                 {label}
               </strong>
+              {context.readOnly && (
+                <small className="workspace-readonly-label">
+                  {t("唯讀模式")}
+                </small>
+              )}
             </span>
             <ChevronsUpDown
               className="workspace-team-chevron"
@@ -366,12 +419,33 @@ export function WorkspaceRailIdentity({
                 style={bounds}
                 data-testid="workspace-team-popover"
               >
-                <div className="workspace-popover-person">
-                  <Person context={context} popup />
-                </div>
-                <div className="workspace-team-popover-label">
-                  {t("選擇隊伍")}
-                </div>
+                {canSearch && (
+                  <input
+                    ref={searchRef}
+                    className="workspace-team-search"
+                    type="search"
+                    aria-label={t("搜尋隊伍")}
+                    placeholder={t("搜尋隊伍")}
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                        e.preventDefault();
+                        items.current[
+                          e.key === "ArrowDown"
+                            ? 0
+                            : Math.max(0, options.length - 1)
+                        ]?.focus();
+                      } else if (e.key === "Escape") {
+                        e.preventDefault();
+                        dismiss(true);
+                      } else if (e.key === "Enter" && options.length === 1) {
+                        e.preventDefault();
+                        choose(options[0].id);
+                      }
+                    }}
+                  />
+                )}
                 <div
                   role="listbox"
                   id={popupId}
@@ -383,6 +457,11 @@ export function WorkspaceRailIdentity({
                       (el) => el === document.activeElement,
                     );
                     let next: number | undefined;
+                    if (canSearch && event.key === "ArrowUp" && focused === 0) {
+                      event.preventDefault();
+                      searchRef.current?.focus();
+                      return;
+                    }
                     if (event.key === "ArrowDown")
                       next = (focused + 1 + count) % count;
                     if (event.key === "ArrowUp")
@@ -414,6 +493,11 @@ export function WorkspaceRailIdentity({
                     }
                   }}
                 >
+                  {options.length === 0 && (
+                    <div className="workspace-team-no-results">
+                      {t("查無隊伍")}
+                    </div>
+                  )}
                   {options.map((workspace, i) => (
                     <button
                       type="button"
@@ -435,6 +519,11 @@ export function WorkspaceRailIdentity({
                           />
                         )}
                         {workspace.teamName}
+                        {workspace.readOnly && (
+                          <small className="workspace-readonly-label">
+                            {t("唯讀模式")}
+                          </small>
+                        )}
                       </span>
                       {workspace.id === context.activeWorkspaceId && (
                         <Check size={16} aria-hidden="true" />
@@ -466,6 +555,11 @@ export function WorkspaceRailIdentity({
               )}
               {label}
             </strong>
+            {context.readOnly && (
+              <small className="workspace-readonly-label">
+                {t("唯讀模式")}
+              </small>
+            )}
           </span>
         </div>
       )}

@@ -244,8 +244,8 @@ export function Workbench(p: Props) {
         </Step>
         <Step
           index="04"
-          title={t("組裝完成，前往複賽報名")}
-          summary={t("儲存組裝後，回到複賽報名頁面繼續。")}
+          title={t("組裝完成，前往參賽提交")}
+          summary={t("儲存組裝後，前往參賽提交頁面。")}
         >
           {p.canSubmitRegistration ? (
             <a
@@ -261,7 +261,7 @@ export function Workbench(p: Props) {
               )}
             >
               <ClipboardCheck aria-hidden="true" />
-              {t("前往複賽報名")}
+              {t("前往參賽提交")}
               <ArrowUpRight aria-hidden="true" />
             </a>
           ) : (

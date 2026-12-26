@@ -922,7 +922,7 @@ export function Workshop({
               role="region"
               id="workshop-registration-selection"
               className="entry-selection-bar"
-              aria-label={t("前往複賽報名")}
+              aria-label={t("前往參賽提交")}
               onKeyDown={(event) => {
                 if (event.key === "Escape") {
                   event.preventDefault();

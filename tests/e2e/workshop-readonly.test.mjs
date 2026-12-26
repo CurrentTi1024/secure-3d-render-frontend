@@ -1,0 +1,412 @@
+import { framePng } from "./fixtures/render-frame.mjs";
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+import { preview } from "vite";
+import { mkdirSync } from "node:fs";
+import { teamTrigger, selectWorkspace } from "./fixtures/workspace-menu.mjs";
+
+// Built production UI; all HTTP responses in this fixture are synthetic.
+const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
+const browser = await chromium.launch(
+  process.env.WORKSHOP_CHROMIUM
+    ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
+    : { channel: "chrome", headless: true },
+);
+const origin = "http://127.0.0.1:" + server.httpServer.address().port;
+const png64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAAAAABX3VL4AAAADElEQVR4nGP4zwAEAAUBAQC7GRCuAAAAAElFTkSuQmCC";
+const calls = [],
+  errors = [];
+let actor = "admin";
+let frozenGlobal = false;
+let frozenTeam = "foreign-one";
+let largeMenu = true;
+let noOwn = false;
+const denied = { canRead: false, canEdit: false, canSubmitRegistration: false };
+const own = { canRead: true, canEdit: true, canSubmitRegistration: true };
+const delegated = {
+  canRead: true,
+  canEdit: true,
+  canSubmitRegistration: false,
+};
+const judge = { canRead: true, canEdit: false, canSubmitRegistration: false };
+const summary = {
+  uploading: 0,
+  upload_failed: 0,
+  queued: 0,
+  running: 0,
+  pending_review: 0,
+  failed: 0,
+  saved: 0,
+  discarded: 0,
+};
+const date = "2026-12-23T01:25:00Z";
+const workspaces = () => {
+  const base =
+    actor === "admin"
+      ? [
+          { id: "foreign-one", teamName: "Foreign team", role: delegated },
+          ...(!noOwn
+            ? [{ id: "owned-two", teamName: "Owned team", role: own }]
+            : []),
+          ...(largeMenu
+            ? Array.from({ length: 73 }, (_, i) => ({
+                id: "team-" + (i + 3),
+                teamName: "Workshop Team " + String(i + 3).padStart(2, "0"),
+                role: delegated,
+              }))
+            : []),
+        ]
+      : [{ id: "owned-two", teamName: "Owned team", role: own }];
+  return base.map((w) => {
+    const readOnly = frozenGlobal || w.id === frozenTeam;
+    return {
+      ...w,
+      readOnly,
+      role: readOnly
+        ? { canRead: true, canEdit: false, canSubmitRegistration: false }
+        : w.role,
+    };
+  });
+};
+const model = (team, kind = "single", revision = 0, name) => ({
+  id: kind + "-" + team,
+  kind,
+  source: kind === "assembly" ? "assembly" : "upload",
+  name:
+    name ||
+    (kind === "assembly" ? "ASSEMBLY-" : "SINGLE-") +
+      (team === "foreign-one"
+        ? "Foreign assembly asset"
+        : "Own assembly asset"),
+  format: kind === "assembly" ? "scene" : "glb",
+  revision,
+  dimensionsMm: [100, 100, 100],
+  locked: false,
+  editable: true,
+  calibrated: true,
+  createdAt: date,
+  updatedAt: date,
+  controls: [],
+  links: [],
+});
+let renamed = false;
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+  });
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/api/**", async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    const headers = await req.allHeaders();
+    const selected = headers["x-workspace-id"];
+    const active =
+      selected ||
+      (actor === "member" || actor === "admin"
+        ? noOwn
+          ? "foreign-one"
+          : "owned-two"
+        : actor === "multi"
+          ? "owned-one"
+          : actor === "judge"
+            ? "foreign-one"
+            : undefined);
+    const data = req.postDataJSON() ?? {};
+    calls.push({ path, selected, actor, data });
+    assert.equal(req.method(), "POST");
+    assert.equal(headers.authorization, undefined);
+    assert(
+      !headers["x-workshop"] &&
+        !headers["x-role"] &&
+        !headers["x-workshop-role"],
+    );
+    const ok = (value) =>
+      route.fulfill({
+        json: { code: 0, message: "OK", data: value },
+      });
+    if (path.endsWith("access/context")) {
+      const list = workspaces();
+      const selectedTeam = list.find((w) => w.id === active);
+      const permission = selectedTeam?.role;
+      const readOnly = selectedTeam?.readOnly ?? false;
+      if (selected && !permission)
+        return route.fulfill({
+          status: 403,
+          json: { code: 403, message: "Forbidden.", data: null },
+        });
+      return ok({
+        actorNt:
+          actor === "admin"
+            ? "ADMIN001"
+            : actor === "member"
+              ? "MEMBER002"
+              : actor === "multi"
+                ? "MULTI004"
+                : actor === "none"
+                  ? "UNQUALIFIED005"
+                  : "JUDGE003",
+        actorName:
+          actor === "admin"
+            ? "Alexandria Very Long Department Administrator Name"
+            : actor === "member"
+              ? "王小明"
+              : actor === "multi"
+                ? "Multi Member"
+                : null,
+        isAdmin: actor === "admin",
+        workspaces: list,
+        activeWorkspaceId: active || null,
+        permissions:
+          noOwn && !selected && !readOnly
+            ? { ...permission, canEdit: false, canSubmitRegistration: false }
+            : permission || denied,
+        readOnly,
+        libraryAdmin: actor === "admin" && !frozenGlobal,
+      });
+    }
+    if (
+      path.endsWith("robot-library/list") ||
+      (path.endsWith("asset/list") && data.scope === "library")
+    )
+      return ok({
+        items: [],
+        total: 0,
+        categories: [],
+        vendors: [],
+        vendorFacets: [],
+      });
+    assert(active, "No implicit admin workspace request");
+    assert(
+      workspaces().some((w) => w.id === active),
+      "Target must be an authorized workspace",
+    );
+    if (actor === "admin")
+      assert.equal(
+        selected ?? headers["x-expected-workspace-id"],
+        active,
+        "Admin operations require selected or expected workspace header",
+      );
+    if (path.endsWith("asset/list")) {
+      if (data.scope !== "single" && data.scope !== "assembly")
+        return ok({ items: [], total: 0 });
+      const item =
+        active === "foreign-one" && data.scope === "single" && renamed
+          ? model(active, data.scope, 1, "SINGLE-Renamed by admin")
+          : model(active, data.scope);
+      return ok({ items: [item], total: 1 });
+    }
+    if (path.endsWith("asset/preview"))
+      return route.fulfill({
+        contentType: "image/png",
+        body: Buffer.from(png64, "base64"),
+      });
+    if (path.endsWith("asset/rename")) {
+      assert.equal(actor, "admin");
+      assert.equal(selected, "foreign-one");
+      assert.equal(data.assetId, "single-foreign-one");
+      assert.equal(data.expectedRevision, 0);
+      assert.equal(data.name, "Renamed by admin");
+      renamed = true;
+      return ok({ id: data.assetId, revision: 1 });
+    }
+    if (path.endsWith("job/list")) return ok({ items: [], total: 0, summary });
+    if (path.endsWith("job/text-create")) {
+      assert.equal(actor, "admin");
+      assert.equal(selected, "foreign-one");
+      assert.equal(data.name, "Admin generated");
+      assert.equal(data.messages[0].content, "Build a test support");
+      return ok(
+        data.messages.at(-1).content === "y"
+          ? {
+              stage: "passed",
+              passed: true,
+              feedback: "",
+              job: { jobId: "job-foreign", attemptNo: 1, phase: "queued" },
+            }
+          : {
+              stage: "confirm",
+              passed: false,
+              feedback: "## Build a test support",
+            },
+      );
+    }
+    if (path.endsWith("job/detail")) {
+      assert.equal(selected, "foreign-one");
+      assert.equal(data.jobId, "job-foreign");
+      return ok({
+        jobId: data.jobId,
+        sourceType: "text",
+        name: "SINGLE-Admin generated",
+        phase: "running",
+        attemptNo: 1,
+        createdBy: "ADMIN001",
+        createdAt: date,
+        updatedAt: date,
+      });
+    }
+    if (path.endsWith("editor/open")) {
+      assert.equal(selected, "foreign-one");
+      assert.equal(data.assetId, "single-foreign-one");
+      const asset = model(
+        active,
+        "single",
+        renamed ? 1 : 0,
+        renamed ? "SINGLE-Renamed by admin" : undefined,
+      );
+      return ok({
+        asset,
+        editable: true,
+        sources: [asset],
+        scene: {
+          schemaVersion: 1,
+          instances: [
+            {
+              id: "fixture-instance",
+              assetId: asset.id,
+              assetRevision: asset.revision,
+              name: asset.name,
+              dimensionsMm: [100, 100, 100],
+              positionMm: [0, 0, 0],
+              rotationDeg: [0, 0, 0],
+              joints: {},
+            },
+          ],
+        },
+      });
+    }
+    if (path.endsWith("editor/frame"))
+      return ok({
+        frameSeq: data.frameSeq,
+        imageBase64: framePng,
+        view: data.view,
+        originalTriangles: 10,
+        renderedTriangles: 10,
+        approximate: false,
+        spanMm: 500,
+        centerMm: [0, 0, 0],
+        azimuth: 45,
+        elevation: 30,
+        selected: data.selected,
+      });
+    throw Error("Unexpected fixture request " + path);
+  });
+
+  const home = (team, lang = "en-US") =>
+    origin + "/?lang=" + lang + (team ? "&teamId=" + team : "");
+  const goto = (path, team, lang = "en-US") =>
+    page.goto(
+      origin + path + "?lang=" + lang + (team ? "&teamId=" + team : ""),
+    );
+  const scope = teamTrigger(page);
+  mkdirSync(".local", { recursive: true });
+  const step4 = page.locator(".workbench-step[data-step='04']");
+  const badge = page.locator(".workspace-admin-badge");
+  const waitForApi = (name, team) =>
+    page.waitForResponse(
+      (r) =>
+        new URL(r.url()).pathname.endsWith(name) &&
+        r.request().headers()["x-workspace-id"] === team,
+    );
+  const countMutations = () =>
+    calls.filter(
+      (c) =>
+        !/access\/context|asset\/list|job\/list|job\/detail|asset\/preview|library|config\/list/u.test(
+          c.path,
+        ),
+    ).length;
+  await page.goto(home("owned-two", "zh-TW"));
+  await step4.waitFor();
+  await scope.click();
+  const menu = page.getByTestId("workspace-team-popover");
+  await menu.waitFor();
+  assert.equal(await menu.getByRole("option").count(), 75);
+  assert.equal(await menu.locator(".workspace-person").count(), 0);
+  const search = menu.locator("input[type=search]");
+  await search.fill("Workshop Team 75");
+  assert.equal(await menu.getByRole("option").count(), 1);
+  await search.fill("");
+  assert.equal(await menu.getByRole("option").count(), 75);
+  await page.keyboard.press("Escape");
+  const name = page.locator(".workspace-actor-name");
+  const ab = await badge.boundingBox();
+  const nb = await name.boundingBox();
+  assert(
+    ab && nb && nb.x + nb.width <= ab.x + 1,
+    "name must not overlap admin badge",
+  );
+  await scope.click();
+  await menu.waitFor();
+  await page.waitForTimeout(180);
+  await page.screenshot({ path: ".local/readonly-team-dropdown-zh-TW.png" });
+  await menu.locator('[data-workspace-id="foreign-one"]').click();
+  await page.getByTestId("workspace-readonly-home").waitFor();
+  await page.getByTestId("workspace-readonly-badge").waitFor();
+  assert.equal(await page.locator(".workbench-step").count(), 0);
+  assert.equal(
+    await page.locator(".rail-links button[title='Text to CAD']").count(),
+    0,
+  );
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: ".local/readonly-home-zh-TW.png" });
+  await goto("/models", "foreign-one", "zh-TW");
+  await page.getByTestId("workspace-readonly-badge").waitFor();
+  await page.locator(".stage-catalog").waitFor();
+  assert.equal(
+    await page
+      .locator(".stage-card-delete,.assembly-pick,.stage-catalog-actions")
+      .count(),
+    0,
+  );
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: ".local/readonly-models-zh-TW.png" });
+  await goto("/tasks", "foreign-one", "zh-TW");
+  await page.getByTestId("workspace-readonly-badge").waitFor();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: ".local/readonly-tasks-zh-TW.png" });
+  for (const route of [
+    "/generate/text",
+    "/generate/image",
+    "/editor/new",
+    "/registration",
+    "/workshop-live-demo.html",
+  ]) {
+    await goto(route, "foreign-one", "zh-TW");
+    await page.getByTestId("workspace-readonly-home").waitFor();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".rail-brand button[aria-expanded=true]").click();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: ".local/readonly-mobile-zh-TW.png" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForLoadState("networkidle");
+  frozenGlobal = true;
+  await goto("/library/upload", "owned-two", "zh-TW");
+  await page.locator(".stage-catalog").waitFor();
+  assert.equal(
+    await page
+      .locator(".library-admin-form,.stage-catalog-heading button.primary")
+      .count(),
+    0,
+  );
+  await page.getByTestId("workspace-readonly-badge").waitFor();
+  await page.waitForLoadState("networkidle");
+  frozenGlobal = false;
+  frozenTeam = "none";
+  noOwn = true;
+  largeMenu = false;
+  await page.goto(home(undefined, "en-US"));
+  await page.getByTestId("workspace-readonly-home").waitFor();
+  assert.equal(await page.getByTestId("workspace-readonly-badge").count(), 0);
+  await scope.click();
+  await menu.locator('[data-workspace-id="foreign-one"]').click();
+  await page.waitForURL(/teamId=foreign-one/);
+  await step4.waitFor();
+  assert.equal(await page.getByTestId("workspace-readonly-home").count(), 0);
+  console.log(
+    "PASS readonly scope, direct-route safety, 75-team dropdown, admin explicit selection",
+  );
+} finally {
+  await browser.close();
+  await new Promise((resolve) => server.httpServer.close(resolve));
+}

@@ -55,7 +55,7 @@ export function RegistrationPreview({
   return (
     <main className="registration-preview">
       <span>{t("ROBOTIC WORKSHOP · 本機整合預覽")}</span>
-      <h1>{t("複賽報名")}</h1>
+      <h1>{t("參賽提交")}</h1>
       {selection ? (
         <section className="selection-summary" aria-label={t("參賽組裝")}>
           {asset ? (

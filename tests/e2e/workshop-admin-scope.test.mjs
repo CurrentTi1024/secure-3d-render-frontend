@@ -580,7 +580,7 @@ try {
   await goto("/generate/text");
   await page
     .getByRole("heading", {
-      name: "No current semifinal eligibility",
+      name: "No current competition eligibility",
       exact: true,
     })
     .waitFor();

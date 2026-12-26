@@ -17,6 +17,7 @@ import type { AccessContext } from "./shared/request";
 import {
   WorkspaceRailIdentity,
   CurrentWorkspaceBadge,
+  workspaceRequiresSelection,
 } from "./shared/WorkspaceScopeControl";
 import type {
   WorkshopRoute,
@@ -100,51 +101,59 @@ export function WorkshopStageShell({
             </button>
           </div>
           <div className="rail-links">
-            {groups.map(([label, links]) => (
-              <div
-                className="rail-group"
-                role="group"
-                aria-label={label}
-                key={label}
-              >
-                {label !== t("工作臺") && <small>{label}</small>}
-                {links.map(([id, name, Icon]) => (
-                  <button
-                    key={id}
-                    title={name}
-                    aria-current={
-                      (tab === "assembly" ? "single" : tab) === id
-                        ? "page"
-                        : undefined
-                    }
-                    className={
-                      (tab === "assembly" ? "single" : tab) === id
-                        ? "active"
-                        : ""
-                    }
-                    disabled={
-                      busy ||
-                      (scopeUnavailable && id !== "home" && id !== "library")
-                    }
-                    onClick={() => move({ kind: "page", tab: id as PageTab })}
-                  >
-                    <Icon />
-                    <span>{name}</span>
-                  </button>
-                ))}
+            {groups
+              .filter(
+                ([, links]) =>
+                  !(context?.readOnly || workspaceRequiresSelection(context)) ||
+                  links[0][0] !== "image",
+              )
+              .map(([label, links]) => (
+                <div
+                  className="rail-group"
+                  role="group"
+                  aria-label={label}
+                  key={label}
+                >
+                  {label !== t("工作臺") && <small>{label}</small>}
+                  {links.map(([id, name, Icon]) => (
+                    <button
+                      key={id}
+                      title={name}
+                      aria-current={
+                        (tab === "assembly" ? "single" : tab) === id
+                          ? "page"
+                          : undefined
+                      }
+                      className={
+                        (tab === "assembly" ? "single" : tab) === id
+                          ? "active"
+                          : ""
+                      }
+                      disabled={
+                        busy ||
+                        (scopeUnavailable && id !== "home" && id !== "library")
+                      }
+                      onClick={() => move({ kind: "page", tab: id as PageTab })}
+                    >
+                      <Icon />
+                      <span>{name}</span>
+                    </button>
+                  ))}
+                </div>
+              ))}
+            {!context?.readOnly && !workspaceRequiresSelection(context) && (
+              <div className="rail-group">
+                <small>{t("場景組裝")}</small>
+                <button
+                  title={t("3D 編輯器")}
+                  disabled={busy || !context?.permissions?.canEdit}
+                  onClick={() => move({ kind: "editor", mode: "new" })}
+                >
+                  <ScanLine />
+                  <span>{t("3D 編輯器")}</span>
+                </button>
               </div>
-            ))}
-            <div className="rail-group">
-              <small>{t("場景組裝")}</small>
-              <button
-                title={t("3D 編輯器")}
-                disabled={busy || !context?.permissions?.canEdit}
-                onClick={() => move({ kind: "editor", mode: "new" })}
-              >
-                <ScanLine />
-                <span>{t("3D 編輯器")}</span>
-              </button>
-            </div>
+            )}
           </div>
         </nav>
         <WorkspaceRailIdentity

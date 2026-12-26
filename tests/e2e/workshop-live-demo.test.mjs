@@ -150,7 +150,7 @@ try {
     }
   }
   await workspace
-    .getByRole("heading", { name: "複賽報名", exact: true })
+    .getByRole("heading", { name: "參賽提交", exact: true })
     .waitFor();
   await workspace
     .locator(".registration-preview .selection-summary img")

@@ -27,6 +27,7 @@ import { StageAssetList } from "./features/catalog/StageAssetList";
 import { QueuePreview } from "./features/generation/QueuePreview";
 import { Workshop } from "./Workshop";
 import { WorkshopStageShell } from "./WorkshopStageShell";
+import { ReadOnlyWorkbench } from "./features/workbench/ReadOnlyWorkbench";
 import { RegistrationPreview } from "./features/workbench/RegistrationPreview";
 import { request, requestFor, type AccessContext } from "./shared/request";
 import { issueCopy } from "./shared/issue-copy";
@@ -47,6 +48,7 @@ import {
   actorDisplayName,
   actorInitials,
   WorkspaceEligibilityPage,
+  workspaceRequiresSelection,
 } from "./shared/WorkspaceScopeControl";
 
 import { sessionIdentity, displayIdentity } from "./shared/session-identity";
@@ -163,6 +165,10 @@ export function WorkshopRouter() {
     context?.actorNt,
     teamId,
     context?.activeWorkspaceId,
+    context?.readOnly,
+    context?.permissions?.canEdit,
+    context?.permissions?.canSubmitRegistration,
+    context?.libraryAdmin,
   ]);
   const scopedRequest = useMemo(
     () => requestFor(teamId, expectedWorkspaceId),
@@ -194,6 +200,13 @@ export function WorkshopRouter() {
       savedNavigation.current = false;
     }
   }, [identityEpoch, location.search, navigate]);
+
+  useEffect(() => {
+    if (context?.readOnly) {
+      guard.current = { dirty: false, busy: false };
+      setStageBusy(false);
+    }
+  }, [context?.readOnly]);
 
   const editorGuard = useCallback((dirty: boolean, busy: boolean) => {
     guard.current = { dirty, busy };
@@ -283,6 +296,59 @@ export function WorkshopRouter() {
     navigate(path + (params.size ? "?" + params.toString() : ""));
   }
   if (!globalLibrary && !context.permissions?.canRead) return <RouteError />;
+  if (context.readOnly || workspaceRequiresSelection(context)) {
+    const forbidden =
+      current.kind === "editor" ||
+      current.kind === "registration" ||
+      (current.kind === "page" &&
+        (current.tab === "image" || current.tab === "text"));
+    const readOnlyImport =
+      current.kind === "page" &&
+      (current.tab === "single" || current.tab === "assembly") &&
+      current.importModel;
+    if (
+      forbidden ||
+      readOnlyImport ||
+      (current.kind === "admin" && !context.libraryAdmin)
+    ) {
+      const params = new URLSearchParams(location.search);
+      params.delete("import");
+      const target =
+        current.kind === "admin"
+          ? "library"
+          : readOnlyImport
+            ? current.tab
+            : "home";
+      return (
+        <Navigate
+          to={
+            routePath({ kind: "page", tab: target }) +
+            (params.size ? "?" + params.toString() : "")
+          }
+          replace
+        />
+      );
+    }
+    if (current.kind === "page" && current.tab === "home")
+      return (
+        <WorkshopStageShell
+          current={current}
+          move={move}
+          context={context}
+          onWorkspace={switchWorkspace}
+          busy={stageBusy}
+        >
+          <ReadOnlyWorkbench
+            key={scopeKey}
+            move={move}
+            teamId={teamId}
+            expectedWorkspaceId={expectedWorkspaceId}
+            selectionRequired={workspaceRequiresSelection(context)}
+          />
+        </WorkshopStageShell>
+      );
+  }
+
   if (current.kind === "registration") {
     if (!context)
       return (
@@ -417,6 +483,7 @@ export function WorkshopRouter() {
             ])}
             onBusyChange={setStageBusy}
             adminUi={context?.libraryAdmin === true}
+            readOnly={context.readOnly || workspaceRequiresSelection(context)}
             adminPage={current.kind === "admin"}
             onAdmin={() => move({ kind: "admin" })}
             onCancel={() => move({ kind: "page", tab: "library" })}

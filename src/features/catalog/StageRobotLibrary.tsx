@@ -99,12 +99,14 @@ async function changeVisibility(
 export function StageRobotLibrary({
   adminUi,
   adminPage,
+  readOnly = false,
   onAdmin,
   onCancel,
   onBusyChange,
 }: {
   adminUi: boolean;
   adminPage: boolean;
+  readOnly?: boolean;
   onAdmin: () => void;
   onCancel: () => void;
   onBusyChange?: (busy: boolean) => void;
@@ -327,7 +329,11 @@ export function StageRobotLibrary({
         <div>
           <h1>Robot Library</h1>
           <p>
-            {t("檢視規格，從標準件開始組裝，或在 3D 編輯器中加入到現有場景。")}
+            {t(
+              readOnly
+                ? "檢視機器人資源庫的既有模型。"
+                : "檢視規格，從標準件開始組裝，或在 3D 編輯器中加入到現有場景。",
+            )}
           </p>
         </div>
         {adminAllowed && (
