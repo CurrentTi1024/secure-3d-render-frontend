@@ -20,7 +20,7 @@ COPY --from=build /app/dist/ /usr/share/nginx/html${WORKSHOP_BASE_PATH}
 COPY --from=build /app/deploy/generated-workshop.conf /etc/nginx/workshop.conf.template
 COPY deploy/nginx.conf /etc/nginx/nginx.conf
 COPY deploy/start-workshop.sh /usr/local/bin/start-workshop
-RUN chmod 755 /usr/local/bin/start-workshop
+RUN sed -i 's/\r$//' /usr/local/bin/start-workshop && chmod 755 /usr/local/bin/start-workshop
 USER nginx
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1:8080/__workshop_health || exit 1
