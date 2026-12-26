@@ -135,6 +135,10 @@ try {
   const httpFailure = await request();
   assert.deepEqual(httpFailure.slice(0, 3), ["http", 401, "error"]);
   await page.locator("main[role=alert]").waitFor();
+  assert.equal(
+    await page.locator("main[role=alert] .robot-runner-live").count(),
+    0,
+  );
   assert.equal(await page.locator(".workspace-actor-name").count(), 0);
   deny = false;
   await page.reload();
@@ -151,6 +155,10 @@ try {
     "Unauthorized",
   ]);
   await page.locator("main[role=alert]").waitFor();
+  assert.equal(
+    await page.locator("main[role=alert] .robot-runner-live").count(),
+    0,
+  );
   assert.equal(await page.locator(".workspace-actor-name").count(), 0);
   console.log(
     "PASS proxy response headers: verified identity display, missing headers, identity mismatch invalidates prior scope and stale requests, 401 clears identity",

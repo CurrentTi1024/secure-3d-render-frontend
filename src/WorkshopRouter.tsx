@@ -262,9 +262,14 @@ export function WorkshopRouter() {
   }
   if (!context)
     return (
-      <main className="workshop-access-wait">
+      <main
+        className="workshop-access-wait"
+        role={
+          access?.epoch === identityEpoch && access?.error ? "alert" : undefined
+        }
+      >
         {access?.epoch === identityEpoch && access?.error ? (
-          <p role="alert">{access.error}</p>
+          <p>{access.error}</p>
         ) : (
           <RobotLoading label={t("載入中…")} />
         )}
@@ -354,9 +359,16 @@ export function WorkshopRouter() {
   if (current.kind === "registration") {
     if (!context)
       return (
-        <main className="workshop-access-wait">
+        <main
+          className="workshop-access-wait"
+          role={
+            access?.epoch === identityEpoch && access?.error
+              ? "alert"
+              : undefined
+          }
+        >
           {access?.epoch === identityEpoch && access?.error ? (
-            <p role="alert">{access.error}</p>
+            <p>{access.error}</p>
           ) : (
             <RobotLoading label={t("載入中…")} />
           )}
@@ -377,9 +389,16 @@ export function WorkshopRouter() {
   if (queueStage && current.kind === "editor") {
     if (!context)
       return (
-        <main className="workshop-access-wait">
+        <main
+          className="workshop-access-wait"
+          role={
+            access?.epoch === identityEpoch && access?.error
+              ? "alert"
+              : undefined
+          }
+        >
           {access?.epoch === identityEpoch && access?.error ? (
-            <p role="alert">{access.error}</p>
+            <p>{access.error}</p>
           ) : (
             <RobotLoading label={t("載入中…")} />
           )}
