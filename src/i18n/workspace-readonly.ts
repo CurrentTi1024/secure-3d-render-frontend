@@ -20,6 +20,7 @@ export const readOnlyKeys = [
   "選擇隊伍以編輯",
   "管理員請在左下方隊伍下拉選單選擇要編輯的隊伍。",
   "檢視任務狀態與生成結果。",
+  "僅供瀏覽，無法操作。",
 ] as const;
 const packs = {
   "zh-TW": [
@@ -43,6 +44,7 @@ const packs = {
     "選擇隊伍以編輯",
     "管理員請在左下方隊伍下拉選單選擇要編輯的隊伍。",
     "檢視任務狀態與生成結果。",
+    "僅供瀏覽，無法操作。",
   ],
   "en-US": [
     "Read-only mode",
@@ -65,6 +67,7 @@ const packs = {
     "Select a team to edit",
     "Administrators: choose the team to edit from the bottom-left team menu.",
     "View task status and generated results.",
+    "View only. Actions are unavailable.",
   ],
   "ja-JP": [
     "閲覧専用モード",
@@ -87,6 +90,7 @@ const packs = {
     "編集するチームを選択",
     "管理者は左下のチームメニューで編集対象を選択してください。",
     "タスク状況と生成結果を表示します。",
+    "閲覧専用です。操作はできません。",
   ],
   "ko-KR": [
     "읽기 전용 모드",
@@ -109,6 +113,7 @@ const packs = {
     "편집할 팀 선택",
     "관리자는 왼쪽 하단 팀 메뉴에서 편집할 팀을 선택하세요.",
     "작업 상태 및 생성 결과를 확인합니다.",
+    "보기만 가능하며 조작할 수 없습니다.",
   ],
   "vi-VN": [
     "Chế độ chỉ đọc",
@@ -131,6 +136,7 @@ const packs = {
     "Chọn đội để chỉnh sửa",
     "Quản trị viên hãy chọn đội cần chỉnh sửa ở menu dưới bên trái.",
     "Xem trạng thái tác vụ và kết quả tạo mô hình.",
+    "Chỉ xem, không thể thao tác.",
   ],
   "th-TH": [
     "โหมดอ่านอย่างเดียว",
@@ -153,6 +159,7 @@ const packs = {
     "เลือกทีมเพื่อแก้ไข",
     "ผู้ดูแลระบบโปรดเลือกทีมจากเมนูด้านซ้ายล่าง",
     "ดูสถานะงานและผลลัพธ์ที่สร้างขึ้น",
+    "ดูได้เท่านั้น ไม่สามารถดำเนินการได้",
   ],
   "id-ID": [
     "Mode hanya baca",
@@ -175,6 +182,7 @@ const packs = {
     "Pilih tim untuk diedit",
     "Administrator: pilih tim yang akan diedit dari menu kiri bawah.",
     "Lihat status tugas dan hasil pembuatan.",
+    "Hanya dapat dilihat. Tindakan tidak tersedia.",
   ],
   "hi-IN": [
     "केवल पढ़ने का मोड",
@@ -197,6 +205,7 @@ const packs = {
     "संपादित करने के लिए टीम चुनें",
     "प्रशासक नीचे बाएँ टीम मेनू से संपादन के लिए टीम चुनें।",
     "कार्य की स्थिति और जनरेट किए गए परिणाम देखें।",
+    "केवल देख सकते हैं। कोई कार्रवाई नहीं कर सकते।",
   ],
   "ar-SA": [
     "وضع القراءة فقط",
@@ -219,6 +228,7 @@ const packs = {
     "اختر فريقًا للتعديل",
     "على المسؤول اختيار الفريق من القائمة أسفل اليسار.",
     "اعرض حالة المهام والنتائج المُنشأة.",
+    "للعرض فقط. لا يمكن تنفيذ إجراءات.",
   ],
   "fr-FR": [
     "Mode lecture seule",
@@ -241,6 +251,7 @@ const packs = {
     "Sélectionner une équipe à modifier",
     "Administrateurs : choisissez l’équipe à modifier dans le menu en bas à gauche.",
     "Consultez l’état des tâches et les résultats générés.",
+    "Consultation uniquement. Actions indisponibles.",
   ],
   "de-DE": [
     "Nur-Lese-Modus",
@@ -263,6 +274,7 @@ const packs = {
     "Team zum Bearbeiten auswählen",
     "Administratoren: Wählen Sie das Team unten links aus.",
     "Aufgabenstatus und erzeugte Ergebnisse ansehen.",
+    "Nur zur Ansicht. Aktionen sind nicht verfügbar.",
   ],
   "es-ES": [
     "Modo de solo lectura",
@@ -285,6 +297,7 @@ const packs = {
     "Seleccionar equipo para editar",
     "Administradores: escojan el equipo en el menú inferior izquierdo.",
     "Consulte el estado de las tareas y los resultados generados.",
+    "Solo consulta. No se pueden realizar acciones.",
   ],
   "pt-BR": [
     "Modo somente leitura",
@@ -307,6 +320,7 @@ const packs = {
     "Selecione a equipe para editar",
     "Administradores: escolham a equipe no menu inferior esquerdo.",
     "Veja o status das tarefas e os resultados gerados.",
+    "Somente visualização. Ações indisponíveis.",
   ],
   "it-IT": [
     "Modalità sola lettura",
@@ -329,6 +343,7 @@ const packs = {
     "Seleziona una squadra da modificare",
     "Amministratori: scegliete la squadra dal menu in basso a sinistra.",
     "Visualizza lo stato delle attività e i risultati generati.",
+    "Solo consultazione. Le azioni non sono disponibili.",
   ],
   "nl-NL": [
     "Alleen-lezenmodus",
@@ -351,6 +366,7 @@ const packs = {
     "Selecteer een team om te bewerken",
     "Beheerders: kies een team in het menu linksonder.",
     "Bekijk taakstatus en gegenereerde resultaten.",
+    "Alleen bekijken. Acties zijn niet beschikbaar.",
   ],
   "pl-PL": [
     "Tryb tylko do odczytu",
@@ -373,6 +389,7 @@ const packs = {
     "Wybierz zespół do edycji",
     "Administratorzy: wybierzcie zespół z menu w lewym dolnym rogu.",
     "Przeglądaj stan zadań i wygenerowane wyniki.",
+    "Tylko przeglądanie. Nie można wykonywać operacji.",
   ],
   "tr-TR": [
     "Salt okunur mod",
@@ -395,6 +412,7 @@ const packs = {
     "Düzenlenecek takımı seçin",
     "Yöneticiler sol alttaki takım menüsünden seçim yapın.",
     "Görev durumunu ve oluşturulan sonuçları görüntüleyin.",
+    "Yalnızca görüntüleme. İşlem yapılamaz.",
   ],
   "ru-RU": [
     "Режим только для чтения",
@@ -417,6 +435,7 @@ const packs = {
     "Выберите команду для редактирования",
     "Администраторы: выберите команду в меню внизу слева.",
     "Просмотрите состояние задач и результаты генерации.",
+    "Только просмотр. Действия недоступны.",
   ],
 } satisfies Record<Locale, readonly string[]>;
 export const readOnlyMessages = Object.fromEntries(

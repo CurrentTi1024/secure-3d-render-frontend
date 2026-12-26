@@ -128,7 +128,12 @@ function Step({
 }
 
 export function Workbench(p: Props) {
-  const blockedReason = t(p.selectionRequired ? "選擇隊伍以編輯" : "唯讀模式");
+  const modeLabel = t(p.selectionRequired ? "選擇隊伍以編輯" : "唯讀模式");
+  const blockedReason = t(
+    p.selectionRequired
+      ? "管理員請在左下方隊伍下拉選單選擇要編輯的隊伍。"
+      : "僅供瀏覽，無法操作。",
+  );
   function block() {
     window.dispatchEvent(
       new CustomEvent("workshop-api-issue", {
@@ -146,7 +151,7 @@ export function Workbench(p: Props) {
       ? {
           "aria-disabled": true,
           "data-blocked-reason": blockedReason,
-          title: blockedReason,
+          "aria-description": blockedReason,
           onClick: block,
         }
       : { onClick: action, disabled };
@@ -156,13 +161,17 @@ export function Workbench(p: Props) {
       <div className="workbench-title">
         <div className="workbench-heading">
           <h1>{t("建立你的 3D 工作站")}</h1>
-          {p.readOnly && (
-            <span className="readonly-home-mode">
-              <LockKeyhole size={14} aria-hidden="true" />
-              {blockedReason}
+          <div className="workbench-heading-badges">
+            {p.readOnly && (
+              <span className="workbench-badge readonly-home-mode">
+                <LockKeyhole size={14} aria-hidden="true" />
+                {modeLabel}
+              </span>
+            )}
+            <span className="workbench-badge workbench-step-count">
+              {t("4 個步驟")}
             </span>
-          )}
-          <span className="workbench-step-count">{t("4 個步驟")}</span>
+          </div>
         </div>
         {!p.readOnly && (
           <a
@@ -227,6 +236,7 @@ export function Workbench(p: Props) {
             <div>
               <button
                 data-tool-tone="library"
+                data-browse-entry={p.readOnly || undefined}
                 onClick={() => p.onLibrary("arm")}
               >
                 <Bot />
@@ -254,6 +264,7 @@ export function Workbench(p: Props) {
             <div>
               <button
                 data-tool-tone="library"
+                data-browse-entry={p.readOnly || undefined}
                 onClick={() => p.onLibrary("tool")}
               >
                 <Bot />
@@ -282,7 +293,10 @@ export function Workbench(p: Props) {
             {p.readOnly ? <LockKeyhole aria-hidden="true" /> : <Move3d />}
             {t("開始組裝")}
           </button>
-          <button onClick={p.onHistory}>
+          <button
+            data-browse-entry={p.readOnly || undefined}
+            onClick={p.onHistory}
+          >
             <Box />
             {t("我的模型")}
           </button>

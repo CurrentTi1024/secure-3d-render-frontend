@@ -348,11 +348,109 @@ try {
   assert.equal(await readonlyHome.locator(".workbench-step").count(), 4);
   const blocked = readonlyHome.locator("button[aria-disabled=true]");
   assert.equal(await blocked.count(), 6);
+  // Inspect the actual computed colors, not just CSS classes or a static screenshot.
+  const browse = readonlyHome.locator("button[data-browse-entry=true]");
+  assert.equal(await browse.count(), 3);
+  const mode = readonlyHome.locator(".readonly-home-mode");
+  const count = readonlyHome.locator(".workbench-step-count");
+  const checkBadges = async () => {
+    const [a, b] = await Promise.all([mode.boundingBox(), count.boundingBox()]);
+    assert(
+      a && b && Math.abs(a.y - b.y) <= 1 && Math.abs(a.height - b.height) <= 1,
+      "Read-only and four-step badges must share the same alignment and height",
+    );
+  };
+  const ink = async (button, pseudo) =>
+    button.evaluate((el, pseudo) => {
+      const style = getComputedStyle(el, pseudo || null);
+      const lum = (rgb) => {
+        const channels = rgb
+          .match(/[\d.]+/g)
+          .slice(0, 3)
+          .map(Number)
+          .map((v) => {
+            v /= 255;
+            return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+          });
+        return (
+          channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722
+        );
+      };
+      const values = [lum(style.color), lum(style.backgroundColor)].sort(
+        (a, b) => a - b,
+      );
+      return {
+        ratio: (values[1] + 0.05) / (values[0] + 0.05),
+        color: style.color,
+        background: style.backgroundColor,
+        content: style.content,
+      };
+    }, pseudo);
+  await checkBadges();
+  const checkContrast = async (button, label, pseudo) => {
+    const result = await ink(button, pseudo);
+    assert(result.ratio >= 4.5, label + " contrast " + JSON.stringify(result));
+    return result;
+  };
+  for (const [group, name] of [
+    [blocked, "locked"],
+    [browse, "browse"],
+  ]) {
+    for (let i = 0; i < (await group.count()); i++) {
+      const button = group.nth(i);
+      await page.mouse.move(0, 0);
+      await page.locator(".workbench-heading h1").click();
+      await page.waitForTimeout(220);
+      const rest = await checkContrast(button, name + " rest " + i);
+      await button.hover();
+      await page.waitForTimeout(220);
+      const hover = await checkContrast(button, name + " hover " + i);
+      if (name === "locked") {
+        assert.equal(
+          await button.getAttribute("data-blocked-reason"),
+          "僅供瀏覽，無法操作。",
+        );
+        const tip = await checkContrast(button, "hover tooltip", "::after");
+        assert(tip.content.includes("僅供瀏覽，無法操作。"));
+        assert.notEqual(hover.color, "rgb(255, 255, 255)");
+      } else {
+        assert.equal(rest.color, "rgb(255, 255, 255)");
+        assert.equal(rest.background, "rgb(19, 87, 172)");
+        assert.equal(hover.color, "rgb(255, 255, 255)");
+        assert.equal(hover.background, "rgb(13, 67, 142)");
+      }
+      await page.mouse.down();
+      await page.waitForTimeout(180);
+      await checkContrast(button, name + " active " + i);
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+      await button.focus();
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      assert(
+        await button.evaluate((el) => el.matches(":focus-visible")),
+        name + " keyboard focus",
+      );
+      await page.waitForTimeout(220);
+      await checkContrast(button, name + " focus " + i);
+    }
+  }
+  await page.locator(".workbench-heading h1").click();
+  await blocked.nth(2).hover();
+  await page.waitForTimeout(220);
+  await page.screenshot({ path: ".local/readonly-hover-contrast-zh-TW.png" });
+  await page.mouse.move(0, 0);
+
   const currentUrl = page.url();
   const beforeMutations = countMutations();
   await blocked.first().focus();
   await blocked.first().press("Enter");
   await page.locator(".workshop-api-toast.warning").waitFor();
+  assert(
+    (await page.locator(".workshop-api-toast.warning").innerText()).includes(
+      "僅供瀏覽，無法操作。",
+    ),
+  );
   assert.equal(page.url(), currentUrl);
   await page.screenshot({ path: ".local/readonly-disabled-toast-zh-TW.png" });
   await page.locator(".workshop-api-toast button").click();
@@ -398,6 +496,12 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator(".rail-brand button[aria-expanded=true]").click();
   await page.waitForTimeout(200);
+  await checkBadges();
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
   await page.screenshot({ path: ".local/readonly-mobile-zh-TW.png" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForLoadState("networkidle");
@@ -424,6 +528,37 @@ try {
   await page.waitForURL(/teamId=foreign-one/);
   await step4.waitFor();
   assert.equal(await page.getByTestId("workspace-readonly-home").count(), 0);
+  // Writable home must satisfy the same paint checks, including the final submit CTA.
+  noOwn = false;
+  await page.goto(home("owned-two", "zh-TW"));
+  await page.locator("a.workbench-registration-link").waitFor();
+  const enabled = page.locator(
+    ".workbench-steps .step-actions :is(button:not(:disabled),a)",
+  );
+  for (let i = 0; i < (await enabled.count()); i++) {
+    const button = enabled.nth(i);
+    await page.mouse.move(0, 0);
+    await page.locator(".workbench-heading h1").click();
+    await page.waitForTimeout(220);
+    await checkContrast(button, "normal default " + i);
+    await button.hover();
+    await page.waitForTimeout(220);
+    await checkContrast(button, "normal hover " + i);
+    await page.mouse.down();
+    await page.waitForTimeout(180);
+    await checkContrast(button, "normal active " + i);
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+    await button.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    assert(
+      await button.evaluate((el) => el.matches(":focus-visible")),
+      "normal keyboard focus",
+    );
+    await page.waitForTimeout(220);
+    await checkContrast(button, "normal focus " + i);
+  }
   console.log(
     "PASS readonly scope, direct-route safety, 75-team dropdown, admin explicit selection",
   );

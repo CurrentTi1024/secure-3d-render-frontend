@@ -64,7 +64,10 @@
   border-color: #e1e8f1;
   color: #214063;
 }
-.workshop .workbench-step[data-step="03"] .step-actions button.primary:hover {
+.workshop
+  .workbench-step[data-step="03"]
+  .step-actions
+  button.primary:not([aria-disabled="true"]):hover {
   background: #e8eef6;
   border-color: #ccdbed;
 }
@@ -103,24 +106,36 @@
 
 .workbench-heading {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
   gap: 7px 14px;
 }
 .workbench-title .workbench-heading h1 {
   width: auto;
 }
-.workbench-step-count {
+.workbench-heading-badges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.workbench-badge {
   display: inline-flex;
   align-items: center;
   min-height: 30px;
   padding: 3px 11px;
   border-radius: 20px;
-  background: #eaf2fd;
-  color: #244a74;
-  font-size: 14px;
+  box-sizing: border-box;
+  gap: 6px;
+  line-height: 20px;
+  font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
+}
+.workbench-step-count {
+  background: #eaf2fd;
+  color: #244a74;
 }
 /* Give each step a recognizable symbol, without coloring the entire row. */
 .workshop .workbench-steps .workbench-step[data-step] {
@@ -192,7 +207,10 @@
   .workbench-steps
   .workbench-step[data-step]
   .step-actions
-  button[data-tool-tone="library"]:is(:hover, :focus-visible) {
+  button[data-tool-tone="library"]:not([data-browse-entry="true"]):is(
+    :hover,
+    :focus-visible
+  ) {
   color: #215d58;
   border-color: #a8ccc4;
   background: #e2f2ed;

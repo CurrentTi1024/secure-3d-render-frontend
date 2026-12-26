@@ -502,16 +502,10 @@
   width: 100%;
   min-width: 0;
 }
+/* Read-only controls keep complete foreground/background pairs. */
 .readonly-home-mode {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 11px;
-  border-radius: 20px;
-  background: #eaf1fa;
-  color: #385b81;
-  font-size: 13px;
-  font-weight: 650;
+  background: #f0f2f5;
+  color: #35475b;
 }
 .workshop
   .readonly-workbench
@@ -520,18 +514,48 @@
   button[aria-disabled="true"] {
   position: relative;
   background: #f2f4f7;
-  color: #607188;
+  color: #49596d;
   border-color: #dfe5ed;
   cursor: not-allowed;
   box-shadow: none;
+  opacity: 1;
 }
 .workshop
   .readonly-workbench
   .workbench-step
   .step-actions
-  button[aria-disabled="true"]:is(:hover, :focus-visible) {
-  background: #e9eef4;
-  border-color: #c7d4e3;
+  button[aria-disabled="true"]:is(:hover, :focus-visible, :active) {
+  background: #e3e9f1;
+  color: #33455a;
+  border-color: #b7c6d8;
+  transform: none;
+}
+.workshop
+  .readonly-workbench
+  .workbench-step
+  .step-actions
+  button[aria-disabled="true"]:focus-visible {
+  outline: 2px solid #526b8a;
+  outline-offset: 3px;
+}
+.workshop
+  .readonly-workbench
+  .workbench-step
+  .step-actions
+  button[data-browse-entry="true"] {
+  background: #1357ac;
+  color: #fff;
+  border-color: #1357ac;
+  font-weight: 650;
+}
+.workshop
+  .readonly-workbench
+  .workbench-step
+  .step-actions
+  button[data-browse-entry="true"]:is(:hover, :focus-visible, :active) {
+  background: #0d438e;
+  color: #fff;
+  border-color: #0d438e;
 }
 .workshop
   .readonly-workbench
@@ -543,13 +567,17 @@
   z-index: 10;
   inset-block-end: calc(100% + 6px);
   inset-inline-end: 0;
-  padding: 5px 8px;
-  border-radius: 6px;
-  white-space: nowrap;
+  padding: 7px 10px;
+  border-radius: 7px;
+  width: max-content;
+  max-width: min(240px, 55vw);
+  white-space: normal;
+  text-align: start;
   font-size: 12px;
+  line-height: 1.45;
   font-weight: 500;
   color: #fff;
-  background: #33465a;
+  background: #26394f;
   box-shadow: 0 2px 8px #243e5520;
   pointer-events: none;
 }

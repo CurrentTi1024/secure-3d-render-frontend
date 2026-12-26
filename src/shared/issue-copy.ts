@@ -7,7 +7,7 @@ export function issueCopy(error: QueueRequestError) {
   if (error.origin !== "client") return error.message;
   switch (error.message) {
     case "READ_ONLY_WORKSPACE":
-      return t("唯讀模式") + " · " + t("檢視現有模型");
+      return t("僅供瀏覽，無法操作。");
     case "WORKSPACE_SELECTION_REQUIRED":
       return t("選擇隊伍以編輯");
     case "INSUFFICIENT_VALID_FRAMES":

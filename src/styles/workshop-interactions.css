@@ -23,7 +23,10 @@
 .workshop
   .workbench-steps
   .step-actions
-  :is(button:not(:disabled), a):focus-visible {
+  :is(
+    button:not(:disabled, [aria-disabled="true"], [data-browse-entry="true"]),
+    a
+  ):focus-visible {
   background: var(--interactive-fill);
   border-color: var(--interactive-fill);
   color: #fff;
@@ -104,7 +107,10 @@
     .workbench-steps
     .workbench-step[data-step]
     .step-actions
-    :is(button:not(:disabled), a):hover {
+    :is(
+      button:not(:disabled, [aria-disabled="true"], [data-browse-entry="true"]),
+      a
+    ):hover {
     background: var(--interactive-fill);
     border-color: var(--interactive-fill);
     color: #fff;
@@ -147,7 +153,10 @@
   .workbench-steps
   .workbench-step[data-step]
   .step-actions
-  button[data-tool-tone]:focus-visible {
+  button[data-tool-tone]:not(
+    [aria-disabled="true"],
+    [data-browse-entry="true"]
+  ):focus-visible {
   background-color: var(--tool-action-focus);
   border-color: var(--tool-action-focus);
   outline-color: var(--tool-action-focus);
@@ -158,7 +167,11 @@
     .workbench-steps
     .workbench-step[data-step]
     .step-actions
-    button[data-tool-tone]:not(:disabled):hover {
+    button[data-tool-tone]:not(
+      :disabled,
+      [aria-disabled="true"],
+      [data-browse-entry="true"]
+    ):hover {
     background-color: var(--tool-action-focus);
     border-color: var(--tool-action-focus);
     color: #fff;
@@ -192,7 +205,7 @@
 .workshop
   .workbench-steps
   .workbench-step[data-step="04"]
-  .workbench-registration-link:focus-visible {
+  .workbench-registration-link:not([aria-disabled="true"]):focus-visible {
   background-color: var(--registration-accent);
   border-color: var(--registration-accent);
   outline-color: var(--registration-accent);
