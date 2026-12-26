@@ -343,7 +343,8 @@
   width: min(94vw, 600px);
   max-width: 600px;
   border-radius: 18px;
-  overflow: visible;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
 }
 .library-metadata-form {
   display: grid;
@@ -378,6 +379,7 @@
 }
 .library-metadata-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   justify-content: flex-end;
   border-top: 1px solid #e3eaf2;
@@ -492,4 +494,67 @@
   background: #f4edf8;
   color: #6a507e;
   border-color: #e7ddef;
+}
+
+/* Workspace model actions use the same deliberate spacing as library actions. */
+.workshop dialog.workspace-model-action-modal {
+  width: min(92vw, 470px);
+}
+.workshop dialog.workspace-model-delete-modal {
+  width: min(92vw, 390px);
+}
+.workspace-model-action-form {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.workspace-model-action-form .workspace-model-action-footer {
+  margin: 0;
+  padding-top: 13px;
+  border-top: 1px solid #e2e9f3;
+  gap: 8px;
+}
+.workshop .workspace-model-action-footer > button {
+  min-height: 40px;
+  border-radius: 9px;
+  padding: 7px 15px;
+  border: 1px solid #dce5ef;
+  background: #fff;
+  color: #294565;
+}
+.workshop
+  .workspace-model-action-footer
+  > button:is(:hover, :focus-visible):not(:disabled) {
+  background: #eaf2fc;
+  color: #194675;
+}
+.workshop .workspace-model-action-footer > button.primary {
+  background: #1456ab;
+  border-color: #1456ab;
+  color: #fff;
+}
+.workshop
+  .workspace-model-action-footer
+  > button.primary:is(:hover, :focus-visible):not(:disabled) {
+  background: #0d438c;
+  border-color: #0d438c;
+  color: #fff;
+}
+.workshop .workspace-model-action-footer > button.danger {
+  background: #b7283c;
+  border-color: #b7283c;
+  color: #fff;
+}
+.workshop
+  .workspace-model-action-footer
+  > button.danger:is(:hover, :focus-visible):not(:disabled) {
+  background: #941f30;
+  border-color: #941f30;
+  color: #fff;
+}
+.workspace-model-delete-name {
+  margin: 0;
+  font-weight: 650;
+  color: #33465b;
+  overflow-wrap: anywhere;
 }

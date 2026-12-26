@@ -61,6 +61,7 @@ export function ImportModelDialog({
     <Modal
       title={intoScene ? t("匯入模型並加入到場景") : t("匯入模型")}
       className="model-import-modal"
+      closeDisabled={busy}
       close={() => {
         if (!locked.current) close();
       }}

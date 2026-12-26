@@ -1,5 +1,6 @@
 import { framePng } from "./fixtures/render-frame.mjs";
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
@@ -38,7 +39,15 @@ let refuseExact = true,
 const calls = [],
   errors = [];
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+  });
+  const evidenceDir = process.env.WORKSHOP_EDITOR_VISUAL_DIR;
+  if (evidenceDir) mkdirSync(evidenceDir, { recursive: true });
+  async function shot(name) {
+    if (evidenceDir)
+      await page.screenshot({ path: evidenceDir + "/" + name + ".png" });
+  }
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/api/**", async (route) => {
     const req = route.request(),
@@ -185,11 +194,41 @@ try {
   });
   const origin = server.resolvedUrls.local[0];
   await page.goto(origin + "editor/new");
+  await page.locator(".stage-editor-empty").waitFor();
+  await shot("01-empty");
   const source = page
     .locator(".stage-source-list button")
     .filter({ hasText: "SINGLE-NativeRig" });
   await source.click();
   await page.locator(".stage-source-preview img").waitFor();
+  await shot("02-source-preview");
+  const popup = page.locator(".stage-source-preview"),
+    popupBounds = await popup.boundingBox();
+  const previewArt = await popup
+    .locator(".stage-source-preview-art")
+    .boundingBox();
+  assert(popupBounds.height < 420, "Anchored preview must be compact");
+  assert(
+    previewArt.width < popupBounds.width,
+    "Preview image must stay within card",
+  );
+  assert(
+    (
+      await popup
+        .locator(".stage-source-preview-views button")
+        .evaluateAll((es) => es.map((e) => e.getBoundingClientRect().height))
+    ).every((h) => h >= 28 && h <= 44),
+    "View buttons must remain compact",
+  );
+  await popup.locator(".stage-source-preview-views button").first().hover();
+  assert.notEqual(
+    await popup
+      .locator(".stage-source-preview-views button")
+      .first()
+      .evaluate((el) => getComputedStyle(el).color),
+    "rgb(255, 255, 255)",
+    "View hover text remains readable on light fill",
+  );
   assert.equal(
     await page.locator(".stage-source-preview-views button").count(),
     6,
@@ -199,6 +238,7 @@ try {
   );
   await page.locator(".stage-source-preview-views button").nth(1).click();
   await page.locator(".stage-source-preview img").waitFor();
+  await shot("02-source-preview");
   assert.equal(
     await page
       .locator(".stage-assembly-canvas img[data-frame-bitmap=composite]")
@@ -213,6 +253,30 @@ try {
   await page
     .locator(".stage-assembly-canvas img[data-frame-bitmap=composite]")
     .waitFor();
+  await shot("03-selected-model");
+  assert(
+    (
+      await page
+        .locator(".stage-axis-fieldset label input[type=number]")
+        .evaluateAll((es) =>
+          es.map((e) => ({
+            border: getComputedStyle(e).borderWidth,
+            margin: getComputedStyle(e).margin,
+          })),
+        )
+    ).every((x) => x.border === "0px" && x.margin === "0px"),
+    "Axis inputs use one border, no nested margins: " +
+      JSON.stringify(
+        await page
+          .locator(".stage-axis-fieldset label input[type=number]")
+          .evaluateAll((es) =>
+            es.map((e) => ({
+              border: getComputedStyle(e).borderWidth,
+              margin: getComputedStyle(e).margin,
+            })),
+          ),
+      ),
+  );
   await slider.focus();
   await slider.press("End");
   await page.waitForFunction(() =>
@@ -222,6 +286,12 @@ try {
       .includes("°"),
   );
   await page.locator(".stage-approximate").waitFor();
+  const approximate = await page.locator(".stage-approximate").boundingBox(),
+    viewPicker = await page.locator(".stage-view-picker").boundingBox();
+  assert(
+    approximate.y + approximate.height < viewPicker.y,
+    "Approximate rendering note may not overlap view picker",
+  );
   // The compact icon rail must use the same unsaved-draft route blocker.
   let prompted = false;
   page.once("dialog", async (dialog) => {
@@ -236,6 +306,24 @@ try {
   assert.equal(await ruler.isDisabled(), false);
   await ruler.click();
   await page.locator(".stage-assembly-canvas[aria-busy=false]").waitFor();
+  await ruler.hover();
+  const toolColors = await ruler.evaluate((el) => ({
+    color: getComputedStyle(el).color,
+    background: getComputedStyle(el).backgroundColor,
+  }));
+  assert.equal(toolColors.color, "rgb(255, 255, 255)");
+  const lum = (rgb) =>
+    rgb
+      .match(/\d+/g)
+      .slice(0, 3)
+      .map(Number)
+      .map((v) => v / 255)
+      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  assert(
+    (lum(toolColors.color) + 0.05) / (lum(toolColors.background) + 0.05) >= 4.5,
+    "Active tool retains readable hover contrast even during transition",
+  );
   assert.equal(
     await page.locator(".stage-approximate").count(),
     1,
@@ -297,6 +385,7 @@ try {
   assert.equal(measurement.body.view, "orbit");
   assert.equal(measurement.body.exactDisplay, undefined);
   assert.equal(await page.locator(".stage-assembly-line line").count(), 1);
+  await shot("04-measurement");
   await page.mouse.click(rect.x + rect.width * 0.3, rect.y + rect.height * 0.4);
   holdMeasurement = true;
   await page.mouse.click(rect.x + rect.width * 0.7, rect.y + rect.height * 0.6);
@@ -326,6 +415,21 @@ try {
   const beforeGallery = calls.length;
   await page.locator(".stage-editor-footer .stage-preview-action").click();
   await page.locator("dialog.asset-six-modal").waitFor();
+  await shot("05-seven-view");
+  const modal = page.locator("dialog.asset-six-modal");
+  const galleryBox = await modal.boundingBox();
+  assert(
+    Math.abs(galleryBox.width - 1440 * 0.8) < 2,
+    "Desktop preview occupies 80% width",
+  );
+  assert.equal(
+    await modal.evaluate((el) => getComputedStyle(el).borderWidth),
+    "0px",
+  );
+  assert.equal(
+    await modal.evaluate((el) => getComputedStyle(el).borderRadius),
+    "18px",
+  );
   const gallery = calls
     .slice(beforeGallery)
     .filter((c) => c.path.endsWith("editor/frame"));
@@ -345,6 +449,7 @@ try {
   await saveButton.click();
   await saveButton.waitFor({ state: "visible" });
   await page.getByTestId("save-busy-notice").waitFor();
+  await shot("06-save-warning");
   assert.equal(
     await page.locator(".stage-editor-footer input").inputValue(),
     "NativeScene",
@@ -402,6 +507,50 @@ try {
       (c) => c.path.endsWith("asset/preview") && c.body.expectedRevision === 1,
     ),
   );
+  await page.setViewportSize({ width: 1280, height: 980 });
+  await page.goto(origin + "editor/new?lang=ar-SA");
+  await page.locator(".stage-assembly-editor").waitFor();
+  await page.waitForFunction(
+    () =>
+      document.documentElement.dir === "rtl" ||
+      document.querySelector(".workshop-editor")?.closest("[dir=rtl]"),
+  );
+  const rtlBounds = await page.locator(".stage-view-column").evaluate((e) => {
+    const r = e.getBoundingClientRect(),
+      t = e.querySelector(".stage-editor-toolbar").getBoundingClientRect();
+    return {
+      left: r.left,
+      right: r.right,
+      toolbarLeft: t.left,
+      toolbarRight: t.right,
+      scroll: e.scrollWidth - e.clientWidth,
+      innerWidth,
+    };
+  });
+  assert(
+    rtlBounds.left >= -1 &&
+      rtlBounds.right <= rtlBounds.innerWidth + 1 &&
+      rtlBounds.scroll <= 3 &&
+      rtlBounds.toolbarLeft >= rtlBounds.left &&
+      rtlBounds.toolbarRight <= rtlBounds.right,
+    "RTL editor toolbar stays centered without clipping: " +
+      JSON.stringify(rtlBounds),
+  );
+  const rtlZoom = await page.locator(".stage-zoom").boundingBox(),
+    rtlPicker = await page.locator(".stage-view-picker").boundingBox(),
+    rtlFolds = await page
+      .locator(".stage-fold")
+      .evaluateAll((es) => es.map((e) => e.getBoundingClientRect().left));
+  assert(
+    rtlZoom.width < 200 && rtlZoom.x + rtlZoom.width < rtlPicker.x,
+    "RTL zoom is compact and separated from view picker: " +
+      JSON.stringify({ rtlZoom, rtlPicker }),
+  );
+  assert(
+    rtlFolds.length === 2 && Math.abs(rtlFolds[0] - rtlFolds[1]) > 100,
+    "RTL drawer fold controls sit at opposite edges",
+  );
+  await shot("07-editor-ar-SA");
   console.log(
     "PASS: mocked canonical catalog paging, non-blocking preview before add, native URDF preset and angle input, revisioned assembly save/reopen; no uncaught browser errors.",
   );

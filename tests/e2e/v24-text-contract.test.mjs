@@ -388,7 +388,9 @@ try {
   assert.equal(new Set(submitCalls.map((c) => c.requestId)).size, 6);
   await page.locator(".task-center-review").click();
   await page.waitForURL(/\/tasks\/job-1\?teamId=team-1/);
-  await page.locator("dialog.asset-six-modal").waitFor();
+  await page.locator("dialog.queue-status-modal").waitFor();
+  const compact = await page.locator("dialog.queue-status-modal").boundingBox();
+  assert(compact && compact.width <= 480 && compact.height >= 150);
   await page.locator("dialog").getByText("排隊中", { exact: true }).waitFor();
   assert.deepEqual(previews, []);
   phase = "running";

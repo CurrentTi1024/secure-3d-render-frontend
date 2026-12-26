@@ -539,7 +539,7 @@
   width: 100%;
   max-width: none !important;
   min-width: 0;
-  margin: 4px 0 !important;
+  margin: 0;
   box-sizing: border-box;
 }
 .stage-dimension-panel .axes {
@@ -721,7 +721,8 @@
 .stage-editor-toolbar {
   position: absolute;
   inset-block-start: 17px;
-  inset-inline-start: 50%;
+  left: 50%;
+  right: auto;
   transform: translateX(-50%);
   margin: 0;
   gap: 3px;
@@ -739,6 +740,7 @@
 .stage-editor-toolbar button[aria-pressed="true"] {
   background: #006add;
   color: white;
+  transition-property: transform, box-shadow;
 }
 .stage-view-surface {
   min-height: 0;
@@ -955,17 +957,26 @@
   border: 1px solid #e5e8ed;
   box-shadow: 0 2px 9px #17243b1c;
 }
-.stage-fold-left {
+.workshop-editor .stage-fold-left {
   inset-inline-start: 0;
-  border-radius: 0 10px 10px 0 !important;
+  inset-inline-end: auto;
+  border-start-start-radius: 0 !important;
+  border-end-start-radius: 0 !important;
+  border-start-end-radius: 10px !important;
+  border-end-end-radius: 10px !important;
 }
-.stage-fold-right {
+.workshop-editor .stage-fold-right {
+  inset-inline-start: auto;
   inset-inline-end: 0;
-  border-radius: 10px 0 0 10px !important;
+  border-start-start-radius: 10px !important;
+  border-end-start-radius: 10px !important;
+  border-start-end-radius: 0 !important;
+  border-end-end-radius: 0 !important;
 }
-.stage-zoom {
+.workshop-editor .stage-zoom {
   position: absolute;
   bottom: 18px;
+  inset-inline-start: auto;
   inset-inline-end: 18px;
   z-index: 4;
   display: flex;
@@ -975,6 +986,9 @@
   border: 1px solid #dae1eb;
   background: white;
   box-shadow: 0 3px 10px #33496c0b;
+}
+.workshop-editor:dir(rtl) .stage-fold svg {
+  transform: scaleX(-1);
 }
 .stage-zoom button {
   height: 28px;
@@ -1331,4 +1345,106 @@
   font-size: 13px;
   line-height: 1.5;
   border-bottom: 1px solid #efd6a2;
+}
+
+/* Editor visual boundaries: compact anchor preview rather than stretching it
+   between both block insets, one border per axis and readable active tools. */
+.workshop-editor .stage-source-preview {
+  bottom: auto;
+  height: auto;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  align-content: start;
+}
+.workshop-editor .stage-source-preview-art {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+}
+.workshop-editor .stage-source-preview-views {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+}
+.workshop-editor .stage-source-preview-views button {
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 2px;
+  line-height: 1.25;
+}
+.workshop-editor .stage-source-preview-views button:hover:not(:disabled),
+.workshop-editor .stage-source-preview-head button:hover:not(:disabled) {
+  background: #e1edfb;
+  border-color: #adc8ea;
+  color: #174f91;
+}
+.stage-assembly-editor
+  .stage-editor-toolbar
+  button[aria-pressed="true"]:hover:not(:disabled) {
+  background: #0959ba;
+  color: #fff;
+}
+.stage-assembly-editor
+  .stage-axis-fieldset
+  label
+  input:not([type="range"]):not([type="checkbox"]) {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0 2px;
+}
+.stage-axis-fieldset label:focus-within {
+  border-color: #478bdc;
+  box-shadow: 0 0 0 2px #478bdc22;
+}
+.stage-assembly-canvas .stage-approximate {
+  bottom: 68px;
+}
+/* The full-screen editor is not nested in `.workshop`: give its shared
+   dialogs the same surface, margins and 80% gallery size as other pages. */
+.workshop-editor dialog:not(.surface-cut-modal) {
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  box-sizing: border-box;
+  width: min(92vw, 560px);
+  max-height: calc(100dvh - 24px);
+  color: inherit;
+}
+.workshop-editor dialog.asset-six-modal {
+  width: 80vw;
+  max-width: none;
+  max-height: 90dvh;
+  overflow: auto;
+}
+.workshop-editor dialog > .detail > .modal-heading > .modal-close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  flex: none;
+  margin: 0;
+  border: 1px solid #dbe5ef;
+  border-radius: 9px;
+  background: #fff;
+  color: #294565;
+}
+.workshop-editor
+  dialog
+  > .detail
+  > .modal-heading
+  > .modal-close:hover:not(:disabled) {
+  background: #e6f0fb;
+  border-color: #aac3e6;
+  color: #173e71;
+}
+@media (max-width: 760px) {
+  .workshop-editor dialog.asset-six-modal {
+    width: 94vw;
+  }
 }

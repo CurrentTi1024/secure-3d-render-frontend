@@ -1,6 +1,5 @@
 import { randomRequestId } from "../../shared/browser-crypto";
 import {
-  Search,
   Upload,
   Eye,
   EyeOff,
@@ -26,10 +25,9 @@ import {
   postWorkshop,
   stageHttp,
 } from "../../shared/stage-http";
-import { SegmentedControl } from "../../shared/SegmentedControl";
 import { QueueIssue } from "../generation/QueuePreview";
 import { LibraryReference, ManufacturerLineups } from "./LibraryReference";
-import { VendorFilter } from "./VendorFilter";
+import { LibraryBrowseFilters } from "./LibraryBrowseFilters";
 import {
   LibraryMetadataDialog,
   type LibraryMetadataFields,
@@ -483,93 +481,77 @@ export function StageRobotLibrary({
           </button>
         )}
       </div>
-      <div className="stage-library-filter-panel">
-        <form
-          className="stage-catalog-search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setSearch(query.trim());
-            selectCategory(undefined);
-            selectVendors([]);
-            setPage(1);
-            bump((n) => n + 1);
-          }}
-        >
-          <label className="workspace-search">
-            <Search aria-hidden="true" />
-            <input
-              type="search"
-              aria-label={t("搜尋模型名稱")}
-              placeholder={t("搜尋模型名稱")}
-              value={query}
-              maxLength={128}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-          <button type="submit">{t("搜尋")}</button>
-        </form>
-        <div className="stage-library-category-row">
-          <span className="vendor-filter-heading">
-            <Shapes size={15} aria-hidden="true" />
-            {t("模型類型")}
-          </span>
-          <SegmentedControl
-            className="library-category-filter library-filters library-facet-counts"
-            label={t("標準庫分類")}
-            value={category ?? "all"}
-            options={[
-              {
-                value: "all",
-                label: t("全部"),
-                count: facetTotal(data?.categories),
-              },
-              ...categoryChoices.map((f) => ({
-                value: f.id,
-                label: f.displayName,
-                count: categoryCounts.get(f.id),
-              })),
-            ]}
-            onChange={(id) => {
-              selectCategory(id === "all" ? undefined : id);
-              selectVendors([]);
-              setPage(1);
-            }}
-          />
-        </div>
-        <VendorFilter
-          key={category ?? "all"}
-          compact
-          choices={facets?.vendorFacets?.map((f) => option(f, !!data)) ?? []}
-          allChoices={facets?.vendors?.map((f) => option(f, !!data)) ?? []}
-          allCount={facetTotal(data?.vendorFacets)}
-          selected={vendors}
-          loading={!data && !issue}
-          onChange={(ids) => {
-            if (ids.length > 100 || !data) return;
-            selectVendors(ids);
-            setPage(1);
-          }}
-        />
-        <div className="stage-library-filter-footer">
-          <ManufacturerLineups />
-          {adminAllowed && (
-            <label className="stage-library-visibility-filter">
-              <input
-                type="checkbox"
-                checked={includeUnlisted}
-                onChange={(event) => {
-                  clearCatalogScope();
-                  setIncludeUnlisted(event.target.checked);
-                }}
-              />
-              {copy[0]}
-            </label>
-          )}
-        </div>
-      </div>
+      <LibraryBrowseFilters
+        query={query}
+        search={search}
+        category={category}
+        vendorIds={vendors}
+        categories={categoryChoices.map((f) => ({
+          id: f.id,
+          name: f.displayName,
+          count: categoryCounts.get(f.id),
+        }))}
+        categoryCount={facetTotal(data?.categories)}
+        vendors={Array.from(
+          new Map([
+            ...(facets?.vendorFacets?.map(
+              (f) => [f.id, option(f, !!data)] as const,
+            ) ?? []),
+            ...(facets?.vendors
+              ?.filter((f) => vendors.includes(f.id))
+              .map((f) => [f.id, option(f, !!data)] as const) ?? []),
+          ]).values(),
+        )}
+        vendorCount={facetTotal(data?.vendorFacets)}
+        total={data?.total}
+        loading={!data && !issue}
+        onQuery={setQuery}
+        onSearch={() => {
+          setSearch(query.trim());
+          setPage(1);
+          bump((n) => n + 1);
+        }}
+        onCategory={(id) => {
+          selectCategory(id);
+          selectVendors([]);
+          setPage(1);
+        }}
+        onVendors={(ids) => {
+          if (ids.length > 100 || !data) return;
+          selectVendors(ids);
+          setPage(1);
+        }}
+        onReset={() => {
+          setQuery("");
+          setSearch("");
+          selectCategory(undefined);
+          selectVendors([]);
+          setPage(1);
+        }}
+        footer={
+          <>
+            <ManufacturerLineups />
+            {adminAllowed && (
+              <label className="stage-library-visibility-filter">
+                <input
+                  type="checkbox"
+                  checked={includeUnlisted}
+                  onChange={(event) => {
+                    clearCatalogScope();
+                    setIncludeUnlisted(event.target.checked);
+                  }}
+                />
+                {copy[0]}
+              </label>
+            )}
+          </>
+        }
+      />
       <QueueIssue issue={issue} />
       {!data && !issue && <p role="status">{t("載入中…")}</p>}
-      {data?.items.length === 0 && <p>{t("暫無已儲存模型")}</p>}
+      {data?.items.length === 0 && (
+        <p className="stage-catalog-empty">{t("沒有匹配的模型")}</p>
+      )}
       <ul className="library-result-list">
         {data?.items.map((model) => (
           <li className="workspace-panel" key={model.id}>
@@ -779,6 +761,7 @@ export function StageRobotLibrary({
             if (!visibilityBusy) setConfirmVisibility(undefined);
           }}
           className="delete-resume-modal"
+          closeDisabled={visibilityBusy}
         >
           <p className="stage-visibility-model">{confirmVisibility.name}</p>
           <QueueIssue issue={issue} />

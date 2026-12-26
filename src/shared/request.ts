@@ -56,6 +56,7 @@ export type AccessContext = {
     role: WorkspacePermissions;
     readOnly?: boolean;
   }[];
+  /** Effective policy for the verified actor; server grants admin bypass. */
   readOnly?: boolean;
   activeWorkspaceId?: string | null;
   permissions: WorkspacePermissions;

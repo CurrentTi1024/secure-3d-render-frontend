@@ -48,6 +48,7 @@ export function LibraryAdminUpload({
   const [reference, setReference] = useState("");
   const referenceLabels = libraryReferenceLabels();
   const [name, setName] = useState("");
+  const automaticName = useRef<string>();
   const [manufacturer, setManufacturer] = useState<TaxonomyOption>();
   const [category, setCategory] = useState<TaxonomyOption>();
   const [file, setFile] = useState<File>();
@@ -133,6 +134,16 @@ export function LibraryAdminUpload({
         ? "每次只匯入一個檔案。URDF 的相依檔案請打包成一個 ZIP 或 7z。"
         : modelFileIssue(next);
     setFile(issue ? undefined : next);
+    if (!issue) {
+      const candidate = Array.from(modelDisplayName(next.name))
+        .slice(0, adapter.opaqueCategoryIds ? 256 : 64)
+        .join("")
+        .trim();
+      if (!name.trim() || name === automaticName.current) {
+        setName(candidate);
+        automaticName.current = candidate;
+      }
+    }
     setError(issue ? t(issue) : "");
     if (fileField.current) fileField.current.value = "";
   }
@@ -234,7 +245,10 @@ export function LibraryAdminUpload({
                 required
                 disabled={busy}
                 value={name}
-                onChange={(e) => setName(e.currentTarget.value)}
+                onChange={(e) => {
+                  automaticName.current = undefined;
+                  setName(e.currentTarget.value);
+                }}
               />
             </label>
             <LibraryTaxonomyPicker

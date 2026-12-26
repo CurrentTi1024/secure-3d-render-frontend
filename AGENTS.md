@@ -9,3 +9,5 @@
 - The Web deployment uses the API repository Compose, a server-side same-origin exact POST allowlist and configurable public origin. Never expose private API/Render/provider routes or weaken HTTPS/official auth for production. Synthetic LAN HTTP fixture is opt-in and never accepts company credentials.
 
 - Mandatory visual state gate: inspect default/hover/keyboard focus/active/disabled states of affected controls in Chromium. Require readable 4.5:1 text contrast (including actionable read-only controls), no layout shift/overlap, same-level badges aligned and same height; use paired foreground/background colors and regression assertions, with desktop and mobile screenshot review.
+
+- Read and apply [UI/UX Lessons Learned](docs/lessons-learned.md) before any page/dialog work. Verify margin/padding/gaps, alignment, interaction contrast, viewport containment, long localization, loading/error/permission states; screenshot actual desktop and mobile layouts. Treat failures as release blockers, not cosmetic follow-ups.

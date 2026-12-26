@@ -648,11 +648,7 @@ try {
   await waitForSignal(() => releaseApply);
   await p.keyboard.press("Escape");
   assert(await dialog.isVisible());
-  assert(
-    await dialog
-      .getByRole("button", { name: "關閉預覽", exact: true })
-      .isDisabled(),
-  );
+  assert(await dialog.locator(".modal-close").isDisabled());
   assert.equal(count("surface-cut-apply"), 2);
   releaseApply();
   holdApply = false;

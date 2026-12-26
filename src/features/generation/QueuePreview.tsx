@@ -481,7 +481,12 @@ export function QueuePreview({
           <Modal
             title={detail?.data?.name ?? t("任務中心")}
             close={close}
-            className="asset-six-modal"
+            className={
+              detail?.data &&
+              ["pending_review", "saved"].includes(detail.data.phase)
+                ? "asset-six-modal queue-result-modal"
+                : "queue-status-modal"
+            }
           >
             <QueueIssue issue={detail?.issue} />
             {detail?.data ? (
@@ -597,7 +602,32 @@ function QueueReview({
   }
   return (
     <section className="stage-queue-review" aria-label={job.name}>
-      <p role="status">{t(phaseLabels[job.phase])}</p>
+      <div
+        className="queue-status-overview"
+        data-status={statusStyle(job.phase)}
+      >
+        {phaseIsActive(job.phase) && <TaskRobot running />}
+        {!phaseIsActive(job.phase) &&
+          !["pending_review", "saved"].includes(job.phase) &&
+          (job.phase === "discarded" ? (
+            <Archive aria-hidden="true" />
+          ) : (
+            <CircleAlert aria-hidden="true" />
+          ))}
+        <span
+          className="task-center-status"
+          data-status={statusStyle(job.phase)}
+          role="status"
+        >
+          <span aria-hidden="true" />
+          {t(phaseLabels[job.phase])}
+        </span>
+        {job.progress !== undefined && (
+          <span className="queue-status-progress">
+            {Math.round(job.progress * 100)}%
+          </span>
+        )}
+      </div>
       {job.errorMessage && <p role="alert">{job.errorMessage}</p>}
       {job.inputExpiresAt && <small>{job.inputExpiresAt}</small>}
       {(job.phase === "pending_review" || job.phase === "saved") && (
@@ -649,6 +679,7 @@ function QueueReview({
         <button
           type="button"
           disabled={busy}
+          className="primary queue-retry-button"
           onClick={() => void decide("retry")}
         >
           {t("重新提交")}

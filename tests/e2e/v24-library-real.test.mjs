@@ -379,13 +379,13 @@ try {
   assert.equal(renamed.revision, 1);
   const renamedCard = card(member, "SINGLE-" + memberName + "-Edited");
   await renamedCard.waitFor();
-  member.once("dialog", (dialog) => void dialog.accept());
   const deletion = response(
     member,
     "asset/delete",
     (b) => b.assetId === imported.id,
   );
   await renamedCard.locator(".stage-card-delete").click();
+  await member.getByTestId("workspace-asset-delete-confirm").click();
   const removed = await success(await deletion);
   assert.equal(removed.deleted, true);
   assert.equal(removed.revision, 2);

@@ -317,9 +317,7 @@
   background: #1259ba;
   border-color: #1259ba;
 }
-.generation-page .generation-controls .generation-segment:disabled {
-  opacity: 0.55;
-}
+
 .generation-page .generation-panel .generation-submit {
   display: flex;
   width: fit-content;
@@ -333,4 +331,26 @@
 }
 .generation-page .generation-panel input[aria-invalid="true"] {
   border-color: #a62b39;
+}
+
+/* Equal title baselines for the two media panels; the left upload CTA defines the row. */
+.generation-page .generation-media .generation-head {
+  min-height: 41px;
+}
+.generation-page .generation-media .generation-review-head {
+  margin-bottom: 0;
+}
+@media (max-width: 620px) {
+  .generation-page .generation-panel {
+    padding: 18px;
+  }
+  .generation-page .photo-stage {
+    height: clamp(180px, 65vw, 250px);
+  }
+  .generation-page .example-stage {
+    height: clamp(155px, 52vw, 220px);
+  }
+  .generation-page .generation-media .generation-review-head {
+    min-height: 24px;
+  }
 }

@@ -236,3 +236,15 @@
     transform: none;
   }
 }
+
+/* Real disabled controls must look unavailable without washing out their labels.
+   State invariant intentionally overrides feature palettes; preview images retain their own paint. */
+:is(.workshop, .studio, .workshop-editor, .registration-preview)
+  button:disabled:not(.six-gallery-view, .stage-card-media) {
+  opacity: 1 !important;
+  background-color: #e9eef5 !important;
+  color: #47586c !important;
+  border-color: #d6e0ec !important;
+  cursor: not-allowed;
+  box-shadow: none;
+}

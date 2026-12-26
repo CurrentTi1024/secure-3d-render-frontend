@@ -684,7 +684,9 @@ function MediaWorkshop({
           </div>
         </div>
         <div className="generation-panel">
-          <h2>{t("2. 核對醒目標示區域")}</h2>
+          <div className="generation-head generation-review-head">
+            <h2>{t("2. 核對醒目標示區域")}</h2>
+          </div>
           {nameField}
           <h3 className="generation-mask-label">{t("分割預覽")}</h3>
           <div

@@ -287,7 +287,17 @@ try {
   const origin = server.resolvedUrls.local[0];
   await page.goto(origin + "library?lang=zh-TW");
   const cats = page.locator(".library-facet-counts");
-  const vend = page.locator(".vendor-filter-options");
+  const vend = page.locator(
+    ".library-facet-picker-vendor .vendor-filter-options",
+  );
+  const vendorTrigger = page.getByTestId("vendor-facet-trigger");
+  const openVendor = async () => {
+    if (!(await vend.isVisible())) await vendorTrigger.click();
+    await vend.waitFor();
+  };
+  const closeVendor = async () => {
+    if (await vend.isVisible()) await page.keyboard.press("Escape");
+  };
   const categoryCount = async (name, value) => {
     const target = cats
       .getByRole("radio")
@@ -296,6 +306,7 @@ try {
     await target.getByText(String(value), { exact: true }).waitFor();
   };
   const vendorCount = async (name, value) => {
+    await openVendor();
     const target = vend
       .getByRole("button")
       .filter({ hasText: name })
@@ -314,6 +325,7 @@ try {
   assert.equal(await page.locator(".library-result-list li").count(), 4);
   await page.locator(".paging-controls button").first().click();
   await page.getByText("Public arm", { exact: true }).waitFor();
+  await closeVendor();
   await page.screenshot({ path: ".local/library-counts-desktop-zh-TW.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator(".rail-brand button[aria-expanded=true]").click();
@@ -321,6 +333,7 @@ try {
   await page.screenshot({ path: ".local/library-counts-mobile-zh-TW.png" });
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.locator(".rail-brand button[aria-expanded=false]").click();
+  await openVendor();
   await vend.getByRole("button").filter({ hasText: "Other Robotics" }).click();
   await categoryCount("Arm", 0);
   await categoryCount("Gripper", 4);
@@ -384,19 +397,30 @@ try {
       displayName: "Long international category " + i,
     });
   await page.reload();
-  await page.locator(".vendor-filter-search input").waitFor();
+  await page.getByText("Public arm", { exact: true }).waitFor();
+  await openVendor();
+  await page.locator(".library-facet-picker-vendor input").waitFor();
   await page.waitForTimeout(200);
   const filters = page.locator(".stage-library-filter-panel");
   assert(
     await vend.evaluate(
-      (e) => e.scrollWidth > e.clientWidth && e.clientHeight < 110,
+      (e) =>
+        e.scrollHeight > e.clientHeight &&
+        e.clientHeight <= 310 &&
+        e.scrollWidth <= e.clientWidth + 2,
     ),
   );
   assert(await filters.evaluate((e) => e.scrollWidth <= e.clientWidth + 2));
-  assert(await cats.evaluate((e) => e.scrollWidth > e.clientWidth));
+  assert.equal(await cats.getByRole("radio").count(), 3);
+  assert(await page.getByTestId("category-facet-trigger").isVisible());
   assert((await page.locator(".library-card-tag svg").count()) >= 18);
+  await page.screenshot({ path: ".local/library-browse-vendors-desktop.png" });
+  await closeVendor();
+  await page.locator(".stage-catalog h1").click();
+  await page.waitForTimeout(180);
   await page.screenshot({ path: ".local/library-redesign-desktop-zh-TW.png" });
-  const vendorSearch = page.locator(".vendor-filter-search input");
+  await openVendor();
+  const vendorSearch = page.locator(".library-facet-picker-vendor input");
   await vendorSearch.fill("Universal Robots");
   assert.equal(await vend.getByRole("button").count(), 2);
   await vend
@@ -405,13 +429,46 @@ try {
     .click();
   await page.getByText("Universal Robots model", { exact: true }).waitFor();
   await vendorSearch.fill("");
-  await vend.getByRole("button").first().click();
+  // Keyword and already chosen vendor combine, rather than silently reset.
+  await closeVendor();
+  await page.locator(".stage-catalog-search input").fill("Universal");
+  await page.locator(".stage-catalog-search button").click();
+  await page.getByText("Universal Robots model", { exact: true }).waitFor();
+  assert(
+    calls.some(
+      (c) =>
+        c.body?.keyword === "Universal" &&
+        c.body.vendorIds?.includes("brand-4"),
+    ),
+  );
+  await page.locator(".library-browse-reset").click();
+  await page.getByText("Public arm", { exact: true }).waitFor();
+  // Rare categorical choices remain searchable even when not in quick tabs.
+  const more = page.getByTestId("category-facet-trigger");
+  await more.click();
+  const categorySearch = page.locator(".library-facet-picker-category input");
+  await categorySearch.fill("category 9");
+  await page
+    .locator(".category-filter-options")
+    .getByRole("button")
+    .filter({ hasText: "Long international category 9" })
+    .click();
+  await page.getByText("沒有匹配的模型", { exact: true }).waitFor();
+  assert(calls.some((c) => c.body?.categoryId === "long-cat-9"));
+  await page.locator(".library-browse-reset").click();
   await page.getByText("Public arm", { exact: true }).waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator(".rail-brand button[aria-expanded=true]").click();
   await page.waitForTimeout(250);
   assert(await filters.evaluate((e) => e.scrollWidth <= e.clientWidth + 2));
   await page.screenshot({ path: ".local/library-redesign-mobile-zh-TW.png" });
+  await openVendor();
+  const menuBox = await page
+    .locator(".library-facet-picker-vendor .library-facet-popover")
+    .boundingBox();
+  assert(menuBox && menuBox.x >= 0 && menuBox.x + menuBox.width <= 391);
+  await page.screenshot({ path: ".local/library-browse-vendors-mobile.png" });
+  await closeVendor();
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.locator(".rail-brand button[aria-expanded=false]").click();
 
@@ -451,7 +508,21 @@ try {
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.locator(".rail-brand button[aria-expanded=false]").click();
 
-  await upload.locator("input").first().fill("New arm");
+  const uploadName = upload.locator("input").first();
+  const autoFile = upload.locator("input[type=file]");
+  await autoFile.setInputFiles({
+    name: "FANUC-M20iA.ZIP",
+    mimeType: "application/zip",
+    buffer: Buffer.from("fixture"),
+  });
+  assert.equal(await uploadName.inputValue(), "FANUC-M20iA");
+  await autoFile.setInputFiles({
+    name: "ABB IRB 1200.urdf",
+    mimeType: "application/xml",
+    buffer: Buffer.from("fixture"),
+  });
+  assert.equal(await uploadName.inputValue(), "ABB IRB 1200");
+  await uploadName.fill("New arm");
   const uploadVendor = upload.getByRole("combobox").nth(0),
     uploadCategory = upload.getByRole("combobox").nth(1);
   // Fullwidth / collapsed spaces resolve the existing option without Add.

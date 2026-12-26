@@ -120,12 +120,16 @@ export function Modal({
       }}
     >
       <div className="detail">
-        <div className="line">
+        <div className="line modal-heading">
           <h2>{title}</h2>
           <button
+            type="button"
+            className="modal-close"
             disabled={closeDisabled}
             ref={closeButton}
-            aria-label={t("關閉預覽")}
+            aria-label={t(
+              className?.includes("asset-six-modal") ? "關閉預覽" : "關閉",
+            )}
             onClick={close}
           >
             <X />

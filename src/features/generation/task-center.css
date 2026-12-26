@@ -451,3 +451,136 @@
 .workshop .task-center-filters {
   scrollbar-color: #a7b9d0 transparent;
 }
+
+/* A status-only dialog shouldn't inherit the full seven-view gallery width. */
+.workshop dialog.queue-status-modal {
+  width: min(480px, calc(100vw - 28px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  border-radius: 18px;
+  overflow: auto;
+}
+.workshop .queue-status-modal .detail {
+  padding: 22px 24px;
+}
+.workshop .queue-status-modal .detail > .line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+}
+.queue-status-modal .detail h2 {
+  overflow-wrap: anywhere;
+}
+.queue-status-overview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.queue-status-modal .queue-status-overview {
+  min-height: 82px;
+  justify-content: center;
+  flex-direction: column;
+  padding: 14px;
+  border: 1px solid #e3eaf3;
+  border-radius: 12px;
+  background: #f7f9fc;
+  color: #496785;
+}
+.queue-status-modal .queue-status-overview .task-robot {
+  width: 70px;
+  height: 52px;
+}
+.queue-status-modal .queue-status-overview > svg:not(.task-robot) {
+  width: 24px;
+  height: 24px;
+}
+.queue-status-progress {
+  color: #52657a;
+  font-size: 13px;
+}
+.workshop .stage-queue-review .queue-retry-button {
+  align-self: flex-end;
+  min-height: 40px;
+  padding-inline: 16px;
+  margin-top: 4px;
+  border-radius: 9px;
+  background: #1259ba;
+  color: #fff;
+}
+.workshop .stage-queue-review .queue-retry-button:hover:not(:disabled) {
+  background: #0d438e;
+  color: #fff;
+}
+@media (max-width: 620px) {
+  .workshop .queue-status-modal .detail {
+    padding: 18px;
+  }
+  .workshop .stage-queue-review .queue-retry-button {
+    width: 100%;
+  }
+}
+
+/* On narrow displays every task exposes status and its action without a
+   second horizontal scroll. Keep the table DOM for desktop/accessibility. */
+@media (max-width: 620px) {
+  .workshop .stage-task-page .task-table > table {
+    min-width: 0;
+    width: 100%;
+    display: block;
+  }
+  .workshop .stage-task-page .task-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .workshop .stage-task-page .task-table tbody {
+    display: block;
+  }
+  .workshop .stage-task-page .task-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 8px;
+    border-bottom: 1px solid #edf1f6;
+    padding: 12px;
+    align-items: center;
+  }
+  .workshop .stage-task-page .task-table :is(td, th) {
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .workshop .stage-task-page .task-table td:first-child {
+    grid-column: 1 / -1;
+    padding-inline: 0;
+    margin-bottom: 2px;
+  }
+  .workshop .stage-task-page .task-table td:nth-child(2) {
+    grid-column: 1;
+    font-size: 12px;
+    color: #52647a;
+  }
+  .workshop .stage-task-page .task-table td:nth-child(3) {
+    grid-column: 1;
+  }
+  .workshop .stage-task-page .task-table td:last-child {
+    grid-column: 2;
+    grid-row: 2 / 4;
+    padding-inline: 0;
+    justify-self: end;
+  }
+  .workshop .stage-task-page .task-center-review {
+    min-height: 40px;
+    white-space: normal;
+  }
+  .workshop
+    .stage-queue-review
+    .six-gallery-grid:not(.six-gallery-focused)
+    .six-gallery-media {
+    height: clamp(88px, 24vw, 115px);
+  }
+}

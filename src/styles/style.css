@@ -32,8 +32,7 @@ button:hover,
   background: #f0f4fa;
 }
 button:disabled {
-  opacity: 0.35;
-  cursor: default;
+  cursor: not-allowed;
 }
 svg {
   width: 17px;

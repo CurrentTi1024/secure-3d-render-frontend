@@ -57,9 +57,11 @@ const workspaces = () => {
               }))
             : []),
         ]
-      : [{ id: "owned-two", teamName: "Owned team", role: own }];
+      : actor === "none"
+        ? []
+        : [{ id: "owned-two", teamName: "Owned team", role: own }];
   return base.map((w) => {
-    const readOnly = frozenGlobal || w.id === frozenTeam;
+    const readOnly = actor !== "admin" && (frozenGlobal || w.id === frozenTeam);
     return {
       ...w,
       readOnly,
@@ -162,7 +164,7 @@ try {
             ? { ...permission, canEdit: false, canSubmitRegistration: false }
             : permission || denied,
         readOnly,
-        libraryAdmin: actor === "admin" && !frozenGlobal,
+        libraryAdmin: actor === "admin",
       });
     }
     if (
@@ -341,6 +343,33 @@ try {
   await page.waitForTimeout(180);
   await page.screenshot({ path: ".local/readonly-team-dropdown-zh-TW.png" });
   await menu.locator('[data-workspace-id="foreign-one"]').click();
+  await page.waitForURL(/teamId=foreign-one/);
+  await step4.waitFor();
+  assert.equal(await page.getByTestId("workspace-readonly-home").count(), 0);
+  assert.equal(await page.getByTestId("workspace-readonly-badge").count(), 0);
+  assert.equal(await page.locator("a.workbench-registration-link").count(), 0);
+  // A selected foreign frozen team remains writable for admins, but may not submit.
+  await goto("/generate/text", "foreign-one", "zh-TW");
+  await page.locator(".generation-submit").waitFor();
+  frozenGlobal = true;
+  await goto("/library/upload", "foreign-one", "zh-TW");
+  await page.locator(".library-admin-form").waitFor();
+  assert.equal(await page.getByTestId("workspace-readonly-badge").count(), 0);
+  await goto("/", "foreign-one", "zh-TW");
+  await step4.waitFor();
+  assert.equal(await page.locator("a.workbench-registration-link").count(), 0);
+  assert.equal(await page.getByTestId("workspace-readonly-home").count(), 0);
+  await goto("/", "owned-two", "zh-TW");
+  await page.locator("a.workbench-registration-link").waitFor();
+  assert.equal(await page.getByTestId("workspace-readonly-badge").count(), 0);
+  await page.screenshot({
+    path: ".local/admin-global-frozen-writable-zh-TW.png",
+  });
+  // Test real member's frozen workspace, using the server's effective flags.
+  actor = "member";
+  frozenGlobal = false;
+  frozenTeam = "owned-two";
+  await goto("/", "owned-two", "zh-TW");
   await page.getByTestId("workspace-readonly-home").waitFor();
   await page.getByTestId("workspace-readonly-badge").waitFor();
   assert.equal(await page.locator(".readonly-recent").count(), 0);
@@ -460,7 +489,7 @@ try {
   assert.equal(countMutations(), beforeMutations);
   await readonlyHome.locator("button[data-tool-tone=library]").first().click();
   await page.locator(".stage-catalog").waitFor();
-  await goto("/", "foreign-one", "zh-TW");
+  await goto("/", "owned-two", "zh-TW");
   await page.getByTestId("workspace-readonly-home").waitFor();
   assert.equal(
     await page.locator(".rail-links button[title='Text to CAD']").count(),
@@ -468,7 +497,7 @@ try {
   );
   await page.waitForTimeout(200);
   await page.screenshot({ path: ".local/readonly-home-zh-TW.png" });
-  await goto("/models", "foreign-one", "zh-TW");
+  await goto("/models", "owned-two", "zh-TW");
   await page.getByTestId("workspace-readonly-badge").waitFor();
   await page.locator(".stage-catalog").waitFor();
   assert.equal(
@@ -479,7 +508,7 @@ try {
   );
   await page.waitForTimeout(200);
   await page.screenshot({ path: ".local/readonly-models-zh-TW.png" });
-  await goto("/tasks", "foreign-one", "zh-TW");
+  await goto("/tasks", "owned-two", "zh-TW");
   await page.getByTestId("workspace-readonly-badge").waitFor();
   await page.waitForTimeout(200);
   await page.screenshot({ path: ".local/readonly-tasks-zh-TW.png" });
@@ -490,7 +519,7 @@ try {
     "/registration",
     "/workshop-live-demo.html",
   ]) {
-    await goto(route, "foreign-one", "zh-TW");
+    await goto(route, "owned-two", "zh-TW");
     await page.getByTestId("workspace-readonly-home").waitFor();
   }
   await page.setViewportSize({ width: 390, height: 844 });
@@ -516,6 +545,13 @@ try {
   );
   await page.getByTestId("workspace-readonly-badge").waitFor();
   await page.waitForLoadState("networkidle");
+  actor = "none";
+  await goto("/", "", "zh-TW");
+  await page.getByTestId("workspace-eligibility-page").waitFor();
+  await goto("/library", "", "zh-TW");
+  await page.getByTestId("workspace-eligibility-page").waitFor();
+  assert.equal(await page.locator(".rail-links").count(), 0);
+  actor = "admin";
   frozenGlobal = false;
   frozenTeam = "none";
   noOwn = true;

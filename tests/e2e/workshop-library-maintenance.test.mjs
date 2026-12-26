@@ -79,7 +79,8 @@ try {
       return ok({
         actorNt: "fixture",
         isAdmin: admin,
-        libraryAdmin: admin && !frozen,
+        libraryAdmin: admin,
+        readOnly: frozen && !admin,
         activeWorkspaceId: "team",
         workspaces: [
           {
@@ -140,7 +141,7 @@ try {
       });
     }
     if (path.endsWith("library/update") || path.endsWith("library/delete")) {
-      if (!admin || frozen) return err(403, "Forbidden");
+      if (!admin) return err(403, "Forbidden");
       const model = models.find((m) => m.id === body.assetId);
       const prior = accepted.get(body.requestId);
       if (prior) return ok(prior);
@@ -262,6 +263,53 @@ try {
   await card.getByTestId("library-edit").click();
   const edit = page.getByTestId("library-edit-dialog");
   await edit.waitFor();
+  const dialog = page.locator("dialog.library-metadata-modal");
+  const checkModal = async () => {
+    const metrics = await dialog.evaluate((el) => {
+      const rect = el.getBoundingClientRect(),
+        title = el.querySelector(".modal-heading h2").getBoundingClientRect(),
+        close = el.querySelector(".modal-close").getBoundingClientRect(),
+        body = el
+          .querySelector(".library-metadata-form")
+          .getBoundingClientRect(),
+        footer = el
+          .querySelector(".library-metadata-actions")
+          .getBoundingClientRect();
+      return {
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+        width: innerWidth,
+        height: innerHeight,
+        gap: body.top - title.bottom,
+        overlap: title.right > close.left,
+        padding: title.left - rect.left,
+        footerGap:
+          footer.top -
+          el.querySelector(".library-admin-fields").getBoundingClientRect()
+            .bottom,
+        scroll: el.scrollWidth - el.clientWidth,
+      };
+    });
+    assert(
+      metrics.left >= 0 &&
+        metrics.right <= metrics.width + 1 &&
+        metrics.top >= 0 &&
+        metrics.bottom <= metrics.height + 1 &&
+        !metrics.overlap &&
+        metrics.gap >= 12 &&
+        metrics.padding >= 12 &&
+        metrics.footerGap >= 12 &&
+        metrics.scroll <= 1,
+      JSON.stringify(metrics),
+    );
+  };
+  await checkModal();
+  await page.setViewportSize({ width: 390, height: 700 });
+  await checkModal();
+  await page.screenshot({ path: ".local/library-admin-edit-mobile.png" });
+  await page.setViewportSize({ width: 1440, height: 960 });
   holdContext = true;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   for (let i = 0; i < 100 && !releaseContext; i++)
@@ -363,11 +411,11 @@ try {
   frozen = true;
   await page.reload();
   await page.getByText("Updated arm", { exact: true }).waitFor();
-  assert.equal(await page.getByTestId("library-edit").count(), 0);
-  assert.equal(await page.getByTestId("library-delete").count(), 0);
+  assert(await page.getByTestId("library-edit").first().isVisible());
+  assert(await page.getByTestId("library-delete").first().isVisible());
   assert.equal(errors.length, 0);
   console.log(
-    "PASS library metadata edit/delete: duplicate, retry idempotency, preview, confirm cancel focus, lost receipt, member/global readonly",
+    "PASS library metadata edit/delete: duplicate, retry idempotency, preview, confirm cancel focus, lost receipt, member/admin global freeze bypass",
   );
 } finally {
   await browser.close();

@@ -373,6 +373,16 @@ try {
       await p.goto(url("generate/image"));
       const segment = p.getByRole("button", { name: "分割預覽", exact: true });
       await segment.waitFor();
+      const headings = await p
+        .locator(".generation-media .generation-head h2")
+        .evaluateAll((elements) =>
+          elements.map((e) => e.getBoundingClientRect().y),
+        );
+      assert.equal(headings.length, 2);
+      assert(
+        Math.abs(headings[0] - headings[1]) <= 1,
+        "media headings align vertically",
+      );
       assert(await segment.isDisabled());
       await p.locator("input[type=file]").setInputFiles({
         name: "fixture.png",
@@ -459,6 +469,38 @@ try {
           ),
       );
       await capture(p, "actual-text-spacing");
+      // Mobile task entries expose status/action in the initial viewport.
+      await p.goto(url("tasks"));
+      await p.setViewportSize({ width: 390, height: 844 });
+      const toggle = p.locator(".rail-brand button[aria-expanded=true]");
+      if (await toggle.count()) await toggle.click();
+      await p.locator(".task-center-review").first().waitFor();
+      assert(
+        await p
+          .locator(".task-table")
+          .evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
+      );
+      const row = p.locator(".task-table tbody tr").first();
+      const [outer, action, status] = await Promise.all([
+        row.boundingBox(),
+        row.locator(".task-center-review").boundingBox(),
+        row.locator(".task-center-status").boundingBox(),
+      ]);
+      assert(
+        outer &&
+          action &&
+          status &&
+          action.x + action.width <= outer.x + outer.width &&
+          status.x + status.width <= outer.x + outer.width,
+      );
+      await capture(p, "actual-task-mobile-visible-action");
+      await p.locator(".task-center-review").first().click();
+      const statusModal = p.locator("dialog.queue-status-modal");
+      await statusModal.waitFor();
+      const modal = await statusModal.boundingBox();
+      assert(modal && modal.width <= 362 && modal.height >= 150);
+      await capture(p, "actual-task-mobile-status-modal");
+
       assert.deepEqual(mistakes, []);
     } finally {
       await p.close();
@@ -647,6 +689,160 @@ try {
       await p.close();
     }
   }
+  // Cross-page and modal layout gate. Actual UI, synthetic provider data.
+  for (const width of [1440, 390]) {
+    const { p, mistakes, url } = await actualPage(true, "zh-TW", width);
+    await p.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    async function load(route) {
+      await p.goto(url(route));
+      await p.locator(".workspace-pane").waitFor();
+      if (width === 390) {
+        const collapse = p.locator(".rail-brand button[aria-expanded=true]");
+        if (await collapse.isVisible()) await collapse.click();
+      }
+      await p.waitForTimeout(120);
+      assert(
+        await p.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+        route + " viewport overflow " + width,
+      );
+    }
+    async function disabledContrast(scope) {
+      const failures = await scope.evaluate((el) => {
+        const lum = (rgb) => {
+          const v = rgb
+            .match(/[\d.]+/g)
+            .slice(0, 3)
+            .map(Number)
+            .map((x) => {
+              x /= 255;
+              return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+            });
+          return v[0] * 0.2126 + v[1] * 0.7152 + v[2] * 0.0722;
+        };
+        return Array.from(
+          el.querySelectorAll(
+            "button:disabled:not(.six-gallery-view,.stage-card-media)",
+          ),
+        )
+          .filter(
+            (button) =>
+              button.getClientRects().length && button.innerText.trim(),
+          )
+          .map((button) => {
+            const s = getComputedStyle(button),
+              v = [lum(s.color), lum(s.backgroundColor)].sort((a, b) => a - b);
+            return {
+              label: button.innerText,
+              opacity: Number(s.opacity),
+              contrast: (v[1] + 0.05) / (v[0] + 0.05),
+            };
+          })
+          .filter((b) => b.opacity < 0.99 || b.contrast < 4.5);
+      });
+      assert.deepEqual(failures, [], "disabled labels need readable contrast");
+    }
+    async function modal(name) {
+      const d = p.locator("dialog[open]").last();
+      await d.waitFor();
+      const metrics = await d.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const title = el.querySelector(".modal-heading h2"),
+          close = el.querySelector(".modal-close");
+        const h = title?.getBoundingClientRect(),
+          c = close?.getBoundingClientRect();
+        const heading = el.querySelector(".modal-heading"),
+          body = heading?.nextElementSibling;
+        const gap =
+          body && heading
+            ? body.getBoundingClientRect().top -
+              heading.getBoundingClientRect().bottom
+            : 0;
+        return {
+          left: r.left,
+          right: r.right,
+          top: r.top,
+          bottom: r.bottom,
+          w: innerWidth,
+          h: innerHeight,
+          overflow: el.scrollWidth - el.clientWidth,
+          titleOverlap:
+            h && c ? Math.min(h.right, c.right) - Math.max(h.left, c.left) : 0,
+          padding: h ? h.left - r.left : 0,
+          gap,
+        };
+      });
+      assert(
+        metrics.left >= -1 &&
+          metrics.right <= metrics.w + 1 &&
+          metrics.top >= -1 &&
+          metrics.bottom <= metrics.h + 1 &&
+          metrics.overflow <= 2 &&
+          metrics.titleOverlap <= 0 &&
+          metrics.padding >= 12 &&
+          metrics.gap >= 8,
+        name + " " + JSON.stringify(metrics),
+      );
+      await disabledContrast(d);
+      await capture(p, "audit-" + name + "-" + width);
+      await p.keyboard.press("Escape");
+      await d.waitFor({ state: "detached" });
+    }
+    try {
+      for (const route of [
+        "",
+        "generate/image",
+        "generate/text",
+        "tasks",
+        "library",
+        "library/upload",
+        "models",
+        "models/assemblies",
+      ]) {
+        await load(route);
+        await disabledContrast(p.locator(".workspace-pane"));
+        await capture(
+          p,
+          "audit-page-" + (route.replaceAll("/", "-") || "home") + "-" + width,
+        );
+      }
+      await load("models");
+      await p.getByRole("button", { name: "匯入模型", exact: true }).click();
+      await modal("import");
+      await p
+        .getByRole("button", { name: "重命名", exact: true })
+        .first()
+        .click();
+      await modal("rename");
+      await p.locator(".stage-card-delete").first().click();
+      await modal("delete");
+      await p.locator(".stage-card-media").first().click();
+      await p
+        .locator("dialog.asset-six-modal .six-gallery-view")
+        .first()
+        .waitFor();
+      await modal("model-preview");
+      await load("library");
+      await p.getByTestId("vendor-facet-trigger").click();
+      await p.locator(".library-facet-popover").waitFor();
+      await capture(p, "audit-library-filter-open-" + width);
+      await p.keyboard.press("Escape");
+      await p.getByTestId("library-edit").first().click();
+      await modal("library-edit");
+      await p.getByTestId("library-delete").first().click();
+      await modal("library-delete");
+      await p.locator(".stage-card-media").first().click();
+      await p
+        .locator("dialog.asset-six-modal .six-gallery-view")
+        .first()
+        .waitFor();
+      await modal("library-preview");
+      assert.deepEqual(mistakes, []);
+    } finally {
+      await p.close();
+    }
+  }
   if (process.env.WORKSHOP_VISUAL_LOCALES === "1") {
     const cases = [
       "zh-TW",
@@ -696,7 +892,7 @@ try {
           const overflow = await p.evaluate(() => {
             const structure = [
               ...document.querySelectorAll(
-                ".workbench-step,.generation-panel,.stage-catalog-toolbar,.stage-catalog-heading,.library-result-list,.library-result-list > li,.stage-editor-drawer,.stage-view-column,.stage-editor-footer",
+                ".workbench-step,.generation-panel,.stage-catalog-toolbar,.stage-library-filter-panel,.stage-catalog-heading,.library-result-list,.library-result-list > li,.stage-editor-drawer,.stage-view-column,.stage-editor-footer",
               ),
             ].filter((el) => el.getBoundingClientRect().width > 0);
             return {
