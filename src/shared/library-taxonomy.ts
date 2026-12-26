@@ -47,3 +47,14 @@ export function mergeLibraryCategories(custom: readonly TaxonomyOption[] = []) {
   }
   return [...unique].map(([id, name]) => ({ id, name }));
 }
+
+/** Canonical display text matches the server's NFKC + collapsed whitespace policy. */
+export function canonicalTaxonomyName(value: string) {
+  return value.normalize("NFKC").trim().replace(/\s+/gu, " ");
+}
+export function equalTaxonomyName(left: string, right: string) {
+  return (
+    canonicalTaxonomyName(left).toLowerCase() ===
+    canonicalTaxonomyName(right).toLowerCase()
+  );
+}

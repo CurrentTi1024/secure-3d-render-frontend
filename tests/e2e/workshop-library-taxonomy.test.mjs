@@ -1,0 +1,362 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+import { framePng } from "./fixtures/render-frame.mjs";
+const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
+await server.listen();
+const browser = await chromium.launch(
+  process.env.WORKSHOP_CHROMIUM
+    ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
+    : { channel: "chrome", headless: true },
+);
+const calls = [],
+  errors = [];
+const date = "2026-12-24T00:00:00Z";
+const vendor = { id: "vendor1", slug: "maker", displayName: "Maker" };
+const category = { id: "category1", slug: "arm", displayName: "Arm" };
+const models = [
+  { id: "public-arm", name: "Public arm", visible: true, revision: 1 },
+  { id: "private-arm", name: "Private arm", visible: false, revision: 0 },
+];
+const vendors = [vendor],
+  categories = [category];
+const upserts = [];
+let collision = true;
+let admin = true,
+  failVisibility = true,
+  failUpload = false;
+const assemble = (m, priv) => ({
+  id: m.id,
+  name: m.name,
+  revision: m.revision,
+  source: "library",
+  kind: "single",
+  format: "glb",
+  vendorId: m.vendorId ?? vendor.id,
+  categoryId: m.categoryId ?? category.id,
+  referenceUrl: m.referenceUrl ?? null,
+  locked: true,
+  editable: false,
+  calibrated: true,
+  createdAt: date,
+  updatedAt: date,
+  dimensionsMm: [10, 20, 30],
+  availableViews: ["front", "back", "left", "right", "top", "bottom", "iso"],
+  ...(priv
+    ? { visible: m.visible, status: m.visible ? "published" : "unlisted" }
+    : {}),
+});
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 960 },
+  });
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/api/**", async (route) => {
+    const req = route.request(),
+      path = new URL(req.url()).pathname;
+    assert.equal(req.method(), "POST");
+    assert.equal(req.headers().authorization, undefined);
+    const multipart = path.endsWith("library/upload");
+    const body = multipart
+      ? req.postDataBuffer().toString("latin1")
+      : req.postDataJSON();
+    calls.push({ path, body });
+    const ok = (data) =>
+      route.fulfill({ json: { code: 0, message: "Success", data } });
+    const err = (code, message) =>
+      route.fulfill({ json: { code, message, data: null } });
+    if (path.endsWith("access/context"))
+      return ok({
+        actorNt: "fixture",
+        isAdmin: admin,
+        libraryAdmin: admin,
+        activeWorkspaceId: "team",
+        workspaces: [
+          {
+            id: "team",
+            teamName: "Team",
+            role: {
+              canRead: true,
+              canEdit: true,
+              canSubmitRegistration: !admin,
+            },
+          },
+        ],
+        permissions: {
+          canRead: true,
+          canEdit: true,
+          canSubmitRegistration: !admin,
+        },
+      });
+    if (path.endsWith("asset/list")) {
+      if (body.includeUnlisted && !admin) return err(403, "Forbidden");
+      const list = models.filter((m) => body.includeUnlisted || m.visible);
+      return ok({
+        items: list.map((m) => assemble(m, body.includeUnlisted)),
+        total: list.length,
+        page: body.page,
+        pageSize: body.pageSize,
+        vendors,
+        vendorFacets: vendors,
+        categories,
+      });
+    }
+    if (path.endsWith("asset/detail")) {
+      const m = models.find((m) => m.id === body.assetId);
+      if (!m || (!m.visible && !body.includeUnlisted))
+        return err(404, "Not found");
+      if (body.includeUnlisted && !admin) return err(403, "Forbidden");
+      assert.equal(body.source, "library");
+      return ok({
+        ...assemble(m, body.includeUnlisted),
+        controls: [],
+        links: [],
+        jointPreset: {},
+      });
+    }
+    if (path.endsWith("asset/preview")) {
+      const m = models.find((m) => m.id === body.assetId);
+      if (!m || (!m.visible && !body.includeUnlisted))
+        return err(404, "Not found");
+      if (body.includeUnlisted && !admin) return err(403, "Forbidden");
+      assert.equal(body.expectedRevision, m.revision);
+      assert.equal(body.source, "library");
+      return route.fulfill({
+        contentType: "image/png",
+        body: Buffer.from(framePng, "base64"),
+      });
+    }
+    if (path.endsWith("library/visibility")) {
+      assert(admin);
+      if (failVisibility) {
+        failVisibility = false;
+        return route.fulfill({
+          status: 503,
+          json: { code: 503, message: "Busy", data: null },
+        });
+      }
+      const m = models.find((m) => m.id === body.assetId);
+      assert.equal(m.revision, body.expectedRevision);
+      m.visible = body.visible;
+      m.revision++;
+      return ok({
+        id: m.id,
+        revision: m.revision,
+        visible: m.visible,
+        status: m.visible ? "published" : "unlisted",
+        ready: true,
+      });
+    }
+    if (path.endsWith("config/query")) {
+      const options = body.group === "vendor" ? vendors : categories;
+      const keyword = (body.keyword ?? "").toLowerCase();
+      if (keyword === "delayed")
+        await new Promise((resolve) => setTimeout(resolve, 420));
+      try {
+        return await ok({
+          items:
+            keyword === "delayed"
+              ? [{ id: "obsolete", displayName: "Obsolete", slug: "obsolete" }]
+              : options.filter(
+                  (o) =>
+                    o.displayName.toLowerCase().includes(keyword) ||
+                    o.slug.includes(keyword),
+                ),
+          total: options.length,
+        });
+      } catch {
+        return;
+      }
+    }
+    if (path.endsWith("config/upsert")) {
+      assert(admin);
+      upserts.push(body);
+      const options = body.group === "vendor" ? vendors : categories;
+      // Simulate an existing distinct key, then verify safe fallback suffix.
+      if (collision && body.displayName === "Upload Vendor") {
+        collision = false;
+        return err(409, "This configuration key already exists.");
+      }
+      const item = {
+        id: body.group + "-" + upserts.length,
+        slug: body.key,
+        displayName: body.displayName,
+      };
+      options.push(item);
+      return ok({ id: item.id, displayName: item.displayName });
+    }
+    if (path.endsWith("library/update")) {
+      const model = models.find((m) => m.id === body.assetId);
+      assert(model && admin);
+      assert.equal(model.revision, body.expectedRevision);
+      Object.assign(model, {
+        name: body.name,
+        vendorId: body.vendorId,
+        categoryId: body.categoryId,
+        referenceUrl: body.referenceUrl,
+        revision: model.revision + 1,
+      });
+      return ok({
+        id: model.id,
+        revision: model.revision,
+        name: model.name,
+        vendorId: model.vendorId,
+        categoryId: model.categoryId,
+        referenceUrl: model.referenceUrl,
+      });
+    }
+    if (path.endsWith("library/upload")) {
+      assert(admin);
+      assert.match(body, /name="mediaSha256"\r\n\r\n[0-9a-f]{64}/);
+      assert.match(body, /name="name"\r\n\r\nNew arm/);
+      const get = (key) =>
+        body.match(new RegExp('name="' + key + '"\\r\\n\\r\\n([^\\r]+)'))?.[1];
+      assert.equal(
+        get("vendorId"),
+        vendors.find((v) => v.displayName === "Upload Vendor").id,
+      );
+      assert.equal(
+        get("categoryId"),
+        categories.find((v) => v.displayName === "Upload Category").id,
+      );
+      if (failUpload) {
+        failUpload = false;
+        return err(503, "Upload retry");
+      }
+      models.push({
+        id: "new-arm",
+        name: "New arm",
+        visible: false,
+        revision: 0,
+      });
+      return ok({
+        id: "new-arm",
+        revision: 0,
+        status: "unlisted",
+        ready: true,
+      });
+    }
+    return err(404, "Unexpected " + path);
+  });
+  const origin = server.resolvedUrls.local[0];
+  await page.goto(origin + "library?lang=zh-TW");
+  await page.locator(".stage-catalog-heading button.primary").click();
+  const upload = page.locator(".library-admin-form");
+  await upload.waitFor();
+  await upload.locator("input").first().fill("New arm");
+  const uploadVendor = upload.getByRole("combobox").nth(0),
+    uploadCategory = upload.getByRole("combobox").nth(1);
+  // Fullwidth / collapsed spaces resolve the existing option without Add.
+  await uploadVendor.fill("Ｍａｋｅｒ");
+  await upload.getByRole("option", { name: "Maker", exact: true }).waitFor();
+  assert.equal(await upload.locator(".library-taxonomy-add").count(), 0);
+  await upload.getByRole("option", { name: "Maker", exact: true }).click();
+  // An in-flight older response cannot replace the current term or offer stale Add.
+  await uploadVendor.fill("Delayed");
+  await page.waitForTimeout(220);
+  await uploadVendor.fill("  Upload   Vendor  ");
+  const vendorAdd = upload
+    .locator(".library-taxonomy-add")
+    .filter({ hasText: "Upload Vendor" });
+  await vendorAdd.waitFor();
+  await page.waitForTimeout(280);
+  assert.equal(
+    await upload.getByRole("option", { name: "Obsolete" }).count(),
+    0,
+  );
+  await page.screenshot({
+    path: ".local/library-upload-vendor-create-zh-TW.png",
+  });
+  await vendorAdd.click();
+  await vendorAdd.waitFor({ state: "detached" });
+  assert.equal(await uploadVendor.inputValue(), "Upload Vendor");
+  await uploadCategory.fill("Upload Category");
+  const categoryAdd = upload
+    .locator(".library-taxonomy-add")
+    .filter({ hasText: "Upload Category" });
+  await categoryAdd.waitFor();
+  await page.screenshot({
+    path: ".local/library-upload-category-create-zh-TW.png",
+  });
+  await categoryAdd.click();
+  await categoryAdd.waitFor({ state: "detached" });
+  assert.equal(await uploadCategory.inputValue(), "Upload Category");
+  assert.equal(await upload.locator("input").first().inputValue(), "New arm");
+  await upload.locator('input[type="file"]').setInputFiles({
+    name: "sample.glb",
+    mimeType: "model/gltf-binary",
+    buffer: Buffer.from("glTFfixture"),
+  });
+  await upload.locator("button[type=submit]").click();
+  await page.locator(".stage-library-draft").waitFor();
+  await page.goto(origin + "library?lang=zh-TW");
+  const card = page
+    .locator(".library-result-list li")
+    .filter({ has: page.getByText("Public arm", { exact: true }) });
+  await card.getByTestId("library-edit").click();
+  const edit = page.getByTestId("library-edit-dialog");
+  await edit.waitFor();
+  await edit.getByTestId("library-edit-name").fill("Updated taxonomy arm");
+  await edit
+    .getByTestId("library-edit-reference")
+    .fill("https://example.test/ref");
+  const editVendor = edit
+      .getByTestId("library-edit-vendor")
+      .getByRole("combobox"),
+    editCategory = edit
+      .getByTestId("library-edit-category")
+      .getByRole("combobox");
+  await editVendor.fill("Edit Vendor");
+  const ev = edit
+    .locator(".library-taxonomy-add")
+    .filter({ hasText: "Edit Vendor" });
+  await ev.waitFor();
+  await page.screenshot({
+    path: ".local/library-edit-vendor-create-zh-TW.png",
+  });
+  await ev.click();
+  await ev.waitFor({ state: "detached" });
+  assert.equal(await editVendor.inputValue(), "Edit Vendor");
+  await editCategory.fill("Edit Category");
+  const ec = edit
+    .locator(".library-taxonomy-add")
+    .filter({ hasText: "Edit Category" });
+  await ec.waitFor();
+  await page.screenshot({
+    path: ".local/library-edit-category-create-zh-TW.png",
+  });
+  await ec.click();
+  await ec.waitFor({ state: "detached" });
+  assert.equal(await editCategory.inputValue(), "Edit Category");
+  assert.equal(
+    await edit.getByTestId("library-edit-name").inputValue(),
+    "Updated taxonomy arm",
+  );
+  assert.equal(
+    await edit.getByTestId("library-edit-reference").inputValue(),
+    "https://example.test/ref",
+  );
+  await edit.getByTestId("library-edit-save").click();
+  await edit.waitFor({ state: "detached" });
+  await page.getByText("Updated taxonomy arm", { exact: true }).waitFor();
+  const update = calls.find((c) => c.path.endsWith("library/update"));
+  assert.equal(
+    update.body.vendorId,
+    vendors.find((v) => v.displayName === "Edit Vendor").id,
+  );
+  assert.equal(
+    update.body.categoryId,
+    categories.find((v) => v.displayName === "Edit Category").id,
+  );
+  assert.equal(upserts.length, 5);
+  assert.notEqual(upserts[0].key, upserts[1].key);
+  assert.notEqual(upserts[0].requestId, upserts[1].requestId);
+  assert(upserts.every((u) => u.displayName === u.displayName.trim()));
+  assert.equal(errors.length, 0);
+  console.log(
+    "PASS both upload/edit remote taxonomy search plus four inline creations, canonical duplicates, stale request, slug collision, preserved form and correct submitted IDs",
+  );
+} finally {
+  await browser.close();
+  await server.close();
+}
