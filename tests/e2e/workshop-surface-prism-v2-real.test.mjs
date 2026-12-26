@@ -2,44 +2,27 @@
 // No raw GLB download, synthetic identity and model only. Keep evidence outside checkouts.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { createRequire } from "node:module";
+import { chromium } from "playwright-core";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import {
+  signedFixtureOrigin,
+  signedFixturePage,
+} from "./fixtures/signed-oauth.mjs";
 if (process.env.WORKSHOP_CUT_QA_DISPOSABLE !== "1")
   throw Error("Disposable test stack required");
 const fixture = JSON.parse(
   readFileSync(process.env.WORKSHOP_CUT_BROWSER_FIXTURE_JSON, "utf8"),
 );
-assert(
-  fixture.disposable === true &&
-    fixture.memberToken &&
-    fixture.team &&
-    fixture.asset,
-);
-for (const port of [fixture.apiPort, fixture.webPort])
-  assert(Number.isInteger(port) && port > 1024 && port < 65536);
-assert.notEqual(fixture.apiPort, fixture.webPort);
-const fixtureOrigin = "http://127.0.0.1:" + fixture.apiPort;
-assert.equal(process.env.WORKSHOP_API_ORIGIN, fixtureOrigin);
-assert.equal(process.env.WORKSHOP_IMAGE_ORIGIN, fixtureOrigin);
-assert.equal(process.env.WORKSHOP_FIXTURE_MODE, "1");
-fixture.token = fixture.memberToken; // Scoped ordinary member; delegated Admin is tested in real API QA.
-const root = path.resolve(process.env.WORKSHOP_CUT_QA_FE_ROOT),
-  out = path.resolve(process.env.WORKSHOP_CUT_QA_EVIDENCE_DIR);
+assert(fixture.disposable === true && fixture.team && fixture.asset);
+const base = signedFixtureOrigin();
+const out = path.resolve(process.env.WORKSHOP_CUT_QA_EVIDENCE_DIR);
 mkdirSync(out, { recursive: true });
-const load = createRequire(path.join(root, "package.json"));
-const { chromium } = load("playwright-core");
-const { preview } = await import(pathToFileURL(load.resolve("vite")));
-const server = await preview({
-  root,
-  preview: { host: "127.0.0.1", port: fixture.webPort, strictPort: true },
-});
 const browser = await chromium.launch(
   process.env.WORKSHOP_CHROMIUM
     ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
     : { channel: "msedge", headless: true },
 );
-const page = await browser.newPage({
+const { page } = await signedFixturePage(browser, base, {
   viewport: { width: 1440, height: 900 },
   deviceScaleFactor: 1.5,
   acceptDownloads: false,
@@ -52,7 +35,7 @@ const requests = [],
   violations = [],
   statusDetails = [],
   pendingDiagnostics = [];
-const origin = "http://127.0.0.1:" + fixture.webPort;
+const origin = base.origin;
 const views = ["front", "back", "left", "right", "top", "bottom", "iso"];
 try {
   page.on("pageerror", (e) => errors.push(e.message));
@@ -111,14 +94,6 @@ try {
       );
     }
   });
-  await page.route("**/api/**", async (route) =>
-    route.continue({
-      headers: {
-        ...(await route.request().allHeaders()),
-        authorization: "Bearer " + fixture.token,
-      },
-    }),
-  );
   const url =
     origin +
     "/editor/models/" +
@@ -573,5 +548,4 @@ try {
     { flag: "wx" },
   );
   await browser.close();
-  await new Promise((resolve) => server.httpServer.close(resolve));
 }

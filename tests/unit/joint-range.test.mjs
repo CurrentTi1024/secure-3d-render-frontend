@@ -19,3 +19,22 @@ test("real overshoot, non-finite input and invalid bound are rejected", () => {
   assert.equal(normalizeJointSlider(0, Infinity, Infinity), undefined);
   assert.equal(normalizeJointSlider(0, 1, -1), undefined);
 });
+
+test("snaps native Chromium Home/End rounding just inside authored pi limits", () => {
+  assert.equal(
+    normalizeJointSlider(-3.14159265358979, -Math.PI, Math.PI),
+    -Math.PI,
+  );
+  assert.equal(
+    normalizeJointSlider(3.14159265358979, -Math.PI, Math.PI),
+    Math.PI,
+  );
+  assert.equal(
+    normalizeJointSlider(Math.PI - 1e-10, -Math.PI, Math.PI),
+    Math.PI - 1e-10,
+  );
+  assert.equal(
+    normalizeJointSlider(Math.PI + 1e-10, -Math.PI, Math.PI),
+    undefined,
+  );
+});

@@ -584,3 +584,50 @@
     height: clamp(88px, 24vw, 115px);
   }
 }
+
+.workshop dialog.queue-discard-modal {
+  width: min(400px, calc(100vw - 28px));
+  max-width: none;
+  border-radius: 16px;
+}
+.workshop .queue-discard-modal .detail {
+  padding: 20px 22px;
+}
+.workshop .queue-discard-modal .modal-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+}
+.workshop .queue-discard-name {
+  overflow-wrap: anywhere;
+  margin: 12px 0 20px;
+  color: #475973;
+  font-weight: 600;
+}
+.workshop .queue-discard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid #e8edf3;
+}
+.workshop .queue-discard-actions button {
+  min-height: 40px;
+  border: 1px solid #dce5ef;
+  border-radius: 9px;
+  background: #fff;
+  color: #263951;
+  padding-inline: 14px;
+}
+.workshop .queue-discard-actions .queue-discard-confirm {
+  border-color: #a72b3e;
+  color: #fff;
+  background: #a72b3e;
+}
+.workshop .queue-discard-actions .queue-discard-confirm:hover:not(:disabled) {
+  border-color: #862236;
+  color: #fff;
+  background: #862236;
+}

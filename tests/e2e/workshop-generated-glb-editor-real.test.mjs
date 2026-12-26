@@ -3,21 +3,13 @@ import { chromium } from "playwright-core";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-const origin = process.env.WORKSHOP_E2E_ORIGIN;
-const token = process.env.WORKSHOP_FIXTURE_TOKEN;
+import {
+  signedFixtureOrigin,
+  signedFixturePage,
+} from "./fixtures/signed-oauth.mjs";
+const base = signedFixtureOrigin();
 const assetId = process.env.WORKSHOP_EDITOR_ASSET_ID;
-assert.equal(
-  process.env.WORKSHOP_COMPOSE_FIXTURE,
-  "1",
-  "Disposable fixture required",
-);
-assert(origin && token && token.length >= 32 && assetId);
-const base = new URL(origin);
-assert(
-  base.protocol === "http:" &&
-    /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./u.test(base.hostname),
-);
-assert.equal(base.pathname, "/");
+assert(assetId);
 const timeout = 120_000;
 const views = ["front", "back", "left", "right", "top", "bottom", "iso"];
 const proof = {
@@ -35,39 +27,6 @@ const report = (step, details = {}) => {
   proof.steps.push({ step, ...details });
   console.log("PASS", step, JSON.stringify(details));
 };
-const req = async (key, body) => {
-  const r = await fetch(new URL("/api/v1/" + key, base), {
-    method: "POST",
-    headers: {
-      Authorization: "Bearer " + token,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(timeout),
-  });
-  assert.equal(r.status, 200, key);
-  const envelope = await r.json();
-  assert.equal(envelope.code, 0, JSON.stringify(envelope).slice(0, 500));
-  return envelope.data;
-};
-const info = await req("access/context", {});
-assert.equal(info.isAdmin, false);
-assert(info.permissions.canEdit);
-if (requireCut)
-  assert.equal(
-    info.features?.surfaceCut,
-    true,
-    "Surface edit must be enabled for the capacity regression",
-  );
-const asset = await req("asset/detail", { assetId, source: "workspace" });
-assert.equal(asset.format, "glb");
-assert.equal(
-  asset.source,
-  "ai",
-  "This must be API-produced Image2CAD fixture, not an imported GLB",
-);
-assert.deepEqual([...asset.availableViews].sort(), [...views].sort());
-
 const browser = await chromium.launch({
   ...(process.env.WORKSHOP_CHROMIUM
     ? { executablePath: process.env.WORKSHOP_CHROMIUM }
@@ -76,17 +35,34 @@ const browser = await chromium.launch({
   args: ["--no-proxy-server"],
 });
 try {
-  const page = await browser.newPage({
-    viewport: { width: 1440, height: 980 },
-  });
-  await page.route("**/api/**", async (route) =>
-    route.continue({
-      headers: {
-        ...(await route.request().allHeaders()),
-        authorization: "Bearer " + token,
-      },
-    }),
+  const { page, context } = await signedFixturePage(browser, base);
+  const req = async (key, body) => {
+    const r = await context.request.post(new URL("/api/v1/" + key, base).href, {
+      data: body,
+      timeout,
+    });
+    assert.equal(r.status(), 200, key);
+    const envelope = await r.json();
+    assert.equal(envelope.code, 0, JSON.stringify(envelope).slice(0, 500));
+    return envelope.data;
+  };
+  const info = await req("access/context", {});
+  assert.equal(info.isAdmin, false);
+  assert(info.permissions.canEdit);
+  if (requireCut)
+    assert.equal(
+      info.features?.surfaceCut,
+      true,
+      "Surface edit must be enabled for capacity regression",
+    );
+  const asset = await req("asset/detail", { assetId, source: "workspace" });
+  assert.equal(asset.format, "glb");
+  assert.equal(
+    asset.source,
+    "ai",
+    "API-produced Image2CAD fixture required, not imported GLB",
   );
+  assert.deepEqual([...asset.availableViews].sort(), [...views].sort());
   page.on("pageerror", (e) => proof.errors.push(e.message));
   page.on("request", (r) => {
     const u = new URL(r.url());
@@ -95,6 +71,11 @@ try {
       if (u.pathname.endsWith("/editor/surface-cut-capability"))
         proof.cutCapabilityCalls++;
       assert.equal(r.method(), "POST");
+      assert.equal(
+        r.headers().authorization,
+        undefined,
+        "Browser must not supply bearer",
+      );
       assert.equal(u.origin, base.origin);
     }
   });
@@ -226,26 +207,22 @@ try {
   assert(Math.abs(calibrated.dimensionsMm[0] - 150) < 0.001);
   // Protected seven generated previews remain available on the reopened revision.
   for (const view of views) {
-    const r = await fetch(new URL("/api/v1/asset/preview", base), {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + token,
-        "Content-Type": "application/json",
+    const r = await context.request.post(
+      new URL("/api/v1/asset/preview", base).href,
+      {
+        data: {
+          assetId,
+          expectedRevision: calibrated.revision,
+          source: "workspace",
+          view,
+        },
+        timeout,
       },
-      body: JSON.stringify({
-        assetId,
-        expectedRevision: calibrated.revision,
-        source: "workspace",
-        view,
-      }),
-      signal: AbortSignal.timeout(timeout),
-    });
-    assert.equal(r.status, 200);
-    assert.equal(r.headers.get("content-type"), "image/png");
+    );
+    assert.equal(r.status(), 200);
+    assert.equal(r.headers()["content-type"], "image/png");
     assert.equal(
-      Buffer.from(await r.arrayBuffer())
-        .subarray(0, 8)
-        .toString("hex"),
+      (await r.body()).subarray(0, 8).toString("hex"),
       "89504e470d0a1a0a",
     );
   }

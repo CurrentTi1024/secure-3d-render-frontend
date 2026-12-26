@@ -1,36 +1,34 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
-import { preview } from "vite";
+import {
+  signedFixtureOrigin,
+  signedFixturePage,
+} from "./fixtures/signed-oauth.mjs";
 if (process.env.WORKSHOP_CUT_BROWSER_FIXTURE !== "1")
   throw Error("Explicit disposable GLB edit fixture required.");
-const apiPort = Number(process.env.WORKSHOP_API_PORT),
-  webPort = Number(process.env.WORKSHOP_CUT_BROWSER_PORT || 58655);
-const token = process.env.WORKSHOP_CUT_BROWSER_TOKEN,
-  team = process.env.WORKSHOP_CUT_BROWSER_TEAM,
+const base = signedFixtureOrigin();
+const team = process.env.WORKSHOP_CUT_BROWSER_TEAM,
   asset = process.env.WORKSHOP_CUT_BROWSER_ASSET;
 const revision = Number(process.env.WORKSHOP_CUT_BROWSER_REVISION);
 const expectedAdmin = process.env.WORKSHOP_CUT_BROWSER_ADMIN_NT;
 const cutter = JSON.parse(process.env.WORKSHOP_CUT_BROWSER_BOX || "null");
-assert(Number.isInteger(apiPort) && apiPort > 1024 && apiPort < 65536);
-assert(Number.isInteger(webPort) && webPort > 1024 && webPort < 65536);
-assert(token && team && asset && Number.isSafeInteger(revision) && cutter);
+assert(team && asset && Number.isSafeInteger(revision) && cutter);
+if (expectedAdmin) assert.equal(expectedAdmin, "local-fixture-admin");
 assert(
   cutter.min?.length === 3 &&
     cutter.max?.length === 3 &&
     [...cutter.min, ...cutter.max].every(Number.isFinite),
 );
 mkdirSync(".local", { recursive: true });
-const server = await preview({
-  preview: { host: "127.0.0.1", port: webPort, strictPort: true },
-});
 const browser = await chromium.launch(
   process.env.WORKSHOP_CHROMIUM
     ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
     : { channel: "chrome", headless: true },
 );
 try {
-  const page = await browser.newPage({
+  const { page } = await signedFixturePage(browser, base, {
+    actor: expectedAdmin ? "admin" : "member",
     viewport: { width: 1440, height: 900 },
   });
   const requests = [],
@@ -63,17 +61,8 @@ try {
       contentType: r.headers()["content-type"] || "",
     });
   });
-  await page.route("**/api/**", async (route) =>
-    route.continue({
-      headers: {
-        ...(await route.request().allHeaders()),
-        authorization: "Bearer " + token,
-      },
-    }),
-  );
   const url =
-    "http://127.0.0.1:" +
-    webPort +
+    base.origin +
     "/editor/models/" +
     asset +
     "?teamId=" +
@@ -287,11 +276,7 @@ try {
   assert.deepEqual(new Set(opened.data.asset.availableViews), new Set(views));
   assert.equal(opened.data.asset.source, "ai");
   await page.goto(
-    "http://127.0.0.1:" +
-      webPort +
-      "/models?teamId=" +
-      encodeURIComponent(team) +
-      "&lang=en-US",
+    base.origin + "/models?teamId=" + encodeURIComponent(team) + "&lang=en-US",
   );
   const card = page
     .locator(".library-result-list li")
@@ -349,11 +334,7 @@ try {
   });
   if (expectedAdmin) {
     await page.goto(
-      "http://127.0.0.1:" +
-        webPort +
-        "/?teamId=" +
-        encodeURIComponent(team) +
-        "&lang=en-US",
+      base.origin + "/?teamId=" + encodeURIComponent(team) + "&lang=en-US",
     );
     const step4 = page.locator(".workbench-step[data-step='04']");
     await step4.waitFor();
@@ -363,7 +344,7 @@ try {
   assert.deepEqual(authorityViolations, []);
   assert(requests.every((r) => r.method === "POST"));
   assert(!requests.some((r) => /derive|download|\/render\//.test(r.path)));
-  assert.deepEqual([...browserOrigins], ["http://127.0.0.1:" + webPort]);
+  assert.deepEqual([...browserOrigins], [base.origin]);
   assert(
     !responses.some(
       (r) =>
@@ -391,5 +372,4 @@ try {
   );
 } finally {
   await browser.close();
-  await new Promise((r) => server.httpServer.close(r));
 }

@@ -1,33 +1,14 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
-import { preview } from "vite";
+import {
+  signedFixtureOrigin,
+  signedFixturePage,
+} from "./fixtures/signed-oauth.mjs";
 
 // Explicitly isolated fixture only: this test creates, publishes, unpublishes,
 // renames and deletes synthetic objects. Never run against a shared environment.
-const fixturePath = process.env.WORKSHOP_V24_STAGE4_BROWSER_FIXTURE;
-if (!fixturePath)
-  throw Error("Explicit disposable Stage4 real-browser fixture required.");
-const fixture = JSON.parse(await readFile(fixturePath, "utf8"));
-const { apiPort, webPort, adminToken, memberToken } = fixture;
-assert.equal(fixture.disposable, true);
-for (const port of [apiPort, webPort])
-  assert(Number.isInteger(port) && port >= 1024 && port < 65536);
-assert.notEqual(apiPort, webPort);
-for (const token of [adminToken, memberToken])
-  assert(typeof token === "string" && token.length > 0);
-assert.notEqual(adminToken, memberToken);
-const origin = "http://127.0.0.1:" + webPort;
-const server = await preview({
-  preview: {
-    host: "127.0.0.1",
-    port: webPort,
-    strictPort: true,
-    proxy: {
-      "/api": { target: "http://127.0.0.1:" + apiPort, changeOrigin: true },
-    },
-  },
-});
+const base = signedFixtureOrigin();
+const origin = base.origin;
 const browser = await chromium.launch(
   process.env.WORKSHOP_CHROMIUM
     ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
@@ -69,16 +50,11 @@ async function success(res) {
   assert.equal(value.code, 0, value.message);
   return value.data;
 }
-async function actor(token, expectAdmin) {
-  const p = await browser.newPage({ viewport: { width: 1440, height: 960 } });
-  await p.route("**/api/**", async (route) =>
-    route.continue({
-      headers: {
-        ...(await route.request().allHeaders()),
-        authorization: "Bearer " + token,
-      },
-    }),
-  );
+async function actor(expectAdmin) {
+  const { page: p } = await signedFixturePage(browser, base, {
+    actor: expectAdmin ? "admin" : "member",
+    viewport: { width: 1440, height: 960 },
+  });
   p.on("pageerror", (error) => pageErrors.push(error.message));
   p.on("request", (req) => {
     const u = new URL(req.url());
@@ -220,7 +196,7 @@ const denied = (r, code) => {
   assert.equal(r.value?.data, null);
 };
 try {
-  const admin = await actor(adminToken, true);
+  const admin = await actor(true);
   await filter(admin).waitFor();
   await admin.locator(".stage-catalog-heading > button.primary").click();
   await admin.locator(".library-admin-form").waitFor();
@@ -261,7 +237,7 @@ try {
   await hidden.getByText("Not published yet", { exact: true }).waitFor();
   await hidden.getByRole("button", { name: "View", exact: true }).click();
   await seven(admin, libraryName, true);
-  const member = await actor(memberToken, false);
+  const member = await actor(false);
   assert.equal(await filter(member).count(), 0);
   assert.equal((await findModel(member, libraryName)).total, 0);
   denied(
@@ -420,5 +396,4 @@ try {
   );
 } finally {
   await browser.close();
-  await new Promise((resolve) => server.httpServer.close(resolve));
 }

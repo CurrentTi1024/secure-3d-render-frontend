@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
-import { preview } from "vite";
+import {
+  signedFixtureOrigin,
+  signedFixturePage,
+} from "./fixtures/signed-oauth.mjs";
 import { teamTrigger, selectWorkspace } from "./fixtures/workspace-menu.mjs";
 
 // Explicit disposable loopback fixture only. Never run against staging/PROD.
@@ -9,40 +12,20 @@ const fixturePath = process.env.WORKSHOP_ADMIN_BROWSER_FIXTURE;
 if (!fixturePath)
   throw Error("Disposable admin browser fixture file required.");
 const f = JSON.parse(await readFile(fixturePath, "utf8"));
-const {
-  apiPort,
-  webPort,
-  adminToken,
-  adminNt,
-  ownId,
-  foreignId,
-  foreignAssetId,
-} = f;
-assert(Number.isInteger(apiPort) && apiPort >= 1024 && apiPort < 65536);
-assert(Number.isInteger(webPort) && webPort >= 1024 && webPort < 65536);
+// This specific delegated-admin test additionally requires a synthetic roster
+// where local-fixture-admin is a member of ownId, and foreignAssetId exists.
+const { ownId, foreignId, foreignAssetId } = f;
+const adminNt = "local-fixture-admin";
 assert(
-  apiPort !== webPort &&
-    adminToken &&
-    adminNt &&
-    ownId &&
+  ownId &&
     foreignId &&
-    foreignAssetId,
+    foreignAssetId &&
+    ownId !== foreignId &&
+    f.disposable === true,
+  "Explicit isolated two-team fixture required",
 );
-assert(
-  ownId !== foreignId && f.disposable === true,
-  "Explicit isolated two-team fixture required.",
-);
-const origin = "http://127.0.0.1:" + webPort;
-const server = await preview({
-  preview: {
-    host: "127.0.0.1",
-    port: webPort,
-    strictPort: true,
-    proxy: {
-      "/api": { target: "http://127.0.0.1:" + apiPort, changeOrigin: true },
-    },
-  },
-});
+const base = signedFixtureOrigin(),
+  origin = base.origin;
 const browser = await chromium.launch(
   process.env.WORKSHOP_CHROMIUM
     ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
@@ -59,16 +42,11 @@ const url = (path, team) =>
   path +
   "?lang=en-US" +
   (team ? "&teamId=" + encodeURIComponent(team) : "");
-async function authenticate(token) {
-  const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  await p.route("**/api/**", async (route) =>
-    route.continue({
-      headers: {
-        ...(await route.request().allHeaders()),
-        authorization: "Bearer " + token,
-      },
-    }),
-  );
+async function authenticate(actor) {
+  const { page: p } = await signedFixturePage(browser, base, {
+    actor,
+    viewport: { width: 1440, height: 900 },
+  });
   p.on("pageerror", (error) => errors.push(error.message));
   p.on("request", (req) => {
     const u = new URL(req.url());
@@ -114,7 +92,7 @@ async function success(r) {
   return x.data;
 }
 try {
-  const page = await authenticate(adminToken);
+  const page = await authenticate("admin");
   let access = response(page, "/access/context", foreignId);
   await page.goto(url("/", foreignId));
   const permissions = await success(await access);
@@ -242,8 +220,8 @@ try {
   );
 
   // Verify backend denied a live ordinary read-only actor via UI, if fixture includes it.
-  if (f.memberToken) {
-    const member = await authenticate(f.memberToken);
+  if (f.testMember) {
+    const member = await authenticate("member");
     const ownContext = response(member, "/access/context", undefined);
     await member.goto(url("/", undefined));
     const memberData = await success(await ownContext);
@@ -252,8 +230,8 @@ try {
     assert.equal(await member.locator(".workspace-admin-badge").count(), 0);
     await member.close();
   }
-  if (f.judgeToken) {
-    const judge = await authenticate(f.judgeToken);
+  if (f.testIneligible) {
+    const judge = await authenticate("ineligible");
     // Unlike the synthetic read-only roster judge, this fixture intentionally
     // provides a judge with no roster membership and no delegated read scope.
     const judgeContext = response(judge, "/access/context", foreignId);
@@ -290,11 +268,10 @@ try {
       foreignRegistrationDenied: true,
       ownRegistrationAllowed: true,
       noPrivateBinary: true,
-      memberTested: !!f.memberToken,
-      judgeTested: !!f.judgeToken,
+      memberTested: !!f.testMember,
+      ineligibleTested: !!f.testIneligible,
     }),
   );
 } finally {
   await browser.close();
-  await new Promise((resolve) => server.httpServer.close(resolve));
 }

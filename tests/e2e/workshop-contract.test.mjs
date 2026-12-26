@@ -16,6 +16,8 @@ const png64 =
 const png = Buffer.from(png64, "base64");
 const calls = [];
 const decisions = [];
+const discards = [];
+let discarded = false;
 const previews = [];
 let decided = false;
 let failList = false;
@@ -155,22 +157,34 @@ try {
           json: { code: 409, message: "English conflict message.", data: null },
         });
       return ok({
-        items: [{ ...job, phase: decided ? "saved" : "pending_review" }],
+        items: [
+          {
+            ...job,
+            phase: discarded
+              ? "discarded"
+              : decided
+                ? "saved"
+                : "pending_review",
+          },
+        ],
         total: 1,
         summary: {
           uploading: 0,
           upload_failed: 0,
           queued: 0,
           running: 0,
-          pending_review: decided ? 0 : 1,
+          pending_review: decided || discarded ? 0 : 1,
           failed: 0,
           saved: decided ? 1 : 0,
-          discarded: 0,
+          discarded: discarded ? 1 : 0,
         },
       });
     }
     if (path.endsWith("job/detail"))
-      return ok({ ...job, phase: decided ? "saved" : "pending_review" });
+      return ok({
+        ...job,
+        phase: discarded ? "discarded" : decided ? "saved" : "pending_review",
+      });
     if (path.endsWith("job/preview")) {
       const data = body();
       assert.equal(data.jobId, "job-1");
@@ -182,6 +196,21 @@ try {
       const data = body();
       assert.equal(data.jobId, "job-1");
       assert.equal(data.attemptNo, 1);
+      if (data.action === "discard") {
+        assert.equal(data.name, undefined);
+        discards.push(data.requestId);
+        if (discards.length === 1)
+          return route.fulfill({
+            status: 503,
+            body: "Synthetic discard timeout",
+          });
+        discarded = true;
+        return ok({
+          assetId: "asset-1",
+          state: "discarded",
+          name: "SINGLE-Test",
+        });
+      }
       assert.equal(data.action, "save");
       assert.equal(data.name, "Test");
       decisions.push(data.requestId);
@@ -234,6 +263,30 @@ try {
   assert.equal(decisions.length, 2);
   assert.equal(decisions[0], decisions[1]);
   assert.match(decisions[0], /^[0-9a-f-]{36}$/);
+  // Confirmation is an in-app modal, not a native browser dialog.
+  decided = false;
+  await page.goto(origin + "tasks/job-1?teamId=team-1");
+  const discard = page.locator(".stage-discard");
+  await discard.waitFor();
+  await discard.click();
+  const confirmation = page.locator("dialog.queue-discard-modal");
+  await confirmation.waitFor();
+  const cancel = confirmation.locator("[data-modal-cancel]");
+  assert(await cancel.evaluate((e) => e === document.activeElement));
+  await cancel.click();
+  await confirmation.waitFor({ state: "detached" });
+  assert.equal(discards.length, 0);
+  await discard.click();
+  await confirmation.waitFor();
+  await page.screenshot({ path: ".local/queue-discard-confirm-zh-TW.png" });
+  await confirmation.getByTestId("queue-discard-confirm").click();
+  await confirmation.locator('[role="alert"]').waitFor();
+  await confirmation.getByTestId("queue-discard-confirm").click();
+  await confirmation.waitFor({ state: "detached" });
+  assert.equal(discards.length, 2);
+  assert.equal(discards[0], discards[1]);
+  await page.locator("dialog.queue-status-modal").waitFor();
+  await page.keyboard.press("Escape");
   failList = true;
   const message = await page.evaluate(async () => {
     const { postWorkshop } = await import("/src/shared/stage-http.ts");

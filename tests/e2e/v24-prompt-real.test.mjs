@@ -1,30 +1,32 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
-import { preview } from "vite";
+import {
+  signedFixtureOrigin,
+  signedFixturePage,
+} from "./fixtures/signed-oauth.mjs";
 
-const fixturePath = process.env.WORKSHOP_PROMPT_BROWSER_JSON;
-assert(fixturePath, "Explicit disposable Prompt Check fixture JSON required.");
-const fx = JSON.parse(readFileSync(fixturePath, "utf8"));
-const apiPort = Number(fx.apiPort);
-const token = fx.memberToken;
-const team = fx.team;
-assert(Number.isInteger(apiPort) && apiPort > 1024 && apiPort < 65536);
-assert(typeof token === "string" && /^[0-9a-f-]{36}$/u.test(team));
-process.env.WORKSHOP_API_PORT = String(apiPort);
-const server = await preview({
-  preview: { host: "127.0.0.1", port: Number(fx.webPort), strictPort: true },
-});
-const base = server.resolvedUrls.local[0];
+const fixtureOrigin = signedFixtureOrigin();
+const base = fixtureOrigin.href;
+mkdirSync(".local", { recursive: true });
 const browser = await chromium.launch(
   process.env.WORKSHOP_CHROMIUM
     ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
     : { channel: "chrome", headless: true },
 );
 try {
-  const page = await browser.newPage({
+  const { page, context } = await signedFixturePage(browser, fixtureOrigin, {
     viewport: { width: 1440, height: 900 },
   });
+  const identity = await (
+    await context.request.post(
+      new URL("/api/v1/access/context", fixtureOrigin).href,
+      { data: {} },
+    )
+  ).json();
+  assert.equal(identity.code, 0);
+  assert(identity.data.permissions.canEdit);
+  const team = identity.data.activeWorkspaceId;
   const calls = [],
     errors = [],
     binaries = [],
@@ -50,14 +52,6 @@ try {
     if (/model\/|application\/(octet-stream|zip)/iu.test(ct))
       binaries.push(r.url());
   });
-  await page.route("**/api/**", async (route) =>
-    route.continue({
-      headers: {
-        ...(await route.request().allHeaders()),
-        authorization: "Bearer " + token,
-      },
-    }),
-  );
   // This single intentional network failure occurs AFTER the real backend has accepted.
   // The browser misses the real receipt; retry must replay the same durable request ID.
   await page.route("**/api/v1/job/text-create", async (route) => {
@@ -65,10 +59,6 @@ try {
       dropAccepted = false;
       const response = await route.fetch({
         timeout: 95_000,
-        headers: {
-          ...(await route.request().allHeaders()),
-          authorization: "Bearer " + token,
-        },
       });
       lostReceipt = await response.json();
       assert.equal(lostReceipt.code, 0);
@@ -176,10 +166,9 @@ try {
       jobId: ok.data.job.jobId,
       requests: calls.length,
       proof:
-        "Actual loopback API, native 10s checker, animation/reduced motion, multi-turn feedback, revision and confirmation, lost accepted response then durable replay, implicit workspace assertion, fixed URDF schema; no raw model or direct provider access.",
+        "Actual signed OAuth API, native checker, animation/reduced motion, multi-turn feedback, revision and confirmation, lost accepted response then durable replay, implicit workspace assertion, fixed URDF schema; no raw model or direct provider access.",
     }),
   );
 } finally {
   await browser.close();
-  await new Promise((r) => server.httpServer.close(r));
 }

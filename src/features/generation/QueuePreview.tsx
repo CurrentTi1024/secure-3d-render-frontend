@@ -539,6 +539,7 @@ function QueueReview({
   const [readyKey, setReadyKey] = useState("");
   const ready = !!viewKey && readyKey === viewKey;
   const [busy, setBusy] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   useEffect(() => {
     onBusyChange?.(busy);
     return () => onBusyChange?.(false);
@@ -559,7 +560,6 @@ function QueueReview({
         : !showActions || !ready)
     )
       return;
-    if (action === "discard" && !window.confirm(t("廢棄結果") + "？")) return;
     const c = new AbortController();
     active.current = c;
     setBusy(true);
@@ -586,8 +586,10 @@ function QueueReview({
           c.signal,
           named,
         );
-        if (!c.signal.aborted)
+        if (!c.signal.aborted) {
+          setConfirmDiscard(false);
           onDecided(action === "save" ? receipt.assetId : undefined);
+        }
         return;
       }
       if (!c.signal.aborted) onDecided();
@@ -668,7 +670,10 @@ function QueueReview({
               type="button"
               className="stage-discard"
               disabled={busy}
-              onClick={() => void decide("discard")}
+              onClick={() => {
+                setIssue(undefined);
+                setConfirmDiscard(true);
+              }}
             >
               {t("廢棄結果")}
             </button>
@@ -685,7 +690,38 @@ function QueueReview({
           {t("重新提交")}
         </button>
       )}
-      <QueueIssue issue={issue} />
+      {!confirmDiscard && <QueueIssue issue={issue} />}
+      {confirmDiscard && showActions && (
+        <Modal
+          title={t("廢棄結果")}
+          className="queue-discard-modal"
+          closeDisabled={busy}
+          initialFocus="cancel"
+          close={() => setConfirmDiscard(false)}
+        >
+          <p className="queue-discard-name">{job.name}</p>
+          <QueueIssue issue={issue} />
+          <div className="queue-discard-actions">
+            <button
+              type="button"
+              data-modal-cancel
+              disabled={busy}
+              onClick={() => setConfirmDiscard(false)}
+            >
+              {t("取消")}
+            </button>
+            <button
+              type="button"
+              data-testid="queue-discard-confirm"
+              disabled={busy}
+              className="queue-discard-confirm"
+              onClick={() => void decide("discard")}
+            >
+              {t("廢棄結果")}
+            </button>
+          </div>
+        </Modal>
+      )}
     </section>
   );
 }

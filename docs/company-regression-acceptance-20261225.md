@@ -30,7 +30,7 @@
 - 本機測試使用已核准的 Techman TM12S ZIP（3,098,987 bytes）原始廠商網格，非合成 URDF。普通成員經真實 Web/API/PG/MinIO/VTK 匯入，七個 512×360 `My models` 預覽均解碼成功、具可見像素及抗鋸齒半透明邊緣；人工檢查機械臂完整。這不是 Robot Library Admin 的 768×540 HQ 路徑；後者由原生 24 組與 API stage4 測試獨立證明。公司發現的斷裂原檔仍未取得，不能保證該檔已修復。
 - 進入 3D 編輯器，貼邊預覽七個切換控制，實際渲染 76,862 面，非 proxy。原始 Chrome `input[type=range]` 的 End 序列化結果 `6.28318530717959` 大於 URDF 上限 `6.283185307179586`，舊程式嚴格檢查拒絕，真實廠商關節操作無回應。修正範圍只有瀏覽器輸入邊界：不超過八倍縮放 binary64 epsilon 的數值漂移收斂到原始上下限；正常、真正越界與非有限值均保留嚴格語意。兩個單元測試通過。
 - 修正後 Web build `2827da0c204ed60904b21cf303af3dd55fc2d652`，直接透過原隔離 fixture 重開既有匯入檔：Home/End 真實 native frame 分別收到精確的 `-6.283185307179586`、`+6.283185307179586`；接著內部值 `6.157521601036` 產生不同真實 raster。組裝保存、重開後 pin 與此關節值正確保留；此輪 34 authenticated POST、沒有模型下載或瀏覽器錯誤。等價 2π 端點不以圖案必須不同來判斷，獨立用真實請求值證明。
-- 重現：`WORKSHOP_COMPOSE_FIXTURE=1`、合成 gateway `WORKSHOP_E2E_ORIGIN`、一次性測試 `WORKSHOP_FIXTURE_TOKEN`、本機已核准廠商 ZIP/7z 的 `WORKSHOP_VENDOR_ARCHIVE`，執行 `node tests/e2e/workshop-vendor-archive-real.test.mjs`。可選 `WORKSHOP_VENDOR_EXISTING_NAME` 在同一 disposable fixture 重用已匯入檔，以及 `WORKSHOP_VENDOR_SCREENSHOT`。不要使用公司憑證或在正式服務執行。本報告不包含任何實際憑證或模型二進位。
+- 重現：`WORKSHOP_COMPOSE_FIXTURE=1`、合成 gateway `WORKSHOP_E2E_ORIGIN`、使用官方 OAuth2/Dex 合成身分、本機已核准廠商 ZIP/7z 的 `WORKSHOP_VENDOR_ARCHIVE`，執行 `node tests/e2e/workshop-vendor-archive-real.test.mjs`。可選 `WORKSHOP_VENDOR_EXISTING_NAME` 在同一 disposable fixture 重用已匯入檔，以及 `WORKSHOP_VENDOR_SCREENSHOT`。不要使用公司憑證或在正式服務執行。本報告不包含任何實際憑證或模型二進位。
 
 
 ## 最終三倉實際執行與 Render 競用回歸
@@ -40,7 +40,7 @@
 - 修正：capability 與 frame 共用一個限量序列 lane；已派發的工作自然結束，待處理 frame 僅保留最新；前景儲存與七視角預覽等待 lane 真正閒置並確認 draft 未異動，不自動重送 mutation。保留既有 HTTP timeout；儲存中禁止修改尺寸，其他使用者的資源耗盡仍依正常 503 處理。
 - FE `tests/e2e/workshop-editor-capacity.test.mjs` 三種確定性競用情境通過（立即儲存、七視角預覽、連續尺寸 145→150），無原生請求重疊。最新 FE 全部 64 項 unit checks、TypeScript、production build、editor/history/cut browser regression 皆通過。
 - 在同一固定執行版本、surface edit 啟用下，`tests/e2e/workshop-generated-glb-editor-real.test.mjs` **6/6** checkpoint、39 次 canonical POST：真實 capability 1 次、editor 503 為 0；相機旋轉及 150 mm 校準、七視角重新儲存、貼邊七圖、量測 60.076 mm、平移 [29.772, -7.656, 0] mm（固定同一原生 camera/span、raster 舊→新僅切換一次）與組裝儲存均通過。此輪為合成生成服務產出的實際 GLB，並非公司模型。
-- 重現：上述測試限定 `WORKSHOP_COMPOSE_FIXTURE=1`、隔離 `WORKSHOP_E2E_ORIGIN`、合成 `WORKSHOP_FIXTURE_TOKEN`、既有生成 GLB 的 `WORKSHOP_EDITOR_ASSET_ID`，另設 `WORKSHOP_REQUIRE_SURFACE_CUT=1` 啟用本次競用斷言。可選 `WORKSHOP_EDITOR_EVIDENCE` 寫入 PNG 與 JSON；不可在公司正式服務上執行或寫入憑證。
+- 重現：上述測試限定 `WORKSHOP_COMPOSE_FIXTURE=1`、隔離 `WORKSHOP_E2E_ORIGIN`、官方 OAuth2/Dex 合成身分、既有生成 GLB 的 `WORKSHOP_EDITOR_ASSET_ID`，另設 `WORKSHOP_REQUIRE_SURFACE_CUT=1` 啟用本次競用斷言。可選 `WORKSHOP_EDITOR_EVIDENCE` 寫入 PNG 與 JSON；不可在公司正式服務上執行或寫入憑證。
 
 
 ## 下一步公司驗收閘門
@@ -50,3 +50,24 @@
 3. 公司實際 SSO、workspace、Admin 權限、官網重定向、Nginx/K8s/外部 PG/MinIO、資源配置與性能另行驗收。不可將本機隔離結果標為已發版或公司 PROD 完成。
 
 建議持續把三倉固定 SHA 的隔離 Compose 實際瀏覽器流程納入共同 release gate，FE 已新增 V2 視覺布局 CI 檢查，並對量測 hover、貼邊預覽、頁籤同列、按鈕間距等新增具體 DOM/截圖斷言，避免僅驗證 HTTP 200 或元素存在。
+## 2026-12-26：前端獨立發布複核（程式基線 `626d289`）
+
+範圍是現行 fix/workshop-company-regressions；不是舊原型或公司正式環境。本機 Chromium 使用實際 React 路由、Axios 與受控合成 HTTP 回應（上面 C 級），不將 fixture 當成正式 AI 服務或實體模型驗證。
+
+| 公司聯調問題／新增需求 | 現行修正及驗收證據 |
+|---|---|
+| 1. Image segmentation points 型別 | multipart `points` 為 JSON 字串，非檔案／陣列欄位；`workshop-contract` 驗證原始檔、SHA 與 A-only key；`workshop-visual-parity` 驗證遮罩操作、模型名稱空白聚焦與重名後重新送出。 |
+| 2. 恢復 V2 3D editor 操作 | `workshop-editor` 使用正式模型庫、空畫布、加入模型、關節角及 revisioned save/reopen；`workshop-editor-capacity` 驗證 render/capability/save 序列化與快速操作，非假畫面。 |
+| 3. 點選模型側邊貼邊預覽 | `workshop-editor` 以實際非阻塞 preview panel 驗證先覽後加、分類及分頁、hover 對比與選中；七向 API 與模型／庫檢視共用保護 PNG。 |
+| 4. 量測 hover 模型消失、兩點藍線不穩 | `workshop-editor` 檢查 hover 不清除畫布、同一攝影機 span/center、藍線距離與舊回應不可覆蓋新攝影機。 |
+| 5. GLB 尺寸保存類型／Busy | 前端保存使用 canonical editor/save、依模型類型及 revision，忙碌時保留草稿與同一 requestId、後續 frame 不抹掉警告；`workshop-editor` 驗證三次 retry 內容一致。實際 GLB／URDF 幾何完整性和 Busy recover 另由整合測試驗證。 |
+| 6. 任務中心搜尋、來源、決策 modal | 全部狀態／搜尋／來源不互相擠壓，mobile task row 同時可見狀態和操作；七向結果大 modal、無圖狀態 480px compact modal、retry 有明確樣式、底部決策留白。`workshop-visual-parity` 有 desktop/mobile bounding box assertion。 |
+| 7. Robot Library 預覽馬賽克／斷臂 | FE 圖片 object-fit 保持比例，受保護七向／舊六向、放大切換、滾輪及 retry 由 `v24-preview-views`、`v24-library-visibility` 驗證；原生 URDF/GLB mesh 是否正確渲染、色彩和邊緣品質由 Render 真實廠商資產測試判定，不能用 fixture PNG 證明。 |
+| 8. 分割預覽常駐、Name 必填及重複 | 未選資料／點時停用，提交時聚焦必填及顯示後端重名英文警告；`workshop-visual-parity` 實測第一次重名、修正同一 workflow 後送出。實際資料庫 atomic admission 由 API 測試驗證。 |
+| 9. Text2CAD submit 黏住輸入框 | 描述、快捷範例、提交保留間距；多輪 PromptCheck 內嵌左側、右側僅真實原始內容／對話歷史；single/multi 選項＋自由輸入、Markdown 安全、N/Y、回覆取消與逾時同 requestId 重試，只有 passed 才進任務中心。 `v24-text-contract` 驗證完整會話、Unicode、錯誤與 queue polling。 |
+| OAuth2 Proxy、隊伍、唯讀、Admin | `workshop-proxy-auth`／`workshop-session-identity` 驗證同源 cookie、無 browser bearer、HTTP 401 與 header identity invalidation；`workshop-workspace`／`workshop-admin-scope`／`workshop-readonly` 驗證預設可用隊伍、75 隊切換、普通隊員唯讀、admin 依有效權限略過全域/隊伍唯讀、禁止代替其他隊伍報名、無資格不可深連、scope 轉換安全。 |
+| Robot Library 新增與編輯、分類搜尋／計數 | 上傳全寬可點擊/拖曳/鍵盤，錯誤保留表單；遙測搜尋競態防護和 canonical duplicate，vendor/category 可新增回傳 ID；管理員 edit metadata-only、軟刪除與 revision、requestId 重試；filter count 取完整後端 facet，非分頁估算；分類優先／廠商選擇／關鍵字分列及 row overflow、不同實體 Tag、非所有選項均可見的可捲動布局。 `workshop-library-maintenance`、`workshop-library-taxonomy`、`v24-library-visibility`。禁止替換已發布模型檔；正式 URDF/GLB 類型由服務端回傳，不依 ZIP/7z 副檔名臆測。 |
+| UIUX/語系及通知 | normal/read-only 共用四步驟元件，受限的按鈕顯示 lock、hover/focus 提示和 click/Enter/Space toast，不發 API 或導航；可瀏覽的工具仍可用，4.5:1 對比、同高度 badges 由 read-only fixture 驗證。Task list 60s polling，活動資料才續訂、背景頁暫停、回到頁面 refresh；工作臺 pending-review count 取同一 canonical summary。18 語系含 RTL 與長字串，用實際 locale fixture 和 responsive 錨點檢查。 |
+
+已獨立核對同一分支 API v2.4 OpenAPI 聯集：`verify-public-contract.mjs` 通過 **6 A + 32 C**；Chrome fixture 僅觸發 canonical POST，無私網 execute/callback/render 或 Browser Bearer。Vite gateway 受控 A key、C stripping、私網路徑拒絕測試通過。README 現已移除淘汰的 token mode 及舊 route 數；現行 Prompt Check API/Web/browser timeout 為 300/360/390 秒，均配置化。
+**本機複核結果：** `626d289` 已通過 Prettier、TypeScript、72/72 單元測試、正式 Vite build，以及 CI 同列 20/20 Chromium fixture suites（routing、workshop-contract、proxy-auth、session-identity、text-contract、contract-hardening、preview-views、library-visibility、library-maintenance、library-taxonomy、editor、editor-capacity、workspace、admin-scope、readonly、locales、nested-assembly、scene-history、surface-cut、visual-parity）。Visual opt-in 18 locale × 9 route 共 162 個 layout assertions 通過；執行中新增與排版獨立的廢棄結果 modal，因此最終持續 gate 必須以整合提交重新執行。新增 modal（共用元件，預設焦點取消、無 native confirm）亦通過追加的 workshop-contract 實測：取消 0 次請求、兩次失敗/重試使用同一 requestId、成功刷新為 discarded；保留 busy/防重送。前端這一級測試均不等同公司實際生成服務、正式 SSO、真實資料或 PROD 容量評估。真正 OAuth2 Proxy + Dex、PG/MinIO/Render、合成 provider 整合結果由 API release gate 紀錄；公司實際 Image2CAD/Text2CAD、SSO header 對應、ACL、企業 CA、正式資料畫質及資源配額尚須公司環境完成。

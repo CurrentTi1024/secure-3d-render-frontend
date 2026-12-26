@@ -12,13 +12,16 @@ export function normalizeJointSlider(
     lower > upper
   )
     return undefined;
-  if (value < lower)
-    return lower - value <= 8 * Number.EPSILON * Math.max(1, Math.abs(lower))
-      ? lower
-      : undefined;
-  if (value > upper)
-    return value - upper <= 8 * Number.EPSILON * Math.max(1, Math.abs(upper))
-      ? upper
-      : undefined;
+  const distanceLower = Math.abs(value - lower);
+  const distanceUpper = Math.abs(value - upper);
+  const nearLower =
+    distanceLower <= 8 * Number.EPSILON * Math.max(1, Math.abs(lower));
+  const nearUpper =
+    distanceUpper <= 8 * Number.EPSILON * Math.max(1, Math.abs(upper));
+  // Native range values can round just inside OR just outside authored limits.
+  // If both limits are within machine precision, choose the nearer one.
+  if (nearLower && (!nearUpper || distanceLower <= distanceUpper)) return lower;
+  if (nearUpper) return upper;
+  if (value < lower || value > upper) return undefined;
   return value;
 }

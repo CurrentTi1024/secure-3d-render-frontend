@@ -4,14 +4,11 @@ import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { chromium } from "playwright-core";
 
-// Only an explicit, disposable gateway fixture. Never use real company tokens.
-assert.equal(process.env.WORKSHOP_COMPOSE_FIXTURE, "1");
-const origin = new URL(process.env.WORKSHOP_E2E_ORIGIN);
-assert.equal(origin.protocol, "http:");
-assert.match(origin.hostname, /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./u);
-assert.equal(origin.pathname, "/");
-const token = process.env.WORKSHOP_FIXTURE_TOKEN;
-assert(typeof token === "string" && token.length >= 32);
+import {
+  signedFixtureOrigin,
+  signedFixturePage,
+} from "./fixtures/signed-oauth.mjs";
+const origin = signedFixtureOrigin();
 const archive = process.env.WORKSHOP_VENDOR_ARCHIVE;
 assert(archive && /\.(zip|7z)$/iu.test(archive));
 const filename = basename(archive);
@@ -112,17 +109,9 @@ async function gallery(page, name, hq = false) {
   return views;
 }
 try {
-  const page = await browser.newPage({
+  const { page } = await signedFixturePage(browser, origin, {
     viewport: { width: 1440, height: 960 },
   });
-  await page.route("**/api/**", async (route) =>
-    route.continue({
-      headers: {
-        ...(await route.request().allHeaders()),
-        authorization: "Bearer " + token,
-      },
-    }),
-  );
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("request", (r) => {
     const u = new URL(r.url());
