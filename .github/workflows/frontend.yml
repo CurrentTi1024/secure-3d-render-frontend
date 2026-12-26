@@ -34,6 +34,7 @@ jobs:
       # tests remain separate from the current application contract checks.
       - run: npm run test:routing
       - run: node tests/e2e/workshop-contract.test.mjs
+      - run: node tests/e2e/workshop-proxy-auth.test.mjs
       - run: node tests/e2e/v24-text-contract.test.mjs
       - run: node tests/e2e/v24-contract-hardening.test.mjs
       - run: node tests/e2e/v24-preview-views.test.mjs

@@ -9,6 +9,7 @@ declare global {
       promptCheckTimeoutSeconds?: number;
       imageCadBrowserApiKey?: string;
       development?: boolean;
+      authMode?: "proxy" | "token";
     }>;
   }
 }
@@ -19,7 +20,8 @@ declare global {
  */
 export function FixtureIdentityGate({ children }: { children: ReactNode }) {
   const [accepted, setAccepted] = useState(
-    !!window.workshopIdentity ||
+    window.workshopDeployment?.authMode === "proxy" ||
+      !!window.workshopIdentity ||
       window.workshopDeployment?.fixtureMode !== true,
   );
   const [token, setToken] = useState("");

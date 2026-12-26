@@ -201,25 +201,32 @@ export async function postWorkshop<T>(
           401,
         ),
       );
-    const provider =
-      identity ??
-      (typeof window !== "undefined" ? window.workshopIdentity : undefined);
-    const token = await provider?.getToken();
-    if (!token || token.includes("\r") || token.includes("\n"))
-      throw notify(
-        new QueueRequestError(
-          "Workshop authentication is unavailable.",
-          "error",
-          401,
-        ),
-      );
-    config.headers = { ...config.headers, Authorization: `Bearer ${token}` };
+    // The official same-origin OAuth2 Proxy validates its session cookie and
+    // injects the verified bearer upstream. Never mint or fake that bearer here.
+    if (
+      typeof window === "undefined" ||
+      window.workshopDeployment?.authMode !== "proxy"
+    ) {
+      const provider =
+        identity ??
+        (typeof window !== "undefined" ? window.workshopIdentity : undefined);
+      const token = await provider?.getToken();
+      if (!token || token.includes("\r") || token.includes("\n"))
+        throw notify(
+          new QueueRequestError(
+            "Workshop authentication is unavailable.",
+            "error",
+            401,
+          ),
+        );
+      config.headers = { ...config.headers, Authorization: `Bearer ${token}` };
+    }
     if (options.teamId !== undefined) {
       if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(options.teamId))
         throw notify(
           new QueueRequestError("Invalid workspace ID.", "warning", 422),
         );
-      config.headers["X-Workspace-Id"] = options.teamId;
+      config.headers = { ...config.headers, "X-Workspace-Id": options.teamId };
     } else if (
       route !== "access/context" &&
       options.expectedWorkspaceId !== undefined
@@ -230,7 +237,10 @@ export async function postWorkshop<T>(
         throw notify(
           new QueueRequestError("Invalid workspace ID.", "warning", 422),
         );
-      config.headers["X-Expected-Workspace-Id"] = options.expectedWorkspaceId;
+      config.headers = {
+        ...config.headers,
+        "X-Expected-Workspace-Id": options.expectedWorkspaceId,
+      };
     }
   }
   return (await client.post<T>(route, data, config)).data;
