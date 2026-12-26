@@ -115,6 +115,20 @@ function responseIdentity(response: {
 }
 client.interceptors.response.use(
   async (response) => {
+    // The response that actually ends the session still owns its error/warning.
+    // Only responses issued under an older epoch are cancelled silently.
+    const requestEpoch = epochFor(response.config);
+    if (requestEpoch !== sessionIdentity.getSnapshot().epoch)
+      throw new axios.CanceledError(
+        "Identity changed; stale response discarded.",
+      );
+    if (
+      response.data?.code === 401 &&
+      response.config.responseType !== "blob"
+    ) {
+      sessionIdentity.unauthorized(requestEpoch);
+      envelope(response.data);
+    }
     const epoch = responseIdentity(response);
     if (response.config.responseType === "blob") {
       const item: unknown = response.data;
@@ -149,11 +163,16 @@ client.interceptors.response.use(
             new QueueRequestError("Invalid preview response.", "error"),
           );
         }
+        if (epoch !== sessionIdentity.getSnapshot().epoch)
+          throw new axios.CanceledError(
+            "Identity changed; stale response discarded.",
+          );
+        if ((value as { code?: unknown })?.code === 401)
+          sessionIdentity.unauthorized(epoch);
         envelope(value); // throws the exact English business warning when code != 0
       }
       throw notify(new QueueRequestError("Invalid preview response.", "error"));
     }
-    if (response.data?.code === 401) sessionIdentity.unauthorized(epoch);
     if (epoch !== sessionIdentity.getSnapshot().epoch)
       throw new axios.CanceledError(
         "Identity changed; stale response discarded.",
@@ -196,12 +215,12 @@ client.interceptors.response.use(
     if (axios.isCancel(cause)) throw cause;
     if (axios.isAxiosError(cause)) {
       const epoch = epochFor(cause.config);
-      if (cause.response?.status === 401) sessionIdentity.unauthorized(epoch);
-      else if (cause.response) responseIdentity(cause.response);
       if (epoch !== sessionIdentity.getSnapshot().epoch)
         throw new axios.CanceledError(
           "Identity changed; stale response discarded.",
         );
+      if (cause.response?.status === 401) sessionIdentity.unauthorized(epoch);
+      else if (cause.response) responseIdentity(cause.response);
     }
     throw notify(
       new QueueRequestError(

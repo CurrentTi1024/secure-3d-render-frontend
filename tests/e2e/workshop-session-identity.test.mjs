@@ -39,7 +39,7 @@ try {
     }
     if (deny)
       return r.fulfill({
-        status: 401,
+        status: deny === "business" ? 200 : 401,
         json: { code: 401, message: "Unauthorized", data: null },
       });
     let data = { items: [], total: 0 };
@@ -84,8 +84,10 @@ try {
       try {
         await postWorkshop("asset/list", {});
         return "ok";
-      } catch {
-        return "cancelled";
+      } catch (error) {
+        return error?.origin
+          ? [error.origin, error.code, error.severity, error.message]
+          : "cancelled";
       }
     });
   display = "Alice Updated";
@@ -130,7 +132,24 @@ try {
       .every((c) => !c.selected),
   );
   deny = true;
-  assert.equal(await request(), "cancelled");
+  const httpFailure = await request();
+  assert.deepEqual(httpFailure.slice(0, 3), ["http", 401, "error"]);
+  await page.locator("main[role=alert]").waitFor();
+  assert.equal(await page.locator(".workspace-actor-name").count(), 0);
+  deny = false;
+  await page.reload();
+  await page
+    .locator(".workspace-actor-name")
+    .filter({ hasText: "Bob" })
+    .waitFor();
+  deny = "business";
+  const businessFailure = await request();
+  assert.deepEqual(businessFailure, [
+    "business",
+    401,
+    "warning",
+    "Unauthorized",
+  ]);
   await page.locator("main[role=alert]").waitFor();
   assert.equal(await page.locator(".workspace-actor-name").count(), 0);
   console.log(
