@@ -571,19 +571,36 @@ export function StageRobotLibrary({
               />
             </button>
             <div className="stage-library-card-title">
-              <strong>{model.name}</strong>
-              {privateList && knownVisibility(model) && (
-                <span
-                  className={
-                    "stage-library-status " +
-                    (model.visible ? "published" : "unlisted")
-                  }
+              <div className="stage-library-card-name">
+                <strong>{model.name}</strong>
+                {privateList && knownVisibility(model) && (
+                  <span
+                    className={
+                      "stage-library-status " +
+                      (model.visible ? "published" : "unlisted")
+                    }
+                  >
+                    {model.visible
+                      ? copy[1]
+                      : robotLibraryStageMessages[locale][0]}
+                  </span>
+                )}
+              </div>
+              <div className="stage-library-card-quick">
+                <LibraryReference
+                  href={model.referenceUrl ?? undefined}
+                  iconOnly
+                />
+                <button
+                  type="button"
+                  className="library-card-view"
+                  aria-label={t("檢視")}
+                  data-tooltip={t("檢視")}
+                  onClick={() => selectPreview(model)}
                 >
-                  {model.visible
-                    ? copy[1]
-                    : robotLibraryStageMessages[locale][0]}
-                </span>
-              )}
+                  <Eye size={18} aria-hidden="true" />
+                </button>
+              </div>
             </div>
             <div className="stage-library-tags">
               <span
@@ -616,17 +633,20 @@ export function StageRobotLibrary({
                     ?.displayName ?? model.categoryId}
                 </span>
               </span>
-              <span className="library-card-format">
-                {model.format.toUpperCase()}
+              <span
+                className="library-card-format"
+                title={
+                  ["zip", "7z"].includes(model.format.toLowerCase())
+                    ? "URDF · " + model.format.toUpperCase()
+                    : model.format.toUpperCase()
+                }
+              >
+                {["zip", "7z"].includes(model.format.toLowerCase())
+                  ? "URDF"
+                  : model.format.toUpperCase()}
               </span>
             </div>
 
-            <div className="stage-card-actions">
-              <button type="button" onClick={() => selectPreview(model)}>
-                {t("檢視")}
-              </button>
-              <LibraryReference href={model.referenceUrl ?? undefined} />
-            </div>
             {privateList && knownVisibility(model) && (
               <button
                 className="stage-library-visibility-action"

@@ -223,11 +223,74 @@
 }
 .stage-library-card-title {
   margin-top: 12px;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: 8px;
+}
+.stage-library-card-name {
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
+  gap: 5px 8px;
+  min-width: 0;
+}
+.stage-library-card-name strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stage-library-card-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.workshop
+  .stage-library-card-quick
+  :is(.library-card-view, .library-card-reference) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  padding: 0;
+  color: #285481;
+  border: 1px solid #e0e8f3;
+  border-radius: 9px;
+  background: #f5f8fd;
+  text-decoration: none;
+}
+.workshop
+  .stage-library-card-quick
+  :is(.library-card-view, .library-card-reference):is(:hover, :focus-visible) {
+  background: #e2effe;
+  color: #164477;
+  border-color: #a7c5eb;
+}
+.workshop
+  .stage-library-card-quick
+  [data-tooltip]:is(:hover, :focus-visible)::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  z-index: 3;
+  inset-block-end: calc(100% + 5px);
+  inset-inline-end: 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  color: #fff;
+  background: #26394f;
+  font-size: 12px;
+  pointer-events: none;
+}
+@media (pointer: coarse) {
+  .workshop
+    .stage-library-card-quick
+    :is(.library-card-view, .library-card-reference) {
+    width: 44px;
+    height: 44px;
+  }
 }
 .stage-library-status {
   border-radius: 999px;
@@ -428,14 +491,15 @@
   min-width: 0;
   gap: 6px;
   min-height: 26px;
-  margin: 4px 0 8px;
+  margin: 4px 0 0;
+  flex-wrap: wrap;
 }
 .library-card-tag {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   min-width: 0;
-  max-width: 45%;
+  max-width: min(45%, calc((100% - 64px) / 2));
   padding: 4px 7px;
   border-radius: 7px;
   background: #eaf0f8;
@@ -472,10 +536,18 @@
   color: #914665;
 }
 .library-card-format {
-  color: #52647a;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 4px 7px;
+  background: #eef2f7;
+  border: 1px solid #dce3ed;
+  color: #3d526c;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.25;
   white-space: nowrap;
-  font-size: 11px;
-  margin-inline-start: auto;
 }
 
 .library-card-tag[data-kind="category"] {

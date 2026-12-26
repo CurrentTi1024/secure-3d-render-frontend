@@ -263,7 +263,12 @@ try {
   await privateCard.waitFor({ state: "detached" });
   await page.getByText("Public arm", { exact: true }).waitFor();
   const ordinaryCallsStart = calls.length;
-  await page.getByRole("button", { name: "Maker", exact: true }).click();
+  await page.getByTestId("vendor-facet-trigger").click();
+  await page
+    .locator(".library-facet-picker-vendor")
+    .getByRole("button", { name: "Maker", exact: true })
+    .click();
+  await page.keyboard.press("Escape");
   await page.getByText("Public arm", { exact: true }).waitFor();
   assert(!calls.slice(ordinaryCallsStart).some((c) => c.body?.includeUnlisted));
   // Reacts to role recovery without inventing admin identity.

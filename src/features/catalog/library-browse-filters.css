@@ -180,6 +180,11 @@
   border-radius: 999px;
   font-size: 11px;
 }
+.library-facet-trigger[data-selected="false"] .library-facet-number {
+  background: #e7edf5;
+  color: #35536f;
+}
+
 .library-facet-popover {
   z-index: 30;
   position: absolute;
@@ -368,7 +373,10 @@
   }
   .library-browse-secondary {
     width: 100%;
-    justify-content: space-between;
+    justify-content: flex-start;
+  }
+  .library-browse-summary {
+    margin-inline-start: auto;
   }
 }
 @media (prefers-reduced-motion: reduce) {

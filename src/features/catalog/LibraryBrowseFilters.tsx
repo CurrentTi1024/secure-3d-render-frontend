@@ -47,6 +47,7 @@ type PickerProps = {
   selected: readonly string[];
   allLabel: string;
   allCount?: number;
+  summaryCount?: number;
   empty: string;
   loading: boolean;
   multiple?: boolean;
@@ -94,7 +95,18 @@ function FacetPicker(p: PickerProps) {
         ref={trigger}
         className="library-facet-trigger"
         data-testid={p.kind + "-facet-trigger"}
-        aria-label={p.label + ": " + p.summary}
+        aria-label={
+          p.label +
+          ": " +
+          p.summary +
+          (p.summaryCount === undefined
+            ? ""
+            : " · " +
+              words[locale][2].replace(
+                "{n}",
+                new Intl.NumberFormat(locale).format(p.summaryCount),
+              ))
+        }
         aria-expanded={open}
         aria-controls={id}
         data-selected={p.selected.length > 0}
@@ -102,8 +114,8 @@ function FacetPicker(p: PickerProps) {
       >
         {p.icon}
         <span className="library-facet-trigger-label">{p.summary}</span>
-        {p.selected.length > 0 && p.multiple && (
-          <span className="library-facet-number">{p.selected.length}</span>
+        {p.summaryCount !== undefined && (
+          <span className="library-facet-number">{p.summaryCount}</span>
         )}
         <ChevronDown size={16} aria-hidden="true" />
       </button>
@@ -278,6 +290,7 @@ export function LibraryBrowseFilters(p: {
           selected={p.vendorIds}
           allLabel={vendor.all}
           allCount={p.vendorCount}
+          summaryCount={p.total}
           empty={vendor.empty}
           loading={p.loading}
           multiple
@@ -308,6 +321,7 @@ export function LibraryBrowseFilters(p: {
         </form>
       </div>
       <div className="library-browse-footer">
+        <div className="library-browse-secondary">{p.footer}</div>
         <div className="library-browse-summary">
           <span role="status">
             {p.total === undefined
@@ -330,7 +344,6 @@ export function LibraryBrowseFilters(p: {
             </button>
           )}
         </div>
-        <div className="library-browse-secondary">{p.footer}</div>
       </div>
     </div>
   );

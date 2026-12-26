@@ -219,12 +219,30 @@ async function actualPage(seed = true, locale = "zh-TW", width = 1440) {
               ? assembly
               : [];
       if (scope !== "library" && !seed) list = [];
-      const cats = scope === "library" ? facets.categories : [];
-      const vendors = scope === "library" ? facets.vendors : [];
+      const cats =
+        scope === "library"
+          ? facets.categories.map((c) => ({
+              ...c,
+              count: list.filter(
+                (a) =>
+                  a.categoryId === c.id &&
+                  (!vendorIds?.length || vendorIds.includes(a.vendorId)),
+              ).length,
+            }))
+          : [];
+      const vendors =
+        scope === "library"
+          ? facets.vendors.map((v) => ({
+              ...v,
+              count: list.filter(
+                (a) =>
+                  a.vendorId === v.id &&
+                  (!categoryId || a.categoryId === categoryId),
+              ).length,
+            }))
+          : [];
       if (categoryId) list = list.filter((a) => a.categoryId === categoryId);
-      const vendorFacets = vendors.filter((v) =>
-        list.some((a) => a.vendorId === v.id),
-      );
+      const vendorFacets = vendors.filter((v) => v.count > 0);
       if (vendorIds?.length)
         list = list.filter((a) => vendorIds.includes(a.vendorId));
       return ok({

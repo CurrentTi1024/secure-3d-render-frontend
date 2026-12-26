@@ -36,6 +36,7 @@ for (let i = 0; i < 12; i++)
     name: "Fixture arm " + i,
     visible: true,
     revision: 1,
+    format: ["glb", "urdf", "zip", "7z"][i % 4],
     vendorId: i < 8 ? vendor.id : extraVendor.id,
     categoryId: i < 6 ? category.id : extraCategory.id,
   });
@@ -51,7 +52,7 @@ const assemble = (m, priv) => ({
   revision: m.revision,
   source: "library",
   kind: "single",
-  format: "glb",
+  format: m.format ?? "glb",
   vendorId: m.vendorId ?? vendor.id,
   categoryId: m.categoryId ?? category.id,
   referenceUrl: m.referenceUrl ?? null,
@@ -338,7 +339,89 @@ try {
   await categoryCount("Gripper", 6);
   await vendorCount("Maker", 9);
   await vendorCount("Other Robotics", 4);
+  assert.equal(
+    await vendorTrigger.locator(".library-facet-number").innerText(),
+    "13",
+  );
   assert.equal(await page.locator(".library-result-list li").count(), 9);
+  // Compact card: model type tag follows taxonomy, actual archive type remains available.
+  for (const [i, format] of ["glb", "urdf", "zip", "7z"].entries()) {
+    const card = page
+      .locator(".library-result-list li")
+      .filter({ has: page.getByText("Fixture arm " + i, { exact: true }) });
+    const formatTag = card.locator(".library-card-format");
+    assert.equal(
+      await formatTag.innerText(),
+      format === "glb" ? "GLB" : "URDF",
+    );
+    assert.equal(
+      await formatTag.getAttribute("title"),
+      format === "zip"
+        ? "URDF · ZIP"
+        : format === "7z"
+          ? "URDF · 7Z"
+          : format.toUpperCase(),
+    );
+    assert.equal(
+      await card
+        .locator(".stage-library-tags > :last-child")
+        .getAttribute("class"),
+      "library-card-format",
+    );
+    const view = card.getByRole("button", { name: "檢視", exact: true });
+    assert.equal(await view.innerText(), "");
+    assert.equal(await view.locator("svg").count(), 1);
+    const [buttonBox, titleBox] = await Promise.all([
+      view.boundingBox(),
+      card.locator(".stage-library-card-title").boundingBox(),
+    ]);
+    assert(
+      buttonBox &&
+        titleBox &&
+        Math.abs(buttonBox.x + buttonBox.width - titleBox.x - titleBox.width) <=
+          1 &&
+        Math.abs(
+          buttonBox.y + buttonBox.height / 2 - titleBox.y - titleBox.height / 2,
+        ) <= 1,
+    );
+    await view.hover();
+    const tooltip = await view.evaluate(
+      (el) => getComputedStyle(el, "::after").content,
+    );
+    assert(tooltip.includes("檢視"));
+  }
+  const view = page
+    .locator(".library-result-list li")
+    .first()
+    .getByRole("button", { name: "檢視", exact: true });
+  await view.click();
+  await page
+    .locator("dialog.asset-six-modal .six-gallery-view")
+    .last()
+    .waitFor();
+  assert.equal(
+    await page.locator("dialog.asset-six-modal .six-gallery-view").count(),
+    7,
+  );
+  await page.keyboard.press("Escape");
+  await page.locator("dialog.asset-six-modal").waitFor({ state: "detached" });
+  const [footerTools, footerResults] = await Promise.all([
+    page.locator(".library-browse-secondary").boundingBox(),
+    page.locator(".library-browse-summary").boundingBox(),
+  ]);
+  assert(
+    footerTools &&
+      footerResults &&
+      footerTools.x + footerTools.width <= footerResults.x &&
+      Math.abs(
+        footerTools.y +
+          footerTools.height / 2 -
+          footerResults.y -
+          footerResults.height / 2,
+      ) <= 1,
+    "footer tools left and result count right",
+  );
+
   await page.locator(".paging-controls button").last().click();
   await page.getByText("Fixture arm 8", { exact: true }).waitFor();
   await categoryCount("Arm", 7);
@@ -371,6 +454,10 @@ try {
   await vend.getByRole("button").filter({ hasText: "Other Robotics" }).click();
   await categoryCount("Arm", 0);
   await categoryCount("Gripper", 4);
+  assert.equal(
+    await vendorTrigger.locator(".library-facet-number").innerText(),
+    "4",
+  );
   await vendorCount("Maker", 9);
   await cats.getByRole("radio").filter({ hasText: "Arm" }).click();
   await categoryCount("Arm", 7);

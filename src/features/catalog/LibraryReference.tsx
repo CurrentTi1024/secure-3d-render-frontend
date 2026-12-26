@@ -13,19 +13,25 @@ import {
 export function LibraryReference({
   href,
   children,
+  iconOnly = false,
 }: {
   href?: string;
   children?: React.ReactNode;
+  iconOnly?: boolean;
 }) {
   const safe = safeReferenceUrl(href);
   return safe ? (
     <a
-      className="library-reference-link"
+      className={
+        "library-reference-link" + (iconOnly ? " library-card-reference" : "")
+      }
+      aria-label={iconOnly ? libraryReferenceLabels().label : undefined}
+      data-tooltip={iconOnly ? libraryReferenceLabels().label : undefined}
       href={safe}
       target="_blank"
       rel="noopener noreferrer"
     >
-      {children ?? libraryReferenceLabels().label}
+      {!iconOnly && (children ?? libraryReferenceLabels().label)}
       <ExternalLink size={13} aria-hidden="true" />
     </a>
   ) : null;
