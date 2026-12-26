@@ -279,7 +279,10 @@ export function LibraryAdminUpload({
               />
             </label>
           </div>
-          <div className="library-admin-attachment">
+          <div
+            className="library-admin-attachment"
+            data-testid="library-upload-file"
+          >
             <strong>{t("模型檔案")}</strong>
             <div
               className="model-import-zone library-admin-file-zone"

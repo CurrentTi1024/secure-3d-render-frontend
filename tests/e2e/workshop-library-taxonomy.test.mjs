@@ -243,6 +243,29 @@ try {
   await page.locator(".stage-catalog-heading button.primary").click();
   const upload = page.locator(".library-admin-form");
   await upload.waitFor();
+  async function assertFullWidthUpload() {
+    const fields = await upload.locator(".library-admin-fields").boundingBox();
+    const file = await upload.getByTestId("library-upload-file").boundingBox();
+    assert(fields && file);
+    assert(
+      file.y >= fields.y + fields.height + 12,
+      "file row follows metadata",
+    );
+    assert(
+      Math.abs(file.x - fields.x) < 2 &&
+        Math.abs(file.width - fields.width) < 2,
+      "file row spans metadata width",
+    );
+  }
+  await assertFullWidthUpload();
+  await page.screenshot({ path: ".local/library-upload-full-width-zh-TW.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await assertFullWidthUpload();
+  await page.screenshot({
+    path: ".local/library-upload-full-width-mobile-zh-TW.png",
+  });
+  await page.setViewportSize({ width: 1440, height: 960 });
+
   await upload.locator("input").first().fill("New arm");
   const uploadVendor = upload.getByRole("combobox").nth(0),
     uploadCategory = upload.getByRole("combobox").nth(1);
@@ -296,6 +319,7 @@ try {
   await card.getByTestId("library-edit").click();
   const edit = page.getByTestId("library-edit-dialog");
   await edit.waitFor();
+  assert.equal(await edit.locator("input[type=file]").count(), 0);
   await edit.getByTestId("library-edit-name").fill("Updated taxonomy arm");
   await edit
     .getByTestId("library-edit-reference")

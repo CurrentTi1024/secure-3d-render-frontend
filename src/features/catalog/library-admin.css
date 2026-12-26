@@ -29,7 +29,7 @@
 }
 .workshop .library-admin-details {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: clamp(16px, 2vw, 28px);
 }
@@ -70,13 +70,18 @@
   min-width: 0;
 }
 .workshop .library-admin-file-zone {
-  grid-template-columns: 38px minmax(0, 1fr);
+  grid-template-columns: 38px minmax(0, 1fr) auto;
   align-content: center;
   min-block-size: 105px;
 }
-.workshop .library-admin-file-zone > button {
-  grid-column: 2;
-  justify-self: start;
+@media (max-width: 620px) {
+  .workshop .library-admin-file-zone {
+    grid-template-columns: 38px minmax(0, 1fr);
+  }
+  .workshop .library-admin-file-zone > button {
+    grid-column: 2;
+    justify-self: start;
+  }
 }
 .workshop .library-admin-offline {
   display: block;
