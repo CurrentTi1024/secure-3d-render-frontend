@@ -234,44 +234,6 @@ export function LibraryBrowseFilters(p: {
   );
   return (
     <div className="stage-library-filter-panel library-browse">
-      <div className="library-browse-primary">
-        <form
-          className="stage-catalog-search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            p.onSearch();
-          }}
-        >
-          <label className="workspace-search">
-            <Search aria-hidden="true" />
-            <input
-              type="search"
-              aria-label={t("搜尋模型名稱")}
-              placeholder={t("搜尋模型名稱")}
-              value={p.query}
-              maxLength={128}
-              onChange={(e) => p.onQuery(e.target.value)}
-            />
-          </label>
-          <button type="submit" className="library-browse-submit">
-            {t("搜尋")}
-          </button>
-        </form>
-        <FacetPicker
-          kind="vendor"
-          label={vendor.label}
-          summary={vendorSummary}
-          options={p.vendors}
-          selected={p.vendorIds}
-          allLabel={vendor.all}
-          allCount={p.vendorCount}
-          empty={vendor.empty}
-          loading={p.loading}
-          multiple
-          onChange={p.onVendors}
-          icon={<Factory size={17} aria-hidden="true" />}
-        />
-      </div>
       <div className="library-browse-category">
         <span className="library-browse-category-label">
           <Shapes size={17} aria-hidden="true" />
@@ -306,6 +268,44 @@ export function LibraryBrowseFilters(p: {
             icon={<Shapes size={16} aria-hidden="true" />}
           />
         )}
+      </div>
+      <div className="library-browse-primary">
+        <FacetPicker
+          kind="vendor"
+          label={vendor.label}
+          summary={vendorSummary}
+          options={p.vendors}
+          selected={p.vendorIds}
+          allLabel={vendor.all}
+          allCount={p.vendorCount}
+          empty={vendor.empty}
+          loading={p.loading}
+          multiple
+          onChange={p.onVendors}
+          icon={<Factory size={17} aria-hidden="true" />}
+        />
+        <form
+          className="stage-catalog-search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            p.onSearch();
+          }}
+        >
+          <label className="workspace-search">
+            <Search aria-hidden="true" />
+            <input
+              type="search"
+              aria-label={t("搜尋模型名稱")}
+              placeholder={t("搜尋模型名稱")}
+              value={p.query}
+              maxLength={128}
+              onChange={(e) => p.onQuery(e.target.value)}
+            />
+          </label>
+          <button type="submit" className="library-browse-submit">
+            {t("搜尋")}
+          </button>
+        </form>
       </div>
       <div className="library-browse-footer">
         <div className="library-browse-summary">

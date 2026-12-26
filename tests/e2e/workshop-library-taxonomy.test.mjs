@@ -314,6 +314,27 @@ try {
     await target.getByText(String(value), { exact: true }).waitFor();
   };
   await categoryCount("Arm", 7);
+  // Category first, vendor left and search right; preserve natural tab order.
+  const categoryRow = page.locator(".library-browse-category");
+  const searchRow = page.locator(".library-browse-primary");
+  const keyword = page.locator(".stage-catalog-search");
+  const [categoryBox, primaryBox, vendorBox, searchBox] = await Promise.all([
+    categoryRow.boundingBox(),
+    searchRow.boundingBox(),
+    vendorTrigger.boundingBox(),
+    keyword.boundingBox(),
+  ]);
+  assert(
+    categoryBox &&
+      primaryBox &&
+      vendorBox &&
+      searchBox &&
+      categoryBox.y + categoryBox.height <= primaryBox.y &&
+      vendorBox.x + vendorBox.width <= searchBox.x &&
+      Math.abs(vendorBox.y - searchBox.y) <= 1,
+    "category row above same-height vendor/search",
+  );
+
   await categoryCount("Gripper", 6);
   await vendorCount("Maker", 9);
   await vendorCount("Other Robotics", 4);
@@ -330,6 +351,19 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator(".rail-brand button[aria-expanded=true]").click();
   await page.waitForTimeout(250);
+  const [mobileCategory, mobileVendor, mobileSearch] = await Promise.all([
+    categoryRow.boundingBox(),
+    vendorTrigger.boundingBox(),
+    keyword.boundingBox(),
+  ]);
+  assert(
+    mobileCategory &&
+      mobileVendor &&
+      mobileSearch &&
+      mobileCategory.y + mobileCategory.height <= mobileVendor.y &&
+      mobileVendor.y + mobileVendor.height <= mobileSearch.y,
+    "mobile order category > vendor > search",
+  );
   await page.screenshot({ path: ".local/library-counts-mobile-zh-TW.png" });
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.locator(".rail-brand button[aria-expanded=false]").click();
@@ -413,6 +447,30 @@ try {
   assert(await filters.evaluate((e) => e.scrollWidth <= e.clientWidth + 2));
   assert.equal(await cats.getByRole("radio").count(), 3);
   assert(await page.getByTestId("category-facet-trigger").isVisible());
+  const [segmentBounds, moreBounds, labelBounds] = await Promise.all([
+    cats.boundingBox(),
+    page.getByTestId("category-facet-trigger").boundingBox(),
+    page.locator(".library-browse-category-label").boundingBox(),
+  ]);
+  assert(
+    segmentBounds &&
+      moreBounds &&
+      labelBounds &&
+      Math.abs(
+        segmentBounds.y +
+          segmentBounds.height / 2 -
+          moreBounds.y -
+          moreBounds.height / 2,
+      ) <= 1 &&
+      Math.abs(
+        segmentBounds.y +
+          segmentBounds.height / 2 -
+          labelBounds.y -
+          labelBounds.height / 2,
+      ) <= 1,
+    "category label, segmented control and more button vertically centered",
+  );
+
   assert((await page.locator(".library-card-tag svg").count()) >= 18);
   await page.screenshot({ path: ".local/library-browse-vendors-desktop.png" });
   await closeVendor();

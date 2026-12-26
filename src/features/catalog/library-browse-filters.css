@@ -12,7 +12,7 @@
 }
 .library-browse-primary {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(180px, 260px);
+  grid-template-columns: minmax(180px, 260px) minmax(0, 1fr);
   gap: 12px;
   align-items: stretch;
 }
@@ -74,6 +74,7 @@
   width: max-content;
   min-width: 0;
   max-width: 100%;
+  margin: 0;
   overflow-x: auto;
   scrollbar-width: thin;
   background: #eef2f7;
@@ -137,7 +138,7 @@
   .library-browse
   .library-facet-picker-category
   .library-facet-trigger {
-  min-height: 40px;
+  min-height: 43px;
 }
 .library-facet-trigger svg {
   flex: none;
@@ -194,6 +195,10 @@
   box-shadow:
     0 12px 35px #122b4a28,
     0 2px 6px #122b4a12;
+}
+.library-facet-picker-vendor .library-facet-popover {
+  inset-inline-start: 0;
+  inset-inline-end: auto;
 }
 .library-facet-search {
   display: flex;
