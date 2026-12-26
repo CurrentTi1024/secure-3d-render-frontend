@@ -270,6 +270,24 @@ try {
   await request("/api/v1/job/text-create?x=1", 400);
   await request("/api/v1/job/text-create/", 404);
   await request("/api/v1/job/text-create", 405, {}, "GET");
+  const frozen = await fetch(origin + base + "workshop-demo.html?lang=zh-TW", {
+    redirect: "manual",
+  });
+  assert.equal(frozen.status, 302);
+  assert.equal(
+    new URL(frozen.headers.get("location"), origin).pathname,
+    base + "workshop-live-demo.html",
+  );
+  assert.equal(
+    new URL(frozen.headers.get("location"), origin).searchParams.get("lang"),
+    "zh-TW",
+  );
+  const liveDemo = await (
+    await request(base + "workshop-live-demo.html", 200, {}, "GET")
+  ).text();
+  assert(
+    liveDemo.includes('id="root"') && !liveDemo.includes("resultViewImages"),
+  );
   const html = await (await request(base + "tasks", 200, {}, "GET")).text();
   assert(html.includes('id="root"'));
   await request(base + "assets/missing.js", 404, {}, "GET");
