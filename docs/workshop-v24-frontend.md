@@ -12,8 +12,8 @@
 ## 建模及任務
 
 - 影像上傳 PNG/JPEG 或 MP4/WebM；保留原始位元組及 SHA-256，凍結分割遮罩與選擇 revision。影片使用 `requestVideoFrameCallback` 的實際 mediaTime 相對首個呈現樣本，對映服務端 PTS（不猜 FPS 或以 seek 時間自認成功）；確認追蹤後須取得 16 個不同的匹配遮罩。切換來源後丟棄前次 session/revision，釋放 session，穩定的 requestId 保護不確定送出時的重試。
-- Text2CAD 固定產出 URDF ZIP、不提供 GLB/URDF 格式選擇。使用者一個按鈕送出，前端發 `job/text-create`：`{requestId,name,prompt,locale}`（不含 options）；API 先驗證 Prompt Check，通過才新增任務並回 JobResult；品質不合格的成功 envelope 回 `{passed:false,feedback:[…]}`，不建任務。修改 Prompt 後才能再檢查。等待時用緊湊的追逐方塊機器人動畫、真實文字狀態，支援 prefers-reduced-motion，沒有假進度。瀏覽器 timeout 100 s、API 75 s、閘道至少 90 s；檢查不使用生成並發 slot。
-- Prompt 去除首尾空白一次，不作 Unicode normalization；1–32,000 Unicode code points（非 UTF-16 長度）。保留 Tab、CR、LF，拒絕不支援控制字元與孤立 surrogate。名稱使用固定 SINGLE- 前綴和使用者輸入後綴；同一 payload 的重送沿用 requestId，驗證 receipt，確定 queued/running/pending_review 等合法狀態後才導入任務頁。
+- Text2CAD 固定產出 URDF ZIP、不提供 GLB/URDF 格式選擇。初始頁保留模型名稱與描述範例；「開始需求確認」後左欄變為 AI 建模引導，右欄固定顯示原始描述／可展開的實際歷史。每輪發 `job/text-create`：`{conversationId,requestId,name,messages:[{role,content}],locale}`；每次邏輯請求新 requestId、同輪網路重試保留完整 payload。`stage=question` 與 `confirm` 均為 passed=false、不建立任務；`feedback` 是單一 Markdown 字串。只有一個連續 A./B./C. 編號的 single/multi fenced block 才轉為選擇按鈕，普通 Markdown、安全 GFM 表格、程式碼及不合規格式按普通內容呈現；禁止執行 HTML 或載入 AI 任意遠端資源。最終規格顯示於左欄，「需要調整（N）」展開輸入框、送 n+換行+補充，「確認生成（Y）」送 y；只有伺服器回 `stage=passed,passed=true,feedback="",job` 且已明確送出 y 才跳任務中心。等待使用原機器人動畫、提醒不刷新、支援 reduced motion，逾時依環境變數；不使用假進度或生成 slot。取消未確認的本機引導只取消瀏覽器等待並忽略遲到結果，最終確認請求執行中不提供誤導性取消。前端保留原始描述、重試精確歷史；後端驗證前輪可信歷史與階段。
+- 初始描述去除首尾空白一次，不作 Unicode normalization；多輪歷史最多 129 筆、合計 32,000 Unicode code points（非 UTF-16 長度），超限提示返回精簡描述。保留 Tab、CR、LF，拒絕不支援控制字元與孤立 surrogate。名稱使用固定 SINGLE- 前綴和使用者輸入後綴；同一 payload 的重送沿用 requestId，驗證 receipt，確定 queued/running/pending_review 等合法狀態後才導入任務頁。
 - 任務 8 階段：uploading / upload_failed / queued / running / pending_review / failed / saved / discarded。任務中心支持搜尋、來源與狀態篩選、9/18/36 分頁；工作臺讀取未篩選待檢視總數。可見時每 60 秒依活動狀態更新、返回前景重新更新、背景暫停；不由瀏覽器觸發 Worker。失敗重試保留同一任務並檢查 attempt；接受結果需在 pending_review 且預覽全部解碼後，選「儲存並校正尺寸」或「廢棄結果」。成功儲存才進正式模型編輯，不新增無依據的任務或資產。
 
 ## 受保護多視角共用元件
