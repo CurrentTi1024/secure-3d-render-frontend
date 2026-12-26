@@ -80,20 +80,24 @@ try {
     viewport: { width: 1440, height: 900 },
   });
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.addInitScript(
-    () =>
-      (window.workshopIdentity = { getToken: () => "actual-actor-fixture" }),
-  );
   await page.route("**/api/**", async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
     const headers = await req.allHeaders();
     const selected = headers["x-workspace-id"];
-    const active = selected || (actor === "member" ? "owned-two" : undefined);
+    const active =
+      selected ||
+      (actor === "member" || actor === "admin"
+        ? "owned-two"
+        : actor === "multi"
+          ? "owned-one"
+          : actor === "judge"
+            ? "foreign-one"
+            : undefined);
     const data = req.postDataJSON() ?? {};
     calls.push({ path, selected, actor, data });
     assert.equal(req.method(), "POST");
-    assert.equal(headers.authorization, "Bearer actual-actor-fixture");
+    assert.equal(headers.authorization, undefined);
     assert(
       !headers["x-workshop"] &&
         !headers["x-role"] &&
@@ -155,9 +159,9 @@ try {
     );
     if (actor === "admin")
       assert.equal(
-        selected,
+        selected ?? headers["x-expected-workspace-id"],
         active,
-        "Admin operations require exact explicit workspace header",
+        "Admin operations require selected or expected workspace header",
       );
     if (path.endsWith("asset/list")) {
       if (data.scope !== "single" && data.scope !== "assembly")
@@ -281,10 +285,12 @@ try {
         r.request().headers()["x-workspace-id"] === team,
     );
   await page.goto(home());
-  await page
-    .getByRole("heading", { name: "Select team", exact: true })
-    .waitFor();
-  assert(calls.every((c) => c.path.endsWith("access/context")));
+  await step4.locator("a").waitFor();
+  assert.equal(await scope.getAttribute("data-workspace-id"), "owned-two");
+  assert.match(
+    await page.getByTestId("workspace-current-badge").innerText(),
+    /Owned team/u,
+  );
   await scope.focus();
   await scope.press("ArrowDown");
   await page
@@ -528,13 +534,12 @@ try {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForLoadState("networkidle");
   actor = "multi";
-  const beforeMulti = calls.length;
   await page.goto(home());
-  await page
-    .getByRole("heading", { name: "Select team", exact: true })
-    .waitFor();
-  assert(
-    calls.slice(beforeMulti).every((c) => c.path.endsWith("access/context")),
+  await step4.locator("a").waitFor();
+  assert.equal(await scope.getAttribute("data-workspace-id"), "owned-one");
+  assert.match(
+    await page.getByTestId("workspace-current-badge").innerText(),
+    /First team/u,
   );
   assert.equal(
     await page.locator(".workspace-actor-nt").innerText(),
@@ -587,19 +592,34 @@ try {
   );
   assert.equal(await page.locator(".generation-text").count(), 0);
   assert.equal(
-    await page
-      .getByRole("button", { name: "Text to CAD", exact: true })
-      .isDisabled(),
-    true,
+    await page.locator("nav, .workspace-crumb, .rail, a, button").count(),
+    0,
   );
   assert(
     calls.slice(beforeNone).every((c) => c.path.endsWith("access/context")),
   );
-  await page.waitForTimeout(200);
   await page.screenshot({ path: ".local/roster-none-desktop.png" });
+  assert(
+    (await page.locator(".workspace-unavailable").boundingBox()).height < 510,
+    "Eligibility card must remain compact",
+  );
+  for (const route of [
+    "/library",
+    "/library/upload",
+    "/tasks",
+    "/editor/new",
+    "/models",
+    "/registration",
+    "/workshop-live-demo.html",
+  ]) {
+    await goto(route);
+    await page.getByTestId("workspace-eligibility-page").waitFor();
+    assert.equal(
+      await page.locator("nav, .workspace-crumb, .rail, a, button").count(),
+      0,
+    );
+  }
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.locator(".rail-brand button[aria-expanded=true]").click();
-  await page.waitForTimeout(200);
   await page.screenshot({ path: ".local/roster-none-mobile.png" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForLoadState("networkidle");

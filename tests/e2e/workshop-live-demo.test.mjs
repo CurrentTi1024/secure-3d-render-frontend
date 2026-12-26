@@ -17,6 +17,36 @@ const context = await browser.newContext({
 try {
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
+  await page.route("**/api/v1/access/context", (r) =>
+    r.fulfill({
+      json: {
+        code: 0,
+        message: "OK",
+        data: {
+          actorNt: "fixture",
+          isAdmin: false,
+          workspaces: [
+            {
+              id: "team",
+              teamName: "Team",
+              role: {
+                canRead: true,
+                canEdit: true,
+                canSubmitRegistration: true,
+              },
+            },
+          ],
+          activeWorkspaceId: "team",
+          permissions: {
+            canRead: true,
+            canEdit: true,
+            canSubmitRegistration: true,
+          },
+          libraryAdmin: false,
+        },
+      },
+    }),
+  );
   const leaks = [];
   const errors = [];
   page.on("download", (item) => leaks.push(item.suggestedFilename()));
@@ -26,7 +56,8 @@ try {
     if (
       /^https?:$/u.test(target.protocol) &&
       (target.origin !== new URL(origin).origin ||
-        target.pathname.startsWith("/api/") ||
+        (target.pathname.startsWith("/api/") &&
+          target.pathname !== "/api/v1/access/context") ||
         /\.(?:glb|urdf|zip|7z)$/iu.test(target.pathname))
     )
       leaks.push(target.href);
@@ -37,7 +68,7 @@ try {
     await page
       .locator('meta[http-equiv="Content-Security-Policy"]')
       .getAttribute("content"),
-    /connect-src 'none'/u,
+    /connect-src 'self'/u,
   );
   const demo = page.locator(".demo-player");
   const workspace = page.locator(".demo-player-workspace");

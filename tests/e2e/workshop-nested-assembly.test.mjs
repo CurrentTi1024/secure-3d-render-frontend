@@ -115,9 +115,6 @@ try {
   });
   const issues = [];
   page.on("pageerror", (e) => issues.push(e.message));
-  await page.addInitScript(
-    () => (window.workshopIdentity = { getToken: () => "nested-mock-token" }),
-  );
   await page.route("**/api/**", async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname,

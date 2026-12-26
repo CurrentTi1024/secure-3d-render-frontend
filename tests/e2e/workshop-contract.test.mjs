@@ -33,9 +33,6 @@ const job = {
 };
 try {
   const page = await browser.newPage();
-  await page.addInitScript(() => {
-    window.workshopIdentity = { getToken: () => "test-official-token" };
-  });
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -52,7 +49,7 @@ try {
       assert(!headers["x-workspace-id"]);
     } else {
       assert.equal(headers["x-api-key"], undefined);
-      assert.equal(headers.authorization, "Bearer test-official-token");
+      assert.equal(headers.authorization, undefined);
       assert.equal(headers["x-workspace-id"], "team-1");
     }
     const ok = (data) =>

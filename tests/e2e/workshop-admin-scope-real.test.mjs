@@ -61,9 +61,14 @@ const url = (path, team) =>
   (team ? "&teamId=" + encodeURIComponent(team) : "");
 async function authenticate(token) {
   const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  await p.addInitScript((value) => {
-    window.workshopIdentity = { getToken: () => value };
-  }, token);
+  await p.route("**/api/**", async (route) =>
+    route.continue({
+      headers: {
+        ...(await route.request().allHeaders()),
+        authorization: "Bearer " + token,
+      },
+    }),
+  );
   p.on("pageerror", (error) => errors.push(error.message));
   p.on("request", (req) => {
     const u = new URL(req.url());
@@ -78,7 +83,7 @@ async function authenticate(token) {
     });
     if (
       req.method() !== "POST" ||
-      h.authorization !== "Bearer " + token ||
+      h.authorization !== undefined ||
       h["x-workshop"] ||
       h["x-role"] ||
       h["x-workshop-role"]

@@ -132,6 +132,11 @@ server {
     location /api/ { return 404; }
     location = /api { return 404; }
 
+    # Reference prototype is not a public application route.
+    location = ${WORKSHOP_BASE_PATH}workshop-demo.html {
+        return 302 ${WORKSHOP_BASE_PATH}workshop-live-demo.html$is_args$args;
+    }
+
     location ~* \.(?:js|mjs|css|png|jpe?g|webp|gif|svg|ico|woff2?|map|html)$ {
         try_files $uri =404;
         add_header Cache-Control "no-cache" always;

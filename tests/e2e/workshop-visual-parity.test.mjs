@@ -180,12 +180,6 @@ async function actualPage(seed = true, locale = "zh-TW", width = 1440) {
     )
       mistakes.push("Forbidden/noncanonical " + r.method() + " " + r.url());
   });
-  await p.addInitScript(
-    () =>
-      (window.workshopIdentity = {
-        getToken: () => "synthetic-visual-fixture-only",
-      }),
-  );
   await p.route("**/api/**", async (route) => {
     const req = route.request(),
       r = new URL(req.url()).pathname,

@@ -2,7 +2,10 @@ import { randomRequestId } from "./shared/browser-crypto";
 import { useWorkshopMedia } from "./shared/workshop-media";
 import { t } from "./i18n/locale";
 import { LocaleSelect } from "./i18n/LocaleSelect";
-import { WorkspaceRailIdentity } from "./shared/WorkspaceScopeControl";
+import {
+  WorkspaceRailIdentity,
+  CurrentWorkspaceBadge,
+} from "./shared/WorkspaceScopeControl";
 import type { AccessContext } from "./shared/request";
 import {
   useCallback,
@@ -823,6 +826,7 @@ export function Workshop({
           </strong>
           <ChevronRight aria-hidden="true" />
           <span>{detail && "status" in detail ? t("產生結果") : title}</span>
+          <CurrentWorkspaceBadge context={workspaceAccess} />
           <LocaleSelect blocked={busy || generationBusy} />
         </header>
         <main className="content" aria-busy={(!adminUpload && loading) || busy}>

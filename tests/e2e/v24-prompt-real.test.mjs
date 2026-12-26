@@ -42,7 +42,7 @@ try {
       method: r.method(),
       explicit: r.headers()["x-workspace-id"],
       expected: r.headers()["x-expected-workspace-id"],
-      authenticated: r.headers().authorization === "Bearer " + token,
+      authenticated: r.headers().authorization === undefined,
     });
   });
   page.on("response", (r) => {
@@ -50,22 +50,32 @@ try {
     if (/model\/|application\/(octet-stream|zip)/iu.test(ct))
       binaries.push(r.url());
   });
-  await page.addInitScript(
-    (t) => (window.workshopIdentity = { getToken: () => t }),
-    token,
+  await page.route("**/api/**", async (route) =>
+    route.continue({
+      headers: {
+        ...(await route.request().allHeaders()),
+        authorization: "Bearer " + token,
+      },
+    }),
   );
   // This single intentional network failure occurs AFTER the real backend has accepted.
   // The browser misses the real receipt; retry must replay the same durable request ID.
   await page.route("**/api/v1/job/text-create", async (route) => {
     if (dropAccepted) {
       dropAccepted = false;
-      const response = await route.fetch({ timeout: 95_000 });
+      const response = await route.fetch({
+        timeout: 95_000,
+        headers: {
+          ...(await route.request().allHeaders()),
+          authorization: "Bearer " + token,
+        },
+      });
       lostReceipt = await response.json();
       assert.equal(lostReceipt.code, 0);
       assert(lostReceipt.data.job?.jobId);
       return route.abort("timedout");
     }
-    return route.continue();
+    return route.fallback();
   });
   await page.goto(base + "generate/text?lang=zh-TW");
   const name = page.locator(".model-name-control input");

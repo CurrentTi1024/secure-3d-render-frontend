@@ -8,5 +8,8 @@ export function workshopHref(path: string) {
   const url = new URL(workshopPath(path), window.location.origin);
   const language = new URLSearchParams(window.location.search).get("lang");
   if (language) url.searchParams.set("lang", language);
+  const teamId = new URLSearchParams(window.location.search).get("teamId");
+  if (teamId && !url.searchParams.has("teamId"))
+    url.searchParams.set("teamId", teamId);
   return url.pathname + url.search + url.hash;
 }

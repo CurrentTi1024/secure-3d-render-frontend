@@ -53,6 +53,70 @@ export function WorkspaceScopeControl({ context }: { context: AccessContext }) {
   );
 }
 
+/** One visible, non-interactive scope indicator in the workspace heading. */
+export function CurrentWorkspaceBadge({
+  context,
+}: {
+  context?: AccessContext;
+}) {
+  if (!context?.activeWorkspaceId) return null;
+  const name = workspaceName(context);
+  return (
+    <div
+      className="workspace-current-badge"
+      data-testid="workspace-current-badge"
+      title={`${t("目前隊伍")}: ${name}`}
+    >
+      <i className="workspace-active-dot" aria-hidden="true" />
+      <span>{t("目前隊伍")}</span>
+      <strong dir="auto">{name}</strong>
+    </div>
+  );
+}
+
+/** No navigation or tool shell may mount for an ineligible identity. */
+export function WorkspaceEligibilityPage({
+  context,
+}: {
+  context: AccessContext;
+}) {
+  return (
+    <main
+      className="workspace-eligibility-page"
+      data-testid="workspace-eligibility-page"
+    >
+      <section
+        className="workspace-unavailable"
+        data-testid="workspace-unavailable"
+        aria-labelledby="workspace-eligibility-title"
+      >
+        <div className="workspace-eligibility-brand">
+          Forma <span>Robotic Workshop</span>
+        </div>
+        <div className="workspace-unavailable-icon">
+          <UsersRound size={25} aria-hidden="true" />
+        </div>
+        <h1 id="workspace-eligibility-title">
+          {t(context.isAdmin ? "尚無可操作的隊伍" : "目前無複賽參賽資格")}
+        </h1>
+        <p>
+          {t(
+            context.isAdmin
+              ? "目前沒有可用的隊伍資料。"
+              : "此登入帳號目前沒有可用的複賽隊伍，建模、任務與報名功能尚未開放。",
+          )}
+        </p>
+        {!context.isAdmin && (
+          <p>{t("若已取得複賽資格，請確認登入帳號或向活動方核對隊伍資料。")}</p>
+        )}
+        <div className="workspace-eligibility-account">
+          <Person context={context} />
+        </div>
+      </section>
+    </main>
+  );
+}
+
 type MenuBounds = {
   left: number;
   width: number;
@@ -254,7 +318,10 @@ export function WorkspaceRailIdentity({
           <button
             type="button"
             ref={trigger}
-            className="workspace-team-trigger"
+            className={
+              "workspace-team-trigger" +
+              (context.activeWorkspaceId ? " has-active-team" : "")
+            }
             data-testid="workspace-team-trigger"
             data-workspace-id={context.activeWorkspaceId ?? ""}
             aria-label={t("Workshop 團隊")}
@@ -277,7 +344,12 @@ export function WorkspaceRailIdentity({
             <UsersRound size={17} aria-hidden="true" />
             <span className="workspace-team-copy">
               <span>{t("目前隊伍")}</span>
-              <strong dir="auto">{label}</strong>
+              <strong dir="auto">
+                {context.activeWorkspaceId && (
+                  <i className="workspace-active-dot" aria-hidden="true" />
+                )}
+                {label}
+              </strong>
             </span>
             <ChevronsUpDown
               className="workspace-team-chevron"
@@ -355,7 +427,15 @@ export function WorkspaceRailIdentity({
                       data-workspace-id={workspace.id}
                       onClick={() => choose(workspace.id)}
                     >
-                      <span dir="auto">{workspace.teamName}</span>
+                      <span dir="auto">
+                        {workspace.id === context.activeWorkspaceId && (
+                          <i
+                            className="workspace-active-dot"
+                            aria-hidden="true"
+                          />
+                        )}
+                        {workspace.teamName}
+                      </span>
                       {workspace.id === context.activeWorkspaceId && (
                         <Check size={16} aria-hidden="true" />
                       )}
@@ -368,7 +448,10 @@ export function WorkspaceRailIdentity({
         </>
       ) : (
         <div
-          className="workspace-team-static"
+          className={
+            "workspace-team-static" +
+            (context.activeWorkspaceId ? " has-active-team" : "")
+          }
           title={label}
           aria-label={t("目前隊伍") + ": " + label}
           data-testid="workspace-team-static"
@@ -377,7 +460,12 @@ export function WorkspaceRailIdentity({
           <UsersRound size={17} aria-hidden="true" />
           <span className="workspace-team-copy">
             <span>{t("目前隊伍")}</span>
-            <strong dir="auto">{label}</strong>
+            <strong dir="auto">
+              {context.activeWorkspaceId && (
+                <i className="workspace-active-dot" aria-hidden="true" />
+              )}
+              {label}
+            </strong>
           </span>
         </div>
       )}

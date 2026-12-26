@@ -115,9 +115,13 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 960 },
   });
-  await page.addInitScript(
-    (t) => (window.workshopIdentity = { getToken: () => t }),
-    token,
+  await page.route("**/api/**", async (route) =>
+    route.continue({
+      headers: {
+        ...(await route.request().allHeaders()),
+        authorization: "Bearer " + token,
+      },
+    }),
   );
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("request", (r) => {
@@ -126,7 +130,7 @@ try {
       calls.push({
         path: u.pathname,
         method: r.method(),
-        auth: r.headers().authorization === "Bearer " + token,
+        auth: r.headers().authorization === undefined,
       });
   });
   page.on("response", (r) => {

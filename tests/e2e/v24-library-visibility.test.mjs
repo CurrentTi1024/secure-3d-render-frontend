@@ -46,14 +46,11 @@ try {
     viewport: { width: 1440, height: 960 },
   });
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.addInitScript(() => {
-    window.workshopIdentity = { getToken: () => "library-role-fixture" };
-  });
   await page.route("**/api/**", async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname;
     assert.equal(req.method(), "POST");
-    assert.equal(req.headers().authorization, "Bearer library-role-fixture");
+    assert.equal(req.headers().authorization, undefined);
     const multipart = path.endsWith("library/upload");
     const body = multipart
       ? req.postDataBuffer().toString("latin1")

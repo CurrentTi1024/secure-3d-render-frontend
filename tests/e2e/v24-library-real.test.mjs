@@ -71,9 +71,14 @@ async function success(res) {
 }
 async function actor(token, expectAdmin) {
   const p = await browser.newPage({ viewport: { width: 1440, height: 960 } });
-  await p.addInitScript((token) => {
-    window.workshopIdentity = { getToken: () => token };
-  }, token);
+  await p.route("**/api/**", async (route) =>
+    route.continue({
+      headers: {
+        ...(await route.request().allHeaders()),
+        authorization: "Bearer " + token,
+      },
+    }),
+  );
   p.on("pageerror", (error) => pageErrors.push(error.message));
   p.on("request", (req) => {
     const u = new URL(req.url());
@@ -90,7 +95,7 @@ async function actor(token, expectAdmin) {
     });
     if (
       req.method() !== "POST" ||
-      headers.authorization !== "Bearer " + token ||
+      headers.authorization !== undefined ||
       headers["x-workshop"] ||
       headers["x-role"] ||
       headers["x-workshop-role"]
@@ -191,11 +196,9 @@ async function direct(p, endpoint, data) {
   // Same browser and real server authentication, deliberately exercising denial.
   return p.evaluate(
     async ({ endpoint, data }) => {
-      const token = await window.workshopIdentity.getToken();
       const r = await fetch("/api/v1/" + endpoint, {
         method: "POST",
         headers: {
-          Authorization: "Bearer " + token,
           "Content-Type": "application/json",
         },
         body: JSON.stringify(data),

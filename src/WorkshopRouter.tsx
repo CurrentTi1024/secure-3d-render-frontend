@@ -7,7 +7,6 @@ import {
   Bot,
   ListChecks,
   ScanLine,
-  UsersRound,
 } from "lucide-react";
 import {
   Navigate,
@@ -40,6 +39,7 @@ import { t } from "./i18n/locale";
 import {
   actorDisplayName,
   actorInitials,
+  WorkspaceEligibilityPage,
 } from "./shared/WorkspaceScopeControl";
 
 const libraryAdmin =
@@ -197,21 +197,22 @@ export function WorkshopRouter() {
       />
     );
   }
-  if (current.kind === "legacy") return <RouteError notFound />;
-  if (current.kind === "not-found") return <RouteError notFound />;
   if (!context)
     return (
       <main role={access?.error ? "alert" : "status"}>
         {access?.error ?? t("載入中…")}
       </main>
     );
+  if (!context.activeWorkspaceId && context.workspaces.length === 0)
+    return <WorkspaceEligibilityPage context={context} />;
+  if (current.kind === "legacy" || current.kind === "not-found")
+    return <RouteError notFound />;
   const globalLibrary =
     current.kind === "admin" ||
     (current.kind === "page" && current.tab === "library");
-  // Explicit URL scope must agree with the authorization response. Never
-  // allow another team's editor state or requests to survive a scope switch.
-  if (!globalLibrary && teamId && context.activeWorkspaceId !== teamId)
-    return <RouteError />;
+  // Explicit scope must agree with authorization, including global catalog pages.
+  if (teamId && context.activeWorkspaceId !== teamId) return <RouteError />;
+  if (!context.activeWorkspaceId) return <RouteError />;
   function switchWorkspace(id: string, preserveDestination = false) {
     if (stageBusy || guard.current.busy) return;
     if (id && !context?.workspaces.some((workspace) => workspace.id === id))
@@ -230,55 +231,6 @@ export function WorkshopRouter() {
             ? routePath({ kind: "admin" })
             : routePath({ kind: "page", tab: "home" });
     navigate(path + (params.size ? "?" + params.toString() : ""));
-  }
-  if (!globalLibrary && !context.activeWorkspaceId) {
-    const choose = context.workspaces.length > 0;
-    const title = choose
-      ? t("選擇隊伍")
-      : context.isAdmin
-        ? t("尚無可操作的隊伍")
-        : t("目前無複賽參賽資格");
-    return (
-      <WorkshopStageShell
-        current={current}
-        move={move}
-        context={context}
-        onWorkspace={(id) => switchWorkspace(id, true)}
-      >
-        <div
-          className="workspace-unavailable"
-          data-testid="workspace-unavailable"
-        >
-          <div className="workspace-unavailable-icon">
-            <UsersRound size={25} aria-hidden="true" />
-          </div>
-          <h1>{title}</h1>
-          <p>
-            {choose
-              ? t("請從左下角選擇欲操作的隊伍。")
-              : context.isAdmin
-                ? t("目前沒有可用的隊伍資料。")
-                : t(
-                    "此登入帳號目前沒有可用的複賽隊伍，建模、任務與報名功能尚未開放。",
-                  )}
-          </p>
-          {!choose && !context.isAdmin && (
-            <p>
-              {t("若已取得複賽資格，請確認登入帳號或向活動方核對隊伍資料。")}
-            </p>
-          )}
-          {!choose && (
-            <button
-              type="button"
-              className="primary"
-              onClick={() => move({ kind: "page", tab: "library" })}
-            >
-              {t("瀏覽 Robot Library")}
-            </button>
-          )}
-        </div>
-      </WorkshopStageShell>
-    );
   }
   if (!globalLibrary && !context.permissions?.canRead) return <RouteError />;
   if (current.kind === "registration") {

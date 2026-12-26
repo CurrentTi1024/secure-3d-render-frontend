@@ -93,9 +93,14 @@ function cube() {
 }
 try {
   const page = await browser.newPage();
-  await page.addInitScript((token) => {
-    window.workshopIdentity = { getToken: () => token };
-  }, process.env.WORKSHOP_V23_BROWSER_TOKEN);
+  await page.route("**/api/**", async (route) =>
+    route.continue({
+      headers: {
+        ...(await route.request().allHeaders()),
+        authorization: "Bearer " + process.env.WORKSHOP_V23_BROWSER_TOKEN,
+      },
+    }),
+  );
   const calls = [],
     errors = [],
     pageErrors = [];

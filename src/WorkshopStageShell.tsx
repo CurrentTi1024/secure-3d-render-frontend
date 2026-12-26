@@ -14,7 +14,10 @@ import {
 import { t } from "./i18n/locale";
 import { LocaleSelect } from "./i18n/LocaleSelect";
 import type { AccessContext } from "./shared/request";
-import { WorkspaceRailIdentity } from "./shared/WorkspaceScopeControl";
+import {
+  WorkspaceRailIdentity,
+  CurrentWorkspaceBadge,
+} from "./shared/WorkspaceScopeControl";
 import type {
   WorkshopRoute,
   RouteBridge,
@@ -156,6 +159,7 @@ export function WorkshopStageShell({
           <strong>{t("Robotic Workshop 3D 建模工作站")}</strong>
           <ChevronRight aria-hidden="true" />
           <span>{title}</span>
+          <CurrentWorkspaceBadge context={context} />
           <LocaleSelect blocked={busy} />
         </header>
         <main className="content">{children}</main>

@@ -26,7 +26,7 @@ try {
   await page.route("**/runtime-config.js", (route) =>
     route.fulfill({
       contentType: "application/javascript",
-      body: 'window.workshopDeployment = { fixtureMode:true, authMode:"proxy", development:true, imageCadBrowserApiKey:"test-browser" };',
+      body: 'window.workshopDeployment = { fixtureMode:true, development:true, imageCadBrowserApiKey:"test-browser" };',
     }),
   );
   const calls = [];
@@ -99,27 +99,8 @@ try {
   });
   assert.deepEqual(error, ["http", 401]);
   await context.close();
-  const tokenPage = await browser.newPage();
-  await tokenPage.route("**/runtime-config.js", (route) =>
-    route.fulfill({
-      contentType: "application/javascript",
-      body: 'window.workshopDeployment = { fixtureMode:true, authMode:"token" };',
-    }),
-  );
-  await tokenPage.goto(origin);
-  await tokenPage.locator('[data-testid="fixture-identity-gate"]').waitFor();
-  const token = await tokenPage.evaluate(async () => {
-    const { postWorkshop } = await import("/src/shared/stage-http.ts");
-    try {
-      await postWorkshop("access/context", {});
-      return null;
-    } catch (error) {
-      return error.message;
-    }
-  });
-  assert.equal(token, "Workshop authentication is unavailable.");
   console.log(
-    "PASS proxy authentication browser requests: same-origin session cookie, no browser bearer, workspace scope, A-only key, HTTP 401, token fallback gate",
+    "PASS proxy authentication browser requests: same-origin session cookie, no browser bearer, workspace scope, A-only key, HTTP 401",
   );
 } finally {
   await browser.close();

@@ -257,7 +257,7 @@ try {
   assert(runtime.includes("fixtureMode: false") && !runtime.includes(secret));
   assert(runtime.includes('imageCadBrowserApiKey: "' + browserKey + '"'));
   assert(runtime.includes("development: false"));
-  assert(runtime.includes('authMode: "token"'));
+  assert(!runtime.includes("authMode"));
   assert(runtime.includes("promptCheckTimeoutSeconds: 390"));
   const defaultConf = docker("exec", web, "cat", "/tmp/workshop.conf");
   assert.match(
@@ -277,13 +277,12 @@ try {
   docker("stop", web);
   await webStart(secret, {
     WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS: "420",
-    WORKSHOP_AUTH_MODE: "proxy",
   });
   const custom = await (
     await request(base + "runtime-config.js", 200, {}, "GET")
   ).text();
   assert(custom.includes("promptCheckTimeoutSeconds: 510"));
-  assert(custom.includes('authMode: "proxy"'));
+  assert(!custom.includes("authMode"));
   const customConf = docker("exec", web, "cat", "/tmp/workshop.conf");
   assert.match(
     customConf,
@@ -335,13 +334,12 @@ try {
     { IMAGE_CAD_BROWSER_API_KEY: "test-browser" },
     { IMAGE_CAD_BROWSER_API_KEY: "bad;key" },
     { WORKSHOP_ENV: "dev", IMAGE_CAD_BROWSER_API_KEY: browserKey },
-    { WORKSHOP_AUTH_MODE: "invalid", IMAGE_CAD_BROWSER_API_KEY: browserKey },
   ]) {
     const rejected = badConfig(config);
     assert.notEqual(rejected.status, 0);
     assert.match(
       rejected.stderr,
-      /Invalid (?:IMAGE_CAD_BROWSER_API_KEY|WORKSHOP_ENV|WORKSHOP_AUTH_MODE)/u,
+      /Invalid (?:IMAGE_CAD_BROWSER_API_KEY|WORKSHOP_ENV)/u,
     );
   }
   await webStart(secret, {

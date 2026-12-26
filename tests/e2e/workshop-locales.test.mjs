@@ -10,9 +10,6 @@ const browser = await chromium.launch(
 );
 try {
   const page = await browser.newPage();
-  await page.addInitScript(
-    () => (window.workshopIdentity = { getToken: () => "locale-fixture" }),
-  );
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/api/**", async (route) => {

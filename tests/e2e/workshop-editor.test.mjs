@@ -40,9 +40,6 @@ const calls = [],
 try {
   const page = await browser.newPage();
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.addInitScript(
-    () => (window.workshopIdentity = { getToken: () => "editor-fixture" }),
-  );
   await page.route("**/api/**", async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname,

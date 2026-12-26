@@ -64,9 +64,6 @@ try {
       frameGate = hold(),
       frameStarted = hold();
     p.on("pageerror", (e) => errors.push(e.message));
-    await p.addInitScript(
-      () => (window.workshopIdentity = { getToken: () => "fixture" }),
-    );
     await p.route("**/api/**", async (route) => {
       const req = route.request(),
         routePath = new URL(req.url()).pathname,

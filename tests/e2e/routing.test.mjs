@@ -50,15 +50,12 @@ try {
     const page = await context.newPage();
     const mistakes = [];
     page.on("pageerror", (error) => mistakes.push(error.message));
-    await page.addInitScript(() => {
-      window.workshopIdentity = { getToken: () => "route-fixture" };
-    });
     await page.route("**/api/**", async (route) => {
       const request = route.request();
       const path = new URL(request.url()).pathname;
       assert.equal(request.method(), "POST");
       assert(path.startsWith("/api/v1/"));
-      assert.equal(request.headers().authorization, "Bearer route-fixture");
+      assert.equal(request.headers().authorization, undefined);
       const body = request.postDataJSON();
       const ok = (data) =>
         route.fulfill({ json: { code: 0, message: "OK", data } });

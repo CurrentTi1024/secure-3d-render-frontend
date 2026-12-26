@@ -65,7 +65,7 @@ try {
     if (/\/api\/v1\/(access\/context|editor\/)/.test(u.pathname)) {
       const h = r.headers();
       if (
-        h.authorization !== "Bearer " + fixture.token ||
+        h.authorization !== undefined ||
         h["x-workspace-id"] !== fixture.team ||
         h["x-role"] ||
         h["x-workshop-role"] ||
@@ -111,9 +111,13 @@ try {
       );
     }
   });
-  await page.addInitScript(
-    (token) => (window.workshopIdentity = { getToken: () => token }),
-    fixture.token,
+  await page.route("**/api/**", async (route) =>
+    route.continue({
+      headers: {
+        ...(await route.request().allHeaders()),
+        authorization: "Bearer " + fixture.token,
+      },
+    }),
   );
   const url =
     origin +

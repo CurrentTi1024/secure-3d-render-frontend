@@ -79,9 +79,13 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 980 },
   });
-  await page.addInitScript(
-    (t) => (window.workshopIdentity = { getToken: () => t }),
-    token,
+  await page.route("**/api/**", async (route) =>
+    route.continue({
+      headers: {
+        ...(await route.request().allHeaders()),
+        authorization: "Bearer " + token,
+      },
+    }),
   );
   page.on("pageerror", (e) => proof.errors.push(e.message));
   page.on("request", (r) => {

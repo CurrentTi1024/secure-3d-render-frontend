@@ -368,3 +368,107 @@
     animation: none;
   }
 }
+
+.workspace-active-dot {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: #23956a;
+  vertical-align: 1px;
+  box-shadow: 0 0 0 2px #e1f5eb;
+}
+.workspace-current-badge {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+  margin-inline-start: auto;
+  padding: 6px 10px;
+  border: 1px solid #dce8e3;
+  border-radius: 8px;
+  background: #f2f8f5;
+  color: #3d6655;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.workspace-current-badge .workspace-active-dot {
+  margin: 0;
+}
+.workspace-current-badge strong {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.workspace-current-badge + .workshop-locale {
+  margin-inline-start: 0;
+}
+.workshop.compact .workspace-rail-identity .has-active-team::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  inset-inline-end: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #23956a;
+  box-shadow: 0 0 0 2px #e1f5eb;
+}
+.workspace-team-static {
+  position: relative;
+}
+.workspace-eligibility-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 24px;
+  background: #f5f7fa;
+}
+.workspace-eligibility-page .workspace-unavailable {
+  width: min(100%, 490px);
+  height: auto;
+  align-content: start;
+  box-sizing: border-box;
+  padding: clamp(24px, 5vw, 42px);
+  gap: 14px;
+}
+.workspace-eligibility-brand {
+  color: #142638;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+  margin-bottom: 8px;
+}
+.workspace-eligibility-brand span {
+  margin-inline-start: 8px;
+  font-weight: 500;
+  color: #718196;
+  font-size: 12px;
+}
+.workspace-eligibility-account {
+  width: 100%;
+  min-width: 0;
+  padding-top: 17px;
+  margin-top: 9px;
+  border-top: 1px solid #e2e8f0;
+}
+@media (max-width: 780px) {
+  .workshop .workspace-crumb:has(.workspace-current-badge) {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 60px;
+    padding-block: 8px;
+    gap: 6px;
+  }
+  .workspace-current-badge {
+    order: 2;
+    margin-inline-start: 0;
+    max-width: 100%;
+  }
+  .workspace-current-badge strong {
+    max-width: 125px;
+  }
+}

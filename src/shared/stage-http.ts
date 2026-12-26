@@ -27,23 +27,21 @@ export class QueueRequestError extends WorkshopApiError {
     this.name = "QueueRequestError";
   }
 }
-export type WorkshopIdentity = {
-  getToken: () => string | undefined | Promise<string | undefined>;
-};
 declare global {
   interface Window {
-    workshopIdentity?: WorkshopIdentity;
+    workshopDeployment?: Readonly<{
+      fixtureMode: boolean;
+      promptCheckTimeoutSeconds?: number;
+      imageCadBrowserApiKey?: string;
+      development?: boolean;
+    }>;
   }
-}
-let identity: WorkshopIdentity | undefined;
-/** Official website supplies a current token in memory. Never persist or read tokens from a URL. */
-export function configureWorkshopIdentity(value: WorkshopIdentity) {
-  identity = value;
 }
 const client = axios.create({
   baseURL: "/api/v1/",
   timeout: 65_000,
   withXSRFToken: false,
+  withCredentials: true,
   validateStatus: (status) => status === 200,
 });
 
@@ -201,26 +199,8 @@ export async function postWorkshop<T>(
           401,
         ),
       );
-    // The official same-origin OAuth2 Proxy validates its session cookie and
-    // injects the verified bearer upstream. Never mint or fake that bearer here.
-    if (
-      typeof window === "undefined" ||
-      window.workshopDeployment?.authMode !== "proxy"
-    ) {
-      const provider =
-        identity ??
-        (typeof window !== "undefined" ? window.workshopIdentity : undefined);
-      const token = await provider?.getToken();
-      if (!token || token.includes("\r") || token.includes("\n"))
-        throw notify(
-          new QueueRequestError(
-            "Workshop authentication is unavailable.",
-            "error",
-            401,
-          ),
-        );
-      config.headers = { ...config.headers, Authorization: `Bearer ${token}` };
-    }
+    // The official same-origin OAuth2 Proxy validates the session cookie and
+    // injects the bearer upstream. The browser never obtains or sends it.
     if (options.teamId !== undefined) {
       if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(options.teamId))
         throw notify(

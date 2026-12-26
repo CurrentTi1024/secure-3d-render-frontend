@@ -51,10 +51,6 @@ let latestCameraRequest;
 try {
   const p = await browser.newPage({ viewport: { width: 1440, height: 980 } });
   p.on("pageerror", (error) => errors.push(error.message));
-  await p.addInitScript(
-    () =>
-      (window.workshopIdentity = { getToken: () => "scene-history-fixture" }),
-  );
   await p.route("**/api/**", async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname,

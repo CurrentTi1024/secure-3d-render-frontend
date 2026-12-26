@@ -48,7 +48,7 @@ try {
     if (/\/api\/v1\/(access\/context|editor\/)/u.test(url.pathname)) {
       const headers = r.headers();
       if (
-        headers.authorization !== "Bearer " + token ||
+        headers.authorization !== undefined ||
         headers["x-workspace-id"] !== team ||
         headers["x-role"] ||
         headers["x-workshop"] ||
@@ -63,9 +63,13 @@ try {
       contentType: r.headers()["content-type"] || "",
     });
   });
-  await page.addInitScript(
-    (t) => (window.workshopIdentity = { getToken: () => t }),
-    token,
+  await page.route("**/api/**", async (route) =>
+    route.continue({
+      headers: {
+        ...(await route.request().allHeaders()),
+        authorization: "Bearer " + token,
+      },
+    }),
   );
   const url =
     "http://127.0.0.1:" +
@@ -337,7 +341,7 @@ try {
       Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     );
     assert.equal(r.request().headers()["x-workspace-id"], team);
-    assert.equal(r.request().headers().authorization, "Bearer " + token);
+    assert.equal(r.request().headers().authorization, undefined);
   }
   await page.screenshot({
     path: ".local/surface-cut-real-seven-views.png",

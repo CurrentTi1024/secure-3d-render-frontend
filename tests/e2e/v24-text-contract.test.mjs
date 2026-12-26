@@ -31,9 +31,6 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
   });
-  await page.addInitScript(
-    () => (window.workshopIdentity = { getToken: () => "test-token" }),
-  );
   await page.route("**/api/**", async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -56,7 +53,7 @@ try {
         libraryAdmin: false,
       });
     if (path.endsWith("job/text-create")) {
-      assert.equal((await req.allHeaders()).authorization, "Bearer test-token");
+      assert.equal((await req.allHeaders()).authorization, undefined);
       assert.equal((await req.allHeaders())["x-workspace-id"], "team-1");
       const body = req.postDataJSON();
       submitCalls.push(body);

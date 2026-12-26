@@ -71,9 +71,6 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
   });
-  await page.addInitScript(
-    () => (window.workshopIdentity = { getToken: () => "fixture-token" }),
-  );
   await page.route("**/api/**", async (r) => {
     const q = r.request();
     const route = new URL(q.url()).pathname;

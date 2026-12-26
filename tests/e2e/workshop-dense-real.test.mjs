@@ -164,9 +164,13 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 960 },
   });
-  await page.addInitScript(
-    (token) => (window.workshopIdentity = { getToken: () => token }),
-    process.env.WORKSHOP_V23_BROWSER_TOKEN,
+  await page.route("**/api/**", async (route) =>
+    route.continue({
+      headers: {
+        ...(await route.request().allHeaders()),
+        authorization: "Bearer " + process.env.WORKSHOP_V23_BROWSER_TOKEN,
+      },
+    }),
   );
   await page.addInitScript(() => {
     window.__denseReceipts = [];
