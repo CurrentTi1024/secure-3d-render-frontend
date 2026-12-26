@@ -23,6 +23,8 @@ let frozen = false,
   duplicate = true,
   lostDelete = true;
 const accepted = new Map();
+let holdContext = false,
+  releaseContext;
 let admin = true,
   failVisibility = true,
   failUpload = true;
@@ -66,7 +68,14 @@ try {
       route.fulfill({ json: { code: 0, message: "Success", data } });
     const err = (code, message) =>
       route.fulfill({ json: { code, message, data: null } });
-    if (path.endsWith("access/context"))
+    if (path.endsWith("access/context")) {
+      // Selected-scope authority is the source of truth; a redundant implicit
+      // context request would not represent this workspace and fails the test.
+      assert.equal(req.headers()["x-workspace-id"], "team");
+      if (holdContext) {
+        holdContext = false;
+        await new Promise((resolve) => (releaseContext = resolve));
+      }
       return ok({
         actorNt: "fixture",
         isAdmin: admin,
@@ -89,6 +98,7 @@ try {
           canSubmitRegistration: !admin,
         },
       });
+    }
     if (path.endsWith("asset/list")) {
       if (body.includeUnlisted && !admin) return err(403, "Forbidden");
       const list = models.filter(
@@ -230,16 +240,37 @@ try {
     return err(404, "Unexpected " + path);
   });
   const origin = server.resolvedUrls.local[0];
-  await page.goto(origin + "library?lang=zh-TW");
+  await page.goto(origin + "library?lang=zh-TW&teamId=team");
   const card = page
     .locator(".library-result-list li")
     .filter({ has: page.getByText("Public arm", { exact: true }) });
   await card.getByTestId("library-edit").waitFor();
+  // While the authoritative root rechecks on focus, already-authorized public
+  // card buttons stay visible and the metadata form is not discarded.
+  holdContext = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  for (let i = 0; i < 100 && !releaseContext; i++)
+    await page.waitForTimeout(20);
+  assert(releaseContext, "expected root access context revalidation");
+  assert(await card.getByTestId("library-edit").isVisible());
+  assert(await card.getByTestId("library-delete").isVisible());
+  releaseContext();
+  releaseContext = undefined;
+
   await page.waitForTimeout(240);
   await page.screenshot({ path: ".local/library-admin-maintenance-zh-TW.png" });
   await card.getByTestId("library-edit").click();
   const edit = page.getByTestId("library-edit-dialog");
   await edit.waitFor();
+  holdContext = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  for (let i = 0; i < 100 && !releaseContext; i++)
+    await page.waitForTimeout(20);
+  assert(releaseContext);
+  assert(await edit.isVisible());
+  releaseContext();
+  releaseContext = undefined;
+
   await page.waitForTimeout(200);
   await page.screenshot({ path: ".local/library-admin-edit-zh-TW.png" });
   assert.equal(

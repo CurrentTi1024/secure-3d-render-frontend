@@ -65,13 +65,13 @@ function knownVisibility(model: Pick<Model, "visible" | "status">) {
 function validRevision(value: number) {
   return Number.isSafeInteger(value) && value >= 0;
 }
-async function verifyAdmin(signal: AbortSignal) {
+async function verifyAdmin(signal: AbortSignal, teamId?: string) {
   return (
     (
       await postWorkshop<{ libraryAdmin: boolean }>(
         "access/context",
         {},
-        { signal },
+        { signal, teamId },
       )
     ).libraryAdmin === true
   );
@@ -102,6 +102,8 @@ async function changeVisibility(
 }
 export function StageRobotLibrary({
   adminUi,
+  authority,
+  teamId,
   adminPage,
   readOnly = false,
   onAdmin,
@@ -109,6 +111,8 @@ export function StageRobotLibrary({
   onBusyChange,
 }: {
   adminUi: boolean;
+  authority: object;
+  teamId?: string;
   adminPage: boolean;
   readOnly?: boolean;
   onAdmin: () => void;
@@ -119,7 +123,16 @@ export function StageRobotLibrary({
   const [includeUnlisted, setIncludeUnlisted] = useState(false);
   const privateSelection = useRef(false);
   privateSelection.current = includeUnlisted;
-  const [adminVerified, setAdminVerified] = useState(false);
+  // The route's verified access/context is the display authority; do not race
+  // it against a redundant implicit-scope request. Any local denial only
+  // suppresses the current observed authority until the router revalidates.
+  const authorityRef = useRef(authority);
+  authorityRef.current = authority;
+  const [deniedAuthority, setDeniedAuthority] = useState<object>();
+  const verifyScopedAdmin = useCallback(
+    (signal: AbortSignal) => verifyAdmin(signal, teamId),
+    [teamId],
+  );
   const [confirmVisibility, setConfirmVisibility] = useState<Model>();
   const [editing, setEditing] = useState<Model>();
   const [deleting, setDeleting] = useState<Model>();
@@ -135,8 +148,7 @@ export function StageRobotLibrary({
   }, [visibilityBusy, metadataBusy, onBusyChange]);
   const visibilityRequest = useRef<AbortController>();
   const visibilityAttempt = useRef<{ signature: string; id: string }>();
-  const adminRequest = useRef<AbortController>();
-  const adminAllowed = adminUi && adminVerified;
+  const adminAllowed = adminUi && deniedAuthority !== authority;
   const privateList = adminAllowed && includeUnlisted;
   const copy = libraryVisibilityMessages[locale];
   const [query, setQuery] = useState("");
@@ -164,7 +176,7 @@ export function StageRobotLibrary({
     setCategoryChoices([]);
   }
   function loseAdmin() {
-    setAdminVerified(false);
+    setDeniedAuthority(authorityRef.current);
     metadataRequest.current?.abort();
     setEditing(undefined);
     setDeleting(undefined);
@@ -177,50 +189,33 @@ export function StageRobotLibrary({
   }
   useEffect(() => {
     if (adminPage) return;
-    const check = () => {
-      adminRequest.current?.abort();
-      const controller = new AbortController();
-      adminRequest.current = controller;
-      // Hide private contents until authority is freshly observed.
-      if (privateSelection.current) {
-        selectPreview(undefined);
-        setConfirmVisibility(undefined);
-        visibilityRequest.current?.abort();
-        setVisibilityBusy(false);
-        setResult(undefined);
-        setFacets(undefined);
-        setCategoryChoices([]);
-      }
-      setAdminVerified(false);
-      if (metadataRequest.current) metadataRequest.current.abort();
+    const focused = () => {
+      if (document.visibilityState !== "visible" || !privateSelection.current)
+        return;
+      // The router revalidates on the same focus/visibility event. Hide
+      // private content immediately until its new verified context arrives.
+      setDeniedAuthority(authorityRef.current);
+      selectPreview(undefined);
+      setConfirmVisibility(undefined);
+      visibilityRequest.current?.abort();
+      setVisibilityBusy(false);
+      metadataRequest.current?.abort();
       setEditing(undefined);
       setDeleting(undefined);
       setMetadataBusy(false);
-      void verifyAdmin(controller.signal)
-        .then((allowed) => {
-          if (!controller.signal.aborted) {
-            if (allowed) setAdminVerified(true);
-            else loseAdmin();
-          }
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) loseAdmin();
-        });
-    };
-    check();
-    const focused = () => {
-      if (document.visibilityState === "visible") check();
+      setResult(undefined);
+      setFacets(undefined);
+      setCategoryChoices([]);
     };
     window.addEventListener("focus", focused);
     document.addEventListener("visibilitychange", focused);
     return () => {
-      adminRequest.current?.abort();
       visibilityRequest.current?.abort();
       metadataRequest.current?.abort();
       window.removeEventListener("focus", focused);
       document.removeEventListener("visibilitychange", focused);
     };
-  }, [adminUi, adminPage]);
+  }, [adminPage]);
   async function submitVisibility() {
     const model = confirmVisibility;
     if (
@@ -240,7 +235,7 @@ export function StageRobotLibrary({
     if (visibilityAttempt.current?.signature !== signature)
       visibilityAttempt.current = { signature, id: randomRequestId() };
     try {
-      if (!(await verifyAdmin(ctrl.signal))) {
+      if (!(await verifyScopedAdmin(ctrl.signal))) {
         if (!ctrl.signal.aborted) loseAdmin();
         return;
       }
@@ -297,7 +292,7 @@ export function StageRobotLibrary({
     if (metadataAttempt.current?.signature !== signature)
       metadataAttempt.current = { signature, id: randomRequestId() };
     try {
-      if (!(await verifyAdmin(ctrl.signal))) {
+      if (!(await verifyScopedAdmin(ctrl.signal))) {
         if (!ctrl.signal.aborted) loseAdmin();
         return;
       }
@@ -435,7 +430,11 @@ export function StageRobotLibrary({
     privateList,
   ]);
   return adminPage ? (
-    <StageRobotAdmin onCancel={onCancel} onBusyChange={onBusyChange} />
+    <StageRobotAdmin
+      onCancel={onCancel}
+      onBusyChange={onBusyChange}
+      verifyAccess={verifyScopedAdmin}
+    />
   ) : (
     <section className="stage-catalog" aria-label="Robot Library">
       <div className="workshop-page-head stage-catalog-heading">
@@ -657,7 +656,7 @@ export function StageRobotLibrary({
           busy={metadataBusy}
           issue={metadataIssue}
           onChange={() => setMetadataIssue(undefined)}
-          verifyAdmin={verifyAdmin}
+          verifyAdmin={verifyScopedAdmin}
           onAccessLost={loseAdmin}
           close={() => {
             if (!metadataBusy) setEditing(undefined);
@@ -836,9 +835,11 @@ function StageRobotPreview({
 function StageRobotAdmin({
   onCancel,
   onBusyChange,
+  verifyAccess,
 }: {
   onCancel: () => void;
   onBusyChange?: (busy: boolean) => void;
+  verifyAccess: (signal: AbortSignal) => Promise<boolean>;
 }) {
   const [authorization, setAuthorization] = useState<
     "loading" | "granted" | "denied"
@@ -863,17 +864,7 @@ function StageRobotAdmin({
   const adapter = useMemo<LibraryAdminAdapter>(
     () => ({
       opaqueCategoryIds: true,
-      async checkAccess(signal) {
-        return (
-          (
-            await postWorkshop<{ libraryAdmin: boolean }>(
-              "access/context",
-              {},
-              { signal },
-            )
-          ).libraryAdmin === true
-        );
-      },
+      checkAccess: verifyAccess,
       searchTaxonomy: searchLibraryTaxonomy,
       createTaxonomy: (kind, name, signal) =>
         createLibraryTaxonomy(kind, name, signal, configKeys.current),
@@ -922,7 +913,7 @@ function StageRobotAdmin({
         }
       },
     }),
-    [],
+    [verifyAccess],
   );
   useEffect(() => {
     let ctrl: AbortController;
@@ -963,7 +954,7 @@ function StageRobotAdmin({
     setBusy(true);
     setIssue(undefined);
     try {
-      if (!(await verifyAdmin(ctrl.signal))) {
+      if (!(await verifyAccess(ctrl.signal))) {
         if (!ctrl.signal.aborted) setAuthorization("denied");
         return;
       }

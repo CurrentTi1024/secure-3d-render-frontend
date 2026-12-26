@@ -477,12 +477,12 @@ export function WorkshopRouter() {
           <StageRobotLibrary
             key={JSON.stringify([
               current.kind === "admin" ? "admin" : "catalog",
-              teamId,
-              context.actorNt,
-              context.libraryAdmin,
+              scopeKey,
             ])}
             onBusyChange={setStageBusy}
             adminUi={context?.libraryAdmin === true}
+            authority={access!}
+            teamId={teamId}
             readOnly={context.readOnly || workspaceRequiresSelection(context)}
             adminPage={current.kind === "admin"}
             onAdmin={() => move({ kind: "admin" })}
