@@ -166,8 +166,21 @@ try {
       assert.equal(actor, "admin");
       assert.equal(selected, "foreign-one");
       assert.equal(data.name, "Admin generated");
-      assert.equal(data.prompt, "Build a test support");
-      return ok({ jobId: "job-foreign", attemptNo: 1, phase: "queued" });
+      assert.equal(data.messages[0].content, "Build a test support");
+      return ok(
+        data.messages.at(-1).content === "y"
+          ? {
+              stage: "passed",
+              passed: true,
+              feedback: "",
+              job: { jobId: "job-foreign", attemptNo: 1, phase: "queued" },
+            }
+          : {
+              stage: "confirm",
+              passed: false,
+              feedback: "## Build a test support",
+            },
+      );
     }
     if (path.endsWith("job/detail")) {
       assert.equal(selected, "foreign-one");
@@ -312,6 +325,7 @@ try {
   const job = waitForApi("job/text-create", "foreign-one");
   await page.locator(".generation-text button.primary").click();
   await job;
+  await page.getByTestId("prompt-confirm").click();
   await page.waitForURL(/\/tasks\?/u);
 
   const status = waitForApi("job/detail", "foreign-one");

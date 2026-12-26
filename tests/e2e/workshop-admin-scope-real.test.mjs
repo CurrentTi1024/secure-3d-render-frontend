@@ -147,7 +147,13 @@ try {
   await page.locator(".generation-text input").first().fill(name);
   const jobResponse = response(page, "/job/text-create", foreignId);
   await page.locator(".generation-text button.primary").click();
-  const job = await success(await jobResponse);
+  const verdict = await success(await jobResponse);
+  assert.equal(verdict.stage, "confirm");
+  const finalResponse = response(page, "/job/text-create", foreignId);
+  await page.getByTestId("prompt-confirm").click();
+  const result = await success(await finalResponse);
+  assert.equal(result.stage, "passed");
+  const job = result.job;
   assert(job.jobId);
   await page.waitForURL((u) => u.pathname === "/tasks");
   const detailResponse = response(page, "/job/detail", foreignId);

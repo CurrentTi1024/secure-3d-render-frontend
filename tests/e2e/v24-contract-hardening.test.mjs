@@ -181,7 +181,17 @@ try {
           409,
           "Workspace selection has changed. Refresh the workspace.",
         );
-      return ok(r, { jobId: "text-1", attemptNo: 1, phase: "queued" });
+      return ok(
+        r,
+        q.postDataJSON().messages.at(-1).content === "y"
+          ? {
+              stage: "passed",
+              passed: true,
+              feedback: "",
+              job: { jobId: "text-1", attemptNo: 1, phase: "queued" },
+            }
+          : { stage: "confirm", passed: false, feedback: "## Fixture model" },
+      );
     }
     if (route.endsWith("job/create")) {
       assert.equal(headers["x-expected-workspace-id"], defaultWorkspace);
@@ -220,7 +230,7 @@ try {
   await prompt.fill("A fixture plate");
   await submit.click();
   await page.waitForFunction(
-    () => document.querySelector("fieldset")?.disabled === true,
+    () => document.querySelector("[data-phase=checking]") !== null,
   );
   await page.waitForTimeout(150);
   assert.equal(textCalls.length, 1);
@@ -230,12 +240,12 @@ try {
   assert.match(page.url(), /generate\/text$/);
   releaseSubmit();
   await page.waitForFunction(
-    () => document.querySelector("fieldset")?.disabled === false,
+    () => document.querySelector("[data-testid=prompt-retry]") !== null,
   );
   assert.match(page.url(), /generate\/text$/);
   // Server default changed while page remained open. No new scope silently substituted.
   defaultWorkspace = B;
-  await submit.click();
+  await page.getByTestId("prompt-retry").click();
   await page.waitForFunction(
     () => document.querySelector(".model-name-control input")?.value === "",
   );
@@ -245,6 +255,7 @@ try {
   await name.fill("New");
   await prompt.fill("Another fixture");
   await submit.click();
+  await page.getByTestId("prompt-confirm").click();
   await page.waitForURL(/\/tasks$/);
   assert.equal(textCalls[2].expected, B);
   assert.notEqual(textCalls[2].body.requestId, textCalls[1].body.requestId);
