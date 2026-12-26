@@ -69,18 +69,54 @@
   gap: 6px;
   min-width: 0;
 }
-.workshop .library-admin-file-zone {
-  grid-template-columns: 38px minmax(0, 1fr) auto;
+/* One native button makes the complete drop target clickable and keyboard accessible. */
+.workshop button.library-admin-file-zone {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
   align-content: center;
-  min-block-size: 105px;
+  gap: 12px;
+  min-block-size: 192px;
+  width: 100%;
+  padding: 24px 18px;
+  text-align: center;
+  color: #263951;
+  border: 1px dashed #b7cbe2;
+  border-radius: 12px;
+  background: #f5f8fc;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+.workshop button.library-admin-file-zone:not(:disabled):hover,
+.workshop button.library-admin-file-zone[data-drag-over] {
+  background: #edf5ff;
+  border-color: #2463ab;
+}
+.workshop button.library-admin-file-zone:focus-visible {
+  outline: 2px solid #1259ba;
+  outline-offset: 3px;
+}
+.workshop .library-admin-file-zone .model-import-icon {
+  width: 42px;
+  height: 42px;
+}
+.workshop .library-admin-file-zone .library-file-pick {
+  color: #1259ba;
+  font-weight: 600;
+  font-size: 13px;
 }
 @media (max-width: 620px) {
-  .workshop .library-admin-file-zone {
-    grid-template-columns: 38px minmax(0, 1fr);
+  .workshop button.library-admin-file-zone {
+    min-block-size: 160px;
+    gap: 8px;
+    padding: 16px 12px;
   }
-  .workshop .library-admin-file-zone > button {
-    grid-column: 2;
-    justify-self: start;
+}
+@media (prefers-reduced-motion: reduce) {
+  .workshop button.library-admin-file-zone {
+    transition: none;
   }
 }
 .workshop .library-admin-offline {
@@ -105,8 +141,7 @@
   padding-block-start: 16px;
   border-block-start: 1px solid #e7edf5;
 }
-.workshop .library-admin-actions button,
-.workshop .library-admin-file-zone > button {
+.workshop .library-admin-actions button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -129,9 +164,7 @@
 .workshop .library-admin-actions button.primary:hover:not(:disabled) {
   background: #0e4c9f;
 }
-.workshop
-  :is(.library-admin-actions, .library-admin-file-zone)
-  button:focus-visible {
+.workshop .library-admin-actions button:focus-visible {
   outline: 2px solid #1259ba;
   outline-offset: 2px;
 }
@@ -156,7 +189,6 @@
 @media (pointer: coarse) {
   .workshop .library-admin-heading > .library-admin-back,
   .workshop .library-admin-actions button,
-  .workshop .library-admin-file-zone > button,
   .workshop .library-admin-fields input {
     min-height: 44px;
   }

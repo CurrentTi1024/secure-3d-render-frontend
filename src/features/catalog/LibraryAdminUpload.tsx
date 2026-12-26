@@ -284,9 +284,19 @@ export function LibraryAdminUpload({
             data-testid="library-upload-file"
           >
             <strong>{t("模型檔案")}</strong>
-            <div
+            <button
+              type="button"
+              disabled={busy}
+              aria-describedby={formatHint}
+              onClick={() => fileField.current?.click()}
               className="model-import-zone library-admin-file-zone"
               data-drag-over={dragging || undefined}
+              onDragEnter={(event) => {
+                if (Array.from(event.dataTransfer.types).includes("Files")) {
+                  event.preventDefault();
+                  if (!busy) setDragging(true);
+                }
+              }}
               onDragOver={(event) => {
                 if (!Array.from(event.dataTransfer.types).includes("Files"))
                   return;
@@ -314,30 +324,25 @@ export function LibraryAdminUpload({
                   <Upload aria-hidden="true" />
                 )}
               </span>
-              <div className="model-import-zone-copy">
+              <span className="model-import-zone-copy">
                 <strong dir="auto" title={file?.name}>
                   {file?.name ?? t("拖入一個模型檔案")}
                 </strong>
                 <small id={formatHint}>{t(MODEL_FILE_FORMATS)}</small>
-              </div>
-              <input
-                ref={fileField}
-                hidden
-                type="file"
-                accept={MODEL_FILE_ACCEPT}
-                disabled={busy}
-                aria-label={t("模型檔案")}
-                onChange={(event) => choose(event.currentTarget.files)}
-              />
-              <button
-                type="button"
-                aria-describedby={formatHint}
-                disabled={busy}
-                onClick={() => fileField.current?.click()}
-              >
+              </span>
+              <span className="library-file-pick">
                 {file ? t("更換檔案") : t("選擇檔案")}
-              </button>
-            </div>
+              </span>
+            </button>
+            <input
+              ref={fileField}
+              hidden
+              type="file"
+              accept={MODEL_FILE_ACCEPT}
+              disabled={busy}
+              aria-label={t("模型檔案")}
+              onChange={(event) => choose(event.currentTarget.files)}
+            />
           </div>
         </div>
         {error && (

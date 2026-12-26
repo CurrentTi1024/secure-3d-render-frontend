@@ -247,6 +247,13 @@ try {
     const fields = await upload.locator(".library-admin-fields").boundingBox();
     const file = await upload.getByTestId("library-upload-file").boundingBox();
     assert(fields && file);
+    const target = await upload
+      .locator(".library-admin-file-zone")
+      .boundingBox();
+    assert(
+      target && target.height >= (page.viewportSize().width > 620 ? 192 : 160),
+    );
+
     assert(
       file.y >= fields.y + fields.height + 12,
       "file row follows metadata",
@@ -260,11 +267,14 @@ try {
   await assertFullWidthUpload();
   await page.screenshot({ path: ".local/library-upload-full-width-zh-TW.png" });
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".rail-brand button[aria-expanded=true]").click();
+  await page.waitForTimeout(250);
   await assertFullWidthUpload();
   await page.screenshot({
     path: ".local/library-upload-full-width-mobile-zh-TW.png",
   });
   await page.setViewportSize({ width: 1440, height: 960 });
+  await page.locator(".rail-brand button[aria-expanded=false]").click();
 
   await upload.locator("input").first().fill("New arm");
   const uploadVendor = upload.getByRole("combobox").nth(0),
@@ -305,11 +315,40 @@ try {
   await categoryAdd.waitFor({ state: "detached" });
   assert.equal(await uploadCategory.inputValue(), "Upload Category");
   assert.equal(await upload.locator("input").first().inputValue(), "New arm");
-  await upload.locator('input[type="file"]').setInputFiles({
-    name: "sample.glb",
+  const zone = upload.locator(".library-admin-file-zone");
+  await zone.focus();
+  const chooserPromise = page.waitForEvent("filechooser");
+  await zone.press("Enter");
+  const chooser = await chooserPromise;
+  await chooser.setFiles({
+    name: "keyboard.glb",
     mimeType: "model/gltf-binary",
     buffer: Buffer.from("glTFfixture"),
   });
+  await zone.getByText("keyboard.glb").waitFor();
+  async function drop(names) {
+    const dataTransfer = await page.evaluateHandle((names) => {
+      const dt = new DataTransfer();
+      for (const name of names) dt.items.add(new File(["glTFfixture"], name));
+      return dt;
+    }, names);
+    await zone.dispatchEvent("dragenter", { dataTransfer });
+    await zone.dispatchEvent("dragover", { dataTransfer });
+    assert.equal(await zone.getAttribute("data-drag-over"), "true");
+    await zone.dispatchEvent("drop", { dataTransfer });
+    assert.equal(await zone.getAttribute("data-drag-over"), null);
+    await dataTransfer.dispose();
+  }
+  await drop(["first.glb", "second.glb"]);
+  await upload.getByRole("alert").waitFor();
+  assert.equal(await upload.locator("button[type=submit]").isEnabled(), false);
+  await drop(["unsupported.exe"]);
+  await upload.getByRole("alert").waitFor();
+  assert.equal(await upload.locator("button[type=submit]").isEnabled(), false);
+  await drop(["sample.glb"]);
+  await zone.getByText("sample.glb").waitFor();
+  assert.equal(await upload.getByRole("alert").count(), 0);
+  assert.equal(await upload.locator("input").first().inputValue(), "New arm");
   await upload.locator("button[type=submit]").click();
   await page.locator(".stage-library-draft").waitFor();
   await page.goto(origin + "library?lang=zh-TW");
