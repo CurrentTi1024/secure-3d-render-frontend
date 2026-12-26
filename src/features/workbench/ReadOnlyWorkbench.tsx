@@ -21,17 +21,20 @@ export function ReadOnlyWorkbench({
   ] as const;
   return (
     <div className="readonly-workbench" data-testid="workspace-readonly-home">
-      <div className="readonly-workbench-title">
-        <span className="readonly-hero-icon">
-          <LockKeyhole size={25} aria-hidden="true" />
-        </span>
-        <div>
-          <h1>{t(selectionRequired ? "選擇隊伍以編輯" : "唯讀瀏覽")}</h1>
-          {selectionRequired && (
-            <p>{t("管理員請在左下方隊伍下拉選單選擇要編輯的隊伍。")}</p>
-          )}
+      <div className="workbench-title readonly-workbench-title">
+        <div className="workbench-heading">
+          <h1>{t("工作臺")}</h1>
+          <span className="readonly-home-mode">
+            <LockKeyhole size={14} aria-hidden="true" />
+            {t(selectionRequired ? "選擇隊伍以編輯" : "唯讀模式")}
+          </span>
         </div>
       </div>
+      {selectionRequired && (
+        <p className="readonly-selection-hint">
+          {t("管理員請在左下方隊伍下拉選單選擇要編輯的隊伍。")}
+        </p>
+      )}
       <div className="readonly-workbench-entries">
         {entries.map(([tab, label, description, Icon]) => (
           <button

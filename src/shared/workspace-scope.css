@@ -499,110 +499,116 @@
   margin-top: 2px;
 }
 .readonly-workbench {
-  max-width: 1100px;
-  margin: 0 auto;
-  display: grid;
-  gap: 18px;
+  width: 100%;
+  min-width: 0;
 }
-.readonly-workbench-title {
-  display: flex;
-  gap: 18px;
+.readonly-home-mode {
+  display: inline-flex;
   align-items: center;
-  margin: 14px 0 8px;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 20px;
+  background: #eaf1fa;
+  color: #385b81;
+  font-size: 13px;
+  font-weight: 650;
 }
-.readonly-hero-icon {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  flex: none;
-  border-radius: 16px;
-  color: #42668f;
-  background: #e6effb;
-}
-.readonly-workbench-title h1 {
-  margin: 0 0 5px;
-  font-size: clamp(27px, 3.2vw, 38px);
-  letter-spacing: -0.04em;
-}
-.readonly-workbench-title p {
-  margin: 0;
+.readonly-selection-hint {
   color: #63748b;
+  margin: 0 0 20px;
 }
 .readonly-workbench-entries {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-}
-.readonly-workbench-entries button {
-  display: flex;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
-  padding: 18px;
-  text-align: start;
-  justify-content: flex-start;
-  border: 1px solid #dce6ef;
-  border-radius: 16px;
-  min-width: 0;
-  min-height: 106px;
-  background: #fff;
-  transition:
-    background 0.16s,
-    border-color 0.16s;
+  margin: 18px 0 20px;
 }
-.readonly-workbench-entries button:hover {
-  border-color: #b3cbe5;
+.workshop .readonly-workbench-entries button {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px;
+  text-align: start;
+  border: 1px solid #e0e6ee;
+  border-radius: 15px;
+  min-width: 0;
+  min-height: 102px;
+  background: #fff;
+  box-shadow:
+    0 1px 2px #15253806,
+    0 4px 14px #15253804;
+  transition:
+    background 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+.workshop .readonly-workbench-entries button:hover {
+  border-color: #c8d8eb;
   background: #f7fbff;
+  box-shadow:
+    0 1px 3px #1525380a,
+    0 7px 20px #15253807;
+}
+.workshop .readonly-workbench-entries button:focus-visible {
+  outline: 2px solid #1259ba;
+  outline-offset: 2px;
 }
 .readonly-entry-icon {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  flex: none;
+  width: 60px;
+  height: 64px;
+  border: 1px solid #e7edf4;
+  border-radius: 13px;
   display: grid;
   place-items: center;
-  background: #edf3fa;
-  color: #41668e;
+  background: #f3f6fa;
+  color: #294665;
+}
+.readonly-workbench-entries button:first-child .readonly-entry-icon {
+  background: #eef5ff;
+  color: #235d9f;
+  border-color: #deeaff;
 }
 .readonly-entry-copy {
   display: grid;
   gap: 5px;
   min-width: 0;
-  flex: 1;
 }
 .readonly-entry-copy strong {
-  font-size: 15px;
-  color: #213b55;
+  font-size: 19px;
+  letter-spacing: -0.4px;
+  color: #16283d;
 }
 .readonly-entry-copy small {
-  color: #6a7b8b;
-  line-height: 1.4;
+  font-size: 13px;
+  color: #475973;
+  line-height: 1.55;
 }
 .readonly-workbench-entries button > svg {
   color: #6f8aa6;
-  flex: none;
 }
-@media (max-width: 900px) {
-  .readonly-workbench-entries {
-    grid-template-columns: 1fr;
-  }
-  .readonly-workbench-entries button {
-    min-height: 75px;
-  }
-}
-@media (max-width: 480px) {
-  .readonly-workbench-title {
-    gap: 11px;
-  }
-  .readonly-hero-icon {
-    width: 42px;
-    height: 42px;
-  }
-  .readonly-workbench-entries button {
+@media (max-width: 620px) {
+  .workshop .readonly-workbench-entries button {
+    grid-template-columns: 42px minmax(0, 1fr) auto;
     padding: 12px;
+    gap: 10px;
+    min-height: 84px;
+  }
+  .readonly-entry-icon {
+    width: 42px;
+    height: 46px;
+    border-radius: 10px;
+  }
+  .readonly-entry-copy strong {
+    font-size: 16px;
   }
   .workspace-readonly-badge {
     font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workshop .readonly-workbench-entries button {
+    transition: none;
   }
 }
 
@@ -660,9 +666,6 @@
 }
 .workspace-team-popover {
   animation: workspace-menu-in 100ms ease-out;
-}
-.readonly-workbench .readonly-workbench-title h1 {
-  margin: 0 0 5px;
 }
 
 .workspace-team-avatar {
