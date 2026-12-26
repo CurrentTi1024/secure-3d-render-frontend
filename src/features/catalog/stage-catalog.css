@@ -419,3 +419,77 @@
     grid-template-columns: 1fr;
   }
 }
+
+.stage-library-tags {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+  min-height: 26px;
+  margin: 4px 0 8px;
+}
+.library-card-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 45%;
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: #eaf0f8;
+  color: #2e5078;
+  font-size: 12px;
+  line-height: 1.25;
+}
+.library-card-tag svg {
+  flex: none;
+}
+.library-card-tag span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.library-card-tag[data-tone="1"] {
+  background: #e4f3ed;
+  color: #24684f;
+}
+.library-card-tag[data-tone="2"] {
+  background: #f2eafd;
+  color: #62418e;
+}
+.library-card-tag[data-tone="3"] {
+  background: #f9eee1;
+  color: #825321;
+}
+.library-card-tag[data-tone="4"] {
+  background: #e2f2f5;
+  color: #286075;
+}
+.library-card-tag[data-tone="5"] {
+  background: #f7e8ed;
+  color: #914665;
+}
+.library-card-format {
+  color: #52647a;
+  white-space: nowrap;
+  font-size: 11px;
+  margin-inline-start: auto;
+}
+
+.library-card-tag[data-kind="category"] {
+  background: #eef0f3;
+  color: #495769;
+  border: 1px solid #dce1e9;
+}
+.library-card-tag[data-kind="category"][data-tone="1"],
+.library-card-tag[data-kind="category"][data-tone="4"] {
+  background: #e9edf8;
+  color: #465780;
+  border-color: #d8e0f0;
+}
+.library-card-tag[data-kind="category"][data-tone="2"],
+.library-card-tag[data-kind="category"][data-tone="5"] {
+  background: #f4edf8;
+  color: #6a507e;
+  border-color: #e7ddef;
+}

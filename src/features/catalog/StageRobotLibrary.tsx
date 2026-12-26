@@ -1,5 +1,14 @@
 import { randomRequestId } from "../../shared/browser-crypto";
-import { Search, Upload, Eye, EyeOff, Pencil, Trash2 } from "lucide-react";
+import {
+  Search,
+  Upload,
+  Eye,
+  EyeOff,
+  Pencil,
+  Trash2,
+  Factory,
+  Shapes,
+} from "lucide-react";
 import "./stage-catalog.css";
 import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
 import { Modal, Pager } from "../../shared/components";
@@ -55,6 +64,12 @@ function facetTotal(facets?: readonly Facet[]) {
   )
     return undefined;
   return facets.reduce((sum, f) => sum + f.count!, 0);
+}
+function tagColor(id: string | undefined, type: "vendor" | "category") {
+  let hash = type === "vendor" ? 11 : 37;
+  for (const c of id ?? "")
+    hash = (Math.imul(hash, 31) + c.codePointAt(0)!) >>> 0;
+  return hash % 6;
 }
 function toIssue(error: unknown) {
   return error instanceof QueueRequestError
@@ -468,7 +483,7 @@ export function StageRobotLibrary({
           </button>
         )}
       </div>
-      <div className="stage-catalog-toolbar stage-library-toolbar">
+      <div className="stage-library-filter-panel">
         <form
           className="stage-catalog-search"
           onSubmit={(event) => {
@@ -493,31 +508,37 @@ export function StageRobotLibrary({
           </label>
           <button type="submit">{t("搜尋")}</button>
         </form>
-        <SegmentedControl
-          className="library-category-filter library-filters library-facet-counts"
-          label={t("標準庫分類")}
-          value={category ?? "all"}
-          options={[
-            {
-              value: "all",
-              label: t("全部"),
-              count: facetTotal(data?.categories),
-            },
-            ...categoryChoices.map((f) => ({
-              value: f.id,
-              label: f.displayName,
-              count: categoryCounts.get(f.id),
-            })),
-          ]}
-          onChange={(id) => {
-            selectCategory(id === "all" ? undefined : id);
-            selectVendors([]);
-            setPage(1);
-          }}
-        />
-      </div>
-      <div className="stage-library-vendors">
+        <div className="stage-library-category-row">
+          <span className="vendor-filter-heading">
+            <Shapes size={15} aria-hidden="true" />
+            {t("模型類型")}
+          </span>
+          <SegmentedControl
+            className="library-category-filter library-filters library-facet-counts"
+            label={t("標準庫分類")}
+            value={category ?? "all"}
+            options={[
+              {
+                value: "all",
+                label: t("全部"),
+                count: facetTotal(data?.categories),
+              },
+              ...categoryChoices.map((f) => ({
+                value: f.id,
+                label: f.displayName,
+                count: categoryCounts.get(f.id),
+              })),
+            ]}
+            onChange={(id) => {
+              selectCategory(id === "all" ? undefined : id);
+              selectVendors([]);
+              setPage(1);
+            }}
+          />
+        </div>
         <VendorFilter
+          key={category ?? "all"}
+          compact
           choices={facets?.vendorFacets?.map((f) => option(f, !!data)) ?? []}
           allChoices={facets?.vendors?.map((f) => option(f, !!data)) ?? []}
           allCount={facetTotal(data?.vendorFacets)}
@@ -529,20 +550,22 @@ export function StageRobotLibrary({
             setPage(1);
           }}
         />
-        <ManufacturerLineups />
-        {adminAllowed && (
-          <label className="stage-library-visibility-filter">
-            <input
-              type="checkbox"
-              checked={includeUnlisted}
-              onChange={(event) => {
-                clearCatalogScope();
-                setIncludeUnlisted(event.target.checked);
-              }}
-            />
-            {copy[0]}
-          </label>
-        )}
+        <div className="stage-library-filter-footer">
+          <ManufacturerLineups />
+          {adminAllowed && (
+            <label className="stage-library-visibility-filter">
+              <input
+                type="checkbox"
+                checked={includeUnlisted}
+                onChange={(event) => {
+                  clearCatalogScope();
+                  setIncludeUnlisted(event.target.checked);
+                }}
+              />
+              {copy[0]}
+            </label>
+          )}
+        </div>
       </div>
       <QueueIssue issue={issue} />
       {!data && !issue && <p role="status">{t("載入中…")}</p>}
@@ -580,14 +603,41 @@ export function StageRobotLibrary({
                 </span>
               )}
             </div>
-            <p>
-              {data?.vendors?.find((v) => v.id === model.vendorId)
-                ?.displayName ?? model.vendorId}{" "}
-              ·{" "}
-              {data?.categories?.find((v) => v.id === model.categoryId)
-                ?.displayName ?? model.categoryId}{" "}
-              · {model.format}
-            </p>
+            <div className="stage-library-tags">
+              <span
+                className="library-card-tag"
+                data-kind="vendor"
+                data-tone={tagColor(model.vendorId, "vendor")}
+                title={
+                  data?.vendors?.find((v) => v.id === model.vendorId)
+                    ?.displayName ?? model.vendorId
+                }
+              >
+                <Factory size={13} aria-hidden="true" />
+                <span>
+                  {data?.vendors?.find((v) => v.id === model.vendorId)
+                    ?.displayName ?? model.vendorId}
+                </span>
+              </span>
+              <span
+                className="library-card-tag"
+                data-kind="category"
+                data-tone={tagColor(model.categoryId, "category")}
+                title={
+                  data?.categories?.find((v) => v.id === model.categoryId)
+                    ?.displayName ?? model.categoryId
+                }
+              >
+                <Shapes size={13} aria-hidden="true" />
+                <span>
+                  {data?.categories?.find((v) => v.id === model.categoryId)
+                    ?.displayName ?? model.categoryId}
+                </span>
+              </span>
+              <span className="library-card-format">
+                {model.format.toUpperCase()}
+              </span>
+            </div>
 
             <div className="stage-card-actions">
               <button type="button" onClick={() => selectPreview(model)}>

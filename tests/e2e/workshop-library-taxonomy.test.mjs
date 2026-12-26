@@ -342,6 +342,78 @@ try {
   await page.locator(".stage-catalog-search input").fill("");
   await page.locator(".stage-catalog-search button").click();
   await categoryCount("Arm", 7);
+  // Many vendor/category choices never enlarge the page or move the search row.
+  const brandNames = [
+    "ABB",
+    "FANUC",
+    "KUKA",
+    "Yaskawa",
+    "Universal Robots",
+    "Kawasaki",
+    "DENSO",
+    "Omron",
+    "Epson",
+    "Stäubli",
+    "Doosan",
+    "Techman",
+    "Nachi",
+    "Mitsubishi Electric",
+    "Franka Robotics",
+    "Kinova",
+    "Dobot",
+    "Agile Robots",
+    "Unitree",
+    "Robotiq",
+  ];
+  for (const [i, name] of brandNames.entries()) {
+    const v = { id: "brand-" + i, slug: "brand-" + i, displayName: name };
+    vendors.push(v);
+    models.push({
+      id: "brand-model-" + i,
+      name: name + " model",
+      visible: true,
+      revision: 1,
+      vendorId: v.id,
+      categoryId: i % 2 ? category.id : extraCategory.id,
+    });
+  }
+  for (let i = 0; i < 10; i++)
+    categories.push({
+      id: "long-cat-" + i,
+      slug: "cat-" + i,
+      displayName: "Long international category " + i,
+    });
+  await page.reload();
+  await page.locator(".vendor-filter-search input").waitFor();
+  await page.waitForTimeout(200);
+  const filters = page.locator(".stage-library-filter-panel");
+  assert(
+    await vend.evaluate(
+      (e) => e.scrollWidth > e.clientWidth && e.clientHeight < 110,
+    ),
+  );
+  assert(await filters.evaluate((e) => e.scrollWidth <= e.clientWidth + 2));
+  assert(await cats.evaluate((e) => e.scrollWidth > e.clientWidth));
+  assert((await page.locator(".library-card-tag svg").count()) >= 18);
+  await page.screenshot({ path: ".local/library-redesign-desktop-zh-TW.png" });
+  const vendorSearch = page.locator(".vendor-filter-search input");
+  await vendorSearch.fill("Universal Robots");
+  assert.equal(await vend.getByRole("button").count(), 2);
+  await vend
+    .getByRole("button")
+    .filter({ hasText: "Universal Robots" })
+    .click();
+  await page.getByText("Universal Robots model", { exact: true }).waitFor();
+  await vendorSearch.fill("");
+  await vend.getByRole("button").first().click();
+  await page.getByText("Public arm", { exact: true }).waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".rail-brand button[aria-expanded=true]").click();
+  await page.waitForTimeout(250);
+  assert(await filters.evaluate((e) => e.scrollWidth <= e.clientWidth + 2));
+  await page.screenshot({ path: ".local/library-redesign-mobile-zh-TW.png" });
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.locator(".rail-brand button[aria-expanded=false]").click();
 
   await page.locator(".stage-catalog-heading button.primary").click();
   const upload = page.locator(".library-admin-form");
