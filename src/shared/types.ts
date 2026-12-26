@@ -14,7 +14,7 @@ export type Control = {
   upper: number;
   default: number;
 };
-export type CatalogVendor = { id: string; name: string };
+export type CatalogVendor = { id: string; name: string; count?: number };
 
 export type Asset = {
   id: string;

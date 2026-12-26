@@ -40,10 +40,22 @@ import type { PageSize } from "../../shared/types";
 import { sha256 } from "../generation/media";
 const catalog = stageHttp("robot-library");
 const upload = stageHttp("robot-library-admin");
-type Facet = { id: string; displayName: string; slug: string };
+type Facet = { id: string; displayName: string; slug: string; count?: number };
 type Model = AssetSummary;
 type Results = AssetList;
-const option = (item: Facet) => ({ id: item.id, name: item.displayName });
+const option = (item: Facet, current: boolean) => ({
+  id: item.id,
+  name: item.displayName,
+  count: current ? item.count : undefined,
+});
+function facetTotal(facets?: readonly Facet[]) {
+  if (
+    !facets ||
+    facets.some((f) => !Number.isSafeInteger(f.count) || f.count! < 0)
+  )
+    return undefined;
+  return facets.reduce((sum, f) => sum + f.count!, 0);
+}
 function toIssue(error: unknown) {
   return error instanceof QueueRequestError
     ? error
@@ -371,6 +383,7 @@ export function StageRobotLibrary({
     revision,
   ]);
   const data = result?.key === readKey ? result.value : undefined;
+  const categoryCounts = new Map(data?.categories?.map((f) => [f.id, f.count]));
   useEffect(() => {
     if (adminPage) return;
     const signal = new AbortController();
@@ -481,14 +494,19 @@ export function StageRobotLibrary({
           <button type="submit">{t("搜尋")}</button>
         </form>
         <SegmentedControl
-          className="library-category-filter library-filters"
+          className="library-category-filter library-filters library-facet-counts"
           label={t("標準庫分類")}
           value={category ?? "all"}
           options={[
-            { value: "all", label: t("全部") },
+            {
+              value: "all",
+              label: t("全部"),
+              count: facetTotal(data?.categories),
+            },
             ...categoryChoices.map((f) => ({
               value: f.id,
               label: f.displayName,
+              count: categoryCounts.get(f.id),
             })),
           ]}
           onChange={(id) => {
@@ -500,8 +518,9 @@ export function StageRobotLibrary({
       </div>
       <div className="stage-library-vendors">
         <VendorFilter
-          choices={facets?.vendorFacets?.map(option) ?? []}
-          allChoices={facets?.vendors?.map(option) ?? []}
+          choices={facets?.vendorFacets?.map((f) => option(f, !!data)) ?? []}
+          allChoices={facets?.vendors?.map((f) => option(f, !!data)) ?? []}
+          allCount={facetTotal(data?.vendorFacets)}
           selected={vendors}
           loading={!data && !issue}
           onChange={(ids) => {

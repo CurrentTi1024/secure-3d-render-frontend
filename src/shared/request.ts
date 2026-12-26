@@ -28,7 +28,12 @@ export type AssetSummary = {
   renderedTriangles?: number;
   availableViews?: PreviewView[];
 };
-export type Facet = { id: string; slug: string; displayName: string };
+export type Facet = {
+  id: string;
+  slug: string;
+  displayName: string;
+  count?: number;
+};
 export type AssetList = {
   items: AssetSummary[];
   total: number;

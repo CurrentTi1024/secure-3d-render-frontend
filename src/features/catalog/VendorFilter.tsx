@@ -6,6 +6,7 @@ import "./vendor-filter.css";
 export function VendorFilter({
   choices,
   allChoices,
+  allCount,
   selected,
   loading = false,
   onChange,
@@ -13,14 +14,15 @@ export function VendorFilter({
   choices: readonly CatalogVendor[];
   allChoices: readonly CatalogVendor[];
   selected: readonly string[];
+  allCount?: number;
   loading?: boolean;
   onChange: (ids: string[]) => void;
 }) {
   const { label, all, empty, unclassified } = vendorLabels();
-  const options = new Map(choices.map((vendor) => [vendor.id, vendor.name]));
-  const names = new Map(allChoices.map((vendor) => [vendor.id, vendor.name]));
+  const options = new Map(choices.map((vendor) => [vendor.id, vendor]));
+  const names = new Map(allChoices.map((vendor) => [vendor.id, vendor]));
   for (const id of selected) {
-    if (!options.has(id)) options.set(id, names.get(id) ?? id);
+    if (!options.has(id)) options.set(id, names.get(id) ?? { id, name: id });
   }
   return (
     <div
@@ -36,9 +38,12 @@ export function VendorFilter({
           aria-pressed={!selected.length}
           onClick={() => onChange([])}
         >
-          {all}
+          <span>{all}</span>
+          {allCount !== undefined && (
+            <span className="vendor-count">{allCount}</span>
+          )}
         </button>
-        {Array.from(options, ([id, name]) => {
+        {Array.from(options, ([id, { name, count }]) => {
           const checked = selected.includes(id);
           return (
             <button
@@ -56,6 +61,9 @@ export function VendorFilter({
               <span dir="auto">
                 {id === "unclassified" ? unclassified : name}
               </span>
+              {count !== undefined && (
+                <span className="vendor-count">{count}</span>
+              )}
             </button>
           );
         })}

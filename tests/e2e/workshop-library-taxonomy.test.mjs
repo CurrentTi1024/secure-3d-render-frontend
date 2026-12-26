@@ -18,8 +18,28 @@ const models = [
   { id: "public-arm", name: "Public arm", visible: true, revision: 1 },
   { id: "private-arm", name: "Private arm", visible: false, revision: 0 },
 ];
-const vendors = [vendor],
-  categories = [category];
+const extraVendor = {
+  id: "vendor2",
+  slug: "other",
+  displayName: "Other Robotics",
+};
+const extraCategory = {
+  id: "category2",
+  slug: "gripper",
+  displayName: "Gripper",
+};
+const vendors = [vendor, extraVendor],
+  categories = [category, extraCategory];
+for (let i = 0; i < 12; i++)
+  models.push({
+    id: "extra-" + i,
+    name: "Fixture arm " + i,
+    visible: true,
+    revision: 1,
+    vendorId: i < 8 ? vendor.id : extraVendor.id,
+    categoryId: i < 6 ? category.id : extraCategory.id,
+  });
+
 const upserts = [];
 let collision = true;
 let admin = true,
@@ -90,15 +110,41 @@ try {
       });
     if (path.endsWith("asset/list")) {
       if (body.includeUnlisted && !admin) return err(403, "Forbidden");
-      const list = models.filter((m) => body.includeUnlisted || m.visible);
+      const base = models.filter(
+        (m) =>
+          (body.includeUnlisted || m.visible) &&
+          (!body.keyword ||
+            m.name.toLowerCase().includes(body.keyword.toLowerCase())),
+      );
+      const matchesVendor = (m) =>
+        !body.vendorIds?.length ||
+        body.vendorIds.includes(m.vendorId ?? vendor.id);
+      const matchesCategory = (m) =>
+        !body.categoryId || body.categoryId === (m.categoryId ?? category.id);
+      const catCounts = categories.map((c) => ({
+        ...c,
+        count: base.filter(
+          (m) => matchesVendor(m) && (m.categoryId ?? category.id) === c.id,
+        ).length,
+      }));
+      const vendorCounts = vendors.map((v) => ({
+        ...v,
+        count: base.filter(
+          (m) => matchesCategory(m) && (m.vendorId ?? vendor.id) === v.id,
+        ).length,
+      }));
+      const list = base.filter((m) => matchesVendor(m) && matchesCategory(m));
+      const offset = ((body.page ?? 1) - 1) * (body.pageSize ?? 9);
       return ok({
-        items: list.map((m) => assemble(m, body.includeUnlisted)),
+        items: list
+          .slice(offset, offset + (body.pageSize ?? 9))
+          .map((m) => assemble(m, body.includeUnlisted)),
         total: list.length,
         page: body.page,
         pageSize: body.pageSize,
-        vendors,
-        vendorFacets: vendors,
-        categories,
+        categories: catCounts,
+        vendors: vendorCounts,
+        vendorFacets: vendorCounts.filter((v) => v.count > 0),
       });
     }
     if (path.endsWith("asset/detail")) {
@@ -240,6 +286,63 @@ try {
   });
   const origin = server.resolvedUrls.local[0];
   await page.goto(origin + "library?lang=zh-TW");
+  const cats = page.locator(".library-facet-counts");
+  const vend = page.locator(".vendor-filter-options");
+  const categoryCount = async (name, value) => {
+    const target = cats
+      .getByRole("radio")
+      .filter({ hasText: name })
+      .locator(".segmented-count");
+    await target.getByText(String(value), { exact: true }).waitFor();
+  };
+  const vendorCount = async (name, value) => {
+    const target = vend
+      .getByRole("button")
+      .filter({ hasText: name })
+      .locator(".vendor-count");
+    await target.getByText(String(value), { exact: true }).waitFor();
+  };
+  await categoryCount("Arm", 7);
+  await categoryCount("Gripper", 6);
+  await vendorCount("Maker", 9);
+  await vendorCount("Other Robotics", 4);
+  assert.equal(await page.locator(".library-result-list li").count(), 9);
+  await page.locator(".paging-controls button").last().click();
+  await page.getByText("Fixture arm 8", { exact: true }).waitFor();
+  await categoryCount("Arm", 7);
+  await vendorCount("Maker", 9);
+  assert.equal(await page.locator(".library-result-list li").count(), 4);
+  await page.locator(".paging-controls button").first().click();
+  await page.getByText("Public arm", { exact: true }).waitFor();
+  await page.screenshot({ path: ".local/library-counts-desktop-zh-TW.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".rail-brand button[aria-expanded=true]").click();
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: ".local/library-counts-mobile-zh-TW.png" });
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.locator(".rail-brand button[aria-expanded=false]").click();
+  await vend.getByRole("button").filter({ hasText: "Other Robotics" }).click();
+  await categoryCount("Arm", 0);
+  await categoryCount("Gripper", 4);
+  await vendorCount("Maker", 9);
+  await cats.getByRole("radio").filter({ hasText: "Arm" }).click();
+  await categoryCount("Arm", 7);
+  await vendorCount("Maker", 7);
+  assert.equal(
+    await vend
+      .getByRole("button")
+      .filter({ hasText: "Other Robotics" })
+      .count(),
+    0,
+  );
+  await page.locator(".stage-catalog-search input").fill("no result");
+  await page.locator(".stage-catalog-search button").click();
+  await categoryCount("Arm", 0);
+  await categoryCount("Gripper", 0);
+  await page.locator(".stage-catalog-search input").fill("");
+  await page.locator(".stage-catalog-search button").click();
+  await categoryCount("Arm", 7);
+
   await page.locator(".stage-catalog-heading button.primary").click();
   const upload = page.locator(".library-admin-form");
   await upload.waitFor();
