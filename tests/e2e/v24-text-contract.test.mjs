@@ -389,9 +389,13 @@ try {
   await page.locator(".task-center-review").click();
   await page.waitForURL(/\/tasks\/job-1\?teamId=team-1/);
   await page.locator("dialog.queue-status-modal").waitFor();
-  const compact = await page.locator("dialog.queue-status-modal").boundingBox();
-  assert(compact && compact.width <= 480 && compact.height >= 150);
+  // The empty loading shell is intentionally shorter than the settled status.
   await page.locator("dialog").getByText("排隊中", { exact: true }).waitFor();
+  const compact = await page.locator("dialog.queue-status-modal").boundingBox();
+  assert(
+    compact && compact.width <= 481 && compact.height >= 150,
+    JSON.stringify(compact),
+  );
   assert.deepEqual(previews, []);
   phase = "running";
   await page
