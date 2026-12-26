@@ -1,5 +1,10 @@
 import { imageRouteSet, platformRouteSet } from "./public-api-routes.ts";
 import axios, { type AxiosRequestConfig } from "axios";
+import {
+  sessionIdentity,
+  identityHeaderMap,
+  type IdentityHeaderMap,
+} from "./session-identity.ts";
 
 export class WorkshopApiError extends Error {
   readonly code: number;
@@ -34,6 +39,7 @@ declare global {
       promptCheckTimeoutSeconds?: number;
       imageCadBrowserApiKey?: string;
       development?: boolean;
+      identityHeaders?: IdentityHeaderMap;
     }>;
   }
 }
@@ -75,8 +81,41 @@ export function envelope(value: unknown) {
     );
   return value.data;
 }
+const responseEpoch = new WeakMap<object, number>();
+client.interceptors.request.use((config) => {
+  responseEpoch.set(config, sessionIdentity.getSnapshot().epoch);
+  return config;
+});
+function epochFor(config: object | undefined) {
+  return config ? (responseEpoch.get(config) ?? -1) : -1;
+}
+function responseIdentity(response: {
+  config: object;
+  headers: unknown;
+}): number {
+  const epoch = epochFor(response.config);
+  const headers = axios.AxiosHeaders.from(
+    response.headers as Parameters<typeof axios.AxiosHeaders.from>[0],
+  );
+  if (
+    !sessionIdentity.observe(
+      (name) => headers.get(name),
+      identityHeaderMap(
+        typeof window === "undefined"
+          ? undefined
+          : window.workshopDeployment?.identityHeaders,
+      ),
+      epoch,
+    )
+  )
+    throw new axios.CanceledError(
+      "Identity changed; stale response discarded.",
+    );
+  return epoch;
+}
 client.interceptors.response.use(
   async (response) => {
+    const epoch = responseIdentity(response);
     if (response.config.responseType === "blob") {
       const item: unknown = response.data;
       if (!(item instanceof Blob) || item.size === 0)
@@ -93,8 +132,13 @@ client.interceptors.response.use(
           marker.every(
             (byte, index) => byte === [137, 80, 78, 71, 13, 10, 26, 10][index],
           )
-        )
+        ) {
+          if (epoch !== sessionIdentity.getSnapshot().epoch)
+            throw new axios.CanceledError(
+              "Identity changed; stale response discarded.",
+            );
           return response;
+        }
       }
       if (item.type.startsWith("application/json") && item.size <= 65_536) {
         let value: unknown;
@@ -109,10 +153,56 @@ client.interceptors.response.use(
       }
       throw notify(new QueueRequestError("Invalid preview response.", "error"));
     }
-    return { ...response, data: envelope(response.data) };
+    if (response.data?.code === 401) sessionIdentity.unauthorized(epoch);
+    if (epoch !== sessionIdentity.getSnapshot().epoch)
+      throw new axios.CanceledError(
+        "Identity changed; stale response discarded.",
+      );
+    const data = envelope(response.data);
+    if (
+      response.config.url === "access/context" &&
+      !sessionIdentity.verify(
+        (data as { actorNt?: unknown })?.actorNt,
+        epoch,
+        typeof response.headers[
+          identityHeaderMap(
+            typeof window === "undefined"
+              ? undefined
+              : window.workshopDeployment?.identityHeaders,
+          ).nt.toLowerCase()
+        ] === "string",
+      )
+    ) {
+      if (epoch !== sessionIdentity.getSnapshot().epoch)
+        throw new axios.CanceledError(
+          "Identity changed; stale context discarded.",
+        );
+      throw notify(
+        new QueueRequestError(
+          "Workshop identity could not be verified.",
+          "error",
+          401,
+        ),
+      );
+    }
+    if (epoch !== sessionIdentity.getSnapshot().epoch)
+      throw new axios.CanceledError(
+        "Identity changed; stale response discarded.",
+      );
+    if (response.config.url === "access/context") responseIdentity(response);
+    return { ...response, data };
   },
   (cause: unknown) => {
     if (axios.isCancel(cause)) throw cause;
+    if (axios.isAxiosError(cause)) {
+      const epoch = epochFor(cause.config);
+      if (cause.response?.status === 401) sessionIdentity.unauthorized(epoch);
+      else if (cause.response) responseIdentity(cause.response);
+      if (epoch !== sessionIdentity.getSnapshot().epoch)
+        throw new axios.CanceledError(
+          "Identity changed; stale response discarded.",
+        );
+    }
     throw notify(
       new QueueRequestError(
         cause instanceof Error ? cause.message : "Request failed.",

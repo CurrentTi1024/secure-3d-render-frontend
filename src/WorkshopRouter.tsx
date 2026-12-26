@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   Boxes,
   House,
@@ -42,6 +49,8 @@ import {
   WorkspaceEligibilityPage,
 } from "./shared/WorkspaceScopeControl";
 
+import { sessionIdentity, displayIdentity } from "./shared/session-identity";
+
 const libraryAdmin =
   import.meta.env.MODE === "local-preview"
     ? localLibraryAdminPreview(
@@ -66,12 +75,22 @@ export function WorkshopRouter() {
   const query = new URLSearchParams(location.search);
   const queueStage = true;
   const teamId = query.get("teamId") ?? undefined;
+  const identity = useSyncExternalStore(
+    sessionIdentity.subscribe,
+    sessionIdentity.getSnapshot,
+  );
+  const identityEpoch = identity.epoch;
+  const priorIdentityEpoch = useRef(identityEpoch);
   const [access, setAccess] = useState<{
     teamId?: string;
+    epoch: number;
     value?: AccessContext;
     error?: string;
   }>();
   useEffect(() => {
+    // An explicit team from the prior login must not be reused during revalidation.
+    if (priorIdentityEpoch.current !== identityEpoch && teamId !== undefined)
+      return;
     let controller: AbortController | undefined;
     function refresh() {
       if (controller && !controller.signal.aborted) return;
@@ -83,12 +102,14 @@ export function WorkshopRouter() {
         { teamId, signal: request.signal },
       )
         .then((value) => {
-          if (!request.signal.aborted) setAccess({ teamId, value });
+          if (!request.signal.aborted)
+            setAccess({ teamId, epoch: identityEpoch, value });
         })
         .catch((error) => {
           if (!request.signal.aborted)
             setAccess({
               teamId,
+              epoch: identityEpoch,
               error:
                 error instanceof QueueRequestError
                   ? issueCopy(error)
@@ -125,13 +146,20 @@ export function WorkshopRouter() {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("workshop-api-issue", onIssue);
     };
-  }, [teamId]);
-  const context = access?.teamId === teamId ? access?.value : undefined;
+  }, [teamId, identityEpoch]);
+  const context =
+    access &&
+    access.teamId === teamId &&
+    access.epoch === identityEpoch &&
+    access.value
+      ? displayIdentity(access.value, identity)
+      : undefined;
   const expectedWorkspaceId =
     teamId === undefined
       ? (context?.activeWorkspaceId ?? undefined)
       : undefined;
   const scopeKey = JSON.stringify([
+    identityEpoch,
     context?.actorNt,
     teamId,
     context?.activeWorkspaceId,
@@ -145,6 +173,27 @@ export function WorkshopRouter() {
   const [stageBusy, setStageBusy] = useState(false);
   const guard = useRef({ dirty: false, busy: false });
   const savedNavigation = useRef(false);
+  useEffect(() => {
+    if (priorIdentityEpoch.current === identityEpoch) return;
+    priorIdentityEpoch.current = identityEpoch;
+    guard.current = { dirty: false, busy: false };
+    setStageBusy(false);
+    setAccess(undefined);
+    const params = new URLSearchParams(location.search);
+    params.delete("teamId");
+    savedNavigation.current = true;
+    try {
+      navigate(
+        {
+          pathname: "/",
+          search: params.toString() ? "?" + params.toString() : "",
+        },
+        { replace: true },
+      );
+    } finally {
+      savedNavigation.current = false;
+    }
+  }, [identityEpoch, location.search, navigate]);
 
   const editorGuard = useCallback((dirty: boolean, busy: boolean) => {
     guard.current = { dirty, busy };
@@ -200,7 +249,8 @@ export function WorkshopRouter() {
   if (!context)
     return (
       <main role={access?.error ? "alert" : "status"}>
-        {access?.error ?? t("載入中…")}
+        {(access?.epoch === identityEpoch ? access?.error : undefined) ??
+          t("載入中…")}
       </main>
     );
   if (!context.activeWorkspaceId && context.workspaces.length === 0)
@@ -237,7 +287,8 @@ export function WorkshopRouter() {
     if (!context)
       return (
         <main role={access?.error ? "alert" : "status"}>
-          {access?.error ?? t("載入中…")}
+          {(access?.epoch === identityEpoch ? access?.error : undefined) ??
+            t("載入中…")}
         </main>
       );
     if (!context.permissions?.canSubmitRegistration) return <RouteError />;
@@ -256,7 +307,8 @@ export function WorkshopRouter() {
     if (!context)
       return (
         <main role={access?.error ? "alert" : "status"}>
-          {access?.error ?? t("載入中…")}
+          {(access?.epoch === identityEpoch ? access?.error : undefined) ??
+            t("載入中…")}
         </main>
       );
     if (!context.permissions?.canEdit) return <RouteError />;

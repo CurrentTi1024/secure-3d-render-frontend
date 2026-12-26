@@ -82,8 +82,17 @@ fi
 export WORKSHOP_IMAGE_GATE_RULE WORKSHOP_OUTSIDE_LOCATION WORKSHOP_API_ORIGIN WORKSHOP_IMAGE_ORIGIN WORKSHOP_PUBLIC_ORIGIN WORKSHOP_IMAGE_CA_FILE WORKSHOP_BASE_PATH
 umask 077
 mkdir -p /tmp/nginx/client-body /tmp/nginx/proxy /tmp/nginx/fastcgi /tmp/nginx/uwsgi /tmp/nginx/scgi
+# Display-only response-header mappings from the official OAuth proxy.
+WORKSHOP_USER_NT_HEADER="${WORKSHOP_USER_NT_HEADER:-X-User-NT}"
+WORKSHOP_USER_NAME_HEADER="${WORKSHOP_USER_NAME_HEADER:-X-User-Name}"
+WORKSHOP_USER_ID_HEADER="${WORKSHOP_USER_ID_HEADER:-X-User-ID}"
+WORKSHOP_USER_DEPARTMENT_HEADER="${WORKSHOP_USER_DEPARTMENT_HEADER:-X-User-Department}"
+for header in "$WORKSHOP_USER_NT_HEADER" "$WORKSHOP_USER_NAME_HEADER" "$WORKSHOP_USER_ID_HEADER" "$WORKSHOP_USER_DEPARTMENT_HEADER"; do
+    printf '%s' "$header" | grep -Eq '^[A-Za-z][A-Za-z0-9-]{0,79}$' || fail "Invalid Workshop user header mapping"
+    if printf '%s' "$header" | grep -Eqi 'authorization|token|secret|password|cookie|api-key'; then fail "Sensitive Workshop user header mapping prohibited"; fi
+done
 # The browser media key is intentionally public, never a private key or user bearer.
-printf 'window.workshopDeployment = Object.freeze({ fixtureMode: %s, promptCheckTimeoutSeconds: %s, imageCadBrowserApiKey: "%s", development: %s });\n' "$fixture" "$WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS" "$browser_key" "$([ "$WORKSHOP_ENV" = development ] && printf true || printf false)" > /tmp/workshop-runtime.js
+printf 'window.workshopDeployment = Object.freeze({ fixtureMode: %s, promptCheckTimeoutSeconds: %s, imageCadBrowserApiKey: "%s", development: %s, identityHeaders: { nt: "%s", name: "%s", id: "%s", department: "%s" } });\n' "$fixture" "$WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS" "$browser_key" "$([ "$WORKSHOP_ENV" = development ] && printf true || printf false)" "$WORKSHOP_USER_NT_HEADER" "$WORKSHOP_USER_NAME_HEADER" "$WORKSHOP_USER_ID_HEADER" "$WORKSHOP_USER_DEPARTMENT_HEADER" > /tmp/workshop-runtime.js
 unset browser_key
 envsubst '${WORKSHOP_API_ORIGIN} ${WORKSHOP_IMAGE_ORIGIN} ${WORKSHOP_PUBLIC_ORIGIN} ${WORKSHOP_IMAGE_CA_FILE} ${WORKSHOP_BASE_PATH} ${WORKSHOP_OUTSIDE_LOCATION} ${WORKSHOP_IMAGE_GATE_RULE} ${WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS}' < /etc/nginx/workshop.conf.template > /tmp/workshop.conf
 nginx -t
