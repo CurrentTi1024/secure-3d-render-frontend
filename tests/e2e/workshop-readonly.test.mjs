@@ -317,6 +317,7 @@ try {
     ).length;
   await page.goto(home("owned-two", "zh-TW"));
   await step4.waitFor();
+  await page.screenshot({ path: ".local/normal-workbench-zh-TW.png" });
   await scope.click();
   const menu = page.getByTestId("workspace-team-popover");
   await menu.waitFor();
@@ -343,13 +344,26 @@ try {
   await page.getByTestId("workspace-readonly-home").waitFor();
   await page.getByTestId("workspace-readonly-badge").waitFor();
   assert.equal(await page.locator(".readonly-recent").count(), 0);
-  const readonlyNav = page.locator(".readonly-workbench-entries button");
-  assert.equal(await readonlyNav.count(), 3);
-  await readonlyNav.first().click();
+  const readonlyHome = page.getByTestId("workspace-readonly-home");
+  assert.equal(await readonlyHome.locator(".workbench-step").count(), 4);
+  const blocked = readonlyHome.locator("button[aria-disabled=true]");
+  assert.equal(await blocked.count(), 6);
+  const currentUrl = page.url();
+  const beforeMutations = countMutations();
+  await blocked.first().focus();
+  await blocked.first().press("Enter");
+  await page.locator(".workshop-api-toast.warning").waitFor();
+  assert.equal(page.url(), currentUrl);
+  await page.screenshot({ path: ".local/readonly-disabled-toast-zh-TW.png" });
+  await page.locator(".workshop-api-toast button").click();
+  await blocked.nth(1).press("Space");
+  await blocked.last().click({ force: true });
+  assert.equal(page.url(), currentUrl);
+  assert.equal(countMutations(), beforeMutations);
+  await readonlyHome.locator("button[data-tool-tone=library]").first().click();
   await page.locator(".stage-catalog").waitFor();
   await goto("/", "foreign-one", "zh-TW");
   await page.getByTestId("workspace-readonly-home").waitFor();
-  assert.equal(await page.locator(".workbench-step").count(), 0);
   assert.equal(
     await page.locator(".rail-links button[title='Text to CAD']").count(),
     0,

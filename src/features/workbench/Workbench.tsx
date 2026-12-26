@@ -11,7 +11,9 @@ import {
   ClipboardCheck,
   TextCursorInput,
   Upload,
+  LockKeyhole,
 } from "lucide-react";
+import { QueueRequestError } from "../../shared/stage-http";
 import type { ReactNode } from "react";
 import { registrationDestination } from "../../shared/registration";
 import "../../styles/workbench-registration.css";
@@ -20,6 +22,8 @@ import "../../styles/workbench-art.css";
 export type ToolIntent = "arm" | "tool";
 type Props = {
   registrationHref?: string;
+  readOnly?: boolean;
+  selectionRequired?: boolean;
   canSubmitRegistration: boolean;
   teamId?: string;
   waiting: number;
@@ -124,23 +128,56 @@ function Step({
 }
 
 export function Workbench(p: Props) {
+  const blockedReason = t(p.selectionRequired ? "選擇隊伍以編輯" : "唯讀模式");
+  function block() {
+    window.dispatchEvent(
+      new CustomEvent("workshop-api-issue", {
+        detail: new QueueRequestError(
+          p.selectionRequired
+            ? "WORKSPACE_SELECTION_REQUIRED"
+            : "READ_ONLY_WORKSPACE",
+          "warning",
+        ),
+      }),
+    );
+  }
+  function tool(action: () => void, disabled = false) {
+    return p.readOnly
+      ? {
+          "aria-disabled": true,
+          "data-blocked-reason": blockedReason,
+          title: blockedReason,
+          onClick: block,
+        }
+      : { onClick: action, disabled };
+  }
   return (
     <>
       <div className="workbench-title">
         <div className="workbench-heading">
           <h1>{t("建立你的 3D 工作站")}</h1>
+          {p.readOnly && (
+            <span className="readonly-home-mode">
+              <LockKeyhole size={14} aria-hidden="true" />
+              {blockedReason}
+            </span>
+          )}
           <span className="workbench-step-count">{t("4 個步驟")}</span>
         </div>
-        <a
-          className="workbench-demo-link"
-          href={workshopHref("/workshop-live-demo.html?demo=1&from=workbench")}
-        >
-          <CirclePlay aria-hidden="true" />
-          {t("播放操作示範")}
-          <ChevronRight aria-hidden="true" />
-        </a>
+        {!p.readOnly && (
+          <a
+            className="workbench-demo-link"
+            href={workshopHref(
+              "/workshop-live-demo.html?demo=1&from=workbench",
+            )}
+          >
+            <CirclePlay aria-hidden="true" />
+            {t("播放操作示範")}
+            <ChevronRight aria-hidden="true" />
+          </a>
+        )}
       </div>
-      {p.recent && (
+      {!p.readOnly && p.recent && (
         <div className="workbench-status">
           <div>
             <small>{t("最近儲存的組裝")}</small>
@@ -149,7 +186,7 @@ export function Workbench(p: Props) {
           <button onClick={p.onHistory}>{t("組裝模型")}</button>
         </div>
       )}
-      {p.waiting > 0 && (
+      {!p.readOnly && p.waiting > 0 && (
         <div className="workbench-status">
           <div>
             <strong>
@@ -167,12 +204,12 @@ export function Workbench(p: Props) {
           title={t("先建立現場場景")}
           summary={t("從照片或影片還原現場，也可直接匯入已有模型。")}
         >
-          <button className="primary" onClick={p.onImage}>
-            <Images />
+          <button className="primary" {...tool(p.onImage)}>
+            {p.readOnly ? <LockKeyhole aria-hidden="true" /> : <Images />}
             Image/Video to CAD
           </button>
-          <button disabled={p.busy} onClick={p.onImport}>
-            <Upload />
+          <button {...tool(p.onImport, p.busy)}>
+            {p.readOnly ? <LockKeyhole aria-hidden="true" /> : <Upload />}
             {t("匯入現場模型")}
           </button>
         </Step>
@@ -197,9 +234,13 @@ export function Workbench(p: Props) {
               </button>
               <button
                 data-tool-tone="generation"
-                onClick={() => p.onText("arm")}
+                {...tool(() => p.onText("arm"))}
               >
-                <TextCursorInput />
+                {p.readOnly ? (
+                  <LockKeyhole aria-hidden="true" />
+                ) : (
+                  <TextCursorInput />
+                )}
                 Text to CAD
               </button>
             </div>
@@ -220,9 +261,13 @@ export function Workbench(p: Props) {
               </button>
               <button
                 data-tool-tone="generation"
-                onClick={() => p.onText("tool")}
+                {...tool(() => p.onText("tool"))}
               >
-                <TextCursorInput />
+                {p.readOnly ? (
+                  <LockKeyhole aria-hidden="true" />
+                ) : (
+                  <TextCursorInput />
+                )}
                 Text to CAD
               </button>
             </div>
@@ -233,8 +278,8 @@ export function Workbench(p: Props) {
           title={t("放進同一個場景")}
           summary={t("擺放模型，調整關節與安裝關係，儲存組裝。")}
         >
-          <button className="primary" disabled={p.busy} onClick={p.onAssembly}>
-            <Move3d />
+          <button className="primary" {...tool(p.onAssembly, p.busy)}>
+            {p.readOnly ? <LockKeyhole aria-hidden="true" /> : <Move3d />}
             {t("開始組裝")}
           </button>
           <button onClick={p.onHistory}>
@@ -247,7 +292,16 @@ export function Workbench(p: Props) {
           title={t("組裝完成，前往參賽提交")}
           summary={t("儲存組裝後，前往參賽提交頁面。")}
         >
-          {p.canSubmitRegistration ? (
+          {p.readOnly ? (
+            <button
+              className="workbench-registration-link"
+              type="button"
+              {...tool(() => {})}
+            >
+              <LockKeyhole aria-hidden="true" />
+              {t("前往參賽提交")}
+            </button>
+          ) : p.canSubmitRegistration ? (
             <a
               className="workbench-registration-link"
               href={registrationDestination(

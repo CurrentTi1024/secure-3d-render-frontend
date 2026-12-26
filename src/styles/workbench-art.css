@@ -187,3 +187,13 @@
     line-height: 23px;
   }
 }
+
+.workshop
+  .workbench-steps
+  .workbench-step[data-step]
+  .step-actions
+  button[data-tool-tone="library"]:is(:hover, :focus-visible) {
+  color: #215d58;
+  border-color: #a8ccc4;
+  background: #e2f2ed;
+}
