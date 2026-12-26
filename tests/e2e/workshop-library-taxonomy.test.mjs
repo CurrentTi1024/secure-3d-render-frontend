@@ -725,8 +725,14 @@ try {
     }, names);
     await zone.dispatchEvent("dragenter", { dataTransfer });
     await zone.dispatchEvent("dragover", { dataTransfer });
+    // React commits synthetic drag events asynchronously; assert the settled highlight.
+    const highlighted = upload.locator(
+      ".library-admin-file-zone[data-drag-over=true]",
+    );
+    await highlighted.waitFor({ state: "visible" });
     assert.equal(await zone.getAttribute("data-drag-over"), "true");
     await zone.dispatchEvent("drop", { dataTransfer });
+    await highlighted.waitFor({ state: "detached" });
     assert.equal(await zone.getAttribute("data-drag-over"), null);
     await dataTransfer.dispose();
   }
