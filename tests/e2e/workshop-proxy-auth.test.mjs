@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { createServer as createHttpServer } from "node:http";
+const echo = createHttpServer((request, response) => {
+  request.resume();
+  response.setHeader("Content-Type", "application/json");
+  response.end(JSON.stringify(request.headers));
+});
+await new Promise((resolve) => echo.listen(0, "127.0.0.1", resolve));
+process.env.WORKSHOP_IMAGE_ORIGIN = `http://127.0.0.1:${echo.address().port}`;
+process.env.WORKSHOP_FIXTURE_MODE = "1";
 
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
@@ -99,10 +108,41 @@ try {
   });
   assert.deepEqual(error, ["http", 401]);
   await context.close();
+  // Exercise the actual Vite relay, not intercepted browser requests: team
+  // scope and credentials must not cross to independent A media service.
+  const propagated = await fetch(origin + "/api/image2cad/v1/image/segment", {
+    method: "POST",
+    body: "{}",
+    headers: {
+      "Content-Type": "application/json",
+      "X-API-Key": "test-browser",
+      "X-Team-Id": "team-1",
+      "X-Expected-Team-Id": "team-2",
+      "X-Workspace-Id": "legacy",
+      "X-Expected-Workspace-Id": "legacy",
+      Authorization: "Bearer synthetic",
+      Cookie: "synthetic=opaque",
+      Origin: origin,
+    },
+  });
+  assert.equal(propagated.status, 200);
+  const upstream = await propagated.json();
+  assert.equal(upstream["x-api-key"], "test-browser");
+  for (const key of [
+    "x-team-id",
+    "x-expected-team-id",
+    "x-workspace-id",
+    "x-expected-workspace-id",
+    "authorization",
+    "cookie",
+    "origin",
+  ])
+    assert.equal(upstream[key], undefined, key);
   console.log(
     "PASS proxy authentication browser requests: same-origin session cookie, no browser bearer, workspace scope, A-only key, HTTP 401",
   );
 } finally {
   await browser.close();
   await server.close();
+  await new Promise((resolve) => echo.close(resolve));
 }

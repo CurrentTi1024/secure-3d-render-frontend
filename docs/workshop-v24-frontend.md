@@ -106,7 +106,7 @@ node tests/e2e/workshop-surface-cut.test.mjs
 
 See the current [README deployment entry](../README.md#docker-compose--lan-deployment). Same-origin browser requests, shared canonical exact POST allowlist, configurable public origin, non-root Web, fixture-only HTTP OAuth2 Proxy + Dex session and guarded production A routes are part of the V2.4 application boundary. Production auth requires HTTPS; OAuth2 Proxy is the only session path. There is no browser bearer input or bridge. Synthetic credentials and the private internal key are never bundled. Prompt Check API/Web/browser default timeouts are 300/360/390 seconds; runtime variables allow controlled adjustment. Global and team read-only restrictions apply to ordinary members only; effective admin bypass is determined by access/context, not by the client. Admin still must explicitly select a foreign workspace to mutate it and cannot submit on behalf of a foreign team. The A-only browser key is intentionally public and cannot authorize any private service route. Browser SHA-256 streams large videos and uses a pinned implementation on insecure LAN HTTP; UUID still uses cryptographic randomness.
 
-## 2026-12-27 AP 命名與部署
+## 2026-12-27 AP 命名與部署（歷史，最新 DTO 見下節）
 
 正式 Web 僅 SPA 靜態資源與 runtime-config，所有 /api/ 路徑均 404；公司既有 OAuth2 Proxy 直接分流公開 37 C 與 6 A API，精確 POST allowlist，拒絕 internal callback、system readiness、Text2CAD、Render 及 Image2CAD reconstruction。隔離 local Compose synthetic fixture 才可開啟 Web proxy（development、固定 api:8000 / image-fixture:8080、test-browser）。新 role 三支 API 由後端 local role0 驗權；左下頭像管理選單只顯示實際授權。
 
@@ -120,3 +120,18 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 - 普通成員可刪除同隊可變更已保存模型，不限定建立者。報名凍結、邏輯刪除的模型不開放編輯、改名、再刪除或新的引用。管理員可明確切換包含已刪除、檢視最後修改人／時間及逐筆下載 ZIP 收集；預設不顯示。只有明確使用 asset/download 的管理員路徑可接收 bounded ZIP，其他路徑仍維持 PNG/JSON。API 重驗實際權限及 revision。
 - 廠商與分類 config/upsert 的 value 是顯示名稱字串；不用額外 displayName 欄位。裁切預覽 token 改為不透明簽名 recipe，不能推測其內容；正式 apply 由後端重新計算並 CAS，關閉只清除前端預覽，不建立資料庫草稿，無 cancel HTTP 路徑。
 - 以上為新 Workbench 內部契約；Image2CAD 和 Text2CAD 上游 schema 不變。真 PostgreSQL/MinIO/Render 整合由後端 release gate 驗證。
+
+### 互動驗收（2026-12-28）
+
+本次前端回歸以當前正式入口 React/Vite 及原生 Chromium 操作，實際 render fixture 使用獨立 PostgreSQL 16/Alembic 0014、API、VTK/EGL llvmpipe CPU 與 Moto HTTP S3（不是正式 MinIO 服務）；合成登入與幾何，不是正式 SSO、AI、選手資料。以保存結果與 API payload/receipt、實際 PNG 解碼、DOM 異動與畫面截圖驗證，不單靠靜態截圖。
+
+| 項目 | 具體驗收 |
+| --- | --- |
+| 圖庫與編輯入口 | 七張實際 PNG、放大／滾輪切換、空白場景、選擇模型聚焦搜尋、分類／廠商層級、非阻塞預覽、加入 GLB、URDF 手臂及夾爪 |
+| 3D 互動 | 選中藍輪廓、單體鏡頭 orbit、組裝右鍵平移／左鍵旋轉、縮放、復原／重做、側欄收合、實際關節滑桿與末端連桿裝配 |
+| 量測與儲存 | 原生兩點命中及距離 mm、線與中央標籤保留、hover 不遮模型、GLB 尺寸 150 mm 覆寫、URDF 關節 preset 覆寫、三件模型組裝保存和重新開啟 |
+| PNG 過渡及暫時不可用 | 移動時僅選中物件層作暫時 2D 平移，等待渲染回應仍保留暫時位移；新 DOM 位圖 decode 後一次性切換，舊 PNG 不再回跳。原生渲染請求受一個進行中與一個最新待處理的 queue 限制；過時 intent 不可被提升。旋轉／關節仍依服務端權威 PNG，無 WebGL 或瀏覽器 3D 模型 |
+| 匯入重試 | 實際 Chromium 攔截 fixture 模擬 HTTP 503、連線遺失、409 仍在處理、409 已失敗、成功結果，普通匯入及管理員上傳均保留原 UUID 直到業務 409 明確 `This upload failed; start a new upload.`；接著使用者重新送出才產生新 UUID。無自動重複送出 |
+| 權限、裁切與其他 | Chromium 合約 fixture 驗證同隊邏輯刪除、報名凍結、跨隊管理權限、已刪除 ZIP 管理員限定、角色撤銷、裁切形狀／深度／逾期及取消、容量忙碌、18 語言、手機與 RTL；其中尚非正式服務的使用者驗收 |
+
+`tests/e2e/workshop-real-platform.test.mjs` 為明確啟用的本機 disposable fixture；`WORKSHOP_NATIVE_LIBRARY_FIXTURE=1` 時需先發佈 `Browser Arm` 與 `Browser Gripper` 兩筆隔離資產。可用 `WORKSHOP_EDITOR_EVIDENCE` 指定區域暫存資料夾保存實際 screenshot，不入庫或混入正式資料。其餘 deterministic browser fixtures 隨 CI 執行。

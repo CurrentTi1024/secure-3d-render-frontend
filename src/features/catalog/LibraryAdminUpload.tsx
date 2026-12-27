@@ -3,7 +3,10 @@ import { randomRequestId } from "../../shared/browser-crypto";
 import { ArrowLeft, FileBox, Upload } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { t } from "../../i18n/locale";
-import { WorkshopApiError } from "../../shared/request";
+import {
+  WorkshopApiError,
+  isTerminalUploadFailure,
+} from "../../shared/stage-http";
 
 import {
   MODEL_FILE_ACCEPT,
@@ -220,12 +223,14 @@ export function LibraryAdminUpload({
             );
             if (!controller.signal.aborted) onUploaded();
           } catch (e) {
-            if (!controller.signal.aborted)
+            if (!controller.signal.aborted) {
+              if (isTerminalUploadFailure(e)) attempt.current = undefined;
               setError(
                 e instanceof WorkshopApiError
                   ? e.message.slice(0, 240)
                   : t("匯入失敗，請重試。"),
               );
+            }
           } finally {
             if (request.current === controller) request.current = undefined;
             if (!controller.signal.aborted) setBusy(false);

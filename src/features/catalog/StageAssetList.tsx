@@ -9,7 +9,11 @@ import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
 import { locale, t } from "../../i18n/locale";
 import { AdminAssetDownload } from "./AdminAssetDownload";
 import { schemaCopy } from "../../i18n/workbench-schema";
-import { QueueRequestError, postWorkshop } from "../../shared/stage-http";
+import {
+  QueueRequestError,
+  isTerminalUploadFailure,
+  postWorkshop,
+} from "../../shared/stage-http";
 import { ModelNameField } from "../../shared/ModelNameField";
 import { Modal, Pager } from "../../shared/components";
 import { BinarySixViews } from "../../shared/BinarySixViews";
@@ -180,6 +184,10 @@ export function StageAssetList({
         reload((n) => n + 1);
         onKindChange(target);
       }
+    } catch (cause) {
+      if (!c.signal.aborted && isTerminalUploadFailure(cause))
+        importAttempt.current = undefined;
+      throw cause;
     } finally {
       if (writing.current === c) {
         writing.current = undefined;

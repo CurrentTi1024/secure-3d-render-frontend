@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   envelope,
+  isTerminalUploadFailure,
   postWorkshop,
   QueueRequestError,
 } from "../../src/shared/stage-http.ts";
@@ -71,4 +72,35 @@ test("official OAuth session requires HTTPS on insecure non-fixture origin", asy
     if (prior === undefined) delete globalThis.window;
     else globalThis.window = prior;
   }
+});
+
+test("upload UUID rotates only on authoritative terminal ledger failure", () => {
+  const terminal = "This upload failed; start a new upload.";
+  assert.equal(
+    isTerminalUploadFailure(
+      new QueueRequestError(terminal, "warning", 409, "business"),
+    ),
+    true,
+  );
+  for (const cause of [
+    new QueueRequestError(terminal, "error", 503, "http"),
+    new QueueRequestError(terminal, "error", 409, "http"),
+    new QueueRequestError(terminal, "warning", 409, "client"),
+    new QueueRequestError(
+      "This upload is already in progress.",
+      "warning",
+      409,
+      "business",
+    ),
+    new QueueRequestError(
+      "This request ID is already in use.",
+      "warning",
+      409,
+      "business",
+    ),
+    new QueueRequestError("Rendering capacity is busy.", "error", 503, "http"),
+    new QueueRequestError("Network Error", "error", 0, "http"),
+    new Error(terminal),
+  ])
+    assert.equal(isTerminalUploadFailure(cause), false);
 });

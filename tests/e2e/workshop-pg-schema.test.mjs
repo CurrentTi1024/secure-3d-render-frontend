@@ -44,7 +44,9 @@ const rows = [
 ];
 let admin = false,
   removed = false,
-  calls = [];
+  calls = [],
+  importIds = [],
+  imported = false;
 const summary = {
   uploading: 0,
   upload_failed: 0,
@@ -65,7 +67,9 @@ try {
   await page.route("**/api/**", async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname;
-    const body = req.postDataJSON() ?? {},
+    const body = path.endsWith("asset/import")
+        ? req.postDataBuffer().toString("latin1")
+        : (req.postDataJSON() ?? {}),
       headers = await req.allHeaders();
     calls.push({ path, body });
     assert.equal(req.method(), "POST");
@@ -107,6 +111,22 @@ try {
         )
         .filter((r) => body.includeDeleted || !r.isDeleted);
       return ok({ items, total: items.length });
+    }
+    if (path.endsWith("asset/import")) {
+      const id = body.match(/name="requestId"\r\n\r\n([^\r]+)/)[1];
+      importIds.push(id);
+      const err = (code, message, status = 200) =>
+        route.fulfill({ status, json: { code, message, data: null } });
+      if (importIds.length === 1)
+        return err(503, "Rendering capacity is busy.", 503);
+      if (importIds.length === 2) return route.abort("failed");
+      if (importIds.length === 3)
+        return err(409, "This upload is already in progress.");
+      if (importIds.length === 4)
+        return err(409, "This upload failed; start a new upload.");
+      assert.equal(imported, false);
+      imported = true;
+      return ok({ id: "00000000-0000-4000-8000-000000000004", revision: 0 });
     }
     if (path.endsWith("asset/delete")) {
       assert.equal(admin, false);
@@ -185,6 +205,42 @@ try {
       .locator(".library-result-list li")
       .filter({ has: page.getByText(name, { exact: true }) });
   await item("SINGLE-Other member").waitFor();
+  await page.getByRole("button", { name: "匯入模型", exact: true }).click();
+  const modal = page.locator(".model-import-modal");
+  await modal.locator("input[type=file]").setInputFiles({
+    name: "sample.glb",
+    mimeType: "model/gltf-binary",
+    buffer: Buffer.from("glTFfixture"),
+  });
+  await modal.locator(".model-name-control input").fill("Retry fixture");
+  const submit = modal.locator("button[type=submit]");
+  for (const message of [
+    "Request failed with status code 503",
+    "Network Error",
+    "This upload is already in progress.",
+    "This upload failed; start a new upload.",
+  ]) {
+    await submit.click();
+    await modal
+      .locator(".model-import-error")
+      .filter({ hasText: message })
+      .waitFor();
+    const severity = message.startsWith("This upload") ? "warning" : "error";
+    assert.equal(
+      await modal.locator(".model-import-error").getAttribute("data-severity"),
+      severity,
+    );
+    assert.equal(
+      await modal.locator(".model-name-control input").inputValue(),
+      "Retry fixture",
+    );
+  }
+  await submit.click();
+  await modal.waitFor({ state: "detached" });
+  assert(imported);
+  assert.equal(importIds.length, 5);
+  assert.equal(new Set(importIds.slice(0, 4)).size, 1);
+  assert.notEqual(importIds[0], importIds[4]);
   assert.equal(await item("SINGLE-Deleted").count(), 0);
   assert.equal(await page.getByText("包含已刪除").count(), 0);
   assert.equal(

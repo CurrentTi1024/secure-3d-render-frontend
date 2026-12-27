@@ -66,7 +66,11 @@ import {
 import { locale, t } from "../../i18n/locale";
 import { Modal } from "../../shared/components";
 import { SixViewGallery, type OrthoView } from "../../shared/SixViewGallery";
-import { QueueRequestError, postWorkshop } from "../../shared/stage-http";
+import {
+  QueueRequestError,
+  isTerminalUploadFailure,
+  postWorkshop,
+} from "../../shared/stage-http";
 import { orthographicViews } from "../../shared/workshop-flow";
 import { previewViews, type PreviewView } from "../../shared/preview-views";
 import { QueueIssue } from "../generation/QueuePreview";
@@ -363,6 +367,15 @@ export function StageAssemblyEditor({
   const pickRequest = useRef<AbortController>();
   const pointerStart = useRef<Point>();
   const drag = useRef<Drag>();
+  // Screen-space only: preserve the locally translated selected bitmap until
+  // the decoded canonical server frame can replace it atomically. No mesh or
+  // inaccurate 3D rotation/picking is performed in the browser.
+  const [visualMove, setVisualMove] = useState<{
+    frameSeq: number;
+    target: string;
+    offset: [number, number];
+    expected?: { rows: string; camera: Camera };
+  }>();
   const cancelClick = useRef(false);
   const [points, setPoints] = useState<Point[]>([]);
   const [measure, setMeasure] = useState(false);
@@ -381,6 +394,10 @@ export function StageAssemblyEditor({
   const [precisionNotice, setPrecisionNotice] = useState(false);
   const [distance, setDistance] = useState<number>();
   const [current, display] = useState<DisplayFrame>();
+  const [staged, setStaged] = useState<{
+    frame: DisplayFrame;
+    ready: (ok: boolean) => void;
+  }>();
   const [name, setName] = useState("");
   const [pictures, setPictures] = useState<Record<PreviewView, string>>();
   const [picturesApproximate, setPicturesApproximate] = useState(false);
@@ -416,6 +433,17 @@ export function StageAssemblyEditor({
     () => ({ baseIntent, exact, retryGeneration }),
     [baseIntent, exact, retryGeneration],
   );
+  const previewOffset =
+    visualMove &&
+    current?.frameSeq === visualMove.frameSeq &&
+    selected === visualMove.target &&
+    current.view === view &&
+    (visualMove.expected
+      ? JSON.stringify(rows) === visualMove.expected.rows &&
+        camera === visualMove.expected.camera
+      : current.baseIntent === baseIntent)
+      ? visualMove.offset
+      : undefined;
   const latest = useRef(intent);
   const shown = useRef<DisplayFrame>();
   const mounted = useRef(true);
@@ -695,6 +723,8 @@ export function StageAssemblyEditor({
     const live = () =>
       mounted.current && !signal.aborted && latest.current === intent;
     if (!rows.length) {
+      setVisualMove(undefined);
+      setStaged(undefined);
       display(undefined);
       setWaiting(false);
       return;
@@ -812,11 +842,33 @@ export function StageAssemblyEditor({
           );
           frame.ratio = 1000 / 700;
           if (!live()) return;
+          // Pre-decode the exact keyed DOM layer which will become visible.
+          // The old layer and local drag offset remain until this succeeds.
+          const decoded = await new Promise<boolean>((resolve) => {
+            const settle = (ok: boolean) => {
+              signal.removeEventListener("abort", cancelled);
+              resolve(ok);
+            };
+            const cancelled = () => settle(false);
+            signal.addEventListener("abort", cancelled, { once: true });
+            if (signal.aborted) {
+              cancelled();
+              return;
+            }
+            setStaged({ frame, ready: settle });
+          });
+          if (!live()) return;
+          if (!decoded)
+            throw new QueueRequestError("Invalid preview response.", "error");
           display(frame);
+          setStaged(undefined);
+          setVisualMove(undefined);
           setIssue(undefined);
           if (exact) setPrecisionNotice(true);
         } catch (error) {
           if (live()) {
+            setStaged(undefined);
+            setVisualMove(undefined);
             setIssue(issueFor(error));
             // Exact capacity failure deliberately leaves the approximate raster available.
             // A list selection or scene edit creates a fresh ordinary display intent.
@@ -829,6 +881,9 @@ export function StageAssemblyEditor({
     return () => {
       ctrl.abort();
       clearTimeout(timer);
+      setStaged((previous) =>
+        previous?.frame.frameSeq === frameSeq ? undefined : previous,
+      );
       frameQueue.current.clearPending();
     };
   }, [intent]);
@@ -927,6 +982,32 @@ export function StageAssemblyEditor({
           : "rotate",
     };
   }
+  function movePointer(event: React.PointerEvent<HTMLDivElement>) {
+    const start = drag.current;
+    if (
+      !start ||
+      start.pointerId !== event.pointerId ||
+      start.mode !== "move" ||
+      mode === "model" ||
+      !current?.layer ||
+      !current.background ||
+      current.frameSeq !== start.frameSeq ||
+      current.baseIntent !== baseIntent ||
+      current.selected !== start.target ||
+      waiting ||
+      saving
+    )
+      return;
+    const offset: [number, number] = [
+      event.clientX - start.point[0],
+      event.clientY - start.point[1],
+    ];
+    setVisualMove(
+      isDrag(...offset)
+        ? { frameSeq: start.frameSeq, target: start.target, offset }
+        : undefined,
+    );
+  }
   function endPointer(event: React.PointerEvent<HTMLDivElement>) {
     const start = drag.current;
     if (!start || start.pointerId !== event.pointerId) return;
@@ -937,7 +1018,10 @@ export function StageAssemblyEditor({
       event.clientX - start.point[0],
       event.clientY - start.point[1],
     ];
-    if (!isDrag(dx, dy)) return;
+    if (!isDrag(dx, dy)) {
+      setVisualMove(undefined);
+      return;
+    }
     cancelClick.current = true;
     if (
       measure ||
@@ -949,14 +1033,20 @@ export function StageAssemblyEditor({
       current.manifest !== manifest ||
       current.view !== view ||
       selected !== start.target
-    )
+    ) {
+      setVisualMove(undefined);
       return;
+    }
     const selectedRow = rows.find((row) => row.id === start.target);
     const basis = selectedRow && dragBasis(current, selectedRow);
-    if (!basis || current.selected !== start.target) return;
+    if (!basis || current.selected !== start.target) {
+      setVisualMove(undefined);
+      return;
+    }
     const { right, up } = basis;
     const span = current.camera.span;
     if (mode === "model") {
+      setVisualMove(undefined);
       if (start.mode === "rotate") {
         setCamera({
           ...current.camera,
@@ -986,23 +1076,44 @@ export function StageAssemblyEditor({
     // editing the instance. Otherwise a previously implicit auto-fit camera
     // re-centers every translated scene, making an actual pose change look
     // stationary. Explicit view/zoom reset still clears the camera.
+    if (action.current || !selectedRow) {
+      setVisualMove(undefined);
+      return;
+    }
     setCamera(current.camera);
-    updatePose((row) => {
-      if (start.mode === "rotate")
-        return {
-          ...row,
-          rotationDeg: rotatePart(row.rotationDeg, right, up, dx, dy) as Vec,
-        };
-      const delta = right.map(
-        (axis, i) => ((axis * dx - up[i] * dy) * span) / start.height,
-      );
-      const value = translate(row.positionMm, delta, "move");
-      if (
-        value.some((axis) => !Number.isFinite(axis) || Math.abs(axis) > 100000)
-      )
-        return row;
-      return { ...row, positionMm: value as Vec };
-    });
+    if (start.mode === "rotate") {
+      setVisualMove(undefined);
+      updatePose((row) => ({
+        ...row,
+        rotationDeg: rotatePart(row.rotationDeg, right, up, dx, dy) as Vec,
+      }));
+      return;
+    }
+    const delta = right.map(
+      (axis, i) => ((axis * dx - up[i] * dy) * span) / start.height,
+    );
+    const value = translate(selectedRow.positionMm, delta, "move");
+    if (
+      value.some((axis) => !Number.isFinite(axis) || Math.abs(axis) > 100000)
+    ) {
+      setVisualMove(undefined);
+      return;
+    }
+    const change = (row: Instance) => ({ ...row, positionMm: value as Vec });
+    if (current.layer && current.background) {
+      setVisualMove({
+        frameSeq: start.frameSeq,
+        target: start.target,
+        offset: [dx, dy],
+        expected: {
+          rows: JSON.stringify(
+            rows.map((row) => (row.id === start.target ? change(row) : row)),
+          ),
+          camera: current.camera,
+        },
+      });
+    } else setVisualMove(undefined);
+    updatePose(change);
   }
   function requestExact(frame: DisplayFrame) {
     if (waiting || saving || frame.baseIntent !== baseIntent || !frame.camera)
@@ -1292,6 +1403,10 @@ export function StageAssemblyEditor({
       importAttempt.current = undefined;
       setImportOpen(false);
       await add(source);
+    } catch (cause) {
+      if (!controller.signal.aborted && isTerminalUploadFailure(cause))
+        importAttempt.current = undefined;
+      throw cause;
     } finally {
       if (importRequest.current === controller)
         importRequest.current = undefined;
@@ -2069,14 +2184,19 @@ export function StageAssemblyEditor({
               }
               onContextMenu={(event) => event.preventDefault()}
               onPointerDown={startPointer}
+              onPointerMove={movePointer}
               onPointerUp={endPointer}
               onPointerCancel={() => {
                 drag.current = undefined;
+                setVisualMove(undefined);
                 pointerStart.current = undefined;
                 cancelClick.current = true;
               }}
               onLostPointerCapture={() => {
-                drag.current = undefined;
+                if (drag.current) {
+                  drag.current = undefined;
+                  setVisualMove(undefined);
+                }
               }}
               onClick={(event) => {
                 if (
@@ -2134,12 +2254,34 @@ export function StageAssemblyEditor({
                   </div>
                 </div>
               )}
-              {current && (
+              {[
+                ...(current
+                  ? [
+                      {
+                        frame: current,
+                        offset: previewOffset,
+                        mode: previewOffset ? ("object" as const) : undefined,
+                        ready: undefined,
+                      },
+                    ]
+                  : []),
+                ...(staged
+                  ? [
+                      {
+                        frame: staged.frame,
+                        ready: staged.ready,
+                        offset: undefined,
+                        mode: undefined,
+                      },
+                    ]
+                  : []),
+              ].map((visual) => (
                 <StudioFrameVisual
-                  frame={current}
-                  highlight={!!current.layer}
+                  key={visual.frame.frameSeq}
+                  {...visual}
+                  highlight={!!visual.frame.layer}
                 />
-              )}
+              ))}
               {(waiting || saving || opening || adding) && (
                 <small role="status" className="stage-render-wait">
                   <RobotRunner compact />

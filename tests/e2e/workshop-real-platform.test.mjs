@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { mkdirSync } from "node:fs";
 // Requires parent's explicitly disposable loopback API fixture (PG/MinIO/VTK, synthetic identity).
 if (
   process.env.WORKSHOP_V23_BROWSER_FIXTURE !== "1" ||
@@ -92,7 +93,13 @@ function cube() {
   return Buffer.concat([head, chunk(json, 0x4e4f534a), chunk(bin, 0x004e4942)]);
 }
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 960 },
+  });
+  page.setDefaultTimeout(60000);
+  const evidence = process.env.WORKSHOP_EDITOR_EVIDENCE;
+  if (evidence) mkdirSync(evidence, { recursive: true });
+  const report = (text) => console.log("PASS", text);
   await page.route("**/api/**", async (route) =>
     route.continue({
       headers: {
@@ -146,11 +153,31 @@ try {
     .filter({ hasText: "SINGLE-" + unique });
   await card.waitFor({ timeout: 120000 });
   await card.getByRole("button", { name: "檢視", exact: true }).click();
-  await page
-    .locator(".asset-six-modal img")
-    .first()
-    .waitFor({ timeout: 60000 });
-  await page.locator(".asset-six-modal button").first().click();
+  const preview = page.locator(".asset-six-modal");
+  await preview.waitFor();
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll(".asset-six-modal img")].filter(
+        (img) => img.complete && img.naturalWidth > 0,
+      ).length === 7,
+  );
+  await preview.locator(".six-gallery-view").first().click();
+  const initialView = await preview
+    .locator(".six-gallery-view.is-current")
+    .getAttribute("aria-label");
+  await preview.locator(".six-gallery-view.is-current").hover();
+  await page.mouse.wheel(0, 180);
+  await page.waitForFunction(
+    (previous) =>
+      document
+        .querySelector(".asset-six-modal .six-gallery-view.is-current")
+        ?.getAttribute("aria-label") !== previous,
+    initialView,
+  );
+  assert.equal(await preview.locator(".six-gallery-view").count(), 7);
+  await page.keyboard.press("Escape");
+  await preview.waitFor({ state: "detached" });
+  report("Seven actual PNGs, enlarged gallery and wheel switching");
   await card.getByRole("button", { name: "編輯", exact: true }).click();
   await page.waitForURL(/\/editor\/models\//);
   await page
@@ -207,8 +234,16 @@ try {
       " " +
       (await savedResponse.text()),
   );
-  await page.waitForURL(/\/models$/, { timeout: 120000 });
+  await page.waitForURL(/\/models(?:\?|$)/, { timeout: 120000 });
+  report("Single GLB calibration, camera orbit and save");
   await page.goto(origin + "editor/new");
+  await page.locator(".stage-editor-empty").waitFor();
+  await page.locator(".stage-editor-empty button.primary").click();
+  assert(
+    await page
+      .locator(".stage-left-tools input")
+      .evaluate((el) => document.activeElement === el),
+  );
   const sourceButton = page
     .locator(".stage-assembly-editor aside button")
     .filter({ hasText: "SINGLE-" + unique })
@@ -219,9 +254,385 @@ try {
     .locator(".stage-assembly-canvas img[data-frame-bitmap=composite]")
     .first()
     .waitFor({ timeout: 60000 });
+  const surface = page.locator(".stage-assembly-canvas");
+  const activeRaster = surface.locator('[data-frame-layer="current"]');
+  const raster = activeRaster.locator('[data-frame-bitmap="composite"]');
+  const waitFrame = async (prior) => {
+    await page.waitForFunction(
+      (p) =>
+        document
+          .querySelector(".stage-assembly-canvas")
+          ?.getAttribute("data-frame") !== p,
+      prior,
+      { timeout: 60000 },
+    );
+    await page
+      .locator(
+        ".stage-assembly-canvas[aria-busy=false] [data-frame-bitmap=composite]",
+      )
+      .waitFor();
+    await raster.evaluate((img) => img.decode());
+  };
+  const actionFrame = async (action, predicate) => {
+    const previous = await surface.getAttribute("data-frame");
+    const event = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/editor/frame") &&
+        predicate(r.request().postDataJSON()),
+      { timeout: 60000 },
+    );
+    await action();
+    const response = await event;
+    const envelope = await response.json();
+    assert.equal(envelope.code, 0, JSON.stringify(envelope).slice(0, 300));
+    await waitFrame(previous);
+    return { payload: response.request().postDataJSON(), data: envelope.data };
+  };
+  await page
+    .locator(
+      ".stage-assembly-canvas[aria-busy=false] [data-frame-bitmap=outline]",
+    )
+    .waitFor();
+  const front = await actionFrame(
+    () => page.locator(".stage-view-picker select").selectOption("front"),
+    (p) => p.view === "front",
+  );
+  // Select two reliably interior model pixels (actual VTK alpha silhouette).
+  const pts = await surface
+    .locator('[data-frame-bitmap="object"]')
+    .evaluate(async (img) => {
+      await img.decode();
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(img, 0, 0);
+      const a = g.getImageData(0, 0, c.width, c.height).data;
+      let best = { start: 0, len: 0, y: 0 };
+      for (let y = 1; y < c.height - 1; y++) {
+        let start = -1;
+        for (let x = 1; x < c.width - 1; x++) {
+          const covered = a[(y * c.width + x) * 4 + 3] > 240;
+          if (covered && start < 0) start = x;
+          if ((!covered || x === c.width - 2) && start >= 0) {
+            if (
+              x - start > best.len ||
+              (x - start === best.len &&
+                Math.abs(y - c.height / 2) < Math.abs(best.y - c.height / 2))
+            )
+              best = { start, len: x - start, y };
+            start = -1;
+          }
+        }
+      }
+      if (best.len < 16) throw Error("No reliable rendered model interior");
+      return [0.3, 0.7].map((p) => [
+        (best.start + p * best.len) / c.width,
+        (best.y + 0.5) / c.height,
+      ]);
+    });
+  const xy = async ([u, v]) =>
+    raster.evaluate(
+      (img, [u, v]) => {
+        const r = img.getBoundingClientRect(),
+          scale = Math.min(
+            r.width / img.naturalWidth,
+            r.height / img.naturalHeight,
+          );
+        return {
+          x:
+            r.left +
+            (r.width - img.naturalWidth * scale) / 2 +
+            u * img.naturalWidth * scale,
+          y:
+            r.top +
+            (r.height - img.naturalHeight * scale) / 2 +
+            v * img.naturalHeight * scale,
+        };
+      },
+      [u, v],
+    );
+  const a = await xy(pts[0]),
+    b = await xy(pts[1]);
+  const oldBitmap = await raster.getAttribute("src");
+  await page.getByRole("button", { name: "量測", exact: true }).first().click();
+  await page.mouse.move(a.x, a.y);
+  assert.equal(
+    await surface
+      .locator(".stage-assembly-hit")
+      .evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgba(0, 0, 0, 0)",
+  );
+  assert.equal(await raster.getAttribute("src"), oldBitmap);
+  await page.mouse.click(a.x, a.y);
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector(".stage-assembly-canvas")
+        ?.getAttribute("aria-busy") === "false",
+  );
+  const measureReply = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/editor/frame") &&
+      r.request().postDataJSON().points.length === 2,
+  );
+  await page.mouse.click(b.x, b.y);
+  const measured = await (await measureReply).json();
+  assert.equal(measured.code, 0);
+  assert(measured.data.distanceMm > 0);
+  await surface.locator("output").waitFor();
+  assert.equal(
+    await surface.locator("output").innerText(),
+    measured.data.distanceMm.toFixed(2) + " mm",
+  );
+  assert.equal(await surface.locator(".stage-assembly-line line").count(), 1);
+  await page.mouse.move(b.x + 4, b.y + 4);
+  assert.equal(await surface.locator(".stage-assembly-line line").count(), 1);
+  if (evidence)
+    await page.screenshot({ path: evidence + "/native-measure.png" });
+  report(
+    "Selected outline and two native points, persistent measurement line and hover transparent",
+  );
+  await page.locator(".stage-editor-toolbar button").last().click();
+  const drag = async (button, dx, dy) => {
+    const p = await xy([0.5, 0.5]);
+    await page.mouse.move(p.x, p.y);
+    await page.mouse.down({ button });
+    await page.mouse.move(p.x + dx, p.y + dy, { steps: 8 });
+    await page.mouse.up({ button });
+  };
+  // Watch actual raster changes: old frame must never reappear after promotion.
+  await page.evaluate(() => {
+    window.__frames = [];
+    const node = document.querySelector(".stage-assembly-canvas");
+    const read = () => {
+      const img = node.querySelector('[data-frame-bitmap="composite"]');
+      const src = img?.getAttribute("src");
+      if (src && window.__frames.at(-1) !== src) window.__frames.push(src);
+    };
+    read();
+    const obs = new MutationObserver(read);
+    obs.observe(node, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["src"],
+    });
+    window.__stopFrames = () => obs.disconnect();
+  });
+  let releaseNative, markNative;
+  const nativeGate = new Promise((resolve) => {
+    releaseNative = resolve;
+  });
+  const nativeHeld = new Promise((resolve) => {
+    markNative = resolve;
+  });
+  const delayedPath = "**/api/workbench/v1/editor/frame";
+  const delayedFrame = async (route) => {
+    const payload = route.request().postDataJSON();
+    if (!payload.scene.instances[0].positionMm.some((v) => Math.abs(v) > 0.001))
+      return route.fallback();
+    const response = await route.fetch({
+      headers: {
+        ...(await route.request().allHeaders()),
+        authorization: "Bearer " + process.env.WORKSHOP_V23_BROWSER_TOKEN,
+      },
+    });
+    markNative();
+    await nativeGate;
+    await route.fulfill({ response });
+  };
+  await page.route(delayedPath, delayedFrame);
+  const priorFrame = await surface.getAttribute("data-frame");
+  const p = await xy([0.5, 0.5]);
+  await page.mouse.move(p.x, p.y);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(p.x + 62, p.y + 14, { steps: 8 });
+  const movedLayer = activeRaster.locator('[data-frame-bitmap="object"]');
+  await page.waitForFunction(() =>
+    document
+      .querySelector(
+        '[data-frame-layer="current"] [data-frame-bitmap="object"]',
+      )
+      ?.style.transform.includes("62px"),
+  );
+  assert(await movedLayer.isVisible());
+  assert(!(await raster.isVisible()));
+  const translation = actionFrame(
+    () => page.mouse.up({ button: "right" }),
+    (p) => p.scene.instances[0].positionMm.some((v) => Math.abs(v) > 0.001),
+  );
+  await nativeHeld;
+  assert.equal(await surface.getAttribute("data-frame"), priorFrame);
+  assert(await movedLayer.isVisible());
+  assert.match(
+    await movedLayer.getAttribute("style"),
+    /translate\(62px, 14px\)/,
+  );
+  if (evidence)
+    await page.screenshot({ path: evidence + "/native-drag-pending.png" });
+  releaseNative();
+  const translated = await translation;
+  await page.unroute(delayedPath, delayedFrame);
+  assert(await raster.isVisible());
+  assert.equal(await movedLayer.isVisible(), false);
+  assert.equal(await surface.locator('[data-frame-layer="staged"]').count(), 0);
+  assert.deepEqual(translated.payload.centerMm, front.data.centerMm);
+  assert.equal(translated.payload.spanMm, front.data.spanMm);
+  const frameOrder = await page.evaluate(() => {
+    window.__stopFrames();
+    return {
+      count: window.__frames.length,
+      returned: window.__frames.slice(1).includes(window.__frames[0]),
+    };
+  });
+  assert(frameOrder.count >= 2 && !frameOrder.returned);
+  report(
+    "Live 2D translated selected layer retained through a delayed native response, then single decoded promotion",
+  );
+  const rotated = await actionFrame(
+    () => drag("left", 34, 12),
+    (p) => p.scene.instances[0].rotationDeg.some((v) => Math.abs(v) > 0.001),
+  );
+  const oldRot = rotated.payload.scene.instances[0].rotationDeg;
+  await actionFrame(
+    () => page.getByRole("button", { name: "復原", exact: true }).click(),
+    (p) => p.scene.instances[0].rotationDeg.every((v) => Math.abs(v) < 0.001),
+  );
+  await actionFrame(
+    () => page.getByRole("button", { name: "重做", exact: true }).click(),
+    (p) =>
+      JSON.stringify(p.scene.instances[0].rotationDeg) ===
+      JSON.stringify(oldRot),
+  );
+  await actionFrame(
+    () => page.locator(".stage-zoom button").last().click(),
+    (p) => p.spanMm < rotated.data.spanMm,
+  );
+  // Force an obsolete native frame to finish after a newer view intent is
+  // already selected. The queue must never display the obsolete sequence.
+  let releaseOld, markOld;
+  const oldGate = new Promise((resolve) => {
+    releaseOld = resolve;
+  });
+  const oldHeld = new Promise((resolve) => {
+    markOld = resolve;
+  });
+  let staleSeq;
+  const holdOld = async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.view !== "right") return route.fallback();
+    staleSeq = body.frameSeq;
+    const response = await route.fetch({
+      headers: {
+        ...(await route.request().allHeaders()),
+        authorization: "Bearer " + process.env.WORKSHOP_V23_BROWSER_TOKEN,
+      },
+    });
+    markOld();
+    await oldGate;
+    await route.fulfill({ response });
+  };
+  await page.route(delayedPath, holdOld);
+  await page.evaluate(() => {
+    window.__frameSequences = [];
+    const node = document.querySelector(".stage-assembly-canvas");
+    const obs = new MutationObserver(() =>
+      window.__frameSequences.push(node.getAttribute("data-frame")),
+    );
+    obs.observe(node, { attributes: true, attributeFilter: ["data-frame"] });
+    window.__stopSeq = () => obs.disconnect();
+  });
+  await page.locator(".stage-view-picker select").selectOption("right");
+  await oldHeld;
+  const newest = actionFrame(
+    () => page.locator(".stage-view-picker select").selectOption("top"),
+    (p) => p.view === "top",
+  );
+  await page.waitForFunction(
+    () => document.querySelector(".stage-view-picker select")?.value === "top",
+  );
+  releaseOld();
+  const top = await newest;
+  const shownSequences = await page.evaluate(() => {
+    window.__stopSeq();
+    return window.__frameSequences;
+  });
+  assert(
+    !shownSequences.includes(String(staleSeq)),
+    "stale native frame was painted",
+  );
+  assert.equal(
+    await surface.getAttribute("data-frame"),
+    String(top.payload.frameSeq),
+  );
+  await page.unroute(delayedPath, holdOld);
+  report("Obsolete native response suppressed after newer camera intent");
+  await page.locator(".stage-fold-left").click();
+  await page.locator(".stage-fold-left").click();
+  await page.locator(".stage-fold-right").click();
+  await page.locator(".stage-fold-right").click();
+  report(
+    "Native translation, rotation, undo/redo, camera zoom, panel collapse; no old PNG replay",
+  );
+  if (process.env.WORKSHOP_NATIVE_LIBRARY_FIXTURE === "1") {
+    for (const name of ["Browser Arm", "Browser Gripper"]) {
+      const source = page
+        .locator(
+          ".stage-source-category .stage-source-vendor .stage-source-list button",
+        )
+        .filter({ hasText: name })
+        .first();
+      await source.waitFor();
+      await source.click();
+      const popup = page.locator(".stage-source-preview");
+      await popup.locator("img").waitFor();
+      assert.equal(
+        await popup.locator(".stage-source-preview-views button").count(),
+        7,
+      );
+      await popup.locator(".stage-source-preview-views button").nth(1).click();
+      await popup.locator("img").waitFor();
+      await actionFrame(
+        () => popup.locator(".stage-source-add").click(),
+        (p) => p.scene.instances.length === (name === "Browser Arm" ? 2 : 3),
+      );
+      const slider = page.locator('input[type="range"]').first();
+      await slider.waitFor();
+      if (await slider.count()) {
+        const joint = await slider.getAttribute("aria-label");
+        await actionFrame(
+          () => slider.press("End"),
+          (p) => p.scene.instances.at(-1).joints?.[joint] !== undefined,
+        );
+      }
+    }
+    const parent = page.getByRole("combobox", {
+      name: "選擇模型",
+      exact: true,
+    });
+    await parent.selectOption({ label: "2. Browser Arm" });
+    const link = page.getByRole("combobox", { name: "選擇連桿", exact: true });
+    await link.waitFor();
+    const options = await link.locator("option").all();
+    const linkValue =
+      (await options.at(-1).getAttribute("value")) ??
+      (await options.at(-1).innerText());
+    await actionFrame(
+      () => link.selectOption(linkValue),
+      (p) =>
+        !!p.scene.instances.at(-1).parentId &&
+        !!p.scene.instances.at(-1).linkId,
+    );
+    report(
+      "Native category/vendor nesting, two more models, library joint and end-effector mounting",
+    );
+  }
+  if (evidence)
+    await page.screenshot({ path: evidence + "/native-assembly.png" });
   await page.locator(".stage-editor-footer input").fill(unique + "-scene");
   await page.locator(".stage-editor-footer button").last().click();
-  await page.waitForURL(/\/models\/assemblies$/, { timeout: 120000 });
+  await page.waitForURL(/\/models\/assemblies(?:\?|$)/, { timeout: 120000 });
   const saved = page
     .locator(".library-result-list li")
     .filter({ hasText: "ASSEMBLY-" + unique + "-scene" });
@@ -232,6 +643,11 @@ try {
     .locator(".stage-assembly-canvas img[data-frame-bitmap=composite]")
     .first()
     .waitFor({ timeout: 60000 });
+  assert.equal(
+    await page.locator(".stage-scene-instance").count(),
+    process.env.WORKSHOP_NATIVE_LIBRARY_FIXTURE === "1" ? 3 : 1,
+  );
+  report("Multi-model scene saved and reopened");
   // Native URDF primitives exercise the real loader, plus radian -> degree UI.
   const urdf = Buffer.from(`<?xml version="1.0"?>
   <robot name="browser_rig">
@@ -291,7 +707,7 @@ try {
     urdfSaved.ok(),
     "URDF editor/save: " + urdfSaved.status() + " " + (await urdfSaved.text()),
   );
-  await page.waitForURL(/\/models$/, { timeout: 120000 });
+  await page.waitForURL(/\/models(?:\?|$)/, { timeout: 120000 });
   await rig.getByRole("button", { name: "編輯", exact: true }).click();
   await page.waitForURL(/\/editor\/models\//);
   const reopenedJoint = page.getByRole("slider", { name: "hinge" });
@@ -320,7 +736,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: real Windows Chromium -> Vite -> API -> disposable PG/MinIO/VTK: GLB import+protected preview, model open+calibration overwrite, assembly create+open, native URDF joint edit+overwrite+reopen. Official identity synthetic, AI not exercised.",
+    "PASS: real Chromium -> Vite -> API -> disposable PG/S3-compatible fixture/VTK: GLB import+protected preview, calibration overwrite, assembly create+open, native URDF joint edit+overwrite+reopen. Official identity synthetic, AI not exercised.",
   );
 } catch (error) {
   console.error(error);

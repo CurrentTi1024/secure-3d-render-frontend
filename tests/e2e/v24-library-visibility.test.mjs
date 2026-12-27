@@ -20,7 +20,7 @@ const models = [
 ];
 let admin = true,
   failVisibility = true,
-  failUpload = true;
+  attempts = 0;
 const assemble = (m, priv) => ({
   id: m.id,
   name: m.name,
@@ -151,10 +151,21 @@ try {
       assert(admin);
       assert.match(body, /name="mediaSha256"\r\n\r\n[0-9a-f]{64}/);
       assert.match(body, /name="name"\r\n\r\nNew arm/);
-      if (failUpload) {
-        failUpload = false;
-        return err(503, "Upload retry");
-      }
+      attempts++;
+      if (attempts === 1)
+        return route.fulfill({
+          status: 503,
+          json: {
+            code: 503,
+            message: "Rendering capacity is busy.",
+            data: null,
+          },
+        });
+      if (attempts === 2) return route.abort("failed");
+      if (attempts === 3)
+        return err(409, "This upload is already in progress.");
+      if (attempts === 4)
+        return err(409, "This upload failed; start a new upload.");
       models.push({
         id: "new-arm",
         name: "New arm",
@@ -288,8 +299,21 @@ try {
     mimeType: "model/gltf-binary",
     buffer: Buffer.from("glTFfixture"),
   });
-  await form.locator("button[type=submit]").click();
-  await form.locator("button[type=submit]").click();
+  const uploadButton = form.locator("button[type=submit]");
+  for (const message of [
+    "Request failed with status code 503",
+    "Network Error",
+    "This upload is already in progress.",
+    "This upload failed; start a new upload.",
+  ]) {
+    await uploadButton.click();
+    await form
+      .locator(".model-import-error")
+      .filter({ hasText: message })
+      .waitFor();
+    assert.equal(await form.locator("input").first().inputValue(), "New arm");
+  }
+  await uploadButton.click();
   await page.getByText("Not published yet", { exact: true }).waitFor();
   const draftPanel = page.locator(".workspace-panel").filter({
     has: page.getByText("Not published yet", { exact: true }),
@@ -330,9 +354,12 @@ try {
   );
   await page.setViewportSize({ width: 1440, height: 960 });
   const uploads = calls.filter((c) => c.path.endsWith("library/upload"));
-  assert.equal(uploads.length, 2);
+  assert.equal(uploads.length, 5);
   const uploadId = (s) => s.match(/name="requestId"\r\n\r\n([^\r]+)/)[1];
-  assert.equal(uploadId(uploads[0].body), uploadId(uploads[1].body));
+  const uploadIds = uploads.map((c) => uploadId(c.body));
+  assert.equal(new Set(uploadIds.slice(0, 4)).size, 1);
+  assert.notEqual(uploadIds[0], uploadIds[4]);
+  assert.equal(models.filter((m) => m.id === "new-arm").length, 1);
   await page.getByRole("button", { name: "View", exact: true }).click();
   const created = page.getByRole("dialog", { name: "New arm" });
   await created.waitFor();

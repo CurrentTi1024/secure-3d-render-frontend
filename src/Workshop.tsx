@@ -94,7 +94,7 @@ import {
 import { Studio } from "./features/editor/Studio";
 import { GenerateWorkshop } from "./features/generation/GenerateWorkshop";
 import { sha256, nameSuffix } from "./features/generation/media";
-import { postWorkshop } from "./shared/stage-http";
+import { isTerminalUploadFailure, postWorkshop } from "./shared/stage-http";
 import { Workbench, type ToolIntent } from "./features/workbench/Workbench";
 import { assetPath, draftFromModels, uid } from "./shared/workshop-flow";
 import "./styles/workshop.css";
@@ -452,11 +452,16 @@ export function Workshop({
       data.append("name", suffix);
       data.append("mediaSha256", await sha256(file));
       data.append("file", file);
-      await postWorkshop("asset/import", data, {
-        teamId,
-        expectedTeamId,
-        timeout: 240000,
-      });
+      try {
+        await postWorkshop("asset/import", data, {
+          teamId,
+          expectedTeamId,
+          timeout: 240000,
+        });
+      } catch (cause) {
+        if (isTerminalUploadFailure(cause)) homeImport.current = undefined;
+        throw cause;
+      }
       homeImport.current = undefined;
       go(kind);
       await refresh();

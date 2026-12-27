@@ -37,6 +37,17 @@ export class QueueRequestError extends WorkshopApiError {
     this.name = "QueueRequestError";
   }
 }
+/** Only the platform's explicit terminal creation-ledger verdict permits a new
+ * request ID. HTTP 503/timeout, generic conflicts and in-progress responses
+ * may still commit, so their original request ID must survive manual retries. */
+export function isTerminalUploadFailure(cause: unknown): boolean {
+  return (
+    cause instanceof QueueRequestError &&
+    cause.origin === "business" &&
+    cause.code === 409 &&
+    cause.message === "This upload failed; start a new upload."
+  );
+}
 declare global {
   interface Window {
     workshopDeployment?: Readonly<{
