@@ -299,6 +299,9 @@ try {
   await page
     .getByRole("option", { name: "Foreign team", exact: true })
     .press("Enter");
+  // The admin badge already exists before switching. Wait for the selected
+  // workspace to be committed to the rendered UI, not just the key event.
+  await scope.and(page.locator('[data-workspace-id="foreign-one"]')).waitFor();
   await badge.waitFor();
   assert.equal(await scope.getAttribute("data-workspace-id"), "foreign-one");
   assert.equal(
@@ -310,7 +313,7 @@ try {
     "Alex Admin",
   );
   assert.equal(await badge.innerText(), "Admin");
-  await step4.waitFor();
+  await step4.locator("a").waitFor({ state: "detached" });
   assert.equal(await step4.locator("a").count(), 0);
   assert.match(await step4.innerText(), /Only team members can register/u);
 
@@ -323,6 +326,9 @@ try {
   await page
     .getByRole("option", { name: "Foreign team", exact: true })
     .press("Escape");
+  await page
+    .getByTestId("workspace-team-popover")
+    .waitFor({ state: "detached" });
   assert.equal(await page.getByTestId("workspace-team-popover").count(), 0);
   // The administrative context stays readable on a compact touchscreen.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -562,6 +568,7 @@ try {
     .getByRole("option", { name: "Owned team", exact: true })
     .press("Enter");
   await page.waitForURL(/teamId=owned-two/);
+  await scope.and(page.locator('[data-workspace-id="owned-two"]')).waitFor();
   await step4.locator("a").waitFor();
   assert.equal(await scope.getAttribute("data-workspace-id"), "owned-two");
   await page.setViewportSize({ width: 390, height: 844 });
