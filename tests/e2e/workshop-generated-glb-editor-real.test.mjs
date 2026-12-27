@@ -37,10 +37,13 @@ const browser = await chromium.launch({
 try {
   const { page, context } = await signedFixturePage(browser, base);
   const req = async (key, body) => {
-    const r = await context.request.post(new URL("/api/v1/" + key, base).href, {
-      data: body,
-      timeout,
-    });
+    const r = await context.request.post(
+      new URL("/api/robotic-3d-workbench/v1/" + key, base).href,
+      {
+        data: body,
+        timeout,
+      },
+    );
     assert.equal(r.status(), 200, key);
     const envelope = await r.json();
     assert.equal(envelope.code, 0, JSON.stringify(envelope).slice(0, 500));
@@ -145,7 +148,7 @@ try {
       { timeout },
     );
     const result = page.waitForResponse(
-      (r) => r.url().endsWith("/api/v1/editor/save"),
+      (r) => r.url().endsWith("/api/robotic-3d-workbench/v1/editor/save"),
       { timeout },
     );
     await button.click();
@@ -162,7 +165,7 @@ try {
   const original = await surface.getAttribute("data-frame");
   const orbitRequest = page.waitForResponse(
     (r) =>
-      r.url().endsWith("/api/v1/editor/frame") &&
+      r.url().endsWith("/api/robotic-3d-workbench/v1/editor/frame") &&
       r.request().postDataJSON().view === "orbit",
     { timeout },
   );
@@ -208,7 +211,7 @@ try {
   // Protected seven generated previews remain available on the reopened revision.
   for (const view of views) {
     const r = await context.request.post(
-      new URL("/api/v1/asset/preview", base).href,
+      new URL("/api/robotic-3d-workbench/v1/asset/preview", base).href,
       {
         data: {
           assetId,
@@ -269,7 +272,7 @@ try {
       continue;
     }
     const response = page.waitForResponse(
-      (r) => r.url().endsWith("/api/v1/asset/preview"),
+      (r) => r.url().endsWith("/api/robotic-3d-workbench/v1/asset/preview"),
       { timeout },
     );
     await button.click();
@@ -290,7 +293,7 @@ try {
   const prior = await surface.getAttribute("data-frame");
   const cameraResponse = page.waitForResponse(
     (r) =>
-      r.url().endsWith("/api/v1/editor/frame") &&
+      r.url().endsWith("/api/robotic-3d-workbench/v1/editor/frame") &&
       r.request().postDataJSON().view === "front",
     { timeout },
   );
@@ -346,7 +349,7 @@ try {
   await page.mouse.click(a.x, a.y);
   const measured = page.waitForResponse(
     (r) =>
-      r.url().endsWith("/api/v1/editor/frame") &&
+      r.url().endsWith("/api/robotic-3d-workbench/v1/editor/frame") &&
       r.request().postDataJSON().points.length === 2,
     { timeout },
   );
@@ -392,7 +395,7 @@ try {
   });
   const translateResponse = page.waitForResponse(
     (r) =>
-      r.url().endsWith("/api/v1/editor/frame") &&
+      r.url().endsWith("/api/robotic-3d-workbench/v1/editor/frame") &&
       r
         .request()
         .postDataJSON()

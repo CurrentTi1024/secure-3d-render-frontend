@@ -9,7 +9,7 @@
 
 ## 啟動
 
-需要 Node.js 24。先依 API 與 Render 的 README 啟動同版本的本機服務，再啟動 Vite。開發預設代理至 `WORKSHOP_API_ORIGIN (default dev port 8920)`；可設定 `WORKSHOP_API_PORT`。正式環境提供 `dist/` 並以同源閘道代理業務 POST `/api/v1/…`，不使用合成資料、瀏覽器原始模型下載或自行授權。
+需要 Node.js 24。先依 API 與 Render 的 README 啟動同版本的本機服務，再啟動 Vite。開發預設代理至 `WORKSHOP_API_ORIGIN (default dev port 8920)`；可設定 `WORKSHOP_API_PORT`。正式 Web 只提供 `dist/`，公司 OAuth2 Proxy 直接轉發同源 POST `/api/robotic-3d-workbench/v1/…` 或 `/api/image2cad/v1/…`，不使用合成資料、瀏覽器原始模型下載或自行授權。
 
 ```powershell
 npm ci
@@ -41,36 +41,20 @@ npm run build
 
 只維護唯一有效設計，修改時更新既有 V2.4 文件及測試，不新增過時的平行規格。未來更新自最新 `main` 建立獨立分支（例如 `feat/workshop-v24-compose`），驗證並推送該分支，讓公司儲存庫自行合併。不直接修改或合併 `main`，除非使用者另行明確指定。
 
-## Docker Compose / LAN deployment
+## Docker Compose / 公司部署
 
-Use the single Compose project maintained in the API repository on the same delivery branch. It starts Web + API + Image/Video Worker + Text Worker + Render, and selects local or existing PostgreSQL/MinIO through environment configuration.
+使用 API 儲存庫同一交付分支的 Compose。正式 Web 內部埠 8080、僅供 SPA 靜態資源及 runtime-config，不代理任何業務 API，不需要 API/provider upstream URL 或 gateway shared secret。公司既有 OAuth2 Proxy 是唯一登入入口，直接按以下精確 POST allowlist 分流（清單見 src/shared/public-api-routes.ts）：
 
-Web's internal port is 8080. Only the Web gateway port is published. Set WORKSHOP_ORIGIN in the Compose environment to the actual browser origin (scheme, host/IP, and non-default port). The browser always uses relative `/api/v1/…` URLs; the static build contains no machine IP, token, or private service address.
+| 公開路徑 | 轉發至 | 安全邊界 |
+| --- | --- | --- |
+| `/api/robotic-3d-workbench/v1/` 下 35 支公開 C API | Workbench API | OAuth2 驗證 session 後注入 Bearer；保留 workspace scope，不帶公開 A-only key。role/list、create、delete 由後端驗證 local role0。 |
+| `/api/image2cad/v1/image/segment` 及 `/api/image2cad/v1/video/{upload,segment,propagate,masks,close}` | Image2CAD | OAuth2 session/ACL + browser-visible A-only key；不得向 provider 轉送 Workbench Bearer、Cookie、workspace 或私有金鑰。 |
+| 其他頁面及靜態資源 | Web | SPA 深層連結回退入口，缺檔與所有 /api/ 路徑均 404。 |
 
-The Dockerfile accepts `WORKSHOP_BASE_PATH` (default `/`; rebuild for a host subdirectory such as `/robotic-workshop/`), `NODE_IMAGE` (default Node 24) and `NGINX_IMAGE`. Runtime settings:
+公司閘道需拒絕其他 API，包括 internal/job-callback、system/ready、Image2CAD reconstruction、所有 Text2CAD/Render 與 /health，不得用無條件 AP 前綴轉發。拒絕非 POST 業務、query、trailing slash、跨站請求；現有 image 不修改，各項 SSO header/TLS/ACL/timeout 由公司環境驗收。若公司閘道不能滿足精確 allowlist 與 header 隔離，不應直接上線。瀏覽器不自行保存 token 或私密 key。
 
-| Variable | Purpose |
-| --- | --- |
-| WORKSHOP_API_ORIGIN | Internal API origin, e.g. http://api:8000 |
-| WORKSHOP_IMAGE_ORIGIN | Explicit Image2CAD upstream origin, without URL paths |
-| WORKSHOP_ENV | development or production; defaults to production |
-| IMAGE_CAD_BROWSER_API_KEY | Public A-route-only capability key; development accepts `test-browser`, production 32–512 URL-safe ASCII characters. Injected into runtime browser config by standalone Web. Never use a private Image/Worker/Callback/Render key here. |
-| WORKSHOP_PUBLIC_ORIGIN | Exact browser origin as configured by Compose (no trailing slash) |
-| WORKSHOP_IMAGE_CA_FILE | Readable CA bundle for verified TLS to an Image2CAD provider, default system CA |
-| WORKSHOP_FIXTURE_MODE | Default 0. Only 1 for the isolated synthetic Compose services protected by the test OAuth2 Proxy and Dex |
-| WORKSHOP_GATEWAY_SHARED_SECRET | Optional nonfixture gateway credential (32–128 random base64url characters, configured separately at the trusted gateway) |
-| WORKSHOP_USER_NT_HEADER / WORKSHOP_USER_NAME_HEADER / WORKSHOP_USER_ID_HEADER / WORKSHOP_USER_DEPARTMENT_HEADER | Configurable display-only OAuth response header mappings; defaults X-User-NT, X-User-Name, X-User-ID, X-User-Department. Backend access/context remains authoritative; never map Authorization or another secret. |
-| WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS | API Prompt Check default 300 seconds |
-| WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS | Defaults to API timeout + 60 seconds |
-| WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS | Defaults to gateway timeout + 30 seconds |
+Runtime：WORKSHOP_ENV=production（預設）；IMAGE_CAD_BROWSER_API_KEY 為 32–512 URL-safe browser-visible A key，由 runtime-config 注入，不需重建。WORKSHOP_FIXTURE_MODE 預設 0。WORKSHOP_USER_NT_HEADER / WORKSHOP_USER_NAME_HEADER / WORKSHOP_USER_ID_HEADER / WORKSHOP_USER_DEPARTMENT_HEADER 為顯示身分用途，禁止映射敏感 header。Prompt Check timeout：WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS=300、WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS 預設 API+60s、WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS 預設 Gateway+30s；正式 Gateway 必須另行套用。Docker build 支援 WORKSHOP_BASE_PATH（根或 /robotic-workshop/）、NODE_IMAGE 與 NGINX_IMAGE。正式入口必須 HTTPS。
 
-**Trusted LAN fixture only:** use fixture mode with the explicit synthetic provider and backend, the isolated OAuth2 Proxy + Dex fixture, WORKSHOP_ENV=development, and IMAGE_CAD_BROWSER_API_KEY=test-browser. Login through the test identity provider; no manually supplied browser bearer, token bridge, or production credentials. Never use sensitive assets because HTTP does not encrypt traffic. Browser UUID uses cryptographic getRandomValues fallback on insecure HTTP, and SHA-256 uses pinned incremental @noble/hashes for insecure origins or large video blobs. The backend revalidates the hash and permissions. Official access is rejected on insecure nonfixture origins.
+**隔離本機 Compose**：只容許 WORKSHOP_FIXTURE_MODE=1、WORKSHOP_ENV=development、IMAGE_CAD_BROWSER_API_KEY=test-browser、WORKSHOP_API_ORIGIN=http://api:8000、WORKSHOP_IMAGE_ORIGIN=http://image-fixture:8080、WORKSHOP_PUBLIC_ORIGIN=實際 LAN origin。僅本機合成資料、隔離 OAuth2 Proxy＋Dex，勿使用公司憑證或資產。獨立 nginx fixture template 保留精確 POST A/C、Origin/query/跨站檢查、header 隔離與單一 Prompt Check 長 timeout；WORKSHOP_IMAGE_CA_FILE 為 fixture 內部 CA，預設系統 CA。生產 template 完全沒有 proxy_pass。Web liveness GET /__workshop_health 不暴露後端 readiness。Vite 的本機開發代理仍只接受相同精確 A/C 路徑，配置 WORKSHOP_API_ORIGIN、WORKSHOP_IMAGE_ORIGIN；Image A route 限 loopback fixture 或明確受信任測試閘道證明。
 
-**Company:** use actual SSO identity injected by the official site and HTTPS. Use the existing official OAuth2 Proxy as the only supported authentication flow. The browser sends same-origin cookies naturally, not a browser-provided Authorization header; that proxy must validate the session and inject the verified Bearer before forwarding platform C routes. Do not expose the Backend directly; it still requires official authentication. No browser token input or token bridge is supported. Image/video A routes are disabled by default outside fixture mode unless the operator configures a shared secret. The official authenticated gateway must strip any incoming `X-Workshop-Gateway-Key` header, then inject its configured secret **after** validating the official session and access policy for each A route. Nginx matches it exactly, never forwards that header, Workshop bearer, cookie, scope or forwarding credentials to the Image2CAD provider, but forwards the public A-route X-API-Key supplied by the browser. Its production value comes from IMAGE_CAD_BROWSER_API_KEY in runtime-config.js; only Vite development uses optional VITE_IMAGE_CAD_BROWSER_API_KEY and defaults to test-browser. This is intentionally browser-visible and cannot authenticate a user; production access still requires official OAuth2 login and gateway policy. The company OAuth2 proxy may route those same six A paths directly to Image2CAD; the provider must accept the distinct browser key only on A media paths, never execute/callback. Platform C routes keep the official bearer/scope only and strip the gateway/API keys. The shared private WORKSHOP_INTERNAL_API_KEY is never passed to Web, bundled or exposed. Do not publish upstream API, Render, storage, execution or callback endpoints through this Web gateway. Corporate CAs, SSO, gateway access control and firewall approvals remain operator-owned qualification. Do not put production secrets in the repository.
-
-The generated Nginx allowlist and Axios/Vite route boundaries use `src/shared/public-api-routes.ts`. Private routes and GET business requests are rejected, public upload is limited to 250 MiB (upstream enforces individual format limits), proxy read/send idle timeout is 180 seconds, and Image/video A requests have per-peer connection/rate limits. Corporate gateway timeouts must satisfy V2.4 contract, including the configured Prompt Check timeout chain (defaults API 300s, Web gateway 360s, browser 390s) and 165s+ video operation. Nginx preserves SPA deep routes and does not treat missing static files or private API responses as HTML. Internal Web liveness is `GET /__workshop_health` and does not reveal backend state.
-
-For Vite development only, change `WORKSHOP_API_ORIGIN` and `WORKSHOP_IMAGE_ORIGIN` instead of hardcoding a browser endpoint; `VITE_IMAGE_CAD_BROWSER_API_KEY` defaults to `test-browser` in the dev server only. For company static production deployments supply the public A-route value in the same-base runtime-config.js before the bundle loads (e.g. `window.workshopDeployment = Object.freeze({fixtureMode:false, imageCadBrowserApiKey:"<public-A-key>"})`); do not require production rebuilds to rotate it. `WORKSHOP_DEV_HOST` defaults to 0.0.0.0. Use Compose for real LAN sharing, not an unauthenticated production development server.
-
-
-**Cross-repository contract regression:** from the frontend checkout, run `node --experimental-strip-types scripts/verify-public-contract.mjs ../secure-3d-render-api/docs/v2.4` using the actual API checkout path. All current documented browser routes must agree (6 A + 32 C). Build and test the Web gateway with `docker build -t workshop-web:v24-test .` and `node tests/integration/gateway-compose.test.mjs` (isolated synthetic echo upstream; requires the local Python base image). Run `node tests/integration/gateway-vite.test.mjs` for the same A/C key boundary through Vite. CI also builds and checks `/robotic-workshop/`. Local 2026-12-24 acceptance: 58/58 unit tests, 13 canonical browser suites, actual non-root Nginx root/subpath gate and static routes using cached Node 22 build override. CI is configured to build the default Node 24 Docker image. Actual external SSO and provider qualification remains separate.
+**驗收**：node --experimental-strip-types scripts/verify-public-contract.mjs ../secure-3d-render-api/docs/v2.4 比對 API 契約 35 C + 6 A；node tests/integration/gateway-vite.test.mjs 實測本機代理；docker build -t workshop-web:v24-test . 後 node tests/integration/gateway-compose.test.mjs 測試正式 Web 靜態及隔離 fixture 安全邊界；CI 同時驗證子路徑與 Chromium。公司正式 SSO/provider 仍須實地測試。

@@ -2,63 +2,51 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import net from "node:net";
+import {
+  imageBase,
+  imageRoutes,
+  platformBase,
+  platformRoutes,
+} from "../../src/shared/public-api-routes.ts";
 
+// Real container regression: official deployment is STATIC ONLY; local synthetic
+// fixture can relay the exact documented routes, without private credentials.
 const image = process.env.WORKSHOP_WEB_IMAGE ?? "workshop-web:v24-test";
-const upstreamImage =
+const python =
   process.env.WORKSHOP_GATEWAY_TEST_PYTHON ?? "python:3.12-slim-bookworm";
 const base = process.env.WORKSHOP_TEST_BASE_PATH ?? "/";
-const prefix = "workshop-gate-" + randomBytes(5).toString("hex");
-const upstream = prefix + "-up";
-const web = prefix + "-web";
-const secret = randomBytes(48).toString("base64url");
-const browserKey = randomBytes(48).toString("base64url");
-const server = net.createServer();
-await new Promise((resolve, reject) => {
-  server.once("error", reject);
-  server.listen(0, "127.0.0.1", resolve);
-});
-const port = server.address().port;
-await new Promise((resolve) => server.close(resolve));
-const origin = "http://127.0.0.1:" + port;
-const echo = `
-import json, os
-from http.server import BaseHTTPRequestHandler, HTTPServer
-class Echo(BaseHTTPRequestHandler):
-    def do_POST(self):
-        self.rfile.read(int(self.headers.get("Content-Length",0)))
-        names=["Authorization","Cookie","X-Workspace-Id","X-Expected-Workspace-Id","X-Workshop","X-Workshop-Gateway-Key","Forwarded","X-Forwarded-For","Origin"]
-        keys=self.headers.get_all("X-API-Key", [])
-        valid=keys==[os.environ["TEST_BROWSER_KEY"]]
-        dev=keys==["test-browser"]
-        a_route=self.path.startswith("/api/v1/image/") or self.path.startswith("/api/v1/video/")
-        body=json.dumps({"path":self.path,"headers":{name:bool(self.headers.get(name)) for name in names},"keyCount":len(keys),"validBrowserKey":valid,"developmentKey":dev,"providerSource":bool(self.headers.get("X-Provider-Source"))}).encode()
-        self.send_response(200 if not a_route or valid or dev else 401)
-        self.send_header("Content-Type","application/json")
-        self.send_header("Content-Length",str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-    def log_message(self,*args): pass
-HTTPServer(("0.0.0.0",8080),Echo).serve_forever()
-`;
-function docker(...args) {
+const network = "workshop-gate-" + randomBytes(6).toString("hex"),
+  web = network + "-web",
+  api = network + "-api",
+  producer = network + "-image";
+const publicKey = randomBytes(36).toString("base64url");
+const srv = net.createServer();
+await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+const origin = "http://127.0.0.1:" + srv.address().port;
+await new Promise((r) => srv.close(r));
+function docker(args, allowFailure = false) {
   const result = spawnSync("docker", args, {
     encoding: "utf8",
-    timeout: 30_000,
+    timeout: 30000,
   });
-  if (result.status !== 0)
-    throw new Error(
-      "Docker command failed (" +
-        args[0] +
-        "): " +
-        (result.stderr || result.error || ""),
-    );
-  return result.stdout.trim();
+  if (!allowFailure && result.status !== 0)
+    throw Error("Docker " + args[0] + ": " + (result.stderr || result.error));
+  return result;
 }
-function cleanup(...args) {
-  spawnSync("docker", args, { encoding: "utf8", timeout: 30_000 });
+function env(values) {
+  return Object.entries(values).flatMap(([k, v]) => ["-e", k + "=" + v]);
 }
-async function webStart(key, config = {}) {
-  docker(
+async function ready(check) {
+  for (let i = 0; i < 60; i++) {
+    try {
+      if (await check()) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw Error("Test service did not become ready");
+}
+async function start(values = {}) {
+  docker([
     "run",
     "--pull",
     "never",
@@ -67,334 +55,242 @@ async function webStart(key, config = {}) {
     "--name",
     web,
     "--network",
-    prefix,
+    network,
     "--read-only",
     "--tmpfs",
     "/tmp:rw,nosuid,nodev,size=64m",
     "-p",
-    "127.0.0.1:" + port + ":8080",
-    "-e",
-    "WORKSHOP_API_ORIGIN=http://echo:8080",
-    "-e",
-    "WORKSHOP_IMAGE_ORIGIN=http://echo:8080",
-    "-e",
-    "WORKSHOP_PUBLIC_ORIGIN=" + origin,
-    "-e",
-    "WORKSHOP_FIXTURE_MODE=0",
-    "-e",
-    "WORKSHOP_ENV=production",
-    "-e",
-    "IMAGE_CAD_BROWSER_API_KEY=" + browserKey,
-    "-e",
-    "WORKSHOP_GATEWAY_SHARED_SECRET=" + key,
-    ...Object.entries(config).flatMap(([name, value]) => [
-      "-e",
-      `${name}=${value}`,
-    ]),
+    origin.slice(7) + ":8080",
+    ...env({
+      WORKSHOP_ENV: "production",
+      WORKSHOP_FIXTURE_MODE: "0",
+      IMAGE_CAD_BROWSER_API_KEY: publicKey,
+      ...values,
+    }),
     image,
+  ]);
+  await ready(
+    async () =>
+      (
+        await fetch(origin + "/__workshop_health", {
+          signal: AbortSignal.timeout(1000),
+        })
+      ).status === 204,
   );
-  for (let i = 0; i < 60; i++) {
-    try {
-      if (
-        (
-          await fetch(origin + "/__workshop_health", {
-            signal: AbortSignal.timeout(1000),
-          })
-        ).status === 204
-      )
-        return;
-    } catch {}
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-  throw new Error("Gateway did not become healthy");
 }
 async function request(path, status, headers = {}, method = "POST") {
-  const response = await fetch(origin + path, {
+  const r = await fetch(origin + path, {
     method,
-    headers: {
-      ...headers,
-      ...(method === "POST" ? { "Content-Type": "application/json" } : {}),
-    },
+    headers,
     ...(method === "POST" ? { body: "{}" } : {}),
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(10000),
   });
-  assert.equal(response.status, status, method + " " + path);
-  return response;
+  assert.equal(r.status, status, method + " " + path);
+  return r;
 }
-let networkCreated = false;
+function stop(name) {
+  docker(["stop", name], true);
+}
+const echo = `
+import json, os
+from http.server import BaseHTTPRequestHandler, HTTPServer
+class Echo(BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length",0)))
+        key=self.headers.get("X-API-Key")
+        keys=["Authorization","Cookie","X-Workspace-Id","X-Expected-Workspace-Id","X-Provider-Source","X-Workshop-Gateway-Key","Forwarded","X-Forwarded-For","Origin"]
+        out=json.dumps({"path":self.path,"key":key,"headers":{k:self.headers.get(k) for k in keys}}).encode()
+        self.send_response(401 if os.environ["KIND"]=="image" and key!="test-browser" else 200)
+        self.send_header("Content-Type","application/json")
+        self.send_header("Content-Length",str(len(out)))
+        self.end_headers(); self.wfile.write(out)
+    def log_message(self,*args):pass
+HTTPServer(("0.0.0.0",int(os.environ["PORT"])),Echo).serve_forever()
+`;
+const privatePaths = [
+  platformBase + "internal/job-callback",
+  platformBase + "job/callback",
+  platformBase + "system/ready",
+  imageBase + "reconstruction/execute",
+  "/api/text2cad/v1/generation/prompt-check",
+  "/api/render/v1/render/frame",
+  "/api/v1/job/list",
+  "/api/v1/image/segment",
+  platformBase + "job/list/",
+  imageBase + "job/list",
+  platformBase + "image/segment",
+];
 try {
-  docker("network", "create", prefix);
-  networkCreated = true;
-  docker(
-    "run",
-    "--pull",
-    "never",
-    "-d",
-    "--rm",
-    "--name",
-    upstream,
-    "--network",
-    prefix,
-    "--network-alias",
-    "echo",
-    "-e",
-    "TEST_BROWSER_KEY=" + browserKey,
-    upstreamImage,
-    "python",
-    "-c",
-    echo,
-  );
-  // Container running is not HTTP readiness. CI can start nginx faster than the
-  // Python echo server binds its port, producing a spurious first upstream 502.
-  let upstreamReady = false;
-  for (let i = 0; i < 60; i++) {
-    const check = spawnSync(
-      "docker",
-      [
-        "exec",
-        upstream,
-        "python",
-        "-c",
-        "import urllib.request as u; r=u.Request('http://127.0.0.1:8080/api/v1/job/list',data=b'{}',method='POST'); assert u.urlopen(r,timeout=1).status==200",
-      ],
-      { encoding: "utf8", timeout: 3000 },
-    );
-    if (check.status === 0) {
-      upstreamReady = true;
-      break;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-  assert(upstreamReady, "Independent echo upstream did not become HTTP-ready");
-  await webStart("");
-  await request("/api/v1/image/segment", 403);
-  await request("/api/v1/job/list", 200);
-  docker("stop", web);
-  await webStart(secret);
-  const key = { "X-Workshop-Gateway-Key": secret };
-  await request("/api/v1/image/segment", 403, { "X-API-Key": browserKey });
-  await request("/api/v1/image/segment", 401, key);
-  await request("/api/v1/image/segment", 401, { ...key, "X-API-Key": "wrong" });
-  await request("/api/v1/image/segment", 403, {
-    "X-Workshop-Gateway-Key": "invalid",
-  });
-  await request("/api/v1/image/segment", 403, {
-    "X-Workshop-Gateway-Key":
-      secret === secret.toUpperCase()
-        ? secret.toLowerCase()
-        : secret.toUpperCase(),
-  });
-  const imageResult = await (
-    await request("/api/v1/image/segment", 200, {
-      ...key,
-      "X-API-Key": browserKey,
-      "X-Provider-Source": "text",
-      Authorization: "Bearer synthetic",
-      Cookie: "session=fixture",
-      Origin: origin,
-      "X-Workspace-Id": "fixture",
-      "X-Expected-Workspace-Id": "fixture",
-      "X-Workshop": "fixture",
-      Forwarded: "for=fixture",
-    })
-  ).json();
-  assert.equal(imageResult.path, "/api/v1/image/segment");
-  assert(
-    imageResult.validBrowserKey &&
-      imageResult.keyCount === 1 &&
-      !imageResult.providerSource,
-  );
+  docker(["network", "create", network]);
+  await start(); // No upstream origin, no backend container, no API relay.
   for (const path of [
-    "/api/v1/video/upload",
-    "/api/v1/video/segment",
-    "/api/v1/video/propagate",
-    "/api/v1/video/masks",
-    "/api/v1/video/close",
-  ]) {
-    const videoResult = await (
-      await request(path, 200, { ...key, "X-API-Key": browserKey })
-    ).json();
-    assert(videoResult.validBrowserKey && videoResult.keyCount === 1);
-  }
-  assert(
-    Object.values(imageResult.headers).every((value) => value === false),
-    "A leaked a credential or forwarded header",
-  );
-  const result = await (
-    await request("/api/v1/access/context", 200, {
-      ...key,
-      Authorization: "Bearer synthetic",
-      "X-Workspace-Id": "fixture",
-      Origin: origin,
-    })
-  ).json();
-  assert.equal(result.headers.Authorization, true);
-  assert.equal(result.headers["X-Workspace-Id"], true);
-  assert.equal(result.headers["X-Workshop-Gateway-Key"], false);
-  assert.equal(result.keyCount, 0);
-  assert.equal(result.providerSource, false);
-  for (const path of [
-    "/api/v1/job/callback",
-    "/api/v1/generation/prompt-check",
-    "/api/v1/render/preview-views",
-    "/api/v1/system/ready",
-    "/api/v1/image/segment/",
+    ...platformRoutes.map((r) => platformBase + r),
+    ...imageRoutes.map((r) => imageBase + r),
+    ...privatePaths,
   ])
-    await request(path, 404, key);
-  await request("/api/v1/image/segment?x=1", 400, key);
-  await request("/api/v1/image/segment", 403, {
-    ...key,
-    Origin: "https://invalid.example",
-  });
-  await request("/api/v1/image/segment", 403, {
-    ...key,
-    "Sec-Fetch-Site": "cross-site",
-  });
-  await request("/api/v1/image/segment", 405, key, "GET");
-  const runtime = await (
+    await request(path, 404);
+  await request(platformBase + "job/list", 404, {}, "GET");
+  assert(
+    !docker(["exec", web, "cat", "/tmp/workshop.conf"]).stdout.includes(
+      "proxy_pass",
+    ),
+  );
+  const config = await (
     await request(base + "runtime-config.js", 200, {}, "GET")
   ).text();
-  assert(runtime.includes("fixtureMode: false") && !runtime.includes(secret));
-  assert(runtime.includes('imageCadBrowserApiKey: "' + browserKey + '"'));
-  assert(runtime.includes("development: false"));
-  assert(!runtime.includes("authMode"));
-  assert(runtime.includes("promptCheckTimeoutSeconds: 390"));
-  const defaultConf = docker("exec", web, "cat", "/tmp/workshop.conf");
-  assert.match(
-    defaultConf,
-    /location = \/api\/v1\/job\/text-create \{[\s\S]*?proxy_read_timeout 360s;/u,
-  );
-  await request("/api/v1/job/text-create", 200, {
-    Authorization: "Bearer synthetic",
-  });
-  await request("/api/v1/job/text-create?x=1", 400);
-  await request("/api/v1/job/text-create/", 404);
-  await request("/api/v1/job/text-create", 405, {}, "GET");
-  const frozen = await fetch(origin + base + "workshop-demo.html?lang=zh-TW", {
-    redirect: "manual",
-  });
-  assert.equal(frozen.status, 302);
-  assert.equal(
-    frozen.headers.get("location"),
-    base + "workshop-live-demo.html?lang=zh-TW",
-    "Proxy-relative Location must not expose internal port",
-  );
-  assert.equal(
-    new URL(frozen.headers.get("location"), origin).pathname,
-    base + "workshop-live-demo.html",
-  );
-  assert.equal(
-    new URL(frozen.headers.get("location"), origin).searchParams.get("lang"),
-    "zh-TW",
-  );
-  const liveDemo = await (
-    await request(base + "workshop-live-demo.html", 200, {}, "GET")
-  ).text();
   assert(
-    liveDemo.includes('id="root"') && !liveDemo.includes("resultViewImages"),
+    config.includes("fixtureMode: false") &&
+      config.includes(publicKey) &&
+      config.includes("promptCheckTimeoutSeconds: 390"),
   );
-  const html = await (await request(base + "tasks", 200, {}, "GET")).text();
-  assert(html.includes('id="root"'));
-  await request(base + "assets/missing.js", 404, {}, "GET");
-  if (base !== "/") await request("/tasks", 404, {}, "GET");
-  docker("stop", web);
-  await webStart(secret, {
+  assert(
+    (await request(base + "editor/new", 200, {}, "GET")).headers
+      .get("content-type")
+      .includes("text/html"),
+  );
+  await request(base + "missing.js", 404, {}, "GET");
+  stop(web);
+  for (const [name, alias, port, kind] of [
+    [api, "api", "8000", "platform"],
+    [producer, "image-fixture", "8080", "image"],
+  ]) {
+    docker([
+      "run",
+      "--pull",
+      "never",
+      "-d",
+      "--rm",
+      "--name",
+      name,
+      "--network",
+      network,
+      "--network-alias",
+      alias,
+      ...env({ PORT: port, KIND: kind }),
+      python,
+      "python",
+      "-u",
+      "-c",
+      echo,
+    ]);
+    await ready(
+      () =>
+        docker(
+          [
+            "exec",
+            name,
+            "python",
+            "-c",
+            "import socket; socket.create_connection(('127.0.0.1'," +
+              port +
+              "),timeout=1).close()",
+          ],
+          true,
+        ).status === 0,
+    );
+  }
+  await start({
+    WORKSHOP_ENV: "development",
+    WORKSHOP_FIXTURE_MODE: "1",
+    IMAGE_CAD_BROWSER_API_KEY: "test-browser",
+    WORKSHOP_API_ORIGIN: "http://api:8000",
+    WORKSHOP_IMAGE_ORIGIN: "http://image-fixture:8080",
+    WORKSHOP_PUBLIC_ORIGIN: origin,
     WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS: "420",
   });
-  const custom = await (
+  for (const suffix of imageRoutes) {
+    const r = await (
+      await request(imageBase + suffix, 200, {
+        "X-API-Key": "test-browser",
+        Authorization: "Bearer fixture",
+        "X-Workspace-Id": "fixture",
+        "X-Provider-Source": "fake",
+        "X-Workshop-Gateway-Key": "fake",
+        Cookie: "x=y",
+      })
+    ).json();
+    assert.equal(r.path, imageBase + suffix);
+    assert.equal(r.key, "test-browser");
+    for (const header of [
+      "Authorization",
+      "Cookie",
+      "X-Workspace-Id",
+      "X-Provider-Source",
+      "X-Workshop-Gateway-Key",
+    ])
+      assert.equal(r.headers[header], null);
+  }
+  for (const suffix of platformRoutes) {
+    const r = await (
+      await request(platformBase + suffix, 200, {
+        Authorization: "Bearer fixture",
+        "X-API-Key": "fake",
+        "X-Workspace-Id": "fixture",
+        "X-Provider-Source": "fake",
+      })
+    ).json();
+    assert.equal(r.path, platformBase + suffix);
+    assert.equal(r.key, null);
+    assert.equal(r.headers.Authorization, "Bearer fixture");
+    assert.equal(r.headers["X-Workspace-Id"], "fixture");
+    assert.equal(r.headers["X-Provider-Source"], null);
+  }
+  for (const path of privatePaths) await request(path, 404);
+  await request(imageBase + "image/segment", 401, { "X-API-Key": "wrong" });
+  await request(imageBase + "image/segment", 405, {}, "GET");
+  await request(platformBase + "job/text-create?x=1", 400);
+  await request(imageBase + "image/segment", 403, {
+    Origin: "https://other.invalid",
+  });
+  await request(platformBase + "job/list", 403, {
+    "Sec-Fetch-Site": "cross-site",
+  });
+  assert.match(
+    docker(["exec", web, "cat", "/tmp/workshop.conf"]).stdout,
+    /location = \/api\/robotic-3d-workbench\/v1\/job\/text-create \{[\s\S]*?proxy_read_timeout 480s;/u,
+  );
+  const fixture = await (
     await request(base + "runtime-config.js", 200, {}, "GET")
   ).text();
-  assert(custom.includes("promptCheckTimeoutSeconds: 510"));
-  assert(!custom.includes("authMode"));
-  const customConf = docker("exec", web, "cat", "/tmp/workshop.conf");
-  assert.match(
-    customConf,
-    /location = \/api\/v1\/job\/text-create \{[\s\S]*?proxy_read_timeout 480s;/u,
+  assert(
+    fixture.includes("fixtureMode: true") &&
+      fixture.includes("promptCheckTimeoutSeconds: 510"),
   );
-  assert.equal(
-    (customConf.match(/proxy_read_timeout 180s;/gu) ?? []).length,
-    2,
-  );
-  docker("stop", web);
-  const invalid = spawnSync(
-    "docker",
-    [
-      "run",
-      "--rm",
-      "--network",
-      "none",
-      "-e",
-      "WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS=300",
-      "-e",
-      "WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS=100",
-      image,
-    ],
-    { encoding: "utf8", timeout: 10_000 },
-  );
-  assert.notEqual(invalid.status, 0);
-  assert.match(invalid.stderr, /Gateway timeout needs at least 30 seconds/u);
-  const badConfig = (config) =>
-    spawnSync(
-      "docker",
-      [
-        "run",
-        "--rm",
-        "--network",
-        "none",
-        "-e",
-        "WORKSHOP_API_ORIGIN=http://echo:8080",
-        "-e",
-        "WORKSHOP_IMAGE_ORIGIN=http://echo:8080",
-        "-e",
-        "WORKSHOP_PUBLIC_ORIGIN=" + origin,
-        ...Object.entries(config).flatMap(([k, v]) => ["-e", k + "=" + v]),
-        image,
-      ],
-      { encoding: "utf8", timeout: 10_000 },
-    );
-  for (const config of [
-    {},
+  stop(web);
+  for (const values of [
+    { WORKSHOP_FIXTURE_MODE: "1" },
+    {
+      WORKSHOP_FIXTURE_MODE: "1",
+      WORKSHOP_ENV: "development",
+      IMAGE_CAD_BROWSER_API_KEY: "test-browser",
+      WORKSHOP_API_ORIGIN: "http://external:8000",
+      WORKSHOP_IMAGE_ORIGIN: "http://image-fixture:8080",
+    },
     { IMAGE_CAD_BROWSER_API_KEY: "test-browser" },
-    { IMAGE_CAD_BROWSER_API_KEY: "bad;key" },
-    { WORKSHOP_ENV: "dev", IMAGE_CAD_BROWSER_API_KEY: browserKey },
+    { WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS: "100" },
   ]) {
-    const rejected = badConfig(config);
-    assert.notEqual(rejected.status, 0);
-    assert.match(
-      rejected.stderr,
-      /Invalid (?:IMAGE_CAD_BROWSER_API_KEY|WORKSHOP_ENV)/u,
+    assert.notEqual(
+      docker(
+        [
+          "run",
+          "--rm",
+          "--network",
+          "none",
+          ...env({ IMAGE_CAD_BROWSER_API_KEY: publicKey, ...values }),
+          image,
+        ],
+        true,
+      ).status,
+      0,
     );
   }
-  await webStart(secret, {
-    WORKSHOP_ENV: "development",
-    IMAGE_CAD_BROWSER_API_KEY: "test-browser",
-  });
-  const development = await (
-    await request("/api/v1/image/segment", 200, {
-      ...key,
-      "X-API-Key": "test-browser",
-    })
-  ).json();
-  assert(development.developmentKey && development.keyCount === 1);
-  assert(
-    (
-      await (await request(base + "runtime-config.js", 200, {}, "GET")).text()
-    ).includes('imageCadBrowserApiKey: "test-browser", development: true'),
-  );
-  await request("/api/v1/image/segment", 403, { "X-API-Key": "test-browser" });
-  docker("stop", web);
   console.log(
-    "PASS browser public X-API-Key: six A routes, no bearer/private source forwarding, C stripping, public runtime key, prod invalid config, dev test retains gateway gate",
-  );
-  console.log(
-    "PASS Prompt Check runtime config: default 300/360/390, override 420/480/510, invalid ordering refused, other routes unchanged",
-  );
-  console.log(
-    "PASS actual nginx: fail-closed missing gateway proof or wrong browser key, exact A/C split, private credential stripping, private denial, CORS/origin, GET, SPA base " +
+    "PASS static-only Web, exact 35 C + 6 A synthetic fixture, private routes denied, headers/timeout and SPA " +
       base,
   );
 } finally {
-  cleanup("stop", web);
-  cleanup("stop", upstream);
-  if (networkCreated) cleanup("network", "rm", prefix);
+  stop(web);
+  stop(api);
+  stop(producer);
+  docker(["network", "rm", network], true);
 }

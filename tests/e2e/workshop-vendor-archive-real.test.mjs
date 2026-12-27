@@ -31,7 +31,8 @@ const calls = [],
 const status = (p, endpoint, predicate = () => true) =>
   p.waitForResponse(
     (r) => {
-      if (!r.url().endsWith(`/api/v1/${endpoint}`)) return false;
+      if (!r.url().endsWith(`/api/robotic-3d-workbench/v1/${endpoint}`))
+        return false;
       try {
         return predicate(r.request().postDataJSON());
       } catch {

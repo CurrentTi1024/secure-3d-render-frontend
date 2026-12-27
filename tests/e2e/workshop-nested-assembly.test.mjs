@@ -120,7 +120,10 @@ try {
       path = new URL(req.url()).pathname,
       payload = req.postDataJSON();
     assert.equal(req.method(), "POST");
-    assert(path.startsWith("/api/v1/"));
+    assert(
+      path.startsWith("/api/robotic-3d-workbench/v1/") ||
+        path.startsWith("/api/image2cad/v1/"),
+    );
     const ok = (data) =>
       route.fulfill({ json: { code: 0, message: "OK", data } });
     if (path.endsWith("access/context"))
@@ -193,7 +196,7 @@ try {
     await source.click();
     const response = page.waitForResponse(
       (r) =>
-        r.url().endsWith("/api/v1/editor/frame") &&
+        r.url().endsWith("/api/robotic-3d-workbench/v1/editor/frame") &&
         r.request().postDataJSON().scene.instances.length === count * 2,
     );
     await page.getByRole("button", { name: "加入到場景", exact: true }).click();

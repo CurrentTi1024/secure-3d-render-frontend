@@ -1,4 +1,6 @@
-// Canonical V2.4 browser route boundary, used by Axios, Vite and nginx.
+// Canonical V2.4 browser route boundary, used by Axios and local fixture proxies.
+export const platformBase = "/api/robotic-3d-workbench/v1/";
+export const imageBase = "/api/image2cad/v1/";
 export const imageRoutes = [
   "image/segment",
   "video/upload",
@@ -9,6 +11,9 @@ export const imageRoutes = [
 ] as const;
 export const platformRoutes = [
   "access/context",
+  "role/list",
+  "role/create",
+  "role/delete",
   "job/create",
   "job/text-create",
   "job/list",
@@ -43,5 +48,5 @@ export const platformRoutes = [
 ] as const;
 export const imageRouteSet = new Set<string>(imageRoutes);
 export const platformRouteSet = new Set<string>(platformRoutes);
-export const publicRoutePattern = (routes: readonly string[]) =>
-  "^/api/v1/(?:" + routes.join("|") + ")$";
+export const publicRoutePattern = (base: string, routes: readonly string[]) =>
+  "^" + base + "(?:" + routes.join("|") + ")$";

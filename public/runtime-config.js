@@ -1,2 +1,2 @@
-// Container entrypoint overrides only the fixture-mode flag; default deny.
+// Static Web entrypoint writes public runtime settings; default deny fixture mode.
 window.workshopDeployment = Object.freeze({ fixtureMode: false });

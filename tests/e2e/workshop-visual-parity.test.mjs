@@ -176,7 +176,11 @@ async function actualPage(seed = true, locale = "zh-TW", width = 1440) {
   p.on("request", (r) => {
     if (
       new URL(r.url()).pathname.startsWith("/api/") &&
-      (!r.url().includes("/api/v1/") || r.method() !== "POST")
+      (!(
+        r.url().includes("/api/robotic-3d-workbench/v1/") ||
+        r.url().includes("/api/image2cad/v1/")
+      ) ||
+        r.method() !== "POST")
     )
       mistakes.push("Forbidden/noncanonical " + r.method() + " " + r.url());
   });
@@ -185,7 +189,10 @@ async function actualPage(seed = true, locale = "zh-TW", width = 1440) {
       r = new URL(req.url()).pathname,
       h = await req.allHeaders();
     assert.equal(req.method(), "POST");
-    assert(r.startsWith("/api/v1/"));
+    assert(
+      r.startsWith("/api/robotic-3d-workbench/v1/") ||
+        r.startsWith("/api/image2cad/v1/"),
+    );
     const ok = (data) =>
       route.fulfill({ json: { code: 0, message: "OK", data } });
     const body = () => req.postDataJSON();

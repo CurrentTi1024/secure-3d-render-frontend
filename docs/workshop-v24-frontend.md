@@ -5,7 +5,7 @@
 ## 路由與通訊
 
 - React 18 + TypeScript + Vite，React Router 維護可深連結的正式路由（見 README）。切換頁面或隊伍時取消舊查詢，未儲存／處理中的編輯和生成有離開保護。舊網址導向對應現行路由，已停用的 legacy 路徑回 404。
-- `src/shared/stage-http.ts` 是單一 Axios instance 與精確路由白名單。業務 API 使用同源 `POST /api/v1/…`；HTTP 非 200 顯示 error，HTTP 200 但 code 非 0 顯示後端英文 message 的 warning；缺欄位／多欄位、錯誤二進位回應不得視為成功。原始 PNG 必須符合 MIME、大小、簽名與解碼檢查；關閉、切換作用域時釋放短期 object URL。
+- `src/shared/stage-http.ts` 是單一 Axios instance 與精確路由白名單。業務 API 使用同源 `POST /api/robotic-3d-workbench/v1/…`（35 C）或 `/api/image2cad/v1/…`（6 A），依白名單切換 Axios baseURL，保留相對 suffix 與 access/context 身分核對；HTTP 非 200 顯示 error，HTTP 200 但 code 非 0 顯示後端英文 message 的 warning；缺欄位／多欄位、錯誤二進位回應不得視為成功。原始 PNG 必須符合 MIME、大小、簽名與解碼檢查；關閉、切換作用域時釋放短期 object URL。
 - OAuth2 Proxy is the only authentication flow. The browser sends same-origin session cookies; the proxy injects the verified official bearer into protected API requests. No browser token input, token callback, or token persistence. Backend enforces roster and explicit workspace scope. The live demo authorizes roster access before mounting its isolated fixture; the frozen prototype is only a historical visual test artifact. Default workspace is chosen deterministically by the API; accounts without active teams cannot access any Workshop tool. All media credentials remain route-specific.
 - 團隊隔離使用服務端已驗證的 `access/context`，明確切隊時 URL teamId／`X-Workspace-Id` 是範圍選擇，不是身分聲明；使用隱含隊伍時以 `X-Expected-Workspace-Id` 防止作用域漂移。角色、寫入能力及全域 Library Admin 由伺服器驗證。Admin 可明確選擇其他有效隊伍，仍用自己 bearer 與 NT、不可代報；本人為該隊有效成員才依普通成員申請報名。切換隊伍重置任務、模型選擇與草稿。裁切、管理功能同時需正式服務能力與授權，不從網址或本機角色推斷。
 
@@ -105,3 +105,7 @@ node tests/e2e/workshop-surface-cut.test.mjs
 ## Docker Compose deployment
 
 See the current [README deployment entry](../README.md#docker-compose--lan-deployment). Same-origin browser requests, shared canonical exact POST allowlist, configurable public origin, non-root Web, fixture-only HTTP OAuth2 Proxy + Dex session and guarded production A routes are part of the V2.4 application boundary. Production auth requires HTTPS; OAuth2 Proxy is the only session path. There is no browser bearer input or bridge. Synthetic credentials and the private internal key are never bundled. Prompt Check API/Web/browser default timeouts are 300/360/390 seconds; runtime variables allow controlled adjustment. Global and team read-only restrictions apply to ordinary members only; effective admin bypass is determined by access/context, not by the client. Admin still must explicitly select a foreign workspace to mutate it and cannot submit on behalf of a foreign team. The A-only browser key is intentionally public and cannot authorize any private service route. Browser SHA-256 streams large videos and uses a pinned implementation on insecure LAN HTTP; UUID still uses cryptographic randomness.
+
+## 2026-12-27 AP 命名與部署
+
+正式 Web 僅 SPA 靜態資源與 runtime-config，所有 /api/ 路徑均 404；公司既有 OAuth2 Proxy 直接分流公開 35 C 與 6 A API，精確 POST allowlist，拒絕 internal callback、system readiness、Text2CAD、Render 及 Image2CAD reconstruction。隔離 local Compose synthetic fixture 才可開啟 Web proxy（development、固定 api:8000 / image-fixture:8080、test-browser）。新 role 三支 API 由後端 local role0 驗權，本次不新增 UI。

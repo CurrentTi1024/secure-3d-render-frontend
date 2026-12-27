@@ -54,7 +54,10 @@ try {
       const request = route.request();
       const path = new URL(request.url()).pathname;
       assert.equal(request.method(), "POST");
-      assert(path.startsWith("/api/v1/"));
+      assert(
+        path.startsWith("/api/robotic-3d-workbench/v1/") ||
+          path.startsWith("/api/image2cad/v1/"),
+      );
       assert.equal(request.headers().authorization, undefined);
       const body = request.postDataJSON();
       const ok = (data) =>

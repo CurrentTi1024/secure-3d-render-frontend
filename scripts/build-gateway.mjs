@@ -4,8 +4,8 @@ import {
   platformRoutes,
 } from "../src/shared/public-api-routes.ts";
 
-const source = new URL("../deploy/workshop.conf.template", import.meta.url);
-const target = new URL("../deploy/generated-workshop.conf", import.meta.url);
+const source = new URL("../deploy/workshop-fixture.conf.template", import.meta.url);
+const target = new URL("../deploy/generated-workshop-fixture.conf", import.meta.url);
 const all = [...imageRoutes, ...platformRoutes];
 if (
   new Set(all).size !== all.length ||
@@ -31,8 +31,8 @@ const standard = block
 // origin and method verification are rendered from the same proxy block.
 const textCheck = block
   .replace(
-    "location ~ ^/api/v1/(?:@PLATFORM_ROUTES@)$",
-    "location = /api/v1/" + textRoute,
+    "location ~ ^/api/robotic-3d-workbench/v1/(?:@PLATFORM_ROUTES@)$",
+    "location = /api/robotic-3d-workbench/v1/" + textRoute,
   )
   .replace(
     "@PLATFORM_READ_TIMEOUT@",

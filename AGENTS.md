@@ -6,7 +6,7 @@
 - Browser business requests use the central Axios whitelist, protected PNG or code/message/data JSON, not private geometry/storage URLs. Authorization is server-owned; fixture/demo behavior must not become a real authorization path.
 - Test through the actual user entry point. Use npm run check, npm run build, and affected canonical Chromium suites. Preserve the approved frozen visual fixture and the live 18-step synthetic demo, and mark fixture vs real-service evidence. Never target production credentials or assets with mutating integration tests.
 
-- The Web deployment uses the API repository Compose, a server-side same-origin exact POST allowlist and configurable public origin. Never expose private API/Render/provider routes or weaken HTTPS/official auth for production. Synthetic LAN HTTP fixture is opt-in and never accepts company credentials.
+- Production Web is static-only. The official OAuth2 Proxy directly routes the exact same-origin public A/C POST allowlist; Web API proxy exists only in explicitly isolated local synthetic fixture mode. Never expose private API/Render/provider routes or weaken HTTPS/official auth for production. Synthetic LAN HTTP fixture is opt-in and never accepts company credentials.
 
 - Mandatory visual state gate: inspect default/hover/keyboard focus/active/disabled states of affected controls in Chromium. Require readable 4.5:1 text contrast (including actionable read-only controls), no layout shift/overlap, same-level badges aligned and same height; use paired foreground/background colors and regression assertions, with desktop and mobile screenshot review.
 

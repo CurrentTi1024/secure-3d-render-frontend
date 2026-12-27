@@ -11,4 +11,6 @@ docs/
 
 **/.env
 **/.env.*
-deploy/generated-workshop.conf
+deploy/generated-workshop-fixture.conf
+
+.npm-cache/

@@ -1,4 +1,9 @@
-import { imageRouteSet, platformRouteSet } from "./public-api-routes.ts";
+import {
+  imageBase,
+  imageRouteSet,
+  platformBase,
+  platformRouteSet,
+} from "./public-api-routes.ts";
 import axios, { type AxiosRequestConfig } from "axios";
 import {
   sessionIdentity,
@@ -44,7 +49,7 @@ declare global {
   }
 }
 const client = axios.create({
-  baseURL: "/api/v1/",
+  baseURL: platformBase,
   timeout: 65_000,
   withXSRFToken: false,
   withCredentials: true,
@@ -257,6 +262,7 @@ export async function postWorkshop<T>(
   if (!isImage && !platformRouteSet.has(route))
     throw notify(new QueueRequestError("Unsupported API route.", "error"));
   const config: AxiosRequestConfig = {
+    baseURL: isImage ? imageBase : platformBase,
     signal: options.signal,
     timeout: options.timeout,
     responseType: options.responseType,

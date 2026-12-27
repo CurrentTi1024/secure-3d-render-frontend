@@ -177,7 +177,10 @@ try {
     const open = XMLHttpRequest.prototype.open;
     XMLHttpRequest.prototype.open = function (method, url, ...rest) {
       const path = new URL(url, location.href).pathname;
-      if (path.startsWith("/api/v1/"))
+      if (
+        path.startsWith("/api/robotic-3d-workbench/v1/") ||
+        path.startsWith("/api/image2cad/v1/")
+      )
         this.addEventListener(
           "loadend",
           () => {
@@ -205,7 +208,7 @@ try {
     timings = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("request", (req) => {
-    if (req.url().endsWith("/api/v1/editor/frame"))
+    if (req.url().endsWith("/api/robotic-3d-workbench/v1/editor/frame"))
       console.log("FRAME request", req.postDataJSON().scene.instances.length);
     const path = new URL(req.url()).pathname;
     if (path.startsWith("/api/")) calls.push({ method: req.method(), path });
@@ -258,7 +261,7 @@ try {
         .locator(".model-import-modal .model-name-control input")
         .fill(name);
       const response = page.waitForResponse(
-        (r) => r.url().endsWith("/api/v1/asset/import"),
+        (r) => r.url().endsWith("/api/robotic-3d-workbench/v1/asset/import"),
         { timeout: 245000 },
       );
       const start = Date.now();
@@ -294,7 +297,8 @@ try {
     const framePromise = page
       .waitForResponse(
         (r) => {
-          if (!r.url().endsWith("/api/v1/editor/frame")) return false;
+          if (!r.url().endsWith("/api/robotic-3d-workbench/v1/editor/frame"))
+            return false;
           return r.request().postDataJSON().scene.instances.length === i + 1;
         },
         { timeout: 60000 },
@@ -350,7 +354,7 @@ try {
   );
   await page.locator(".stage-editor-footer input").fill(unique + "-assembly");
   const savePromise = page.waitForResponse(
-    (r) => r.url().endsWith("/api/v1/editor/save"),
+    (r) => r.url().endsWith("/api/robotic-3d-workbench/v1/editor/save"),
     { timeout: 245000 },
   );
   const start = Date.now();
@@ -364,7 +368,7 @@ try {
   await card.waitFor({ timeout: 60000 });
   assert.match(await card.innerText(), /已簡化互動顯示/);
   const openPromise = page.waitForResponse(
-    (r) => r.url().endsWith("/api/v1/editor/open"),
+    (r) => r.url().endsWith("/api/robotic-3d-workbench/v1/editor/open"),
     { timeout: 60000 },
   );
   await card.getByRole("button", { name: "編輯", exact: true }).click();
@@ -388,7 +392,12 @@ try {
   );
   assert.deepEqual(errors, []);
   assert(
-    calls.every((c) => c.method === "POST" && c.path.startsWith("/api/v1/")),
+    calls.every(
+      (c) =>
+        c.method === "POST" &&
+        (c.path.startsWith("/api/robotic-3d-workbench/v1/") ||
+          c.path.startsWith("/api/image2cad/v1/")),
+    ),
   );
   console.log(
     JSON.stringify(

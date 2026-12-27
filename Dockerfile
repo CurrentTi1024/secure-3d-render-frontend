@@ -17,7 +17,8 @@ ENV WORKSHOP_BASE_PATH=${WORKSHOP_BASE_PATH} \
 RUN rm -f /usr/share/nginx/html/index.html /usr/share/nginx/html/50x.html && \
     printf '%s\n' "${WORKSHOP_BASE_PATH}" > /etc/workshop-base-path
 COPY --from=build /app/dist/ /usr/share/nginx/html${WORKSHOP_BASE_PATH}
-COPY --from=build /app/deploy/generated-workshop.conf /etc/nginx/workshop.conf.template
+COPY deploy/workshop.conf.template /etc/nginx/workshop.conf.template
+COPY --from=build /app/deploy/generated-workshop-fixture.conf /etc/nginx/workshop-fixture.conf.template
 COPY deploy/nginx.conf /etc/nginx/nginx.conf
 COPY deploy/start-workshop.sh /usr/local/bin/start-workshop
 RUN sed -i 's/\r$//' /usr/local/bin/start-workshop && chmod 755 /usr/local/bin/start-workshop

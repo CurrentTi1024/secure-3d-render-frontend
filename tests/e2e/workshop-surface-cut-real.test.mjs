@@ -43,7 +43,11 @@ try {
       browserOrigins.add(url.origin);
     if (url.pathname.startsWith("/api/"))
       requests.push({ path: url.pathname, method: r.method() });
-    if (/\/api\/v1\/(access\/context|editor\/)/u.test(url.pathname)) {
+    if (
+      /\/api\/robotic-3d-workbench\/v1\/(access\/context|editor\/)/u.test(
+        url.pathname,
+      )
+    ) {
       const headers = r.headers();
       if (
         headers.authorization !== undefined ||

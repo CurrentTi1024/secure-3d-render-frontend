@@ -45,7 +45,11 @@ try {
     if (["http:", "https:"].includes(u.protocol)) origins.add(u.origin);
     if (u.pathname.startsWith("/api/"))
       requests.push({ path: u.pathname, method: r.method() });
-    if (/\/api\/v1\/(access\/context|editor\/)/.test(u.pathname)) {
+    if (
+      /\/api\/robotic-3d-workbench\/v1\/(access\/context|editor\/)/.test(
+        u.pathname,
+      )
+    ) {
       const h = r.headers();
       if (
         h.authorization !== undefined ||
@@ -62,7 +66,7 @@ try {
       type = r.headers()["content-type"] || "";
     responses.push({ path: pathname, type });
     if (
-      !/\/api\/v1\/(?:access\/context|asset\/list|asset\/preview)$/.test(
+      !/\/api\/robotic-3d-workbench\/v1\/(?:access\/context|asset\/list|asset\/preview)$/.test(
         pathname,
       )
     )

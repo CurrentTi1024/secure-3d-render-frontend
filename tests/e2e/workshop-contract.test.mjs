@@ -41,10 +41,14 @@ try {
     const headers = await request.allHeaders();
     calls.push(path);
     assert.equal(request.method(), "POST");
-    assert(path.startsWith("/api/v1/"));
+    assert(
+      path.startsWith("/api/robotic-3d-workbench/v1/") ||
+        path.startsWith("/api/image2cad/v1/"),
+    );
     assert(!headers["x-workshop"]);
     const a =
-      path.startsWith("/api/v1/image/") || path.startsWith("/api/v1/video/");
+      path.startsWith("/api/image2cad/v1/image/") ||
+      path.startsWith("/api/image2cad/v1/video/");
     if (a) {
       assert.equal(headers["x-api-key"], "test-browser");
       assert(!headers.authorization);
@@ -309,7 +313,13 @@ try {
     await page.locator(".workshop-api-toast.warning span").innerText(),
     "English conflict message.",
   );
-  assert(calls.every((path) => path.startsWith("/api/v1/")));
+  assert(
+    calls.every(
+      (path) =>
+        path.startsWith("/api/robotic-3d-workbench/v1/") ||
+        path.startsWith("/api/image2cad/v1/"),
+    ),
+  );
   console.log(
     "PASS: original file multipart/SHA, A no bearer, scoped C bearer, canonical POST, six PNG, stable decision retry, HTTP error and English business warning.",
   );

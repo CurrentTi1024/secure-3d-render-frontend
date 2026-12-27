@@ -60,7 +60,7 @@ try {
           /^https?:$/u.test(url.protocol) &&
           (url.origin !== new URL(origin).origin ||
             (url.pathname.startsWith("/api/") &&
-              url.pathname !== "/api/v1/access/context") ||
+              url.pathname !== "/api/robotic-3d-workbench/v1/access/context") ||
             /\.(?:glb|urdf|zip|7z)$/iu.test(url.pathname))
         )
           traffic.push(url.href);

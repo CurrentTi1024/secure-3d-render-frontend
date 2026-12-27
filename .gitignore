@@ -9,4 +9,6 @@ dist/
 
 .local/
 
-/deploy/generated-workshop.conf
+/deploy/generated-workshop-fixture.conf
+
+.npm-cache/

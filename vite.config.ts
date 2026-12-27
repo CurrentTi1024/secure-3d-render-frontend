@@ -1,7 +1,9 @@
 import { defineConfig, loadEnv } from "vite";
 import { frozenWorkshopDemo } from "./vite-demo.mjs";
 import {
+  imageBase,
   imageRoutes,
+  platformBase,
   platformRoutes,
   publicRoutePattern,
 } from "./src/shared/public-api-routes";
@@ -35,14 +37,14 @@ export default defineConfig(({ mode }) => {
     env.WORKSHOP_API_ORIGIN ?? `http://127.0.0.1:${port}`,
   );
   const imageOrigin = parseOrigin(env.WORKSHOP_IMAGE_ORIGIN ?? origin);
-  const imagePattern = publicRoutePattern(imageRoutes);
+  const imagePattern = publicRoutePattern(imageBase, imageRoutes);
   const gatewaySecret = env.WORKSHOP_GATEWAY_SHARED_SECRET;
   if (gatewaySecret && !/^[A-Za-z0-9_-]{32,128}$/.test(gatewaySecret))
     throw new Error("Invalid Workshop gateway shared secret");
   const localImageFixture =
     env.WORKSHOP_FIXTURE_MODE === "1" &&
     ["localhost", "127.0.0.1", "[::1]"].includes(new URL(imageOrigin).hostname);
-  const platformPattern = publicRoutePattern(platformRoutes);
+  const platformPattern = publicRoutePattern(platformBase, platformRoutes);
   return {
     base,
     plugins: [

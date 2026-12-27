@@ -49,7 +49,11 @@ export type WorkspacePermissions = {
 export type AccessContext = {
   actorNt: string;
   actorName?: string | null;
+  actorUserId?: string | null;
+  actorDepartmentId?: string | null;
+  actorDepartmentName?: string | null;
   isAdmin: boolean;
+  isSuperAdmin?: boolean;
   workspaces: {
     id: string;
     teamName: string;
