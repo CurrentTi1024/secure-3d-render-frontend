@@ -90,31 +90,50 @@ export function requireDecisionReceipt(
     throw new QueueRequestError("Invalid generation receipt.", "error");
   return { assetId: r.assetId, state: r.state, name: r.name };
 }
+export type PromptMessage = { role: "user" | "assistant"; content: string };
+export type PromptStage = "question" | "confirm";
 export type TextSubmitResult =
-  | JobResult
-  | { passed: false; feedback: string[] };
-function requireTextSubmitReceipt(data: unknown): TextSubmitResult {
-  if (data && typeof data === "object" && "passed" in data) {
-    const result = data as { passed: unknown; feedback?: unknown };
-    if (
-      Object.keys(result).length !== 2 ||
-      result.passed !== false ||
-      !Array.isArray(result.feedback) ||
-      result.feedback.length < 1 ||
-      result.feedback.length > 5 ||
-      result.feedback.some(
-        (item) =>
-          typeof item !== "string" ||
-          !item.trim() ||
-          Array.from(item).length > 512 ||
-          /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/u.test(item) ||
-          /[\uD800-\uDFFF]/u.test(item),
-      )
-    )
-      throw new QueueRequestError("Invalid prompt quality receipt.", "error");
-    return { passed: false, feedback: result.feedback as string[] };
-  }
-  return requireJobReceipt(data);
+  | { stage: PromptStage; passed: false; feedback: string }
+  | { stage: "passed"; passed: true; feedback: ""; job: JobResult };
+
+function validFeedback(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    !/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\uD800-\uDFFF]/u.test(
+      value,
+    ) &&
+    Array.from(value).length <= 32_000
+  );
+}
+export function requireTextSubmitReceipt(data: unknown): TextSubmitResult {
+  const result = data as {
+    stage?: unknown;
+    passed?: unknown;
+    feedback?: unknown;
+    job?: unknown;
+  } | null;
+  if (!result || typeof result !== "object" || !validFeedback(result.feedback))
+    throw new QueueRequestError("Invalid prompt quality receipt.", "error");
+  if (
+    (result.stage === "question" || result.stage === "confirm") &&
+    result.passed === false &&
+    result.feedback.trim() &&
+    Object.keys(result).length === 3
+  )
+    return { stage: result.stage, passed: false, feedback: result.feedback };
+  if (
+    result.stage === "passed" &&
+    result.passed === true &&
+    result.feedback === "" &&
+    Object.keys(result).length === 4
+  )
+    return {
+      stage: "passed",
+      passed: true,
+      feedback: "",
+      job: requireJobReceipt(result.job),
+    };
+  throw new QueueRequestError("Invalid prompt quality receipt.", "error");
 }
 export function activeCount(summary: QueuePage["summary"]) {
   return summary.uploading + summary.queued + summary.running;
@@ -143,9 +162,10 @@ export function queueClient(teamId?: string, expectedWorkspaceId?: string) {
       };
     },
     submitText: async (
+      conversationId: string,
       requestId: string,
       name: string,
-      prompt: string,
+      messages: readonly PromptMessage[],
       locale: Locale,
       signal?: AbortSignal,
     ): Promise<TextSubmitResult> =>
@@ -153,9 +173,10 @@ export function queueClient(teamId?: string, expectedWorkspaceId?: string) {
         await postWorkshop<unknown>(
           "job/text-create",
           {
+            conversationId,
             requestId,
             name,
-            prompt,
+            messages,
             locale,
           },
           {

@@ -71,9 +71,6 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
   });
-  await page.addInitScript(
-    () => (window.workshopIdentity = { getToken: () => "fixture-token" }),
-  );
   await page.route("**/api/**", async (r) => {
     const q = r.request();
     const route = new URL(q.url()).pathname;
@@ -92,6 +89,7 @@ try {
       });
     }
     if (route.includes("/video/")) {
+      assert.equal(headers["x-api-key"], "test-browser");
       assert.equal(headers.authorization, undefined);
       assert.equal(headers["x-expected-workspace-id"], undefined);
       if (route.endsWith("upload")) {
@@ -181,7 +179,17 @@ try {
           409,
           "Workspace selection has changed. Refresh the workspace.",
         );
-      return ok(r, { jobId: "text-1", attemptNo: 1, phase: "queued" });
+      return ok(
+        r,
+        q.postDataJSON().messages.at(-1).content === "y"
+          ? {
+              stage: "passed",
+              passed: true,
+              feedback: "",
+              job: { jobId: "text-1", attemptNo: 1, phase: "queued" },
+            }
+          : { stage: "confirm", passed: false, feedback: "## Fixture model" },
+      );
     }
     if (route.endsWith("job/create")) {
       assert.equal(headers["x-expected-workspace-id"], defaultWorkspace);
@@ -215,12 +223,12 @@ try {
   await page.goto(origin + "generate/text");
   const name = page.locator(".model-name-control input");
   const prompt = page.locator(".generation-panel textarea");
-  const submit = page.locator(".generation-panel button.primary");
+  const submit = page.locator(".generation-panel button.generation-submit");
   await name.fill("Fixture");
   await prompt.fill("A fixture plate");
   await submit.click();
   await page.waitForFunction(
-    () => document.querySelector("fieldset")?.disabled === true,
+    () => document.querySelector("[data-phase=checking]") !== null,
   );
   await page.waitForTimeout(150);
   assert.equal(textCalls.length, 1);
@@ -230,12 +238,12 @@ try {
   assert.match(page.url(), /generate\/text$/);
   releaseSubmit();
   await page.waitForFunction(
-    () => document.querySelector("fieldset")?.disabled === false,
+    () => document.querySelector("[data-testid=prompt-retry]") !== null,
   );
   assert.match(page.url(), /generate\/text$/);
   // Server default changed while page remained open. No new scope silently substituted.
   defaultWorkspace = B;
-  await submit.click();
+  await page.getByTestId("prompt-retry").click();
   await page.waitForFunction(
     () => document.querySelector(".model-name-control input")?.value === "",
   );
@@ -245,6 +253,7 @@ try {
   await name.fill("New");
   await prompt.fill("Another fixture");
   await submit.click();
+  await page.getByTestId("prompt-confirm").click();
   await page.waitForURL(/\/tasks$/);
   assert.equal(textCalls[2].expected, B);
   assert.notEqual(textCalls[2].body.requestId, textCalls[1].body.requestId);
@@ -296,14 +305,14 @@ try {
   await page.locator(".generation-photo").click();
   const segment = page.getByRole("button", { name: "分割預覽", exact: true });
   const track = page.getByRole("button", { name: "追蹤影片", exact: true });
-  const confirm = page.locator(".generation-panel button.primary");
+  const confirm = page.locator(".generation-panel button.generation-submit");
   const waitIdle = () =>
     page
       .locator(".generation-page fieldset:enabled")
       .waitFor({ timeout: 10_000 });
   const waitConfirm = () =>
     page
-      .locator(".generation-panel button.primary:enabled")
+      .locator(".generation-panel button.generation-submit:enabled")
       .waitFor({ timeout: 10_000 });
   const generationAlert = page.locator(".generation-panel [role=alert]");
   async function waitForRejectedTracking() {

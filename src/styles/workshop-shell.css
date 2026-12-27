@@ -325,10 +325,10 @@
   border-color: var(--workshop-accent);
   color: #fff;
 }
-.workshop .step-actions button.primary:hover {
+.workshop .step-actions button.primary:not([aria-disabled="true"]):hover {
   background: #0c4799;
 }
-.workshop .step-actions button:not(.primary):hover,
+.workshop .step-actions button:not(.primary, [aria-disabled="true"]):hover,
 .sample-starter a:hover {
   background: #edf5ff;
   border-color: #8eb3e0;

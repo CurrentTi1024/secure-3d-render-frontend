@@ -1,10 +1,11 @@
+import { RobotLoading } from "./shared/RobotRunner";
 import { randomRequestId } from "./shared/browser-crypto";
 import { useWorkshopMedia } from "./shared/workshop-media";
 import { t } from "./i18n/locale";
 import { LocaleSelect } from "./i18n/LocaleSelect";
 import {
-  WorkspaceScopeControl,
-  workspaceName,
+  WorkspaceRailIdentity,
+  CurrentWorkspaceBadge,
 } from "./shared/WorkspaceScopeControl";
 import type { AccessContext } from "./shared/request";
 import {
@@ -812,16 +813,11 @@ export function Workshop({
             </div>
           </div>
         </nav>
-        <div className="rail-team">
-          <span aria-hidden="true">
-            {workspaceAccess?.actorNt?.slice(0, 3) ?? "T01"}
-          </span>
-          <strong>
-            {workspaceAccess
-              ? workspaceName(workspaceAccess)
-              : t("Workshop 團隊")}
-          </strong>
-        </div>
+        <WorkspaceRailIdentity
+          context={workspaceAccess}
+          onWorkspace={onWorkspace}
+          disabled={busy || generationBusy}
+        />
       </div>
       <div className="workspace-pane">
         <header className="workspace-crumb">
@@ -831,13 +827,7 @@ export function Workshop({
           </strong>
           <ChevronRight aria-hidden="true" />
           <span>{detail && "status" in detail ? t("產生結果") : title}</span>
-          {workspaceAccess && (
-            <WorkspaceScopeControl
-              context={workspaceAccess}
-              onWorkspace={onWorkspace}
-              disabled={busy || generationBusy}
-            />
-          )}
+          <CurrentWorkspaceBadge context={workspaceAccess} />
           <LocaleSelect blocked={busy || generationBusy} />
         </header>
         <main className="content" aria-busy={(!adminUpload && loading) || busy}>
@@ -933,7 +923,7 @@ export function Workshop({
               role="region"
               id="workshop-registration-selection"
               className="entry-selection-bar"
-              aria-label={t("前往複賽報名")}
+              aria-label={t("前往參賽提交")}
               onKeyDown={(event) => {
                 if (event.key === "Escape") {
                   event.preventDefault();
@@ -1142,7 +1132,7 @@ export function Workshop({
                   <p className="secondary-text">{t(MODEL_FILE_FORMATS)}</p>
                 )}
                 {loading || vendorFacetsLoading ? (
-                  <p role="status">{t("正在讀取模型…")}</p>
+                  <RobotLoading label={t("正在讀取模型…")} />
                 ) : (
                   <>
                     <div

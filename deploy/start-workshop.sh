@@ -34,6 +34,16 @@ export WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS
 validate_origin "${WORKSHOP_API_ORIGIN:-}" WORKSHOP_API_ORIGIN
 validate_origin "${WORKSHOP_IMAGE_ORIGIN:-}" WORKSHOP_IMAGE_ORIGIN
 validate_origin "${WORKSHOP_PUBLIC_ORIGIN:-}" WORKSHOP_PUBLIC_ORIGIN
+# Public browser media key only; unrelated to private provider/worker credentials.
+WORKSHOP_ENV="${WORKSHOP_ENV:-production}"
+case "$WORKSHOP_ENV" in development|production) ;; *) fail "Invalid WORKSHOP_ENV" ;; esac
+browser_key="${IMAGE_CAD_BROWSER_API_KEY:-}"
+case "$browser_key" in ''|*[!A-Za-z0-9_-]*) fail "Invalid IMAGE_CAD_BROWSER_API_KEY" ;; esac
+if [ "$WORKSHOP_ENV" = development ] && [ "$browser_key" = test-browser ]; then
+    :
+else
+    test "${#browser_key}" -ge 32 && test "${#browser_key}" -le 512 || fail "Invalid IMAGE_CAD_BROWSER_API_KEY length"
+fi
 case "${WORKSHOP_FIXTURE_MODE:-0}" in
     0) fixture=false ;;
     1) fixture=true ;;
@@ -42,6 +52,7 @@ esac
 # Standalone exposure is never authorization to call a real provider's A routes.
 # A trusted gateway injects this secret after official session/ACL validation.
 if [ "$fixture" = true ]; then
+    test "$WORKSHOP_ENV" = development || fail "Fixture mode requires WORKSHOP_ENV=development"
     test "$WORKSHOP_IMAGE_ORIGIN" = "http://image-fixture:8080" || fail "Fixture mode requires the isolated image-fixture service"
     test "$WORKSHOP_API_ORIGIN" = "http://api:8000" || fail "Fixture mode requires the isolated API service"
     WORKSHOP_IMAGE_GATE_RULE="default 0;"
@@ -69,9 +80,20 @@ else
     WORKSHOP_OUTSIDE_LOCATION="location / { return 404; }"
 fi
 export WORKSHOP_IMAGE_GATE_RULE WORKSHOP_OUTSIDE_LOCATION WORKSHOP_API_ORIGIN WORKSHOP_IMAGE_ORIGIN WORKSHOP_PUBLIC_ORIGIN WORKSHOP_IMAGE_CA_FILE WORKSHOP_BASE_PATH
+umask 077
 mkdir -p /tmp/nginx/client-body /tmp/nginx/proxy /tmp/nginx/fastcgi /tmp/nginx/uwsgi /tmp/nginx/scgi
-# This file only advertises a synthetic test UI mode, NEVER a token or secret.
-printf 'window.workshopDeployment = Object.freeze({ fixtureMode: %s, promptCheckTimeoutSeconds: %s });\n' "$fixture" "$WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS" > /tmp/workshop-runtime.js
+# Display-only response-header mappings from the official OAuth proxy.
+WORKSHOP_USER_NT_HEADER="${WORKSHOP_USER_NT_HEADER:-X-User-NT}"
+WORKSHOP_USER_NAME_HEADER="${WORKSHOP_USER_NAME_HEADER:-X-User-Name}"
+WORKSHOP_USER_ID_HEADER="${WORKSHOP_USER_ID_HEADER:-X-User-ID}"
+WORKSHOP_USER_DEPARTMENT_HEADER="${WORKSHOP_USER_DEPARTMENT_HEADER:-X-User-Department}"
+for header in "$WORKSHOP_USER_NT_HEADER" "$WORKSHOP_USER_NAME_HEADER" "$WORKSHOP_USER_ID_HEADER" "$WORKSHOP_USER_DEPARTMENT_HEADER"; do
+    printf '%s' "$header" | grep -Eq '^[A-Za-z][A-Za-z0-9-]{0,79}$' || fail "Invalid Workshop user header mapping"
+    if printf '%s' "$header" | grep -Eqi 'authorization|token|secret|password|cookie|api-key'; then fail "Sensitive Workshop user header mapping prohibited"; fi
+done
+# The browser media key is intentionally public, never a private key or user bearer.
+printf 'window.workshopDeployment = Object.freeze({ fixtureMode: %s, promptCheckTimeoutSeconds: %s, imageCadBrowserApiKey: "%s", development: %s, identityHeaders: { nt: "%s", name: "%s", id: "%s", department: "%s" } });\n' "$fixture" "$WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS" "$browser_key" "$([ "$WORKSHOP_ENV" = development ] && printf true || printf false)" "$WORKSHOP_USER_NT_HEADER" "$WORKSHOP_USER_NAME_HEADER" "$WORKSHOP_USER_ID_HEADER" "$WORKSHOP_USER_DEPARTMENT_HEADER" > /tmp/workshop-runtime.js
+unset browser_key
 envsubst '${WORKSHOP_API_ORIGIN} ${WORKSHOP_IMAGE_ORIGIN} ${WORKSHOP_PUBLIC_ORIGIN} ${WORKSHOP_IMAGE_CA_FILE} ${WORKSHOP_BASE_PATH} ${WORKSHOP_OUTSIDE_LOCATION} ${WORKSHOP_IMAGE_GATE_RULE} ${WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS}' < /etc/nginx/workshop.conf.template > /tmp/workshop.conf
 nginx -t
 exec nginx -g 'daemon off;'

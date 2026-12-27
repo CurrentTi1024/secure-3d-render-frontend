@@ -87,15 +87,12 @@ const model = () => ({
 try {
   const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   p.on("pageerror", (e) => errors.push(e.message));
-  await p.addInitScript(
-    () => (window.workshopIdentity = { getToken: () => "fixture" }),
-  );
   const mockRoute = async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname,
       body = req.postDataJSON();
     assert.equal(req.method(), "POST");
-    assert.equal(req.headers().authorization, "Bearer fixture");
+    assert.equal(req.headers().authorization, undefined);
     const explicit = req.headers()["x-workspace-id"];
     const pinned = req.headers()["x-expected-workspace-id"];
     assert(!(explicit && pinned));
@@ -651,11 +648,7 @@ try {
   await waitForSignal(() => releaseApply);
   await p.keyboard.press("Escape");
   assert(await dialog.isVisible());
-  assert(
-    await dialog
-      .getByRole("button", { name: "關閉預覽", exact: true })
-      .isDisabled(),
-  );
+  assert(await dialog.locator(".modal-close").isDisabled());
   assert.equal(count("surface-cut-apply"), 2);
   releaseApply();
   holdApply = false;
@@ -690,7 +683,9 @@ try {
     /Only team members can register/,
   );
   assert.equal(
-    await p.getByRole("combobox", { name: "Workshop team" }).inputValue(),
+    await p
+      .getByTestId("workspace-team-trigger")
+      .getAttribute("data-workspace-id"),
     "team",
   );
   admin = false;
@@ -742,9 +737,6 @@ try {
     hasTouch: true,
   });
   m.on("pageerror", (e) => errors.push(e.message));
-  await m.addInitScript(
-    () => (window.workshopIdentity = { getToken: () => "fixture" }),
-  );
   await m.route("**/api/**", mockRoute);
   await m.goto(url);
   await m.locator('[data-frame-bitmap="composite"]').waitFor();

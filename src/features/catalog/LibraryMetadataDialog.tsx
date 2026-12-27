@@ -1,0 +1,214 @@
+import { useState, useRef, useCallback } from "react";
+import { FileBox } from "lucide-react";
+import { locale, t } from "../../i18n/locale";
+import { libraryMaintenanceMessages } from "../../i18n/library-maintenance";
+import { Modal } from "../../shared/components";
+import type { AssetSummary } from "../../shared/request";
+import type { TaxonomyOption } from "../../shared/library-taxonomy";
+import { type QueueRequestError } from "../../shared/stage-http";
+import { QueueIssue } from "../generation/QueuePreview";
+import { LibraryTaxonomyPicker } from "./LibraryTaxonomyPicker";
+import {
+  searchLibraryTaxonomy,
+  createLibraryTaxonomy,
+} from "./library-admin-taxonomy";
+import { vendorLabels } from "./vendor-labels";
+import { libraryReferenceLabels, safeReferenceUrl } from "./library-reference";
+import type { LibraryTaxonomyKind } from "./library-admin-contract";
+import "./library-admin.css";
+export type LibraryMetadataFields = {
+  name: string;
+  vendorId: string;
+  categoryId: string;
+  referenceUrl: string | null;
+};
+export function LibraryMetadataDialog({
+  model,
+  vendorName,
+  categoryName,
+  busy,
+  issue,
+  onChange,
+  verifyAdmin,
+  onAccessLost,
+  close,
+  save,
+}: {
+  model: AssetSummary;
+  vendorName?: string;
+  categoryName?: string;
+  busy: boolean;
+  issue?: QueueRequestError;
+  onChange: () => void;
+  verifyAdmin: (signal: AbortSignal) => Promise<boolean>;
+  onAccessLost: () => void;
+  close: () => void;
+  save: (fields: LibraryMetadataFields) => void;
+}) {
+  const copy = libraryMaintenanceMessages[locale];
+  const refCopy = libraryReferenceLabels();
+  const [name, setName] = useState(model.name);
+  const [vendor, setVendor] = useState<TaxonomyOption | undefined>(
+    model.vendorId
+      ? { id: model.vendorId, name: vendorName ?? model.vendorId }
+      : undefined,
+  );
+  const [category, setCategory] = useState<TaxonomyOption | undefined>(
+    model.categoryId
+      ? { id: model.categoryId, name: categoryName ?? model.categoryId }
+      : undefined,
+  );
+  const [reference, setReference] = useState(model.referenceUrl ?? "");
+  const [error, setError] = useState("");
+  const keys = useRef(new Map<string, string>());
+  const vendorSearch = useCallback(
+    (query: string, signal: AbortSignal) =>
+      searchLibraryTaxonomy("vendor", query, signal),
+    [],
+  );
+  const categorySearch = useCallback(
+    (query: string, signal: AbortSignal) =>
+      searchLibraryTaxonomy("category", query, signal),
+    [],
+  );
+  async function create(
+    kind: LibraryTaxonomyKind,
+    value: string,
+    signal: AbortSignal,
+  ) {
+    if (!(await verifyAdmin(signal))) {
+      if (!signal.aborted) onAccessLost();
+      throw Error("Unauthorized");
+    }
+    return createLibraryTaxonomy(kind, value, signal, keys.current);
+  }
+  const normalizedName = name.trim(),
+    normalizedReference = reference.trim();
+  const changed =
+    normalizedName !== model.name ||
+    vendor?.id !== model.vendorId ||
+    category?.id !== model.categoryId ||
+    (normalizedReference || null) !== (model.referenceUrl ?? null);
+  function fieldChanged() {
+    setError("");
+    onChange();
+  }
+  const valid =
+    changed &&
+    normalizedName.length > 0 &&
+    normalizedName.length <= 256 &&
+    !!vendor?.id &&
+    !!category?.id;
+  return (
+    <Modal
+      title={copy[0]}
+      close={close}
+      closeDisabled={busy}
+      className="library-metadata-modal"
+    >
+      <form
+        className="library-metadata-form"
+        data-testid="library-edit-dialog"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!valid || busy || !vendor || !category) return;
+          const url = normalizedReference
+            ? safeReferenceUrl(normalizedReference)
+            : null;
+          if (normalizedReference && !url) {
+            setError(refCopy.invalid);
+            return;
+          }
+          setError("");
+          save({
+            name: normalizedName,
+            vendorId: vendor.id,
+            categoryId: category.id,
+            referenceUrl: url ?? null,
+          });
+        }}
+      >
+        <div className="library-metadata-file">
+          <FileBox size={20} aria-hidden="true" />
+          <div>
+            <strong>{model.format.toUpperCase()}</strong>
+            <small>{copy[1]}</small>
+          </div>
+        </div>
+        <div className="library-admin-fields">
+          <label className="library-metadata-full">
+            {t("模型名稱")}
+            <input
+              data-testid="library-edit-name"
+              required
+              disabled={busy}
+              maxLength={256}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                fieldChanged();
+              }}
+            />
+          </label>
+          <div data-testid="library-edit-vendor">
+            <LibraryTaxonomyPicker
+              label={vendorLabels().label}
+              selected={vendor}
+              onSelect={(v) => {
+                setVendor(v);
+                fieldChanged();
+              }}
+              search={vendorSearch}
+              create={(v, s) => create("vendor", v, s)}
+              disabled={busy}
+            />
+          </div>
+          <div data-testid="library-edit-category">
+            <LibraryTaxonomyPicker
+              label={t("模型類型")}
+              selected={category}
+              onSelect={(v) => {
+                setCategory(v);
+                fieldChanged();
+              }}
+              search={categorySearch}
+              create={(v, s) => create("category", v, s)}
+              disabled={busy}
+            />
+          </div>
+          <label className="library-metadata-full">
+            {refCopy.label}
+            <input
+              data-testid="library-edit-reference"
+              type="url"
+              dir="ltr"
+              placeholder="https://"
+              maxLength={2048}
+              disabled={busy}
+              value={reference}
+              onChange={(e) => {
+                setReference(e.target.value);
+                fieldChanged();
+              }}
+            />
+          </label>
+        </div>
+        {error && <p role="alert">{error}</p>}
+        <QueueIssue issue={issue} />
+        <div className="library-metadata-actions">
+          <button type="button" disabled={busy} onClick={close}>
+            {t("取消")}
+          </button>
+          <button
+            type="submit"
+            className="primary"
+            data-testid="library-edit-save"
+            disabled={!valid || busy}
+          >
+            {t("儲存")}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

@@ -1,3 +1,4 @@
+import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Trash2, Search, Upload, Plus } from "lucide-react";
@@ -6,6 +7,7 @@ import "./stage-catalog.css";
 import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
 import { t } from "../../i18n/locale";
 import { QueueRequestError, postWorkshop } from "../../shared/stage-http";
+import { ModelNameField } from "../../shared/ModelNameField";
 import { Modal, Pager } from "../../shared/components";
 import { BinarySixViews } from "../../shared/BinarySixViews";
 import type { PreviewView } from "../../shared/SixViewGallery";
@@ -37,6 +39,7 @@ export function StageAssetList({
   onStartAssembly,
   initialImport = false,
   onCloseImport,
+  onBusyChange,
 }: {
   kind: Kind;
   teamId?: string;
@@ -48,6 +51,7 @@ export function StageAssetList({
   onStartAssembly?: (id?: string) => void;
   initialImport?: boolean;
   onCloseImport?: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const heading = kind === "assembly" ? t("組裝模型") : t("我的模型");
   const [preview, setPreview] = useState<AssetSummary>();
@@ -66,7 +70,12 @@ export function StageAssetList({
   const [issue, setIssue] = useState<QueueRequestError>();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    onBusyChange?.(busy);
+    return () => onBusyChange?.(false);
+  }, [busy, onBusyChange]);
   const [rename, setRename] = useState<AssetSummary>();
+  const [deleting, setDeleting] = useState<AssetSummary>();
   const [name, setName] = useState("");
   const writing = useRef<AbortController>();
   const importAttempt = useRef<{ file: File; signature: string; id: string }>();
@@ -122,6 +131,7 @@ export function StageAssetList({
       importAttempt.current = { file, signature, id: randomRequestId() };
     const c = new AbortController();
     writing.current = c;
+    setBusy(true);
     try {
       const digest = await sha256(file);
       if (c.signal.aborted) return;
@@ -147,7 +157,10 @@ export function StageAssetList({
         onKindChange(target);
       }
     } finally {
-      if (writing.current === c) writing.current = undefined;
+      if (writing.current === c) {
+        writing.current = undefined;
+        if (!c.signal.aborted) setBusy(false);
+      }
     }
   }
   async function change(asset: AssetSummary, action: "rename" | "delete") {
@@ -157,11 +170,6 @@ export function StageAssetList({
       !data?.items.some(
         (row) => row.id === asset.id && row.revision === asset.revision,
       )
-    )
-      return;
-    if (
-      action === "delete" &&
-      !window.confirm(t("刪除模型") + "？\n" + asset.name)
     )
       return;
     const c = new AbortController();
@@ -203,6 +211,7 @@ export function StageAssetList({
       if (!c.signal.aborted) {
         mutation.current = undefined;
         setRename(undefined);
+        setDeleting(undefined);
         setPreview(undefined);
         setSelectedEntry((previous) =>
           previous?.id === asset.id ? undefined : previous,
@@ -215,6 +224,7 @@ export function StageAssetList({
         setIssue(value);
         if (value.code === 409) {
           setRename(undefined);
+          setDeleting(undefined);
           setPreview(undefined);
           setSelectedEntry(undefined);
           reload((n) => n + 1);
@@ -241,7 +251,13 @@ export function StageAssetList({
       <div className="workshop-page-head stage-catalog-heading">
         <div>
           <h1>{t("我的模型")}</h1>
-          <p>{t("從這裡選一個零件放進場景，或開啟之前儲存的整套組裝。")}</p>
+          <p>
+            {t(
+              canWrite
+                ? "從這裡選一個零件放進場景，或開啟之前儲存的整套組裝。"
+                : "檢視已儲存的單體與組裝模型。",
+            )}
+          </p>
         </div>
         {canWrite && (
           <div className="stage-catalog-actions">
@@ -302,7 +318,7 @@ export function StageAssetList({
         <div
           className="entry-selection-bar"
           role="region"
-          aria-label={t("前往複賽報名")}
+          aria-label={t("前往參賽提交")}
         >
           <div className="entry-selection-info">
             <p>
@@ -319,20 +335,26 @@ export function StageAssetList({
               {t("取消")}
             </button>
             <a className="assembly-pick" href={registration(selectedEntry)}>
-              {t("前往複賽報名")}
+              {t("前往參賽提交")}
             </a>
           </div>
         </div>
       )}
       <QueueIssue issue={issue} />
       {loading ? (
-        <p role="status">{t("載入中…")}</p>
+        <RobotLoading label={t("載入中…")} />
       ) : data?.items.length === 0 ? (
         <div className="workspace-panel stage-catalog-empty">
-          <strong>{t("先找一個模型放進場景")}</strong>
-          <p>
-            {t("上傳已有檔案，或到機器人庫選一個標準模型。不會下載模型檔案。")}
-          </p>
+          <strong>
+            {t(canWrite ? "先找一個模型放進場景" : "尚無模型可檢視")}
+          </strong>
+          {canWrite && (
+            <p>
+              {t(
+                "上傳已有檔案，或到機器人庫選一個標準模型。不會下載模型檔案。",
+              )}
+            </p>
+          )}
         </div>
       ) : null}
       {data && (
@@ -367,7 +389,10 @@ export function StageAssetList({
                       disabled={busy}
                       title={t("刪除模型")}
                       aria-label={t("刪除模型") + ": " + asset.name}
-                      onClick={() => void change(asset, "delete")}
+                      onClick={() => {
+                        setIssue(undefined);
+                        setDeleting(asset);
+                      }}
                     >
                       <Trash2 size={16} />
                     </button>
@@ -394,6 +419,7 @@ export function StageAssetList({
                         type="button"
                         disabled={busy}
                         onClick={() => {
+                          setIssue(undefined);
                           setRename(asset);
                           setName(
                             modelNameSuffix(
@@ -459,21 +485,79 @@ export function StageAssetList({
           close={() => setPreview(undefined)}
         />
       )}
-      {rename && (
-        <Modal title={t("重命名")} close={() => setRename(undefined)}>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={128}
-          />
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void change(rename, "rename")}
+      {rename && canWrite && (
+        <Modal
+          title={t("重命名")}
+          close={() => setRename(undefined)}
+          closeDisabled={busy}
+          className="workspace-model-action-modal"
+        >
+          <form
+            className="workspace-model-action-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (name.trim()) void change(rename, "rename");
+            }}
           >
-            {t("儲存")}
-          </button>
-          <QueueIssue issue={issue} />
+            <ModelNameField
+              prefix={rename.kind === "assembly" ? "ASSEMBLY-" : "SINGLE-"}
+              value={name}
+              onChange={setName}
+              disabled={busy}
+              required
+              suffixLimit={128}
+            />
+            <QueueIssue issue={issue} />
+            <footer className="dialog-actions workspace-model-action-footer">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setRename(undefined)}
+              >
+                {t("取消")}
+              </button>
+              <button
+                type="submit"
+                className="primary"
+                disabled={busy || !name.trim()}
+              >
+                {t("儲存")}
+              </button>
+            </footer>
+          </form>
+        </Modal>
+      )}
+      {deleting && canWrite && (
+        <Modal
+          title={t("刪除模型")}
+          close={() => setDeleting(undefined)}
+          closeDisabled={busy}
+          initialFocus="cancel"
+          className="workspace-model-action-modal workspace-model-delete-modal"
+        >
+          <div className="workspace-model-action-form">
+            <p className="workspace-model-delete-name">{deleting.name}</p>
+            <QueueIssue issue={issue} />
+            <footer className="dialog-actions workspace-model-action-footer">
+              <button
+                type="button"
+                data-modal-cancel
+                disabled={busy}
+                onClick={() => setDeleting(undefined)}
+              >
+                {t("取消")}
+              </button>
+              <button
+                type="button"
+                className="danger"
+                data-testid="workspace-asset-delete-confirm"
+                disabled={busy}
+                onClick={() => void change(deleting, "delete")}
+              >
+                {t("刪除")}
+              </button>
+            </footer>
+          </div>
         </Modal>
       )}
     </section>

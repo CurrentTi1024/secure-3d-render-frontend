@@ -115,9 +115,6 @@ try {
   });
   const issues = [];
   page.on("pageerror", (e) => issues.push(e.message));
-  await page.addInitScript(
-    () => (window.workshopIdentity = { getToken: () => "nested-mock-token" }),
-  );
   await page.route("**/api/**", async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname,
@@ -207,10 +204,8 @@ try {
       count * 2,
     );
   }
-  await page
-    .locator(".stage-assembly-editor footer input")
-    .fill("Nested twice");
-  await page.locator(".stage-assembly-editor footer button").last().click();
+  await page.locator(".stage-editor-footer input").fill("Nested twice");
+  await page.locator(".stage-editor-footer button").last().click();
   await page.waitForURL(/\/models\/assemblies$/);
   assert(submitted);
   assert.deepEqual(issues, []);

@@ -155,7 +155,7 @@ export async function imageSegment(
 ): Promise<ImageSelection> {
   const form = new FormData();
   form.append("requestId", requestId);
-  form.append("points", jsonPart(points));
+  form.append("points", JSON.stringify(points));
   form.append("file", file);
   const result = await postWorkshop<ImageSelection>("image/segment", form, {
     signal,

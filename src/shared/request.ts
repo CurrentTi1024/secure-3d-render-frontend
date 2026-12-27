@@ -28,7 +28,12 @@ export type AssetSummary = {
   renderedTriangles?: number;
   availableViews?: PreviewView[];
 };
-export type Facet = { id: string; slug: string; displayName: string };
+export type Facet = {
+  id: string;
+  slug: string;
+  displayName: string;
+  count?: number;
+};
 export type AssetList = {
   items: AssetSummary[];
   total: number;
@@ -43,8 +48,16 @@ export type WorkspacePermissions = {
 };
 export type AccessContext = {
   actorNt: string;
+  actorName?: string | null;
   isAdmin: boolean;
-  workspaces: { id: string; teamName: string; role: WorkspacePermissions }[];
+  workspaces: {
+    id: string;
+    teamName: string;
+    role: WorkspacePermissions;
+    readOnly?: boolean;
+  }[];
+  /** Effective policy for the verified actor; server grants admin bypass. */
+  readOnly?: boolean;
   activeWorkspaceId?: string | null;
   permissions: WorkspacePermissions;
   libraryAdmin: boolean;

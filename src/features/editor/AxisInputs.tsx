@@ -5,11 +5,13 @@ export function AxisInputs({
   change,
   control,
   precision = 4,
+  disabled = false,
 }: {
   title: string;
   values: number[];
   control?: ReactNode;
   precision?: number;
+  disabled?: boolean;
   change: (next: number[], i: number) => void;
 }) {
   return (
@@ -28,6 +30,7 @@ export function AxisInputs({
             {"XYZ"[i]}
             <input
               type="number"
+              disabled={disabled}
               step="any"
               key={v}
               defaultValue={+v.toFixed(precision)}

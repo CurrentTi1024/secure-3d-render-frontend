@@ -1,0 +1,21 @@
+import type { Locale } from "./locale";
+export const libraryMaintenanceMessages = {
+  "zh-TW": ["編輯模型", "模型檔案保持不變"],
+  "en-US": ["Edit model", "Model file remains unchanged"],
+  "ja-JP": ["モデルを編集", "モデルファイルは変更されません"],
+  "ko-KR": ["모델 편집", "모델 파일은 변경되지 않습니다"],
+  "vi-VN": ["Chỉnh sửa mô hình", "Tệp mô hình không thay đổi"],
+  "th-TH": ["แก้ไขโมเดล", "ไฟล์โมเดลไม่เปลี่ยนแปลง"],
+  "id-ID": ["Edit model", "Berkas model tidak diubah"],
+  "hi-IN": ["मॉडल संपादित करें", "मॉडल फ़ाइल अपरिवर्तित रहेगी"],
+  "ar-SA": ["تحرير النموذج", "يبقى ملف النموذج دون تغيير"],
+  "fr-FR": ["Modifier le modèle", "Le fichier du modèle reste inchangé"],
+  "de-DE": ["Modell bearbeiten", "Modelldatei bleibt unverändert"],
+  "es-ES": ["Editar modelo", "El archivo del modelo no cambia"],
+  "pt-BR": ["Editar modelo", "O arquivo do modelo permanece inalterado"],
+  "it-IT": ["Modifica modello", "Il file del modello rimane invariato"],
+  "nl-NL": ["Model bewerken", "Modelbestand blijft ongewijzigd"],
+  "pl-PL": ["Edytuj model", "Plik modelu pozostaje bez zmian"],
+  "tr-TR": ["Modeli düzenle", "Model dosyası değişmez"],
+  "ru-RU": ["Редактировать модель", "Файл модели не изменяется"],
+} satisfies Record<Locale, readonly [string, string]>;

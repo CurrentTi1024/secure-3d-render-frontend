@@ -24,9 +24,6 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
   });
-  await page.addInitScript(
-    () => (window.workshopIdentity = { getToken: () => "test-token" }),
-  );
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;

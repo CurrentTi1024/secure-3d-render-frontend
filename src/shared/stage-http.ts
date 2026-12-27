@@ -1,5 +1,10 @@
 import { imageRouteSet, platformRouteSet } from "./public-api-routes.ts";
 import axios, { type AxiosRequestConfig } from "axios";
+import {
+  sessionIdentity,
+  identityHeaderMap,
+  type IdentityHeaderMap,
+} from "./session-identity.ts";
 
 export class WorkshopApiError extends Error {
   readonly code: number;
@@ -27,23 +32,22 @@ export class QueueRequestError extends WorkshopApiError {
     this.name = "QueueRequestError";
   }
 }
-export type WorkshopIdentity = {
-  getToken: () => string | undefined | Promise<string | undefined>;
-};
 declare global {
   interface Window {
-    workshopIdentity?: WorkshopIdentity;
+    workshopDeployment?: Readonly<{
+      fixtureMode: boolean;
+      promptCheckTimeoutSeconds?: number;
+      imageCadBrowserApiKey?: string;
+      development?: boolean;
+      identityHeaders?: IdentityHeaderMap;
+    }>;
   }
-}
-let identity: WorkshopIdentity | undefined;
-/** Official website supplies a current token in memory. Never persist or read tokens from a URL. */
-export function configureWorkshopIdentity(value: WorkshopIdentity) {
-  identity = value;
 }
 const client = axios.create({
   baseURL: "/api/v1/",
   timeout: 65_000,
   withXSRFToken: false,
+  withCredentials: true,
   validateStatus: (status) => status === 200,
 });
 
@@ -77,8 +81,55 @@ export function envelope(value: unknown) {
     );
   return value.data;
 }
+const responseEpoch = new WeakMap<object, number>();
+client.interceptors.request.use((config) => {
+  responseEpoch.set(config, sessionIdentity.getSnapshot().epoch);
+  return config;
+});
+function epochFor(config: object | undefined) {
+  return config ? (responseEpoch.get(config) ?? -1) : -1;
+}
+function responseIdentity(response: {
+  config: object;
+  headers: unknown;
+}): number {
+  const epoch = epochFor(response.config);
+  const headers = axios.AxiosHeaders.from(
+    response.headers as Parameters<typeof axios.AxiosHeaders.from>[0],
+  );
+  if (
+    !sessionIdentity.observe(
+      (name) => headers.get(name),
+      identityHeaderMap(
+        typeof window === "undefined"
+          ? undefined
+          : window.workshopDeployment?.identityHeaders,
+      ),
+      epoch,
+    )
+  )
+    throw new axios.CanceledError(
+      "Identity changed; stale response discarded.",
+    );
+  return epoch;
+}
 client.interceptors.response.use(
   async (response) => {
+    // The response that actually ends the session still owns its error/warning.
+    // Only responses issued under an older epoch are cancelled silently.
+    const requestEpoch = epochFor(response.config);
+    if (requestEpoch !== sessionIdentity.getSnapshot().epoch)
+      throw new axios.CanceledError(
+        "Identity changed; stale response discarded.",
+      );
+    if (
+      response.data?.code === 401 &&
+      response.config.responseType !== "blob"
+    ) {
+      sessionIdentity.unauthorized(requestEpoch);
+      envelope(response.data);
+    }
+    const epoch = responseIdentity(response);
     if (response.config.responseType === "blob") {
       const item: unknown = response.data;
       if (!(item instanceof Blob) || item.size === 0)
@@ -95,8 +146,13 @@ client.interceptors.response.use(
           marker.every(
             (byte, index) => byte === [137, 80, 78, 71, 13, 10, 26, 10][index],
           )
-        )
+        ) {
+          if (epoch !== sessionIdentity.getSnapshot().epoch)
+            throw new axios.CanceledError(
+              "Identity changed; stale response discarded.",
+            );
           return response;
+        }
       }
       if (item.type.startsWith("application/json") && item.size <= 65_536) {
         let value: unknown;
@@ -107,14 +163,65 @@ client.interceptors.response.use(
             new QueueRequestError("Invalid preview response.", "error"),
           );
         }
+        if (epoch !== sessionIdentity.getSnapshot().epoch)
+          throw new axios.CanceledError(
+            "Identity changed; stale response discarded.",
+          );
+        if ((value as { code?: unknown })?.code === 401)
+          sessionIdentity.unauthorized(epoch);
         envelope(value); // throws the exact English business warning when code != 0
       }
       throw notify(new QueueRequestError("Invalid preview response.", "error"));
     }
-    return { ...response, data: envelope(response.data) };
+    if (epoch !== sessionIdentity.getSnapshot().epoch)
+      throw new axios.CanceledError(
+        "Identity changed; stale response discarded.",
+      );
+    const data = envelope(response.data);
+    if (
+      response.config.url === "access/context" &&
+      !sessionIdentity.verify(
+        (data as { actorNt?: unknown })?.actorNt,
+        epoch,
+        typeof response.headers[
+          identityHeaderMap(
+            typeof window === "undefined"
+              ? undefined
+              : window.workshopDeployment?.identityHeaders,
+          ).nt.toLowerCase()
+        ] === "string",
+      )
+    ) {
+      if (epoch !== sessionIdentity.getSnapshot().epoch)
+        throw new axios.CanceledError(
+          "Identity changed; stale context discarded.",
+        );
+      throw notify(
+        new QueueRequestError(
+          "Workshop identity could not be verified.",
+          "error",
+          401,
+        ),
+      );
+    }
+    if (epoch !== sessionIdentity.getSnapshot().epoch)
+      throw new axios.CanceledError(
+        "Identity changed; stale response discarded.",
+      );
+    if (response.config.url === "access/context") responseIdentity(response);
+    return { ...response, data };
   },
   (cause: unknown) => {
     if (axios.isCancel(cause)) throw cause;
+    if (axios.isAxiosError(cause)) {
+      const epoch = epochFor(cause.config);
+      if (epoch !== sessionIdentity.getSnapshot().epoch)
+        throw new axios.CanceledError(
+          "Identity changed; stale response discarded.",
+        );
+      if (cause.response?.status === 401) sessionIdentity.unauthorized(epoch);
+      else if (cause.response) responseIdentity(cause.response);
+    }
     throw notify(
       new QueueRequestError(
         cause instanceof Error ? cause.message : "Request failed.",
@@ -158,9 +265,37 @@ export async function postWorkshop<T>(
       "X-Workspace-Id": undefined,
       "X-Expected-Workspace-Id": undefined,
       "X-Workshop": undefined,
+      "X-API-Key": undefined,
+      "X-Provider-Source": undefined,
+      "X-Workshop-Gateway-Key": undefined,
     },
   };
-  if (!isImage) {
+  if (isImage) {
+    // The A media key is intentionally public and scoped to Image2CAD A routes.
+    // Do not attach the private provider key, browser bearer, or workspace scope.
+    const deployment =
+      typeof window === "undefined" ? undefined : window.workshopDeployment;
+    const viteDevelopment = import.meta.env?.DEV === true;
+    const development = viteDevelopment || deployment?.development === true;
+    const key =
+      deployment?.imageCadBrowserApiKey ??
+      (viteDevelopment
+        ? (import.meta.env?.VITE_IMAGE_CAD_BROWSER_API_KEY ?? "test-browser")
+        : undefined);
+    if (
+      typeof key !== "string" ||
+      (!(development && key === "test-browser") &&
+        !/^[A-Za-z0-9_-]{32,512}$/u.test(key))
+    )
+      throw notify(
+        new QueueRequestError(
+          "Image2CAD browser API key is unavailable.",
+          "error",
+          401,
+        ),
+      );
+    config.headers = { ...config.headers, "X-API-Key": key };
+  } else {
     if (
       typeof window !== "undefined" &&
       window.isSecureContext === false &&
@@ -173,25 +308,14 @@ export async function postWorkshop<T>(
           401,
         ),
       );
-    const provider =
-      identity ??
-      (typeof window !== "undefined" ? window.workshopIdentity : undefined);
-    const token = await provider?.getToken();
-    if (!token || token.includes("\r") || token.includes("\n"))
-      throw notify(
-        new QueueRequestError(
-          "Workshop authentication is unavailable.",
-          "error",
-          401,
-        ),
-      );
-    config.headers = { Authorization: `Bearer ${token}` };
+    // The official same-origin OAuth2 Proxy validates the session cookie and
+    // injects the bearer upstream. The browser never obtains or sends it.
     if (options.teamId !== undefined) {
       if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(options.teamId))
         throw notify(
           new QueueRequestError("Invalid workspace ID.", "warning", 422),
         );
-      config.headers["X-Workspace-Id"] = options.teamId;
+      config.headers = { ...config.headers, "X-Workspace-Id": options.teamId };
     } else if (
       route !== "access/context" &&
       options.expectedWorkspaceId !== undefined
@@ -202,7 +326,10 @@ export async function postWorkshop<T>(
         throw notify(
           new QueueRequestError("Invalid workspace ID.", "warning", 422),
         );
-      config.headers["X-Expected-Workspace-Id"] = options.expectedWorkspaceId;
+      config.headers = {
+        ...config.headers,
+        "X-Expected-Workspace-Id": options.expectedWorkspaceId,
+      };
     }
   }
   return (await client.post<T>(route, data, config)).data;

@@ -12,7 +12,9 @@ if (
   all.some((route) => !/^[a-z-]+\/[a-z-]+$/.test(route))
 )
   throw new Error("Invalid or duplicate canonical public routes");
-const template = readFileSync(source, "utf8");
+// Normalize Windows worktree line endings before matching template markers.
+// Docker copies the worktree bytes, not the normalized Git index.
+const template = readFileSync(source, "utf8").replace(/\r\n/g, "\n");
 const blockPattern =
   /    # @PLATFORM_BLOCK_START@\n([\s\S]*?)    # @PLATFORM_BLOCK_END@/u;
 const block = template.match(blockPattern)?.[1];

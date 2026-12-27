@@ -33,6 +33,8 @@ export const platformRoutes = [
   "library/upload",
   "library/visibility",
   "library/reference",
+  "library/update",
+  "library/delete",
   "config/query",
   "config/upsert",
   "config/delete",

@@ -1,4 +1,21 @@
-import { useCallback, useEffect, useRef, useMemo, useState } from "react";
+import { RobotLoading } from "./shared/RobotRunner";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  Boxes,
+  House,
+  Image,
+  Text,
+  Bot,
+  ListChecks,
+  ScanLine,
+} from "lucide-react";
 import {
   Navigate,
   useBlocker,
@@ -11,6 +28,7 @@ import { StageAssetList } from "./features/catalog/StageAssetList";
 import { QueuePreview } from "./features/generation/QueuePreview";
 import { Workshop } from "./Workshop";
 import { WorkshopStageShell } from "./WorkshopStageShell";
+import { ReadOnlyWorkbench } from "./features/workbench/ReadOnlyWorkbench";
 import { RegistrationPreview } from "./features/workbench/RegistrationPreview";
 import { request, requestFor, type AccessContext } from "./shared/request";
 import { issueCopy } from "./shared/issue-copy";
@@ -27,6 +45,14 @@ import {
 } from "./shared/workshop-route";
 import { workshopPath } from "./shared/workshop-path";
 import { t } from "./i18n/locale";
+import {
+  actorDisplayName,
+  actorInitials,
+  WorkspaceEligibilityPage,
+  workspaceRequiresSelection,
+} from "./shared/WorkspaceScopeControl";
+
+import { sessionIdentity, displayIdentity } from "./shared/session-identity";
 
 const libraryAdmin =
   import.meta.env.MODE === "local-preview"
@@ -52,12 +78,22 @@ export function WorkshopRouter() {
   const query = new URLSearchParams(location.search);
   const queueStage = true;
   const teamId = query.get("teamId") ?? undefined;
+  const identity = useSyncExternalStore(
+    sessionIdentity.subscribe,
+    sessionIdentity.getSnapshot,
+  );
+  const identityEpoch = identity.epoch;
+  const priorIdentityEpoch = useRef(identityEpoch);
   const [access, setAccess] = useState<{
     teamId?: string;
+    epoch: number;
     value?: AccessContext;
     error?: string;
   }>();
   useEffect(() => {
+    // An explicit team from the prior login must not be reused during revalidation.
+    if (priorIdentityEpoch.current !== identityEpoch && teamId !== undefined)
+      return;
     let controller: AbortController | undefined;
     function refresh() {
       if (controller && !controller.signal.aborted) return;
@@ -69,12 +105,14 @@ export function WorkshopRouter() {
         { teamId, signal: request.signal },
       )
         .then((value) => {
-          if (!request.signal.aborted) setAccess({ teamId, value });
+          if (!request.signal.aborted)
+            setAccess({ teamId, epoch: identityEpoch, value });
         })
         .catch((error) => {
           if (!request.signal.aborted)
             setAccess({
               teamId,
+              epoch: identityEpoch,
               error:
                 error instanceof QueueRequestError
                   ? issueCopy(error)
@@ -111,16 +149,27 @@ export function WorkshopRouter() {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("workshop-api-issue", onIssue);
     };
-  }, [teamId]);
-  const context = access?.teamId === teamId ? access?.value : undefined;
+  }, [teamId, identityEpoch]);
+  const context =
+    access &&
+    access.teamId === teamId &&
+    access.epoch === identityEpoch &&
+    access.value
+      ? displayIdentity(access.value, identity)
+      : undefined;
   const expectedWorkspaceId =
     teamId === undefined
       ? (context?.activeWorkspaceId ?? undefined)
       : undefined;
   const scopeKey = JSON.stringify([
+    identityEpoch,
     context?.actorNt,
     teamId,
     context?.activeWorkspaceId,
+    context?.readOnly,
+    context?.permissions?.canEdit,
+    context?.permissions?.canSubmitRegistration,
+    context?.libraryAdmin,
   ]);
   const scopedRequest = useMemo(
     () => requestFor(teamId, expectedWorkspaceId),
@@ -128,8 +177,37 @@ export function WorkshopRouter() {
   );
   const current = routeFor(location.pathname, query);
   const desiredLegacy = oldRoute(location.pathname, query);
+  const [stageBusy, setStageBusy] = useState(false);
   const guard = useRef({ dirty: false, busy: false });
   const savedNavigation = useRef(false);
+  useEffect(() => {
+    if (priorIdentityEpoch.current === identityEpoch) return;
+    priorIdentityEpoch.current = identityEpoch;
+    guard.current = { dirty: false, busy: false };
+    setStageBusy(false);
+    setAccess(undefined);
+    const params = new URLSearchParams(location.search);
+    params.delete("teamId");
+    savedNavigation.current = true;
+    try {
+      navigate(
+        {
+          pathname: "/",
+          search: params.toString() ? "?" + params.toString() : "",
+        },
+        { replace: true },
+      );
+    } finally {
+      savedNavigation.current = false;
+    }
+  }, [identityEpoch, location.search, navigate]);
+
+  useEffect(() => {
+    if (context?.readOnly) {
+      guard.current = { dirty: false, busy: false };
+      setStageBusy(false);
+    }
+  }, [context?.readOnly]);
 
   const editorGuard = useCallback((dirty: boolean, busy: boolean) => {
     guard.current = { dirty, busy };
@@ -182,22 +260,33 @@ export function WorkshopRouter() {
       />
     );
   }
-  if (current.kind === "legacy") return <RouteError notFound />;
-  if (current.kind === "not-found") return <RouteError notFound />;
   if (!context)
     return (
-      <main role={access?.error ? "alert" : "status"}>
-        {access?.error ?? t("載入中…")}
+      <main
+        className="workshop-access-wait"
+        role={
+          access?.epoch === identityEpoch && access?.error ? "alert" : undefined
+        }
+      >
+        {access?.epoch === identityEpoch && access?.error ? (
+          <p>{access.error}</p>
+        ) : (
+          <RobotLoading label={t("載入中…")} />
+        )}
       </main>
     );
+  if (!context.activeWorkspaceId && context.workspaces.length === 0)
+    return <WorkspaceEligibilityPage context={context} />;
+  if (current.kind === "legacy" || current.kind === "not-found")
+    return <RouteError notFound />;
   const globalLibrary =
     current.kind === "admin" ||
     (current.kind === "page" && current.tab === "library");
-  // Explicit URL scope must agree with the authorization response. Never
-  // allow another team's editor state or requests to survive a scope switch.
-  if (!globalLibrary && teamId && context.activeWorkspaceId !== teamId)
-    return <RouteError />;
+  // Explicit scope must agree with authorization, including global catalog pages.
+  if (teamId && context.activeWorkspaceId !== teamId) return <RouteError />;
+  if (!context.activeWorkspaceId) return <RouteError />;
   function switchWorkspace(id: string, preserveDestination = false) {
+    if (stageBusy || guard.current.busy) return;
     if (id && !context?.workspaces.some((workspace) => workspace.id === id))
       return;
     const params = new URLSearchParams();
@@ -215,31 +304,74 @@ export function WorkshopRouter() {
             : routePath({ kind: "page", tab: "home" });
     navigate(path + (params.size ? "?" + params.toString() : ""));
   }
-  if (
-    !globalLibrary &&
-    !context.activeWorkspaceId &&
-    context.workspaces.length > 0
-  )
-    return (
-      <main className="registration-preview">
-        <h1>{t("選擇隊伍")}</h1>
-        {context.workspaces.map((w) => (
-          <button key={w.id} onClick={() => switchWorkspace(w.id, true)}>
-            {w.teamName}
-          </button>
-        ))}
-      </main>
-    );
-  if (
-    !globalLibrary &&
-    (!context.activeWorkspaceId || !context.permissions?.canRead)
-  )
-    return <RouteError />;
+  if (!globalLibrary && !context.permissions?.canRead) return <RouteError />;
+  if (context.readOnly || workspaceRequiresSelection(context)) {
+    const forbidden =
+      current.kind === "editor" ||
+      current.kind === "registration" ||
+      (current.kind === "page" &&
+        (current.tab === "image" || current.tab === "text"));
+    const readOnlyImport =
+      current.kind === "page" &&
+      (current.tab === "single" || current.tab === "assembly") &&
+      current.importModel;
+    if (
+      forbidden ||
+      readOnlyImport ||
+      (current.kind === "admin" && !context.libraryAdmin)
+    ) {
+      const params = new URLSearchParams(location.search);
+      params.delete("import");
+      const target =
+        current.kind === "admin"
+          ? "library"
+          : readOnlyImport
+            ? current.tab
+            : "home";
+      return (
+        <Navigate
+          to={
+            routePath({ kind: "page", tab: target }) +
+            (params.size ? "?" + params.toString() : "")
+          }
+          replace
+        />
+      );
+    }
+    if (current.kind === "page" && current.tab === "home")
+      return (
+        <WorkshopStageShell
+          current={current}
+          move={move}
+          context={context}
+          onWorkspace={switchWorkspace}
+          busy={stageBusy}
+        >
+          <ReadOnlyWorkbench
+            key={scopeKey}
+            move={move}
+            selectionRequired={workspaceRequiresSelection(context)}
+          />
+        </WorkshopStageShell>
+      );
+  }
+
   if (current.kind === "registration") {
     if (!context)
       return (
-        <main role={access?.error ? "alert" : "status"}>
-          {access?.error ?? t("載入中…")}
+        <main
+          className="workshop-access-wait"
+          role={
+            access?.epoch === identityEpoch && access?.error
+              ? "alert"
+              : undefined
+          }
+        >
+          {access?.epoch === identityEpoch && access?.error ? (
+            <p>{access.error}</p>
+          ) : (
+            <RobotLoading label={t("載入中…")} />
+          )}
         </main>
       );
     if (!context.permissions?.canSubmitRegistration) return <RouteError />;
@@ -257,13 +389,71 @@ export function WorkshopRouter() {
   if (queueStage && current.kind === "editor") {
     if (!context)
       return (
-        <main role={access?.error ? "alert" : "status"}>
-          {access?.error ?? t("載入中…")}
+        <main
+          className="workshop-access-wait"
+          role={
+            access?.epoch === identityEpoch && access?.error
+              ? "alert"
+              : undefined
+          }
+        >
+          {access?.epoch === identityEpoch && access?.error ? (
+            <p>{access.error}</p>
+          ) : (
+            <RobotLoading label={t("載入中…")} />
+          )}
         </main>
       );
     if (!context.permissions?.canEdit) return <RouteError />;
     return (
       <main className="workshop-editor">
+        <nav className="stage-editor-rail" aria-label={t("\u4e3b\u9078\u55ae")}>
+          <span className="stage-editor-brand">
+            <Boxes size={23} aria-hidden="true" />
+          </span>
+          <div className="stage-editor-rail-links">
+            {(
+              [
+                ["home", t("\u5de5\u4f5c\u81fa"), House],
+                ["image", "Image/Video to CAD", Image],
+                ["text", "Text to CAD", Text],
+                ["tasks", t("\u4efb\u52d9\u4e2d\u5fc3"), ListChecks],
+                ["library", "Robot Library", Bot],
+                ["single", t("\u6211\u7684\u6a21\u578b"), Boxes],
+              ] as const
+            ).map(([tab, label, Icon]) => (
+              <button
+                key={tab}
+                type="button"
+                title={label}
+                aria-label={label}
+                onClick={() => move({ kind: "page", tab })}
+              >
+                <Icon size={19} aria-hidden="true" />
+              </button>
+            ))}
+            <button
+              type="button"
+              className="active"
+              aria-current="page"
+              title={t("3D \u7de8\u8f2f\u5668")}
+              aria-label={t("3D \u7de8\u8f2f\u5668")}
+              disabled
+            >
+              <ScanLine size={20} />
+            </button>
+          </div>
+          <span
+            className="stage-editor-rail-team"
+            title={
+              actorDisplayName(context) === context.actorNt
+                ? context.actorNt
+                : actorDisplayName(context) + " · " + context.actorNt
+            }
+          >
+            {actorInitials(context)}
+          </span>
+        </nav>
         <StageAssemblyEditor
           key={JSON.stringify([scopeKey, current.mode, current.id])}
           teamId={teamId}
@@ -308,16 +498,19 @@ export function WorkshopRouter() {
         move={move}
         context={context}
         onWorkspace={switchWorkspace}
+        busy={stageBusy}
       >
         {stageLibrary ? (
           <StageRobotLibrary
             key={JSON.stringify([
               current.kind === "admin" ? "admin" : "catalog",
-              teamId,
-              context.actorNt,
-              context.libraryAdmin,
+              scopeKey,
             ])}
+            onBusyChange={setStageBusy}
             adminUi={context?.libraryAdmin === true}
+            authority={access!}
+            teamId={teamId}
+            readOnly={context.readOnly || workspaceRequiresSelection(context)}
             adminPage={current.kind === "admin"}
             onAdmin={() => move({ kind: "admin" })}
             onCancel={() => move({ kind: "page", tab: "library" })}
@@ -328,6 +521,7 @@ export function WorkshopRouter() {
             canSubmitRegistration={
               context?.permissions?.canSubmitRegistration === true
             }
+            onBusyChange={setStageBusy}
             kind={stageAssets}
             initialImport={
               current.kind === "page" && current.importModel === true
@@ -356,6 +550,7 @@ export function WorkshopRouter() {
             key={scopeKey}
             teamId={teamId}
             expectedWorkspaceId={expectedWorkspaceId}
+            onBusyChange={setStageBusy}
             initialJobId={current.kind === "task" ? current.id : undefined}
             canWrite={context?.permissions?.canEdit === true}
             onOpenJob={(id) => move({ kind: "task", id })}

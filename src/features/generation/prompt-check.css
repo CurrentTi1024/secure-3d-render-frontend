@@ -62,7 +62,7 @@
   flex: 0 0 auto;
 }
 .prompt-quality-motion {
-  width: 118px;
+  width: 176px;
   position: relative;
   flex: 0 0 auto;
   display: flex;
@@ -72,15 +72,6 @@
   width: 100%;
   height: auto;
   overflow: visible;
-}
-.prompt-quality[data-phase="checking"] .prompt-check-bot {
-  animation: prompt-chase 2.25s ease-in-out infinite;
-}
-.prompt-quality[data-phase="checking"] .prompt-check-cube {
-  animation: prompt-cube 2.25s ease-in-out infinite;
-}
-.prompt-quality[data-phase="accepted"] .prompt-check-bot {
-  transform: translateX(58px);
 }
 .prompt-check-mark {
   width: 20px;
@@ -93,65 +84,20 @@
   border-radius: 50%;
   padding: 2px;
 }
-/* Small alternating stride on the same translating decorative robot. */
-.prompt-quality[data-phase="checking"] .prompt-check-leg-a,
-.prompt-quality[data-phase="checking"] .prompt-check-leg-b {
-  transform-box: fill-box;
-  transform-origin: center top;
-  animation: prompt-stride 380ms ease-in-out infinite alternate;
-}
-.prompt-quality[data-phase="checking"] .prompt-check-leg-b {
-  animation-direction: alternate-reverse;
-}
-@keyframes prompt-stride {
-  from {
-    transform: rotate(-28deg);
-  }
-  to {
-    transform: rotate(28deg);
-  }
-}
-@keyframes prompt-chase {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  52% {
-    transform: translateX(48px) translateY(-3px);
-  }
-  75% {
-    transform: translateX(29px);
-  }
-}
-@keyframes prompt-cube {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  52% {
-    transform: translateX(17px) translateY(-2px);
-  }
-  75% {
-    transform: translateX(10px);
-  }
-}
 @media (max-width: 540px) {
   .generation-page .prompt-quality {
+    flex-direction: column;
+    align-items: center;
     gap: 8px;
     padding: 11px;
   }
   .prompt-quality-motion {
-    width: 58px;
+    width: min(148px, 100%);
+  }
+  .generation-page .prompt-quality-copy {
+    width: 100%;
   }
   .generation-page .prompt-quality-copy strong {
     font-size: 12px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .prompt-quality .prompt-check-bot,
-  .prompt-quality .prompt-check-cube,
-  .prompt-quality .prompt-check-leg-a,
-  .prompt-quality .prompt-check-leg-b {
-    animation: none !important;
   }
 }

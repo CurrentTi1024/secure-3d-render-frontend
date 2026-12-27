@@ -1,3 +1,4 @@
+import { RobotRunner } from "../../shared/RobotRunner";
 import { useEffect, useState } from "react";
 import { Check, AlertCircle } from "lucide-react";
 import { locale } from "../../i18n/locale";
@@ -36,54 +37,7 @@ export function PromptQualityStatus({ status }: { status: PromptQuality }) {
     >
       {checking || accepted ? (
         <div className="prompt-quality-motion" aria-hidden="true">
-          <svg viewBox="0 0 190 58" fill="none" role="presentation">
-            <path
-              d="M14 47H176"
-              stroke="#c4d7f0"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeDasharray="3 5"
-            />
-            <g className="prompt-check-cube">
-              <path
-                d="m126 17 15-8 15 8v17l-15 8-15-8z"
-                fill="#6ca6ef"
-                stroke="#3174c6"
-                strokeWidth="1.8"
-                strokeLinejoin="round"
-              />
-              <path
-                d="m126 17 15 9 15-9M141 26v16"
-                stroke="#dcecff"
-                strokeWidth="1.5"
-              />
-              <circle cx="157" cy="10" r="2" fill="#84b6ff" />
-            </g>
-            <g
-              className="prompt-check-bot"
-              stroke="#3e729e"
-              strokeWidth="2"
-              strokeLinecap="round"
-            >
-              <path d="M39 12V8m0 0h4" />
-              <rect x="25" y="14" width="31" height="23" rx="8" fill="#fff" />
-              <rect
-                x="31"
-                y="19"
-                width="19"
-                height="13"
-                rx="5"
-                fill="#d2e8ff"
-                stroke="none"
-              />
-              <circle cx="37" cy="25" r="1.5" fill="#2b6097" stroke="none" />
-              <circle cx="45" cy="25" r="1.5" fill="#2b6097" stroke="none" />
-              <path d="M25 25h-5m36 0h5" />
-              <path className="prompt-check-leg-a" d="M31 37l-3 7" />
-              <path className="prompt-check-leg-b" d="M49 37l4 7" />
-              <path d="M12 31h7M9 36h9" stroke="#a9c8e9" strokeWidth="1.5" />
-            </g>
-          </svg>
+          <RobotRunner running={checking} />
           {accepted && <Check className="prompt-check-mark" size={20} />}
         </div>
       ) : (

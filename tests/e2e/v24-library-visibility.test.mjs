@@ -46,14 +46,11 @@ try {
     viewport: { width: 1440, height: 960 },
   });
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.addInitScript(() => {
-    window.workshopIdentity = { getToken: () => "library-role-fixture" };
-  });
   await page.route("**/api/**", async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname;
     assert.equal(req.method(), "POST");
-    assert.equal(req.headers().authorization, "Bearer library-role-fixture");
+    assert.equal(req.headers().authorization, undefined);
     const multipart = path.endsWith("library/upload");
     const body = multipart
       ? req.postDataBuffer().toString("latin1")
@@ -266,7 +263,12 @@ try {
   await privateCard.waitFor({ state: "detached" });
   await page.getByText("Public arm", { exact: true }).waitFor();
   const ordinaryCallsStart = calls.length;
-  await page.getByRole("button", { name: "Maker", exact: true }).click();
+  await page.getByTestId("vendor-facet-trigger").click();
+  await page
+    .locator(".library-facet-picker-vendor")
+    .getByRole("button", { name: "Maker", exact: true })
+    .click();
+  await page.keyboard.press("Escape");
   await page.getByText("Public arm", { exact: true }).waitFor();
   assert(!calls.slice(ordinaryCallsStart).some((c) => c.body?.includeUnlisted));
   // Reacts to role recovery without inventing admin identity.
@@ -289,6 +291,44 @@ try {
   await form.locator("button[type=submit]").click();
   await form.locator("button[type=submit]").click();
   await page.getByText("Not published yet", { exact: true }).waitFor();
+  const draftPanel = page.locator(".workspace-panel").filter({
+    has: page.getByText("Not published yet", { exact: true }),
+  });
+  await draftPanel.waitFor();
+  if (process.env.WORKSHOP_DRAFT_SCREENSHOT)
+    await page.screenshot({ path: process.env.WORKSHOP_DRAFT_SCREENSHOT });
+  const draftGeometry = await draftPanel.evaluate((panel) => {
+    const bounds = panel.getBoundingClientRect();
+    const heading = panel.querySelector("h2").getBoundingClientRect();
+    const actions = panel
+      .querySelector(".stage-visibility-confirm")
+      .getBoundingClientRect();
+    return { height: bounds.height, actionGap: actions.top - heading.bottom };
+  });
+  assert(
+    draftGeometry.height < 400,
+    `Draft panel unexpectedly tall: ${draftGeometry.height}`,
+  );
+  assert(
+    draftGeometry.actionGap >= 12,
+    `Draft actions must follow heading: ${draftGeometry.actionGap}`,
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  const narrowGeometry = await draftPanel.evaluate((panel) => ({
+    panel: panel.getBoundingClientRect().width,
+    content: panel.scrollWidth,
+    page: document.documentElement.scrollWidth,
+    viewport: innerWidth,
+  }));
+  assert(
+    narrowGeometry.content <= narrowGeometry.panel + 1,
+    "Draft must not clip its actions on mobile",
+  );
+  assert(
+    narrowGeometry.page <= narrowGeometry.viewport + 1,
+    "Draft must not overflow the page on mobile",
+  );
+  await page.setViewportSize({ width: 1440, height: 960 });
   const uploads = calls.filter((c) => c.path.endsWith("library/upload"));
   assert.equal(uploads.length, 2);
   const uploadId = (s) => s.match(/name="requestId"\r\n\r\n([^\r]+)/)[1];

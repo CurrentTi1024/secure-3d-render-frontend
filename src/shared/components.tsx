@@ -82,12 +82,14 @@ export function Modal({
   children,
   className,
   closeDisabled = false,
+  initialFocus,
 }: {
   title: string;
   close: () => void;
   children: React.ReactNode;
   className?: string;
   closeDisabled?: boolean;
+  initialFocus?: "cancel";
 }) {
   const element = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -95,7 +97,9 @@ export function Modal({
     const previous = document.activeElement;
     const dialog = element.current;
     dialog?.showModal();
-    closeButton.current?.focus();
+    if (initialFocus === "cancel")
+      dialog?.querySelector<HTMLButtonElement>("[data-modal-cancel]")?.focus();
+    else closeButton.current?.focus();
     return () => {
       dialog?.close();
       if (previous instanceof HTMLElement && previous.isConnected)
@@ -116,12 +120,16 @@ export function Modal({
       }}
     >
       <div className="detail">
-        <div className="line">
+        <div className="line modal-heading">
           <h2>{title}</h2>
           <button
+            type="button"
+            className="modal-close"
             disabled={closeDisabled}
             ref={closeButton}
-            aria-label={t("關閉預覽")}
+            aria-label={t(
+              className?.includes("asset-six-modal") ? "關閉預覽" : "關閉",
+            )}
             onClick={close}
           >
             <X />

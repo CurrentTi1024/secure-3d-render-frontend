@@ -1,3 +1,4 @@
+import { RobotLoading } from "../../shared/RobotRunner";
 import { useWorkshopMedia } from "../../shared/workshop-media";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
@@ -118,7 +119,7 @@ export function StudioCatalogPreview({
           </button>
         </>
       ) : !asset ? (
-        <p role="status">{t("正在讀取模型…")}</p>
+        <RobotLoading label={t("正在讀取模型…")} />
       ) : (
         <>
           <p className="studio-catalog-preview-size">

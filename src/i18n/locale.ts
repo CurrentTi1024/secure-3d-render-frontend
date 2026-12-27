@@ -1,6 +1,7 @@
 import { textPromptMessages } from "./text-prompt";
 import { previewMessages } from "./preview-views";
 import { workshopMessages } from "./workshop";
+import { readOnlyMessages } from "./workspace-readonly";
 import { workspaceScopeMessages } from "./workspace-scope";
 import { generationQueueMessages } from "./generation-queue";
 import { editorToolMessages } from "./editor-tools";
@@ -128,6 +129,7 @@ export function t(key: string, values: readonly unknown[] = []): string {
           ...surfaceCutMessages[locale],
           ...archiveImportMessages[locale],
           ...workspaceScopeMessages[locale],
+          ...readOnlyMessages[locale],
           ...(previewMessages[locale] as Dictionary),
           ...(textPromptMessages[locale] as Dictionary),
         };

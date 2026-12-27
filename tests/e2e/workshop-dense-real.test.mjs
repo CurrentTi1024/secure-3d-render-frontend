@@ -164,9 +164,13 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 960 },
   });
-  await page.addInitScript(
-    (token) => (window.workshopIdentity = { getToken: () => token }),
-    process.env.WORKSHOP_V23_BROWSER_TOKEN,
+  await page.route("**/api/**", async (route) =>
+    route.continue({
+      headers: {
+        ...(await route.request().allHeaders()),
+        authorization: "Bearer " + process.env.WORKSHOP_V23_BROWSER_TOKEN,
+      },
+    }),
   );
   await page.addInitScript(() => {
     window.__denseReceipts = [];
@@ -344,15 +348,13 @@ try {
   assert(
     await page.getByRole("button", { name: "量測", exact: true }).isDisabled(),
   );
-  await page
-    .locator(".stage-assembly-editor footer input")
-    .fill(unique + "-assembly");
+  await page.locator(".stage-editor-footer input").fill(unique + "-assembly");
   const savePromise = page.waitForResponse(
     (r) => r.url().endsWith("/api/v1/editor/save"),
     { timeout: 245000 },
   );
   const start = Date.now();
-  await page.locator(".stage-assembly-editor footer button").last().click();
+  await page.locator(".stage-editor-footer button").last().click();
   const result = await success(page, await savePromise, "dense assembly save");
   timings.push({ operation: "save", ms: Date.now() - start });
   await page.waitForURL(/\/models\/assemblies$/, { timeout: 120000 });

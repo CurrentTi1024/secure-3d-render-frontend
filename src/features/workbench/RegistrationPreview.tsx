@@ -1,3 +1,4 @@
+import { RobotLoading } from "../../shared/RobotRunner";
 import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
 import { useWorkshopMedia } from "../../shared/workshop-media";
 import { workshopHref } from "../../shared/workshop-path";
@@ -55,7 +56,7 @@ export function RegistrationPreview({
   return (
     <main className="registration-preview">
       <span>{t("ROBOTIC WORKSHOP · 本機整合預覽")}</span>
-      <h1>{t("複賽報名")}</h1>
+      <h1>{t("參賽提交")}</h1>
       {selection ? (
         <section className="selection-summary" aria-label={t("參賽組裝")}>
           {asset ? (
@@ -92,7 +93,7 @@ export function RegistrationPreview({
           ) : unavailable ? (
             <p role="alert">{t("這個組裝或版本不可用，請重新挑選。")}</p>
           ) : (
-            <p role="status">{t("正在核對所選組裝…")}</p>
+            <RobotLoading label={t("正在核對所選組裝…")} />
           )}
         </section>
       ) : (

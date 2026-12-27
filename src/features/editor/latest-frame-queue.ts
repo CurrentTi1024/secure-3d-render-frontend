@@ -8,6 +8,14 @@ type FrameWork = (signal: AbortSignal) => Promise<void>;
 export class LatestFrameQueue {
   private active?: AbortController;
   private pending?: FrameWork;
+  private idleWaiters = new Set<() => void>();
+
+  /** A foreground action may wait for the actual native work to settle.
+   * Dropping pending stale work is not equivalent to aborting active CPU work. */
+  whenIdle(): Promise<void> {
+    if (!this.active && !this.pending) return Promise.resolve();
+    return new Promise((resolve) => this.idleWaiters.add(resolve));
+  }
 
   enqueue(work: FrameWork) {
     this.pending = work;
@@ -16,6 +24,7 @@ export class LatestFrameQueue {
 
   clearPending() {
     this.pending = undefined;
+    this.pump();
   }
 
   dispose() {
@@ -24,7 +33,12 @@ export class LatestFrameQueue {
   }
 
   private pump() {
-    if (this.active || !this.pending) return;
+    if (this.active) return;
+    if (!this.pending) {
+      this.idleWaiters.forEach((resolve) => resolve());
+      this.idleWaiters.clear();
+      return;
+    }
     const work = this.pending;
     this.pending = undefined;
     const controller = new AbortController();

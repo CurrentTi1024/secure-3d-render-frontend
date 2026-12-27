@@ -16,6 +16,8 @@ const png64 =
 const png = Buffer.from(png64, "base64");
 const calls = [];
 const decisions = [];
+const discards = [];
+let discarded = false;
 const previews = [];
 let decided = false;
 let failList = false;
@@ -33,9 +35,6 @@ const job = {
 };
 try {
   const page = await browser.newPage();
-  await page.addInitScript(() => {
-    window.workshopIdentity = { getToken: () => "test-official-token" };
-  });
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -47,10 +46,12 @@ try {
     const a =
       path.startsWith("/api/v1/image/") || path.startsWith("/api/v1/video/");
     if (a) {
+      assert.equal(headers["x-api-key"], "test-browser");
       assert(!headers.authorization);
       assert(!headers["x-workspace-id"]);
     } else {
-      assert.equal(headers.authorization, "Bearer test-official-token");
+      assert.equal(headers["x-api-key"], undefined);
+      assert.equal(headers.authorization, undefined);
       assert.equal(headers["x-workspace-id"], "team-1");
     }
     const ok = (data) =>
@@ -129,7 +130,13 @@ try {
       const raw = bytes.toString("latin1");
       assert(raw.includes('name="requestId"'));
       assert(raw.includes('name="points"'));
-      assert(raw.includes("Content-Type: application/json"));
+      const pointPart = raw.match(/name="points"\r\n\r\n([^\r\n]+)\r\n/);
+      assert(
+        pointPart,
+        "points must be a plain multipart string, not a JSON file",
+      );
+      const points = JSON.parse(pointPart[1]);
+      assert(Array.isArray(points) && points.length > 0);
       assert(bytes.includes(png));
       return ok({ width: 2, height: 2, maskBase64: png64 });
     }
@@ -150,22 +157,34 @@ try {
           json: { code: 409, message: "English conflict message.", data: null },
         });
       return ok({
-        items: [{ ...job, phase: decided ? "saved" : "pending_review" }],
+        items: [
+          {
+            ...job,
+            phase: discarded
+              ? "discarded"
+              : decided
+                ? "saved"
+                : "pending_review",
+          },
+        ],
         total: 1,
         summary: {
           uploading: 0,
           upload_failed: 0,
           queued: 0,
           running: 0,
-          pending_review: decided ? 0 : 1,
+          pending_review: decided || discarded ? 0 : 1,
           failed: 0,
           saved: decided ? 1 : 0,
-          discarded: 0,
+          discarded: discarded ? 1 : 0,
         },
       });
     }
     if (path.endsWith("job/detail"))
-      return ok({ ...job, phase: decided ? "saved" : "pending_review" });
+      return ok({
+        ...job,
+        phase: discarded ? "discarded" : decided ? "saved" : "pending_review",
+      });
     if (path.endsWith("job/preview")) {
       const data = body();
       assert.equal(data.jobId, "job-1");
@@ -177,6 +196,21 @@ try {
       const data = body();
       assert.equal(data.jobId, "job-1");
       assert.equal(data.attemptNo, 1);
+      if (data.action === "discard") {
+        assert.equal(data.name, undefined);
+        discards.push(data.requestId);
+        if (discards.length === 1)
+          return route.fulfill({
+            status: 503,
+            body: "Synthetic discard timeout",
+          });
+        discarded = true;
+        return ok({
+          assetId: "asset-1",
+          state: "discarded",
+          name: "SINGLE-Test",
+        });
+      }
       assert.equal(data.action, "save");
       assert.equal(data.name, "Test");
       decisions.push(data.requestId);
@@ -199,7 +233,7 @@ try {
   await page.locator(".generation-controls button").last().click();
   await page.locator(".generation-mask img").last().waitFor();
   await page.locator(".model-name-control input").fill("Test");
-  await page.locator(".generation-panel button.primary").click();
+  await page.locator(".generation-panel button.generation-submit").click();
   await page.waitForURL(/\/tasks\?teamId=team-1/);
   await page.locator(".task-center-review").click();
   await page.waitForURL(/\/tasks\/job-1\?teamId=team-1/);
@@ -229,6 +263,30 @@ try {
   assert.equal(decisions.length, 2);
   assert.equal(decisions[0], decisions[1]);
   assert.match(decisions[0], /^[0-9a-f-]{36}$/);
+  // Confirmation is an in-app modal, not a native browser dialog.
+  decided = false;
+  await page.goto(origin + "tasks/job-1?teamId=team-1");
+  const discard = page.locator(".stage-discard");
+  await discard.waitFor();
+  await discard.click();
+  const confirmation = page.locator("dialog.queue-discard-modal");
+  await confirmation.waitFor();
+  const cancel = confirmation.locator("[data-modal-cancel]");
+  assert(await cancel.evaluate((e) => e === document.activeElement));
+  await cancel.click();
+  await confirmation.waitFor({ state: "detached" });
+  assert.equal(discards.length, 0);
+  await discard.click();
+  await confirmation.waitFor();
+  await page.screenshot({ path: ".local/queue-discard-confirm-zh-TW.png" });
+  await confirmation.getByTestId("queue-discard-confirm").click();
+  await confirmation.locator('[role="alert"]').waitFor();
+  await confirmation.getByTestId("queue-discard-confirm").click();
+  await confirmation.waitFor({ state: "detached" });
+  assert.equal(discards.length, 2);
+  assert.equal(discards[0], discards[1]);
+  await page.locator("dialog.queue-status-modal").waitFor();
+  await page.keyboard.press("Escape");
   failList = true;
   const message = await page.evaluate(async () => {
     const { postWorkshop } = await import("/src/shared/stage-http.ts");

@@ -22,24 +22,45 @@ try {
     const production = await browser.newPage(opts);
     const demo = await browser.newPage(opts);
     try {
-      await production.route("**/api/**", (r) => {
-        const path = new URL(r.request().url()).pathname;
-        return r.fulfill({
-          json: {
-            code: 0,
-            data: /\/access(?:\/v1\/get)?$/u.test(path)
-              ? { role: "editor" }
-              : { items: [], total: 0, revision: 0 },
+      const context = {
+        actorNt: "fixture",
+        isAdmin: false,
+        workspaces: [
+          {
+            id: "team",
+            teamName: "Team",
+            role: { canRead: true, canEdit: true, canSubmitRegistration: true },
           },
+        ],
+        activeWorkspaceId: "team",
+        permissions: {
+          canRead: true,
+          canEdit: true,
+          canSubmitRegistration: true,
+        },
+        libraryAdmin: false,
+      };
+      for (const page of [production, demo])
+        await page.route("**/api/**", (r) => {
+          const path = new URL(r.request().url()).pathname;
+          return r.fulfill({
+            json: {
+              code: 0,
+              message: "OK",
+              data: path.endsWith("access/context")
+                ? context
+                : { items: [], total: 0, revision: 0 },
+            },
+          });
         });
-      });
       const traffic = [];
       demo.on("request", (r) => {
         const url = new URL(r.url());
         if (
           /^https?:$/u.test(url.protocol) &&
           (url.origin !== new URL(origin).origin ||
-            url.pathname.startsWith("/api/") ||
+            (url.pathname.startsWith("/api/") &&
+              url.pathname !== "/api/v1/access/context") ||
             /\.(?:glb|urdf|zip|7z)$/iu.test(url.pathname))
         )
           traffic.push(url.href);

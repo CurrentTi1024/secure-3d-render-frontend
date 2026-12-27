@@ -152,7 +152,59 @@
   border: none;
   border-radius: 18px;
   width: min(92vw, 560px);
+  box-sizing: border-box;
+  max-height: calc(100dvh - 24px);
   color: inherit;
+}
+/* One title and close-control alignment for every shared modal. */
+dialog > .detail > .modal-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  margin: 0 0 16px;
+}
+dialog > .detail > .modal-heading > h2 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: clamp(17px, 2.2vw, 20px);
+  line-height: 1.35;
+}
+:is(.workshop, .studio, .registration-preview)
+  dialog
+  > .detail
+  > .modal-heading
+  > .modal-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid #dbe5ef;
+  background: #fff;
+  color: #294565;
+}
+:is(.workshop, .studio, .registration-preview)
+  dialog
+  > .detail
+  > .modal-heading
+  > .modal-close:is(:hover, :focus-visible):not(:disabled) {
+  background: #e6f0fb;
+  border-color: #aac3e6;
+  color: #173e71;
+}
+dialog > .detail > .modal-heading .modal-close svg {
+  width: 18px;
+  height: 18px;
+}
+@media (max-width: 600px) {
+  dialog > .detail {
+    padding: 16px;
+  }
 }
 dialog::backdrop {
   background: #101c334d;

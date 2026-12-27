@@ -47,13 +47,10 @@ let holdNextFrame = false,
   releaseSlowFrame;
 const calls = [],
   errors = [];
+let latestCameraRequest;
 try {
   const p = await browser.newPage({ viewport: { width: 1440, height: 980 } });
   p.on("pageerror", (error) => errors.push(error.message));
-  await p.addInitScript(
-    () =>
-      (window.workshopIdentity = { getToken: () => "scene-history-fixture" }),
-  );
   await p.route("**/api/**", async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname,
@@ -94,6 +91,7 @@ try {
         body: Buffer.from(png, "base64"),
       });
     if (path.endsWith("editor/frame")) {
+      latestCameraRequest = body;
       latest = body.scene.instances;
       frames++;
       if (holdNextFrame) {
@@ -304,6 +302,16 @@ try {
     (rows) => rows.find((x) => x.id === toolId).positionMm[0] > 100,
   );
   const dragged = latest.find((x) => x.id === toolId).positionMm;
+  assert.equal(
+    latestCameraRequest.spanMm,
+    500,
+    "Drag must retain displayed camera span",
+  );
+  assert.deepEqual(
+    latestCameraRequest.centerMm,
+    [0, 0, 0],
+    "Drag must retain displayed camera center",
+  );
   await frameAfter(
     () => undo.click(),
     (rows) => rows.find((x) => x.id === toolId).positionMm[0] === 100,

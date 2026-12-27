@@ -1,7 +1,12 @@
+import { RobotLoading } from "../../shared/RobotRunner";
 import { ChevronDown, Plus, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { t } from "../../i18n/locale";
-import type { TaxonomyOption } from "../../shared/library-taxonomy";
+import {
+  canonicalTaxonomyName,
+  equalTaxonomyName,
+  type TaxonomyOption,
+} from "../../shared/library-taxonomy";
 import { taxonomyLabels } from "./library-taxonomy-labels";
 import "./library-taxonomy-picker.css";
 
@@ -40,17 +45,14 @@ export function LibraryTaxonomyPicker({
   const [creating, setCreating] = useState(false);
   const [active, setActive] = useState(-1);
   const ready = !!search && !disabled;
-  const term = query.trim();
-  const equals = (a: string, b: string) =>
-    a.normalize("NFKC").toLocaleLowerCase() ===
-    b.normalize("NFKC").toLocaleLowerCase();
+  const term = canonicalTaxonomyName(query);
   const canAdd =
     !!create &&
     !!term &&
     settledTerm === term &&
     !failed &&
     !loading &&
-    !items.some(({ name }) => equals(name, term));
+    !items.some(({ name }) => equalTaxonomyName(name, term));
 
   useEffect(() => () => mutation.current?.abort(), []);
   useEffect(() => {
@@ -262,7 +264,7 @@ export function LibraryTaxonomyPicker({
               </li>
             ))}
           </ul>
-          {loading && <p role="status">{t("正在讀取模型…")}</p>}
+          {loading && <RobotLoading compact label={t("正在讀取模型…")} />}
           {!loading && failed && (
             <div className="library-taxonomy-feedback">
               <p role="alert">{copy.failed}</p>

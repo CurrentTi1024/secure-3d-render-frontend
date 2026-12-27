@@ -36,11 +36,7 @@ test("Workshop envelopes unwrap zero and preserve English business warnings", ()
         error instanceof QueueRequestError && error.severity === "error",
     );
 });
-test("missing official authentication and old/private routes fail before any network operation", async () => {
-  await assert.rejects(
-    postWorkshop("job/list", { page: 1, pageSize: 9 }),
-    (error) => error instanceof QueueRequestError && error.code === 401,
-  );
+test("old/private routes fail before any network operation", async () => {
   for (const path of [
     "reconstruction/execute",
     "reconstruction/receipt",
@@ -51,7 +47,7 @@ test("missing official authentication and old/private routes fail before any net
     await assert.rejects(postWorkshop(path, {}), /Unsupported API route/);
 });
 
-test("official bearer is never read from provider on insecure non-fixture origin", async () => {
+test("official OAuth session requires HTTPS on insecure non-fixture origin", async () => {
   const prior = globalThis.window;
   let reads = 0;
   try {

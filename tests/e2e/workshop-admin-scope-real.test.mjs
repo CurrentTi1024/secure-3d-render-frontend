@@ -1,47 +1,31 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
-import { preview } from "vite";
+import {
+  signedFixtureOrigin,
+  signedFixturePage,
+} from "./fixtures/signed-oauth.mjs";
+import { teamTrigger, selectWorkspace } from "./fixtures/workspace-menu.mjs";
 
 // Explicit disposable loopback fixture only. Never run against staging/PROD.
 const fixturePath = process.env.WORKSHOP_ADMIN_BROWSER_FIXTURE;
 if (!fixturePath)
   throw Error("Disposable admin browser fixture file required.");
 const f = JSON.parse(await readFile(fixturePath, "utf8"));
-const {
-  apiPort,
-  webPort,
-  adminToken,
-  adminNt,
-  ownId,
-  foreignId,
-  foreignAssetId,
-} = f;
-assert(Number.isInteger(apiPort) && apiPort >= 1024 && apiPort < 65536);
-assert(Number.isInteger(webPort) && webPort >= 1024 && webPort < 65536);
+// This specific delegated-admin test additionally requires a synthetic roster
+// where local-fixture-admin is a member of ownId, and foreignAssetId exists.
+const { ownId, foreignId, foreignAssetId } = f;
+const adminNt = "local-fixture-admin";
 assert(
-  apiPort !== webPort &&
-    adminToken &&
-    adminNt &&
-    ownId &&
+  ownId &&
     foreignId &&
-    foreignAssetId,
+    foreignAssetId &&
+    ownId !== foreignId &&
+    f.disposable === true,
+  "Explicit isolated two-team fixture required",
 );
-assert(
-  ownId !== foreignId && f.disposable === true,
-  "Explicit isolated two-team fixture required.",
-);
-const origin = "http://127.0.0.1:" + webPort;
-const server = await preview({
-  preview: {
-    host: "127.0.0.1",
-    port: webPort,
-    strictPort: true,
-    proxy: {
-      "/api": { target: "http://127.0.0.1:" + apiPort, changeOrigin: true },
-    },
-  },
-});
+const base = signedFixtureOrigin(),
+  origin = base.origin;
 const browser = await chromium.launch(
   process.env.WORKSHOP_CHROMIUM
     ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
@@ -51,19 +35,18 @@ const elapsed = Date.now();
 const calls = [],
   errors = [],
   violations = [];
-const scope = (p) =>
-  p.getByRole("combobox", { name: "Workshop team", exact: true });
+const scope = teamTrigger;
 const step4 = (p) => p.locator(".workbench-step[data-step='04']");
 const url = (path, team) =>
   origin +
   path +
   "?lang=en-US" +
   (team ? "&teamId=" + encodeURIComponent(team) : "");
-async function authenticate(token) {
-  const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  await p.addInitScript((value) => {
-    window.workshopIdentity = { getToken: () => value };
-  }, token);
+async function authenticate(actor) {
+  const { page: p } = await signedFixturePage(browser, base, {
+    actor,
+    viewport: { width: 1440, height: 900 },
+  });
   p.on("pageerror", (error) => errors.push(error.message));
   p.on("request", (req) => {
     const u = new URL(req.url());
@@ -78,7 +61,7 @@ async function authenticate(token) {
     });
     if (
       req.method() !== "POST" ||
-      h.authorization !== "Bearer " + token ||
+      h.authorization !== undefined ||
       h["x-workshop"] ||
       h["x-role"] ||
       h["x-workshop-role"]
@@ -109,7 +92,7 @@ async function success(r) {
   return x.data;
 }
 try {
-  const page = await authenticate(adminToken);
+  const page = await authenticate("admin");
   let access = response(page, "/access/context", foreignId);
   await page.goto(url("/", foreignId));
   const permissions = await success(await access);
@@ -119,26 +102,22 @@ try {
   assert.equal(permissions.permissions.canSubmitRegistration, false);
   await step4(page).waitFor();
   assert.equal(await step4(page).locator("a").count(), 0);
-  assert.equal(await scope(page).inputValue(), foreignId);
-  assert(
-    (await page.locator(".workspace-admin-badge").innerText()).includes(
-      adminNt,
-    ),
-  );
+  assert.equal(await scope(page).getAttribute("data-workspace-id"), foreignId);
+  assert.equal(await page.locator(".workspace-actor-nt").innerText(), adminNt);
 
   // Team switch drops old draft; generation request uses target team but acting admin.
   await page.goto(url("/generate/text", foreignId));
   await page
     .locator(".generation-text textarea")
     .fill("Unsubmitted prior team prompt");
-  await scope(page).selectOption(ownId);
+  await selectWorkspace(page, ownId);
   await page.waitForURL((u) => u.searchParams.get("teamId") === ownId);
   await page.locator(".generation-text textarea").waitFor();
   assert.equal(
     await page.locator(".generation-text textarea").inputValue(),
     "",
   );
-  await scope(page).selectOption(foreignId);
+  await selectWorkspace(page, foreignId);
   await page.waitForURL((u) => u.searchParams.get("teamId") === foreignId);
   const name = "AdminGate-" + Date.now();
   await page
@@ -147,7 +126,13 @@ try {
   await page.locator(".generation-text input").first().fill(name);
   const jobResponse = response(page, "/job/text-create", foreignId);
   await page.locator(".generation-text button.primary").click();
-  const job = await success(await jobResponse);
+  const verdict = await success(await jobResponse);
+  assert.equal(verdict.stage, "confirm");
+  const finalResponse = response(page, "/job/text-create", foreignId);
+  await page.getByTestId("prompt-confirm").click();
+  const result = await success(await finalResponse);
+  assert.equal(result.stage, "passed");
+  const job = result.job;
   assert(job.jobId);
   await page.waitForURL((u) => u.pathname === "/tasks");
   const detailResponse = response(page, "/job/detail", foreignId);
@@ -155,7 +140,10 @@ try {
   const detail = await success(await detailResponse);
   assert.equal(detail.createdBy, adminNt, "Audit retains actual actor");
   assert.equal(detail.jobId, job.jobId);
-  await scope(page).selectOption(ownId);
+  await page.locator("dialog[open]").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("dialog[open]").waitFor({ state: "detached" });
+  await selectWorkspace(page, ownId);
   await page.waitForURL(
     (u) => u.pathname === "/tasks" && u.searchParams.get("teamId") === ownId,
   );
@@ -232,8 +220,8 @@ try {
   );
 
   // Verify backend denied a live ordinary read-only actor via UI, if fixture includes it.
-  if (f.memberToken) {
-    const member = await authenticate(f.memberToken);
+  if (f.testMember) {
+    const member = await authenticate("member");
     const ownContext = response(member, "/access/context", undefined);
     await member.goto(url("/", undefined));
     const memberData = await success(await ownContext);
@@ -242,8 +230,8 @@ try {
     assert.equal(await member.locator(".workspace-admin-badge").count(), 0);
     await member.close();
   }
-  if (f.judgeToken) {
-    const judge = await authenticate(f.judgeToken);
+  if (f.testIneligible) {
+    const judge = await authenticate("ineligible");
     // Unlike the synthetic read-only roster judge, this fixture intentionally
     // provides a judge with no roster membership and no delegated read scope.
     const judgeContext = response(judge, "/access/context", foreignId);
@@ -280,11 +268,10 @@ try {
       foreignRegistrationDenied: true,
       ownRegistrationAllowed: true,
       noPrivateBinary: true,
-      memberTested: !!f.memberToken,
-      judgeTested: !!f.judgeToken,
+      memberTested: !!f.testMember,
+      ineligibleTested: !!f.testIneligible,
     }),
   );
 } finally {
   await browser.close();
-  await new Promise((resolve) => server.httpServer.close(resolve));
 }

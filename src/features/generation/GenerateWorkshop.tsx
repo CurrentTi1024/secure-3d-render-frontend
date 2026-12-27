@@ -1,15 +1,13 @@
+import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import { useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
-import { locale, t } from "../../i18n/locale";
-import { promptCheckMessages } from "../../i18n/prompt-check";
-import { PromptQualityStatus, type PromptQuality } from "./PromptQualityStatus";
+import { t } from "../../i18n/locale";
 import { ModelNameField } from "../../shared/ModelNameField";
 import { workshopPath } from "../../shared/workshop-path";
 import { issueCopy } from "../../shared/issue-copy";
 import { QueueRequestError } from "../../shared/stage-http";
-import { queueClient } from "./queue-client";
-import { validateTextPrompt } from "./text-prompt";
+import { TextInterviewPage } from "./TextInterviewPage";
 import {
   imageSegment,
   videoUpload,
@@ -38,39 +36,37 @@ function useRequestKey() {
     return state.current.id;
   };
 }
+const isDuplicateName = (error: unknown) =>
+  error instanceof QueueRequestError &&
+  error.code === 409 &&
+  error.message === "This model name is already in use in the workspace.";
 const png = (value: string) => `data:image/png;base64,${value}`;
 const accepted =
   "image/png,image/jpeg,video/mp4,video/webm,.png,.jpg,.jpeg,.mp4,.webm";
-export function GenerateWorkshop({
-  mode,
-  teamId,
-  expectedWorkspaceId,
-  onSubmitted,
-  intent,
-  onBusy,
-}: {
+type GenerateWorkshopProps = {
   mode: "image" | "text";
   teamId?: string;
   expectedWorkspaceId?: string;
   onSubmitted: () => void;
   intent?: "arm" | "tool";
   onBusy?: (busy: boolean) => void;
-}) {
+};
+export function GenerateWorkshop(props: GenerateWorkshopProps) {
+  return props.mode === "text" ? (
+    <TextInterviewPage {...props} />
+  ) : (
+    <MediaWorkshop {...props} />
+  );
+}
+function MediaWorkshop({
+  teamId,
+  expectedWorkspaceId,
+  onSubmitted,
+  onBusy,
+}: GenerateWorkshopProps) {
   const [name, setName] = useState("");
-  const [prompt, setPrompt] = useState("");
-  const [quality, setQuality] = useState<PromptQuality>();
-  const promptCopy = promptCheckMessages[locale];
-  const textPrompt = validateTextPrompt(prompt);
-  const rejected =
-    quality?.phase === "rejected" && quality.prompt === textPrompt.value;
-  function updatePrompt(next: string) {
-    setPrompt(next);
-    if (
-      quality?.phase !== "rejected" ||
-      quality.prompt !== validateTextPrompt(next).value
-    )
-      setQuality(undefined);
-  }
+  const [nameIssue, setNameIssue] = useState("");
+  const nameInput = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File>();
   const [source, setSource] = useState("");
   const [video, setVideo] = useState(false);
@@ -85,6 +81,9 @@ export function GenerateWorkshop({
   const [selection, setSelection] = useState<VideoSelection>();
   const [batch, setBatch] = useState<MaskBatch>();
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!busy && nameIssue) nameInput.current?.focus();
+  }, [busy, nameIssue]);
   useEffect(() => {
     if (!busy) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -170,6 +169,10 @@ export function GenerateWorkshop({
           sessionRef.current
         )
           restartVideoSession();
+        if (isDuplicateName(error)) {
+          setNameIssue((error as QueueRequestError).message);
+          return;
+        }
         setIssue(
           error instanceof QueueRequestError
             ? issueCopy(error)
@@ -392,71 +395,53 @@ export function GenerateWorkshop({
       setBatch(undefined);
     }
   }
+  function submitWithValidation() {
+    try {
+      nameSuffix(name);
+    } catch (error) {
+      setNameIssue(
+        error instanceof QueueRequestError
+          ? issueCopy(error)
+          : t("請填寫模型名稱。"),
+      );
+      nameInput.current?.focus();
+      return;
+    }
+    setNameIssue("");
+    void run(submit);
+  }
   async function submit(signal: AbortSignal) {
     const normalized = nameSuffix(name);
-    if (mode === "text") {
-      const validated = validateTextPrompt(prompt);
-      if (validated.issue) throw new Error(t(validated.issue));
-      if (rejected) return;
-      setQuality({ phase: "checking" });
-      try {
-        const result = await queueClient(
-          teamId,
-          expectedWorkspaceId,
-        ).submitText(
-          createKey(JSON.stringify(["text", normalized, validated.value])),
-          normalized,
-          validated.value,
-          locale,
-          signal,
-        );
-        if (signal.aborted) return;
-        if ("passed" in result) {
-          setQuality({
-            phase: "rejected",
-            prompt: validated.value,
-            feedback: result.feedback,
-          });
-          return;
-        }
-        setQuality({ phase: "accepted" });
-        await new Promise((resolve) => setTimeout(resolve, 350));
-      } catch (error) {
-        if (!signal.aborted) setQuality({ phase: "unavailable" });
-        throw error;
-      }
-    } else {
-      const frozen = video ? selection : mask;
-      if (
-        !file ||
-        !frozen ||
-        (video &&
-          (!hit ||
-            !selection ||
-            selection.revision !== hit.revision ||
-            selection.objectId !== hit.objectId ||
-            maskPending))
-      )
-        throw new Error(t("請先標記要保留的設備，並核對分割預覽。"));
-      const key = JSON.stringify([
-        sourceKey.current,
-        normalized,
-        video ? "video" : "image",
-        frozen,
-      ]);
-      const result = await createMediaJob(
-        file,
-        video ? "video" : "image",
-        normalized,
-        frozen,
-        createKey(key),
-        teamId,
-        signal,
-        expectedWorkspaceId,
-      );
-      if (result.phase === "upload_failed" || result.phase === "uploading")
-        throw new Error(t("尚未確認上傳，請重試同一筆送出。"));
-    }
+    const frozen = video ? selection : mask;
+    if (
+      !file ||
+      !frozen ||
+      (video &&
+        (!hit ||
+          !selection ||
+          selection.revision !== hit.revision ||
+          selection.objectId !== hit.objectId ||
+          maskPending))
+    )
+      throw new Error(t("請先標記要保留的設備，並核對分割預覽。"));
+    const key = JSON.stringify([
+      sourceKey.current,
+      normalized,
+      video ? "video" : "image",
+      frozen,
+    ]);
+    const result = await createMediaJob(
+      file,
+      video ? "video" : "image",
+      normalized,
+      frozen,
+      createKey(key),
+      teamId,
+      signal,
+      expectedWorkspaceId,
+    );
+    if (result.phase === "upload_failed" || result.phase === "uploading")
+      throw new Error(t("尚未確認上傳，請重試同一筆送出。"));
     if (!signal.aborted) {
       if (sessionRef.current) {
         void closeVideo(sessionRef.current.videoId);
@@ -465,415 +450,340 @@ export function GenerateWorkshop({
       onSubmitted();
     }
   }
-  const examplePrompt =
-    intent === "arm"
-      ? t(
-          "產生一臺用于晶圓機臺上下料的六軸機械手臂，保留底座、各關節和末端安裝法蘭，末端預留夾爪接口。",
-        )
-      : intent === "tool"
-        ? t(
-            "設計 300 mm 晶圓用雙指邊緣夾爪。夾指只接觸晶圓外緣。保留圓形安裝法蘭，包絡寬度按 325 mm 校正。",
-          )
-        : t("做一個放晶圓的支架，底座約 300 mm 寬，四角預留安裝孔。");
   const nameField = (
-    <ModelNameField
-      fieldClass="generation-field"
-      prefix="SINGLE-"
-      suffixLimit={128}
-      value={name}
-      onChange={setName}
-      placeholder={t("例如：晶圓機臺")}
-    />
+    <>
+      <ModelNameField
+        fieldClass="generation-field"
+        prefix="SINGLE-"
+        suffixLimit={128}
+        value={name}
+        onChange={(value) => {
+          setName(value);
+          setNameIssue("");
+        }}
+        inputRef={nameInput}
+        aria-invalid={!!nameIssue}
+        aria-describedby={nameIssue ? "generation-name-issue" : undefined}
+        required
+        placeholder={t("例如：晶圓機臺")}
+      />
+      {nameIssue && (
+        <p id="generation-name-issue" role="alert">
+          {nameIssue}
+        </p>
+      )}
+    </>
   );
   return (
     <div className="generation-page">
       <div className="workshop-page-head">
-        <h1>{t(mode === "image" ? "用照片或影片做模型" : "用文字做模型")}</h1>
-        <p>
-          {t(
-            mode === "image"
-              ? "上傳一張圖，或者從影片選一幀。點一下要建模的設備，再送出。"
-              : "先寫用途和大概形狀。知道尺寸再填，不需要會寫專業提示詞。",
-          )}
-        </p>
+        <h1>{t("用照片或影片做模型")}</h1>
+        <p>{t("上傳一張圖，或者從影片選一幀。點一下要建模的設備，再送出。")}</p>
       </div>
-      <fieldset
-        disabled={busy}
-        className={`generation-grid ${mode === "image" ? "generation-media" : "generation-text"}`}
-      >
-        {mode === "image" ? (
-          <>
-            <div className="generation-panel">
-              <div className="generation-head">
-                <h2>{t("1. 上傳素材，選取設備")}</h2>
-                <button type="button" onClick={() => input.current?.click()}>
-                  {t("上傳圖片或影片")}
+      <fieldset disabled={busy} className="generation-grid generation-media">
+        <div className="generation-panel">
+          <div className="generation-head">
+            <h2>{t("1. 上傳素材，選取設備")}</h2>
+            <button type="button" onClick={() => input.current?.click()}>
+              {t("上傳圖片或影片")}
+            </button>
+          </div>
+          <input
+            hidden
+            type="file"
+            ref={input}
+            accept={accepted}
+            aria-label={t("現場照片或影片")}
+            onChange={(event) => {
+              const f = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (f) choose(f);
+            }}
+          />
+          {source && !video && !frame && (
+            <img
+              hidden
+              src={source}
+              alt=""
+              onLoad={(e) => captureImage(e.currentTarget)}
+              onError={() => setIssue(t("圖片無法讀取。"))}
+            />
+          )}
+          <div className="generation-stage photo-stage">
+            {!source ? (
+              <div className="generation-empty">
+                <strong>{t("還沒選照片或影片")}</strong>
+                <p>{t("先上傳素材，或試一張潔凈室示意圖。")}</p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void run(async (signal) => {
+                      const response = await fetch(
+                        workshopPath("/demo/cleanroom-sample.png"),
+                        { signal },
+                      );
+                      if (!response.ok)
+                        throw new Error(t("操作失敗，請重試。"));
+                      const blob = await response.blob();
+                      if (!signal.aborted)
+                        choose(
+                          new File([blob], "cleanroom-sample.png", {
+                            type: "image/png",
+                          }),
+                        );
+                    })
+                  }
+                >
+                  {t("使用範例照片")}
                 </button>
               </div>
-              <input
-                hidden
-                type="file"
-                ref={input}
-                accept={accepted}
-                aria-label={t("現場照片或影片")}
-                onChange={(event) => {
-                  const f = event.currentTarget.files?.[0];
-                  event.currentTarget.value = "";
-                  if (f) choose(f);
+            ) : frame ? (
+              <div
+                className="generation-photo"
+                style={
+                  {
+                    "--frame-aspect": String(aspect),
+                  } as React.CSSProperties
+                }
+                role="button"
+                tabIndex={busy ? -1 : 0}
+                aria-label={t("標註取景畫面（按 Enter 標記中心）")}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  mark(
+                    (e.clientX - r.left) / r.width,
+                    (e.clientY - r.top) / r.height,
+                  );
                 }}
-              />
-              {source && !video && !frame && (
-                <img
-                  hidden
-                  src={source}
-                  alt=""
-                  onLoad={(e) => captureImage(e.currentTarget)}
-                  onError={() => setIssue(t("圖片無法讀取。"))}
-                />
-              )}
-              <div className="generation-stage photo-stage">
-                {!source ? (
-                  <div className="generation-empty">
-                    <strong>{t("還沒選照片或影片")}</strong>
-                    <p>{t("先上傳素材，或試一張潔凈室示意圖。")}</p>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void run(async (signal) => {
-                          const response = await fetch(
-                            workshopPath("/demo/cleanroom-sample.png"),
-                            { signal },
-                          );
-                          if (!response.ok)
-                            throw new Error(t("操作失敗，請重試。"));
-                          const blob = await response.blob();
-                          if (!signal.aborted)
-                            choose(
-                              new File([blob], "cleanroom-sample.png", {
-                                type: "image/png",
-                              }),
-                            );
-                        })
-                      }
-                    >
-                      {t("使用範例照片")}
-                    </button>
-                  </div>
-                ) : frame ? (
-                  <div
-                    className="generation-photo"
-                    style={
-                      {
-                        "--frame-aspect": String(aspect),
-                      } as React.CSSProperties
-                    }
-                    role="button"
-                    tabIndex={busy ? -1 : 0}
-                    aria-label={t("標註取景畫面（按 Enter 標記中心）")}
-                    onClick={(e) => {
-                      const r = e.currentTarget.getBoundingClientRect();
-                      mark(
-                        (e.clientX - r.left) / r.width,
-                        (e.clientY - r.top) / r.height,
-                      );
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    mark(0.5, 0.5);
+                  }
+                }}
+              >
+                <img src={frame} alt={t("待建模的取景畫面")} />
+                {points.map((point, index) => (
+                  <i
+                    key={index}
+                    className={point.positive ? "keep" : "exclude"}
+                    style={{
+                      left: `${point.x * 100}%`,
+                      top: `${point.y * 100}%`,
                     }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        mark(0.5, 0.5);
-                      }
-                    }}
-                  >
-                    <img src={frame} alt={t("待建模的取景畫面")} />
-                    {points.map((point, index) => (
-                      <i
-                        key={index}
-                        className={point.positive ? "keep" : "exclude"}
-                        style={{
-                          left: `${point.x * 100}%`,
-                          top: `${point.y * 100}%`,
-                        }}
-                      />
-                    ))}
-                  </div>
-                ) : video ? (
-                  <video
-                    key={source}
-                    ref={player}
-                    src={source}
-                    muted
-                    preload="auto"
-                    controls={timelineReady}
-                    onSeeking={() => {
-                      seeking.current = true;
-                      lastPTS.current = undefined;
-                    }}
-                    onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-                    onError={() => setIssue(t("影片無法讀取。"))}
                   />
-                ) : (
-                  <p role="status">{t("正在讀取素材…")}</p>
-                )}
+                ))}
               </div>
-              {video && (
-                <div className="generation-controls generation-video-controls">
-                  {!session ? (
-                    <button
-                      type="button"
-                      onClick={() => void run(prepareVideo)}
-                    >
-                      {t("準備影片")}
-                    </button>
-                  ) : (
-                    <span>{t("{0} 個影格", [session.frameCount])}</span>
-                  )}
-                  {!frame ? (
-                    <>
-                      <input
-                        aria-label={t("選擇影片幀")}
-                        type="range"
-                        min={0}
-                        max={player.current?.duration || 0}
-                        step={0.001}
-                        value={time}
-                        disabled={!timelineReady || !session}
-                        onChange={(e) => {
-                          if (player.current) {
-                            player.current.pause();
-                            player.current.currentTime = Number(e.target.value);
-                            setTime(Number(e.target.value));
-                          }
-                        }}
-                      />
-                      <button
-                        type="button"
-                        onClick={captureVideo}
-                        disabled={!session || !timelineReady}
-                      >
-                        {t("截取當前幀")}
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (maskPending) {
-                          restartVideoSession();
-                          return;
-                        }
-                        lastPTS.current = undefined;
-                        setFrame("");
-                        setFrameIndex(undefined);
-                        resetPoints([]);
-                      }}
-                    >
-                      {t("選擇其他影片幀")}
-                    </button>
-                  )}
+            ) : video ? (
+              <video
+                key={source}
+                ref={player}
+                src={source}
+                muted
+                preload="auto"
+                controls={timelineReady}
+                onSeeking={() => {
+                  seeking.current = true;
+                  lastPTS.current = undefined;
+                }}
+                onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+                onError={() => setIssue(t("影片無法讀取。"))}
+              />
+            ) : (
+              <RobotLoading label={t("正在讀取素材…")} />
+            )}
+          </div>
+          {video && (
+            <div className="generation-controls generation-video-controls">
+              {!session ? (
+                <button type="button" onClick={() => void run(prepareVideo)}>
+                  {t("準備影片")}
+                </button>
+              ) : (
+                <span>{t("{0} 個影格", [session.frameCount])}</span>
+              )}
+              {!frame ? (
+                <>
+                  <input
+                    aria-label={t("選擇影片幀")}
+                    type="range"
+                    min={0}
+                    max={player.current?.duration || 0}
+                    step={0.001}
+                    value={time}
+                    disabled={!timelineReady || !session}
+                    onChange={(e) => {
+                      if (player.current) {
+                        player.current.pause();
+                        player.current.currentTime = Number(e.target.value);
+                        setTime(Number(e.target.value));
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={captureVideo}
+                    disabled={!session || !timelineReady}
+                  >
+                    {t("截取當前幀")}
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (maskPending) {
+                      restartVideoSession();
+                      return;
+                    }
+                    lastPTS.current = undefined;
+                    setFrame("");
+                    setFrameIndex(undefined);
+                    resetPoints([]);
+                  }}
+                >
+                  {t("選擇其他影片幀")}
+                </button>
+              )}
+            </div>
+          )}
+          <p>
+            {t(
+              "在圖上點一下要建模的設備，醒目標示是保留范圍。選錯可以清空重來。",
+            )}
+          </p>
+          <div className="generation-controls">
+            <button
+              type="button"
+              aria-pressed={positive}
+              onClick={() => setPositive(true)}
+            >
+              {t("＋ 保留")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={!positive}
+              onClick={() => setPositive(false)}
+            >
+              {t("− 排除")}
+            </button>
+            <button
+              type="button"
+              disabled={maskPending}
+              onClick={() => resetPoints([])}
+            >
+              {t("清空標記")}
+            </button>
+            <button
+              type="button"
+              className="primary generation-segment"
+              disabled={!frame || !points.some((p) => p.positive)}
+              onClick={() => void run(segment)}
+            >
+              {t("分割預覽")}
+            </button>
+          </div>
+        </div>
+        <div className="generation-panel">
+          <div className="generation-head generation-review-head">
+            <h2>{t("2. 核對醒目標示區域")}</h2>
+          </div>
+          {nameField}
+          <h3 className="generation-mask-label">{t("分割預覽")}</h3>
+          <div
+            className="generation-stage mask-stage"
+            data-has-frame={!!frame}
+            style={{ "--mask-aspect": aspect } as React.CSSProperties}
+          >
+            {mask ? (
+              <div className="generation-mask">
+                <img src={frame} alt="" />
+                <img
+                  src={png(mask.maskBase64)}
+                  alt={t("服務端產生的分割預覽")}
+                />
+              </div>
+            ) : busy ? (
+              <RobotLoading label={t("處理中")} />
+            ) : (
+              <small>{t("至少加入一個保留點")}</small>
+            )}
+            {busy && mask && (
+              <span className="robot-loading-mask">
+                <RobotLoading compact label={t("處理中")} />
+              </span>
+            )}
+          </div>
+          {video && mask && (
+            <>
+              <button type="button" onClick={() => void run(propagate)}>
+                {t("追蹤影片")}
+              </button>
+              {selection && <p role="status">{t("{0} 個有效影格", [16])}</p>}
+              {selection && (
+                <button
+                  type="button"
+                  disabled={!!batch && batch.nextStart === undefined}
+                  onClick={() =>
+                    void run(async (signal) => {
+                      if (session && hit) {
+                        const data = await videoMasks(
+                          session,
+                          hit,
+                          batch?.nextStart ?? 0,
+                          4,
+                          signal,
+                        );
+                        if (!signal.aborted) setBatch(data);
+                      }
+                    })
+                  }
+                >
+                  {t("查看追蹤影格")}
+                </button>
+              )}
+              {batch && (
+                <div className="generation-controls">
+                  {batch.items.map((m) => (
+                    <img
+                      key={m.frameIndex}
+                      src={png(m.maskBase64)}
+                      alt={t("影格 {0}", [m.frameIndex])}
+                      width={64}
+                    />
+                  ))}
                 </div>
               )}
-              <p>
-                {t(
-                  "在圖上點一下要建模的設備，醒目標示是保留范圍。選錯可以清空重來。",
-                )}
-              </p>
-              <div className="generation-controls">
-                <button
-                  type="button"
-                  aria-pressed={positive}
-                  onClick={() => setPositive(true)}
-                >
-                  {t("＋ 保留")}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={!positive}
-                  onClick={() => setPositive(false)}
-                >
-                  {t("− 排除")}
-                </button>
-                <button
-                  type="button"
-                  disabled={maskPending}
-                  onClick={() => resetPoints([])}
-                >
-                  {t("清空標記")}
-                </button>
-                <button
-                  type="button"
-                  disabled={!frame || !points.some((p) => p.positive)}
-                  onClick={() => void run(segment)}
-                >
-                  {t("分割預覽")}
-                </button>
-              </div>
-            </div>
-            <div className="generation-panel">
-              <h2>{t("2. 核對醒目標示區域")}</h2>
-              {nameField}
-              <h3 className="generation-mask-label">{t("分割預覽")}</h3>
-              <div
-                className="generation-stage mask-stage"
-                data-has-frame={!!frame}
-                style={{ "--mask-aspect": aspect } as React.CSSProperties}
-              >
-                {mask ? (
-                  <div className="generation-mask">
-                    <img src={frame} alt="" />
-                    <img
-                      src={png(mask.maskBase64)}
-                      alt={t("服務端產生的分割預覽")}
-                    />
-                  </div>
-                ) : (
-                  <small>{t("至少加入一個保留點")}</small>
-                )}
-              </div>
-              {video && mask && (
-                <>
-                  <button type="button" onClick={() => void run(propagate)}>
-                    {t("追蹤影片")}
-                  </button>
-                  {selection && (
-                    <p role="status">{t("{0} 個有效影格", [16])}</p>
-                  )}
-                  {selection && (
-                    <button
-                      type="button"
-                      disabled={!!batch && batch.nextStart === undefined}
-                      onClick={() =>
-                        void run(async (signal) => {
-                          if (session && hit) {
-                            const data = await videoMasks(
-                              session,
-                              hit,
-                              batch?.nextStart ?? 0,
-                              4,
-                              signal,
-                            );
-                            if (!signal.aborted) setBatch(data);
-                          }
-                        })
-                      }
-                    >
-                      {t("查看追蹤影格")}
-                    </button>
-                  )}
-                  {batch && (
-                    <div className="generation-controls">
-                      {batch.items.map((m) => (
-                        <img
-                          key={m.frameIndex}
-                          src={png(m.maskBase64)}
-                          alt={t("影格 {0}", [m.frameIndex])}
-                          width={64}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-              {maskPending && (
-                <p role="status">
-                  {t("請重試同一筆分割要求，或重新選擇影片。")}
-                </p>
-              )}
-              <p>
-                {t(
-                  "送出後直接進入任務進度，完成後先檢視各個視角，再決定是否儲存。",
-                )}
-              </p>
-              {issue && <p role="alert">{issue}</p>}
-              <button
-                className="primary"
-                type="button"
-                disabled={
-                  !name.trim() ||
-                  !(video
-                    ? selection &&
-                      hit &&
-                      selection.revision === hit.revision &&
-                      selection.objectId === hit.objectId &&
-                      !maskPending
-                    : mask)
-                }
-                onClick={() => void run(submit)}
-              >
-                <Send />
-                {t("確認目標並送出")}
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="generation-panel">
-              <h2>{t("你想做什么？")}</h2>
-              {nameField}
-              <label className="generation-field">
-                {t("描述")}
-                <textarea
-                  aria-invalid={!!prompt && !!textPrompt.issue}
-                  value={prompt}
-                  onChange={(e) => updatePrompt(e.target.value)}
-                  placeholder={t("例如：做一個放晶圓的支架，底座約 300 mm 寬")}
-                />
-              </label>
-              {prompt && textPrompt.issue && (
-                <p role="alert">{t(textPrompt.issue)}</p>
-              )}
-              {quality && <PromptQualityStatus status={quality} />}
-              <button
-                type="button"
-                className="generation-link generation-fill"
-                onClick={() => {
-                  updatePrompt(examplePrompt);
-                  if (!name.trim())
-                    setName(
-                      intent === "arm"
-                        ? t("六軸機械手臂")
-                        : intent === "tool"
-                          ? t("晶圓邊緣夾爪")
-                          : t("自定義零件"),
-                    );
-                }}
-              >
-                {t("填入範例")}
-              </button>
-              {maskPending && (
-                <p role="status">
-                  {t("請重試同一筆分割要求，或重新選擇影片。")}
-                </p>
-              )}
-              {issue && <p role="alert">{issue}</p>}
-              <button
-                className="primary"
-                type="button"
-                disabled={!name.trim() || !!textPrompt.issue || rejected}
-                onClick={() => void run(submit)}
-              >
-                <Send />
-                {promptCopy[0]}
-              </button>
-            </div>
-            <div className="generation-panel">
-              <h2>{t("描述範例")}</h2>
-              <div className="generation-stage example-stage">
-                <img
-                  src={workshopPath(`/demo/text-${intent ?? "generic"}.png`)}
-                  alt={t("設計示意")}
-                />
-              </div>
-              <p>
-                {t(
-                  "建議先寫主體，再寫尺寸和相對位置。產生後核對尺寸，確認無誤再儲存。",
-                )}
-              </p>
-              <small className="generation-tag">{t("範例 · 非產生結果")}</small>
-            </div>
-          </>
-        )}
+            </>
+          )}
+          {maskPending && (
+            <p role="status">{t("請重試同一筆分割要求，或重新選擇影片。")}</p>
+          )}
+          <p>
+            {t(
+              "送出後直接進入任務進度，完成後先檢視各個視角，再決定是否儲存。",
+            )}
+          </p>
+          {issue && <p role="alert">{issue}</p>}
+          <button
+            className="primary generation-submit"
+            type="button"
+            disabled={
+              !(video
+                ? selection &&
+                  hit &&
+                  selection.revision === hit.revision &&
+                  selection.objectId === hit.objectId &&
+                  !maskPending
+                : mask)
+            }
+            onClick={submitWithValidation}
+          >
+            <Send />
+            {t("確認目標並送出")}
+          </button>
+        </div>
       </fieldset>
-      {busy && mode === "image" && <p role="status">{t("處理中")}</p>}
     </div>
   );
 }

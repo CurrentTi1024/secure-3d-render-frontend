@@ -307,3 +307,50 @@
   padding-block-start: 0;
   border-block-start: 0;
 }
+
+/* V2 panel controls: separate action from marking tools and from input. */
+.generation-page .generation-controls .generation-segment {
+  margin-inline-start: auto;
+  min-height: 38px;
+  padding-inline: 14px;
+  color: white;
+  background: #1259ba;
+  border-color: #1259ba;
+}
+
+.generation-page .generation-panel .generation-submit {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  margin-block-start: 20px;
+}
+.generation-page .generation-panel .generation-fill {
+  display: flex;
+  width: fit-content;
+  margin-block: 9px 12px;
+}
+.generation-page .generation-panel input[aria-invalid="true"] {
+  border-color: #a62b39;
+}
+
+/* Equal title baselines for the two media panels; the left upload CTA defines the row. */
+.generation-page .generation-media .generation-head {
+  min-height: 41px;
+}
+.generation-page .generation-media .generation-review-head {
+  margin-bottom: 0;
+}
+@media (max-width: 620px) {
+  .generation-page .generation-panel {
+    padding: 18px;
+  }
+  .generation-page .photo-stage {
+    height: clamp(180px, 65vw, 250px);
+  }
+  .generation-page .example-stage {
+    height: clamp(155px, 52vw, 220px);
+  }
+  .generation-page .generation-media .generation-review-head {
+    min-height: 24px;
+  }
+}

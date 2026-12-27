@@ -1,3 +1,4 @@
+import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import { ArrowLeft, FileBox, Upload } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -32,11 +33,13 @@ export function LibraryAdminUpload({
   onCancel,
   onUploaded,
   onAccessLost,
+  onBusyChange,
 }: {
   adapter: LibraryAdminAdapter;
   onCancel: () => void;
   onUploaded: () => void;
   onAccessLost: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const { title, offline } = libraryAdminLabels();
   const { description, optional } = libraryAdminLayoutLabels();
@@ -46,6 +49,7 @@ export function LibraryAdminUpload({
   const [reference, setReference] = useState("");
   const referenceLabels = libraryReferenceLabels();
   const [name, setName] = useState("");
+  const automaticName = useRef<string>();
   const [manufacturer, setManufacturer] = useState<TaxonomyOption>();
   const [category, setCategory] = useState<TaxonomyOption>();
   const [file, setFile] = useState<File>();
@@ -53,6 +57,10 @@ export function LibraryAdminUpload({
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    onBusyChange?.(busy);
+    return () => onBusyChange?.(false);
+  }, [busy, onBusyChange]);
   const request = useRef<AbortController>();
   const attempt = useRef<{ file: File; signature: string; id: string }>();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -127,6 +135,16 @@ export function LibraryAdminUpload({
         ? "每次只匯入一個檔案。URDF 的相依檔案請打包成一個 ZIP 或 7z。"
         : modelFileIssue(next);
     setFile(issue ? undefined : next);
+    if (!issue) {
+      const candidate = Array.from(modelDisplayName(next.name))
+        .slice(0, adapter.opaqueCategoryIds ? 256 : 64)
+        .join("")
+        .trim();
+      if (!name.trim() || name === automaticName.current) {
+        setName(candidate);
+        automaticName.current = candidate;
+      }
+    }
     setError(issue ? t(issue) : "");
     if (fileField.current) fileField.current.value = "";
   }
@@ -228,7 +246,10 @@ export function LibraryAdminUpload({
                 required
                 disabled={busy}
                 value={name}
-                onChange={(e) => setName(e.currentTarget.value)}
+                onChange={(e) => {
+                  automaticName.current = undefined;
+                  setName(e.currentTarget.value);
+                }}
               />
             </label>
             <LibraryTaxonomyPicker
@@ -273,11 +294,24 @@ export function LibraryAdminUpload({
               />
             </label>
           </div>
-          <div className="library-admin-attachment">
+          <div
+            className="library-admin-attachment"
+            data-testid="library-upload-file"
+          >
             <strong>{t("模型檔案")}</strong>
-            <div
+            <button
+              type="button"
+              disabled={busy}
+              aria-describedby={formatHint}
+              onClick={() => fileField.current?.click()}
               className="model-import-zone library-admin-file-zone"
               data-drag-over={dragging || undefined}
+              onDragEnter={(event) => {
+                if (Array.from(event.dataTransfer.types).includes("Files")) {
+                  event.preventDefault();
+                  if (!busy) setDragging(true);
+                }
+              }}
               onDragOver={(event) => {
                 if (!Array.from(event.dataTransfer.types).includes("Files"))
                   return;
@@ -305,30 +339,25 @@ export function LibraryAdminUpload({
                   <Upload aria-hidden="true" />
                 )}
               </span>
-              <div className="model-import-zone-copy">
+              <span className="model-import-zone-copy">
                 <strong dir="auto" title={file?.name}>
                   {file?.name ?? t("拖入一個模型檔案")}
                 </strong>
                 <small id={formatHint}>{t(MODEL_FILE_FORMATS)}</small>
-              </div>
-              <input
-                ref={fileField}
-                hidden
-                type="file"
-                accept={MODEL_FILE_ACCEPT}
-                disabled={busy}
-                aria-label={t("模型檔案")}
-                onChange={(event) => choose(event.currentTarget.files)}
-              />
-              <button
-                type="button"
-                aria-describedby={formatHint}
-                disabled={busy}
-                onClick={() => fileField.current?.click()}
-              >
+              </span>
+              <span className="library-file-pick">
                 {file ? t("更換檔案") : t("選擇檔案")}
-              </button>
-            </div>
+              </span>
+            </button>
+            <input
+              ref={fileField}
+              hidden
+              type="file"
+              accept={MODEL_FILE_ACCEPT}
+              disabled={busy}
+              aria-label={t("模型檔案")}
+              onChange={(event) => choose(event.currentTarget.files)}
+            />
           </div>
         </div>
         {error && (
@@ -336,6 +365,7 @@ export function LibraryAdminUpload({
             {error}
           </p>
         )}
+        {busy && <RobotLoading label={t("正在匯入…")} />}
         <div className="library-admin-actions">
           <button type="button" onClick={onCancel} disabled={busy}>
             {t("取消")}

@@ -92,9 +92,11 @@ export default defineConfig(({ mode }) => {
           target: origin,
           changeOrigin: true,
           configure: (proxy) => {
-            proxy.on("proxyReq", (req) =>
-              req.removeHeader("x-workshop-gateway-key"),
-            );
+            proxy.on("proxyReq", (req) => {
+              req.removeHeader("x-workshop-gateway-key");
+              req.removeHeader("x-api-key");
+              req.removeHeader("x-provider-source");
+            });
           },
         },
         [imagePattern]: {
@@ -104,6 +106,7 @@ export default defineConfig(({ mode }) => {
             proxy.on("proxyReq", (req) => {
               for (const name of [
                 "authorization",
+                "x-provider-source",
                 "cookie",
                 "x-workspace-id",
                 "x-expected-workspace-id",

@@ -1,5 +1,7 @@
 export const editorToolMessages = {
   "en-US": {
+    "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
+      "The server is busy. Your changes remain here; try Save again shortly.",
     "已切換至精確顯示，請重新點選。": "Exact display ready. Click again.",
     "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
       "Click the canvas or Measure to request exact display; you can also select from the scene list.",
@@ -11,6 +13,8 @@ export const editorToolMessages = {
     載入更多: "Load more",
   },
   "ja-JP": {
+    "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
+      "サーバーが混み合っています。変更はこの画面に保持されています。しばらくしてから再度保存してください。",
     "已切換至精確顯示，請重新點選。":
       "精密表示に切り替えました。もう一度クリックしてください。",
     "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
@@ -23,6 +27,8 @@ export const editorToolMessages = {
     載入更多: "さらに読み込む",
   },
   "ko-KR": {
+    "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
+      "서버가 혼잡합니다. 변경 사항은 이 화면에 남아 있습니다. 잠시 후 다시 저장하세요.",
     "已切換至精確顯示，請重新點選。":
       "정밀 표시로 전환했습니다. 다시 클릭하세요.",
     "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
@@ -35,6 +41,8 @@ export const editorToolMessages = {
     載入更多: "더 불러오기",
   },
   "vi-VN": {
+    "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
+      "Máy chủ đang bận. Thay đổi vẫn được giữ trên trang này; vui lòng thử Lưu lại sau.",
     "已切換至精確顯示，請重新點選。":
       "Đã chuyển sang hiển thị chính xác. Hãy nhấp lại.",
     "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
@@ -47,6 +55,8 @@ export const editorToolMessages = {
     載入更多: "Tải thêm",
   },
   "th-TH": {
+    "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
+      "เซิร์ฟเวอร์กำลังยุ่ง การแก้ไขยังอยู่ในหน้านี้ โปรดลองบันทึกอีกครั้งในภายหลัง",
     "已切換至精確顯示，請重新點選。":
       "เปลี่ยนเป็นการแสดงผลแบบแม่นยำแล้ว โปรดคลิกอีกครั้ง",
     "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
@@ -59,6 +69,8 @@ export const editorToolMessages = {
     載入更多: "โหลดเพิ่ม",
   },
   "id-ID": {
+    "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
+      "Server sedang sibuk. Perubahan tetap ada di halaman ini; coba Simpan lagi nanti.",
     "已切換至精確顯示，請重新點選。": "Tampilan presisi siap. Klik lagi.",
     "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
       "Klik kanvas atau Ukur untuk beralih ke tampilan presisi; model juga dapat dipilih dari daftar adegan.",
@@ -70,6 +82,8 @@ export const editorToolMessages = {
     載入更多: "Muat lebih banyak",
   },
   "hi-IN": {
+    "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
+      "सर्वर व्यस्त है। आपके बदलाव इसी पेज पर मौजूद हैं; थोड़ी देर बाद फिर सेव करें।",
     "已切換至精確顯示，請重新點選。": "सटीक दृश्य तैयार है। फिर से क्लिक करें।",
     "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
       "सटीक दृश्य के लिए कैनवास या माप पर क्लिक करें; मॉडल दृश्य सूची से भी चुन सकते हैं।",
@@ -81,6 +95,8 @@ export const editorToolMessages = {
     載入更多: "और लोड करें",
   },
   "ar-SA": {
+    "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
+      "الخادم مشغول مؤقتًا. تغييراتك باقية في هذه الصفحة؛ حاول الحفظ مجددًا بعد قليل.",
     "已切換至精確顯示，請重新點選。": "العرض الدقيق جاهز. انقر مرة أخرى.",
     "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
       "انقر على اللوحة أو القياس لعرض دقيق؛ يمكنك أيضًا تحديد النموذج من قائمة المشهد.",
@@ -92,6 +108,8 @@ export const editorToolMessages = {
     載入更多: "تحميل المزيد",
   },
   "fr-FR": {
+    "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
+      "Le serveur est occupé. Vos modifications restent sur cette page ; réessayez d’enregistrer dans un instant.",
     "已切換至精確顯示，請重新點選。":
       "Affichage précis prêt. Cliquez à nouveau.",
     "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
@@ -104,6 +122,8 @@ export const editorToolMessages = {
     載入更多: "Afficher plus",
   },
   "de-DE": {
+    "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
+      "Der Server ist ausgelastet. Ihre Änderungen bleiben auf dieser Seite erhalten; speichern Sie in Kürze erneut.",
     "已切換至精確顯示，請重新點選。":
       "Exakte Ansicht bereit. Klicken Sie erneut.",
     "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
@@ -116,6 +136,8 @@ export const editorToolMessages = {
     載入更多: "Mehr laden",
   },
   "es-ES": {
+    "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
+      "El servidor está ocupado. Tus cambios siguen en esta página; vuelve a intentar guardar en unos instantes.",
     "已切換至精確顯示，請重新點選。": "Vista exacta lista. Haz clic de nuevo.",
     "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
       "Haz clic en el lienzo o en Medir para cambiar a la vista exacta; también puedes seleccionar modelos en la lista de escena.",
@@ -127,6 +149,8 @@ export const editorToolMessages = {
     載入更多: "Cargar más",
   },
   "pt-BR": {
+    "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
+      "O servidor está ocupado. Suas alterações permanecem nesta página; tente salvar novamente em instantes.",
     "已切換至精確顯示，請重新點選。": "Vista exata pronta. Clique novamente.",
     "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
       "Clique na área de visualização ou em Medir para a vista exata; também é possível selecionar o modelo na lista da cena.",
@@ -138,6 +162,8 @@ export const editorToolMessages = {
     載入更多: "Carregar mais",
   },
   "it-IT": {
+    "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
+      "Il server è occupato. Le modifiche restano in questa pagina; riprova a salvare tra poco.",
     "已切換至精確顯示，請重新點選。": "Vista esatta pronta. Fai di nuovo clic.",
     "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
       "Fai clic sull’area di visualizzazione o su Misura per la vista esatta; puoi anche scegliere il modello dall’elenco della scena.",
@@ -149,6 +175,8 @@ export const editorToolMessages = {
     載入更多: "Carica altro",
   },
   "nl-NL": {
+    "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
+      "De server is bezet. Uw wijzigingen blijven op deze pagina staan; probeer zo opnieuw op te slaan.",
     "已切換至精確顯示，請重新點選。": "Exacte weergave gereed. Klik opnieuw.",
     "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
       "Klik op het canvas of Meten voor de exacte weergave; selecteer desgewenst het model in de scènelijst.",
@@ -160,6 +188,8 @@ export const editorToolMessages = {
     載入更多: "Meer laden",
   },
   "pl-PL": {
+    "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
+      "Serwer jest zajęty. Zmiany pozostają na tej stronie; spróbuj ponownie zapisać za chwilę.",
     "已切換至精確顯示，請重新點選。":
       "Dokładny widok gotowy. Kliknij ponownie.",
     "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
@@ -172,6 +202,8 @@ export const editorToolMessages = {
     載入更多: "Wczytaj więcej",
   },
   "tr-TR": {
+    "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
+      "Sunucu meşgul. Değişiklikleriniz bu sayfada duruyor; biraz sonra yeniden kaydedin.",
     "已切換至精確顯示，請重新點選。": "Hassas görünüm hazır. Tekrar tıklayın.",
     "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":
       "Hassas görünüm için tuvale veya Ölç düğmesine tıklayın; modeli sahne listesinden de seçebilirsiniz.",
@@ -183,6 +215,8 @@ export const editorToolMessages = {
     載入更多: "Daha fazla yükle",
   },
   "ru-RU": {
+    "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
+      "Сервер занят. Изменения остаются на этой странице; попробуйте сохранить их чуть позже.",
     "已切換至精確顯示，請重新點選。":
       "Точное отображение готово. Нажмите ещё раз.",
     "點選畫布或量測以切換精確顯示；也可從場景清單選取模型。":

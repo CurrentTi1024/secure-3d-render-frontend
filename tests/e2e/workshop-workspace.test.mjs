@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { selectWorkspace } from "./fixtures/workspace-menu.mjs";
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
 const browser = await chromium.launch(
@@ -10,9 +11,6 @@ const browser = await chromium.launch(
 );
 try {
   const page = await browser.newPage();
-  await page.addInitScript(
-    () => (window.workshopIdentity = { getToken: () => "admin-fixture" }),
-  );
   const calls = [],
     errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -30,19 +28,21 @@ try {
       headers = await req.allHeaders();
     const selected = headers["x-workspace-id"];
     assert.equal(req.method(), "POST");
-    assert.equal(headers.authorization, "Bearer admin-fixture");
+    assert.equal(headers.authorization, undefined);
     assert(!headers["x-workshop"]);
     calls.push({ path, selected });
     if (!path.endsWith("access/context"))
-      assert(selected, "scope is chosen before any scoped request");
+      assert(
+        selected || headers["x-expected-workspace-id"] === "owned-one",
+        "scope is chosen before any scoped request",
+      );
     const data = path.endsWith("access/context")
       ? {
           actorNt: "test-admin",
           isAdmin: true,
           workspaces,
-          activeWorkspaceId: selected ?? null,
-          permissions:
-            selected === "foreign-one" ? foreign : selected ? own : none,
+          activeWorkspaceId: selected ?? "owned-one",
+          permissions: selected === "foreign-one" ? foreign : own,
           libraryAdmin: true,
         }
       : path.endsWith("job/list")
@@ -65,8 +65,13 @@ try {
   });
   const origin = server.resolvedUrls.local[0];
   await page.goto(origin + "models?lang=en-US");
-  await page.getByRole("heading", { name: "Select team" }).waitFor();
-  assert(calls.every((c) => c.path.endsWith("access/context")));
+  await page.getByRole("heading", { name: "My models" }).waitFor();
+  assert.equal(
+    await page
+      .getByTestId("workspace-team-trigger")
+      .getAttribute("data-workspace-id"),
+    "owned-one",
+  );
   const assetListFor = (team) =>
     page.waitForResponse(
       (response) =>
@@ -74,7 +79,7 @@ try {
         response.request().headers()["x-workspace-id"] === team,
     );
   const foreignAssets = assetListFor("foreign-one");
-  await page.getByRole("button", { name: "Foreign", exact: true }).click();
+  await selectWorkspace(page, "foreign-one");
   await page.waitForURL(/teamId=foreign-one/);
   await foreignAssets;
   await page.getByRole("heading", { name: "My models" }).waitFor();
@@ -95,9 +100,7 @@ try {
     ),
   );
   const ownedAssets = assetListFor("owned-two");
-  await page
-    .getByRole("combobox", { name: "Workshop team" })
-    .selectOption("owned-two");
+  await selectWorkspace(page, "owned-two");
   await page.waitForURL(/teamId=owned-two/);
   await ownedAssets;
   await page
@@ -126,7 +129,7 @@ try {
   assert.equal(await page.locator(".stage-assembly-editor").count(), 0);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: multi-team chooser with no default makes no premature scoped requests; admin foreign team read-only, own team editable, editor route denied across teams.",
+    "PASS: multi-team chooser defaults first authorized team; admin foreign team read-only, own team editable, editor route denied across teams.",
   );
 } finally {
   await browser.close();

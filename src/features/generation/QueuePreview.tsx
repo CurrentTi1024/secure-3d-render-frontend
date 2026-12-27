@@ -1,3 +1,4 @@
+import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import {
   Archive,
@@ -158,7 +159,7 @@ function QueueTaskThumb({
       {previewView && entry?.key === previewKey ? (
         <img src={entry.url} alt="" decoding="async" />
       ) : phase === "queued" || phase === "running" ? (
-        <TaskRobot running={phase === "running"} />
+        <TaskRobot running compact />
       ) : phase === "saved" ? (
         <FileCheck2 />
       ) : phase === "discarded" ? (
@@ -257,6 +258,7 @@ export function QueuePreview({
   onOpenJob,
   onCloseJob,
   onCalibrate,
+  onBusyChange,
 }: {
   teamId?: string;
   expectedWorkspaceId?: string;
@@ -265,6 +267,7 @@ export function QueuePreview({
   onOpenJob?: (id: string) => void;
   onCloseJob?: () => void;
   onCalibrate?: (assetId: string) => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const client = useMemo(
     () => queueClient(teamId, expectedWorkspaceId),
@@ -356,7 +359,6 @@ export function QueuePreview({
             }}
           >
             <label className="workspace-search task-center-search">
-              <Search aria-hidden="true" />
               <input
                 type="search"
                 aria-label={t("搜索模型名稱")}
@@ -366,7 +368,14 @@ export function QueuePreview({
                 onChange={(e) => setKeyword(e.target.value)}
               />
             </label>
-            <button type="submit">{t("搜尋")}</button>
+            <button
+              type="submit"
+              className="task-center-search-submit"
+              aria-label={t("搜尋")}
+              title={t("搜尋")}
+            >
+              <Search aria-hidden="true" />
+            </button>
             <SegmentedControl<"all" | "image_video" | "text">
               className="task-center-sources"
               label={t("來源")}
@@ -473,7 +482,12 @@ export function QueuePreview({
           <Modal
             title={detail?.data?.name ?? t("任務中心")}
             close={close}
-            className="asset-six-modal"
+            className={
+              detail?.data &&
+              ["pending_review", "saved"].includes(detail.data.phase)
+                ? "asset-six-modal queue-result-modal"
+                : "queue-status-modal"
+            }
           >
             <QueueIssue issue={detail?.issue} />
             {detail?.data ? (
@@ -487,6 +501,7 @@ export function QueuePreview({
                 teamId={teamId}
                 expectedWorkspaceId={expectedWorkspaceId}
                 canWrite={canWrite}
+                onBusyChange={onBusyChange}
                 onDecided={(assetId) => {
                   if (assetId && onCalibrate) {
                     onCalibrate(assetId);
@@ -496,7 +511,7 @@ export function QueuePreview({
                 }}
               />
             ) : (
-              <p role="status">{t("載入中…")}</p>
+              <RobotLoading label={t("載入中…")} />
             )}
           </Modal>
         )}
@@ -510,12 +525,14 @@ function QueueReview({
   expectedWorkspaceId,
   canWrite,
   onDecided,
+  onBusyChange,
 }: {
   job: QueueJob;
   teamId?: string;
   expectedWorkspaceId?: string;
   canWrite: boolean;
   onDecided: (assetId?: string) => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const viewKey = availablePreviewViews(job.availableViews)
     .map(([id]) => id)
@@ -523,6 +540,11 @@ function QueueReview({
   const [readyKey, setReadyKey] = useState("");
   const ready = !!viewKey && readyKey === viewKey;
   const [busy, setBusy] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  useEffect(() => {
+    onBusyChange?.(busy);
+    return () => onBusyChange?.(false);
+  }, [busy, onBusyChange]);
   const [issue, setIssue] = useState<QueueRequestError>();
   const [name, setName] = useState(job.name.replace(/^SINGLE-/u, ""));
   const active = useRef<AbortController>();
@@ -539,7 +561,6 @@ function QueueReview({
         : !showActions || !ready)
     )
       return;
-    if (action === "discard" && !window.confirm(t("廢棄結果") + "？")) return;
     const c = new AbortController();
     active.current = c;
     setBusy(true);
@@ -566,8 +587,10 @@ function QueueReview({
           c.signal,
           named,
         );
-        if (!c.signal.aborted)
+        if (!c.signal.aborted) {
+          setConfirmDiscard(false);
           onDecided(action === "save" ? receipt.assetId : undefined);
+        }
         return;
       }
       if (!c.signal.aborted) onDecided();
@@ -582,7 +605,32 @@ function QueueReview({
   }
   return (
     <section className="stage-queue-review" aria-label={job.name}>
-      <p role="status">{t(phaseLabels[job.phase])}</p>
+      <div
+        className="queue-status-overview"
+        data-status={statusStyle(job.phase)}
+      >
+        {phaseIsActive(job.phase) && <TaskRobot running />}
+        {!phaseIsActive(job.phase) &&
+          !["pending_review", "saved"].includes(job.phase) &&
+          (job.phase === "discarded" ? (
+            <Archive aria-hidden="true" />
+          ) : (
+            <CircleAlert aria-hidden="true" />
+          ))}
+        <span
+          className="task-center-status"
+          data-status={statusStyle(job.phase)}
+          role="status"
+        >
+          <span aria-hidden="true" />
+          {t(phaseLabels[job.phase])}
+        </span>
+        {job.progress !== undefined && (
+          <span className="queue-status-progress">
+            {Math.round(job.progress * 100)}%
+          </span>
+        )}
+      </div>
       {job.errorMessage && <p role="alert">{job.errorMessage}</p>}
       {job.inputExpiresAt && <small>{job.inputExpiresAt}</small>}
       {(job.phase === "pending_review" || job.phase === "saved") && (
@@ -623,7 +671,10 @@ function QueueReview({
               type="button"
               className="stage-discard"
               disabled={busy}
-              onClick={() => void decide("discard")}
+              onClick={() => {
+                setIssue(undefined);
+                setConfirmDiscard(true);
+              }}
             >
               {t("廢棄結果")}
             </button>
@@ -634,12 +685,46 @@ function QueueReview({
         <button
           type="button"
           disabled={busy}
+          className="primary queue-retry-button"
           onClick={() => void decide("retry")}
         >
           {t("重新提交")}
         </button>
       )}
-      <QueueIssue issue={issue} />
+      {busy && !confirmDiscard && <RobotLoading label={t("處理中")} />}
+      {!confirmDiscard && <QueueIssue issue={issue} />}
+      {confirmDiscard && showActions && (
+        <Modal
+          title={t("廢棄結果")}
+          className="queue-discard-modal"
+          closeDisabled={busy}
+          initialFocus="cancel"
+          close={() => setConfirmDiscard(false)}
+        >
+          <p className="queue-discard-name">{job.name}</p>
+          <QueueIssue issue={issue} />
+          {busy && <RobotLoading compact label={t("處理中")} />}
+          <div className="queue-discard-actions">
+            <button
+              type="button"
+              data-modal-cancel
+              disabled={busy}
+              onClick={() => setConfirmDiscard(false)}
+            >
+              {t("取消")}
+            </button>
+            <button
+              type="button"
+              data-testid="queue-discard-confirm"
+              disabled={busy}
+              className="queue-discard-confirm"
+              onClick={() => void decide("discard")}
+            >
+              {t("廢棄結果")}
+            </button>
+          </div>
+        </Modal>
+      )}
     </section>
   );
 }
