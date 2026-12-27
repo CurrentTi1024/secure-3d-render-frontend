@@ -60,4 +60,4 @@ Runtime：WORKSHOP_ENV=production（預設）；IMAGE_CAD_BROWSER_API_KEY 為 32
 
 **驗收**：node --experimental-strip-types scripts/verify-public-contract.mjs ../secure-3d-render-api/docs/v2.4 比對 API 契約 37 C + 6 A；node tests/integration/gateway-vite.test.mjs 實測本機代理；docker build -t workshop-web:v24-test . 後 node tests/integration/gateway-compose.test.mjs 測試正式 Web 靜態及隔離 fixture 安全邊界；CI 同時驗證子路徑與 Chromium。公司正式 SSO/provider 仍須實地測試。
 
-管理選單：role0 可維護普通管理員 NT（新增／移除，role0 不可刪除）；role0/1 可搜尋隊伍、檢視成員 NT 與切換唯讀狀態。隊伍資料由官網名單匯入，工作臺不新增、修改隊伍內容或刪除。唯讀寫入以原 roster revision 及 expectedReadOnly 做 CAS，不改官網名單版本；衝突重新查詢，不重送寫入。沒有隊伍的管理員仍可使用管理入口；未獲資格一般使用者仍為隔離頁。
+管理選單：role0 可維護普通管理員 NT（新增／移除，role0 不可刪除）；role0/1 可搜尋隊伍、檢視成員 NT 與切換唯讀狀態。隊伍資料由官網名單匯入，工作臺不新增、修改隊伍內容或刪除。唯讀寫入以伺服器原始 updateTime（expectedUpdateTime）及 expectedReadOnly 做 CAS，成功修改時更新時間與操作者 NT，不更動官網隊伍名單；衝突重新查詢，不重送寫入。沒有隊伍的管理員仍可使用管理入口；未獲資格一般使用者仍為隔離頁。

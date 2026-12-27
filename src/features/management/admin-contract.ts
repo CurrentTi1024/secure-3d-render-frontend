@@ -20,11 +20,12 @@ export type TeamRow = {
   id: string;
   teamId: string;
   teamName: string;
+  members: { nt: string; username: string | null }[];
   memberNt: string[];
-  revision: number;
   readOnly: boolean;
-  isActive: boolean;
-  updatedAt: string;
+  createTime: string | null;
+  updateTime: string;
+  updateNt: string | null;
 };
 export type TeamList = {
   items: TeamRow[];

@@ -283,11 +283,13 @@ function ManagementPerson({
       window.removeEventListener("scroll", position, true);
     };
   }, [open]);
+  // Portal is mounted in this commit. Focus before paint so Escape and arrow
+  // keys work immediately, including when the user opens and closes rapidly.
+  useLayoutEffect(() => {
+    if (open) menu.current?.querySelector("button")?.focus();
+  }, [open]);
   useEffect(() => {
     if (!open) return;
-    const frame = requestAnimationFrame(() =>
-      menu.current?.querySelector("button")?.focus(),
-    );
     const outside = (event: Event) => {
       if (
         event.target instanceof Node &&
@@ -299,7 +301,6 @@ function ManagementPerson({
     document.addEventListener("pointerdown", outside);
     document.addEventListener("focusin", outside);
     return () => {
-      cancelAnimationFrame(frame);
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("focusin", outside);
     };
@@ -329,7 +330,10 @@ function ManagementPerson({
           }
         }}
         onKeyDown={(e) => {
-          if (!open && ["ArrowDown", "ArrowUp"].includes(e.key)) {
+          if (open && e.key === "Escape") {
+            e.preventDefault();
+            dismiss(true);
+          } else if (!open && ["ArrowDown", "ArrowUp"].includes(e.key)) {
             e.preventDefault();
             trigger.current?.click();
           }

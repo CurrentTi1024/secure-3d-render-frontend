@@ -56,10 +56,10 @@ let teams = [
       "DEMO-007",
       "DEMO-008",
     ],
-    revision: 7,
     readOnly: false,
-    isActive: true,
-    updatedAt: date,
+    createTime: date,
+    updateTime: date,
+    updateNt: null,
   },
   {
     id: "10000000-0000-4000-8000-000000000002",
@@ -68,12 +68,21 @@ let teams = [
     memberNt: [
       "SYNTHETIC-SINGLE-LONG-OPERATOR-NT-12345678901234567890123456789012345678901234567890",
     ],
-    revision: 3,
     readOnly: true,
-    isActive: true,
-    updatedAt: date,
+    createTime: date,
+    updateTime: date,
+    updateNt: null,
   },
 ];
+teams = teams.map((team) => ({
+  ...team,
+  members: team.memberNt.map((nt, index) => ({
+    nt,
+    username: index === 0 ? "測試使用者" : null,
+  })),
+}));
+const staleTime = "2026-12-27T08:00:01.654321Z";
+const savedTime = "2026-12-27T08:00:02.654322Z";
 const calls = [];
 let conflict = true;
 async function fixture(role, { noTeam = false } = {}) {
@@ -166,15 +175,25 @@ async function fixture(role, { noTeam = false } = {}) {
       assert(role !== null);
       const row = teams.find((r) => r.id === body.id);
       assert(row);
-      assert.equal(body.expectedRevision, row.revision);
+      assert.deepEqual(Object.keys(body).sort(), [
+        "expectedReadOnly",
+        "expectedUpdateTime",
+        "id",
+        "readOnly",
+      ]);
+      assert.equal(body.expectedUpdateTime, row.updateTime);
       assert.equal(body.expectedReadOnly, row.readOnly);
       assert.equal(body.readOnly, !row.readOnly);
       if (conflict) {
         conflict = false;
         row.readOnly = body.readOnly;
+        row.updateTime = staleTime;
+        row.updateNt = "OTHER-ADMIN-DEMO";
         return fail(409, "Team read-only state changed.");
       }
       row.readOnly = body.readOnly;
+      row.updateTime = savedTime;
+      row.updateNt = actor;
       return ok(row);
     }
     throw Error("Unexpected API " + suffix);
@@ -202,13 +221,31 @@ try {
   assert.equal(await page.getByRole("menuitem").count(), 2);
   await shot(page, "management-menu");
   await page.keyboard.press("Escape");
+  await page.getByRole("menu").waitFor({ state: "detached" });
+  await page.waitForFunction(
+    () => document.activeElement?.dataset.testid === "workspace-person-menu",
+  );
   assert.equal(await page.getByRole("menu").count(), 0);
   assert(
     await page
       .getByTestId("workspace-person-menu")
       .evaluate((el) => document.activeElement === el),
   );
+  // Repeated immediate open/close exercises the previous pre-frame focus race.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await openMenu(page);
+    await page.keyboard.press("Escape");
+    await page.getByRole("menu").waitFor({ state: "detached" });
+    assert(
+      await page
+        .getByTestId("workspace-person-menu")
+        .evaluate((el) => document.activeElement === el),
+    );
+  }
   await openMenu(page);
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute("role") === "menuitem",
+  );
   await page.getByRole("menuitem", { name: "管理員管理" }).click();
   await page.getByTestId("management-roles").waitFor();
   await page.getByText("ADMIN-DEMO", { exact: true }).waitFor();
@@ -297,7 +334,10 @@ try {
     .getByText("Team read-only state changed.", { exact: true })
     .first()
     .waitFor();
-  await toggle.waitFor();
+  await page.waitForFunction(() => {
+    const toggle = document.querySelector('[role="switch"]');
+    return toggle?.getAttribute("aria-checked") === "true" && !toggle.disabled;
+  });
   assert.equal(await toggle.getAttribute("aria-checked"), "true");
   assert.equal(calls.filter((c) => c.suffix === "team/set-readonly").length, 1);
   await toggle.click();
@@ -309,6 +349,13 @@ try {
         ?.getAttribute("aria-checked") === "false",
   );
   assert.equal(calls.filter((c) => c.suffix === "team/set-readonly").length, 2);
+  assert.deepEqual(
+    calls
+      .filter((c) => c.suffix === "team/set-readonly")
+      .map((c) => c.body.expectedUpdateTime),
+    [date, staleTime],
+    "Use untouched server UTC timestamp, including microseconds",
+  );
   await page.getByRole("searchbox").fill("TEAM-002");
   await page.getByRole("button", { name: "搜尋", exact: true }).click();
   await page

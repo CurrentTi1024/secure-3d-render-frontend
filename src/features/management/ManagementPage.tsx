@@ -95,9 +95,12 @@ function MemberNtPreview({
       window.removeEventListener("scroll", position, true);
     };
   }, [open]);
+  const placed = bounds !== undefined;
+  useLayoutEffect(() => {
+    if (open && placed) list.current?.focus();
+  }, [open, placed]);
   useEffect(() => {
     if (!open) return;
-    const frame = requestAnimationFrame(() => list.current?.focus());
     const outside = (event: Event) => {
       if (
         event.target instanceof Node &&
@@ -109,21 +112,17 @@ function MemberNtPreview({
     document.addEventListener("pointerdown", outside);
     document.addEventListener("focusin", outside);
     return () => {
-      cancelAnimationFrame(frame);
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("focusin", outside);
     };
   }, [open, setExpanded, row.id]);
-  if (!row.memberNt.length) return <>—</>;
+  const memberNt = row.members.map((member) => member.nt);
+  if (!memberNt.length) return <>—</>;
   return (
     <>
       <div className="management-member-preview">
-        <span
-          className="management-member-tag"
-          dir="auto"
-          title={row.memberNt[0]}
-        >
-          {row.memberNt[0]}
+        <span className="management-member-tag" dir="auto" title={memberNt[0]}>
+          {memberNt[0]}
         </span>
         <button
           ref={trigger}
@@ -132,11 +131,17 @@ function MemberNtPreview({
           aria-expanded={open}
           aria-controls={open ? "members-" + row.id : undefined}
           aria-label={m("showMembers") + " " + row.teamName}
-          title={m("showMembers") + " · " + row.memberNt.length}
+          title={m("showMembers") + " · " + memberNt.length}
           onClick={() => onChange(!open)}
+          onKeyDown={(event) => {
+            if (open && event.key === "Escape") {
+              event.preventDefault();
+              onChange(false);
+            }
+          }}
         >
-          {row.memberNt.length > 1 ? (
-            "+" + (row.memberNt.length - 1)
+          {memberNt.length > 1 ? (
+            "+" + (memberNt.length - 1)
           ) : (
             <UsersRound size={15} aria-hidden="true" />
           )}
@@ -162,9 +167,9 @@ function MemberNtPreview({
             }}
           >
             <div className="management-member-caption">
-              {m("members")} · {row.memberNt.length}
+              {m("members")} · {memberNt.length}
             </div>
-            {row.memberNt.map((nt) => (
+            {memberNt.map((nt) => (
               <span key={nt} dir="auto" title={nt}>
                 {nt}
               </span>
@@ -258,11 +263,16 @@ export function ManagementPage({
                 typeof r.id !== "string" ||
                 typeof r.teamId !== "string" ||
                 typeof r.teamName !== "string" ||
-                !Array.isArray(r.memberNt) ||
-                r.memberNt.some((nt) => typeof nt !== "string") ||
+                !Array.isArray(r.members) ||
+                r.members.some(
+                  (member) =>
+                    typeof member?.nt !== "string" ||
+                    (member.username !== null &&
+                      typeof member.username !== "string"),
+                ) ||
                 typeof r.readOnly !== "boolean" ||
-                !Number.isSafeInteger(r.revision) ||
-                r.revision < 0,
+                typeof r.updateTime !== "string" ||
+                !Number.isFinite(Date.parse(r.updateTime)),
             )
           )
             throw Error("Invalid team response");
@@ -329,7 +339,7 @@ export function ManagementPage({
     } catch (err) {
       if (!alive.current) return;
       setError(labelError(err));
-      // A stale revision or ambiguous network outcome must be re-read, not retried.
+      // A stale update timestamp or ambiguous network outcome must be re-read, not retried.
       if (
         !(err instanceof QueueRequestError) ||
         err.code === 409 ||
@@ -615,7 +625,7 @@ export function ManagementPage({
                               onClick={() =>
                                 void write("team/set-readonly", {
                                   id: r.id,
-                                  expectedRevision: r.revision,
+                                  expectedUpdateTime: r.updateTime,
                                   expectedReadOnly: r.readOnly,
                                   readOnly: !r.readOnly,
                                 })
@@ -636,7 +646,7 @@ export function ManagementPage({
                             </button>
                           </td>
                           <td role="cell" data-label={m("updatedAt")}>
-                            {stamp(r.updatedAt)}
+                            {stamp(r.updateTime)}
                           </td>
                         </tr>
                       ))}
