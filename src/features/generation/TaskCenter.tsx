@@ -1,3 +1,4 @@
+import { searchHint } from "../../i18n/search-hints";
 import { RobotRunner } from "../../shared/RobotRunner";
 import { useWorkshopMedia } from "../../shared/workshop-media";
 import type { PageSize } from "../../shared/types";
@@ -159,8 +160,9 @@ export function TaskCenter({
             <Search aria-hidden="true" />
             <input
               type="search"
-              aria-label={t("搜索模型名稱")}
-              placeholder={t("搜索模型名稱")}
+              aria-label={searchHint("model")}
+              placeholder={searchHint("model")}
+              title={searchHint("model")}
               maxLength={128}
               value={searchDraft}
               onCompositionStart={() => {

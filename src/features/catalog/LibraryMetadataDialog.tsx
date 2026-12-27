@@ -153,6 +153,8 @@ export function LibraryMetadataDialog({
           <div data-testid="library-edit-vendor">
             <LibraryTaxonomyPicker
               label={vendorLabels().label}
+              kind="vendor"
+              searchByCode={true}
               selected={vendor}
               onSelect={(v) => {
                 setVendor(v);
@@ -166,6 +168,8 @@ export function LibraryMetadataDialog({
           <div data-testid="library-edit-category">
             <LibraryTaxonomyPicker
               label={t("模型類型")}
+              kind="category"
+              searchByCode={true}
               selected={category}
               onSelect={(v) => {
                 setCategory(v);

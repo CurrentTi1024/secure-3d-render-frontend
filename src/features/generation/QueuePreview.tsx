@@ -1,3 +1,4 @@
+import { searchHint } from "../../i18n/search-hints";
 import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import {
@@ -361,8 +362,9 @@ export function QueuePreview({
             <label className="workspace-search task-center-search">
               <input
                 type="search"
-                aria-label={t("搜索模型名稱")}
-                placeholder={t("搜索模型名稱")}
+                aria-label={searchHint("model")}
+                placeholder={searchHint("model")}
+                title={searchHint("model")}
                 maxLength={128}
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}

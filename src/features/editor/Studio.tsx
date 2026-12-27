@@ -1,3 +1,4 @@
+import { searchHint } from "../../i18n/search-hints";
 import { randomRequestId } from "../../shared/browser-crypto";
 import { useWorkshopMedia } from "../../shared/workshop-media";
 import { locale, t } from "../../i18n/locale";
@@ -1085,8 +1086,9 @@ export function Studio({
               </ol>
             )}
             <input
-              aria-label={t("搜索單體、組裝或機器人")}
-              placeholder={t("搜索單體、組裝或機器人")}
+              aria-label={searchHint("model")}
+              placeholder={searchHint("model")}
+              title={searchHint("model")}
               value={query}
               onChange={(e) => {
                 showLibraryGuide(false);

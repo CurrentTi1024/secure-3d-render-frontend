@@ -254,6 +254,8 @@ export function LibraryAdminUpload({
             </label>
             <LibraryTaxonomyPicker
               label={vendorLabels().label}
+              kind="vendor"
+              searchByCode={adapter.opaqueCategoryIds === true}
               selected={manufacturer}
               onSelect={setManufacturer}
               search={adapter.searchTaxonomy ? vendorSearch : undefined}
@@ -266,6 +268,8 @@ export function LibraryAdminUpload({
             />
             <LibraryTaxonomyPicker
               label={t("模型類型")}
+              kind="category"
+              searchByCode={adapter.opaqueCategoryIds === true}
               selected={category}
               onSelect={setCategory}
               search={adapter.searchTaxonomy ? categorySearch : undefined}

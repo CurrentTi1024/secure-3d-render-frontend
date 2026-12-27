@@ -1,3 +1,4 @@
+import { searchHint } from "../../i18n/search-hints";
 import { RobotLoading } from "../../shared/RobotRunner";
 import { ChevronDown, Plus, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -12,6 +13,8 @@ import "./library-taxonomy-picker.css";
 
 type Props = {
   label: string;
+  kind: "vendor" | "category";
+  searchByCode?: boolean;
   selected?: TaxonomyOption;
   onSelect: (value?: TaxonomyOption) => void;
   search?: (query: string, signal: AbortSignal) => Promise<TaxonomyOption[]>;
@@ -21,6 +24,8 @@ type Props = {
 
 export function LibraryTaxonomyPicker({
   label,
+  kind,
+  searchByCode = false,
   selected,
   onSelect,
   search,
@@ -164,7 +169,8 @@ export function LibraryTaxonomyPicker({
               ? listbox + "-" + active
               : undefined
           }
-          placeholder={copy.placeholder}
+          placeholder={searchHint(searchByCode ? "taxonomy" : kind)}
+          title={searchHint(searchByCode ? "taxonomy" : kind)}
           maxLength={100}
           autoComplete="off"
           disabled={!ready}

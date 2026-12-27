@@ -46,7 +46,16 @@ let teams = [
     id: teamId,
     teamId: "TEAM-001",
     teamName: "智慧製造示範隊",
-    memberNt: ["MEMBER-DEMO", "ENGINEER-DEMO"],
+    memberNt: [
+      "MEMBER-DEMO",
+      "ENGINEER-DEMO",
+      "SYNTHETIC-LONG-NT-1234567890123456789012345678901234567890",
+      "DEMO-004",
+      "DEMO-005",
+      "DEMO-006",
+      "DEMO-007",
+      "DEMO-008",
+    ],
     revision: 7,
     readOnly: false,
     isActive: true,
@@ -56,7 +65,9 @@ let teams = [
     id: "10000000-0000-4000-8000-000000000002",
     teamId: "TEAM-002",
     teamName: "自動化示範隊",
-    memberNt: ["OPERATOR-DEMO"],
+    memberNt: [
+      "SYNTHETIC-SINGLE-LONG-OPERATOR-NT-12345678901234567890123456789012345678901234567890",
+    ],
     revision: 3,
     readOnly: true,
     isActive: true,
@@ -135,10 +146,11 @@ async function fixture(role, { noTeam = false } = {}) {
     }
     if (suffix === "team/list") {
       assert(role !== null);
-      const filtered = teams.filter(
-        (r) =>
-          r.teamName.includes(body.keyword ?? "") ||
-          r.teamId.includes(body.keyword ?? ""),
+      const keyword = (body.keyword ?? "").toLocaleLowerCase();
+      const filtered = teams.filter((r) =>
+        [r.teamName, r.teamId, ...r.memberNt].some((value) =>
+          value.toLocaleLowerCase().includes(keyword),
+        ),
       );
       return ok({
         items: filtered.slice(
@@ -210,6 +222,10 @@ try {
     heading.y + heading.height <= card.y + 1 && card.width > 900,
     "desktop table must align below heading, not beside it",
   );
+  assert.equal(
+    await page.getByRole("searchbox").getAttribute("placeholder"),
+    "搜尋管理員 NT",
+  );
   await shot(page, "administrator-management");
   await page.getByRole("button", { name: "新增管理員" }).click();
   await page.getByLabel("NT", { exact: true }).fill("NEW-DEMO");
@@ -226,9 +242,54 @@ try {
   await page
     .getByRole("cell", { name: "智慧製造示範隊", exact: true })
     .waitFor();
-  await page.getByRole("button", { name: "檢視成員 智慧製造示範隊" }).click();
+  assert.equal(
+    await page.getByRole("searchbox").getAttribute("placeholder"),
+    "隊伍代碼、名稱或成員 NT",
+  );
+  await page.getByRole("searchbox").fill("engineer-demo");
+  await page.getByRole("button", { name: "搜尋", exact: true }).click();
+  await page
+    .getByRole("cell", { name: "TEAM-002", exact: true })
+    .waitFor({ state: "hidden" });
+  await page.getByRole("searchbox").fill("");
+  await page.getByRole("button", { name: "搜尋", exact: true }).click();
+  await page.getByRole("cell", { name: "TEAM-002", exact: true }).waitFor();
+  const memberButton = page.getByRole("button", {
+    name: "檢視成員 智慧製造示範隊",
+  });
+  assert.equal((await memberButton.innerText()).trim(), "+7");
+  await shot(page, "team-members-compact");
+  const beforeMemberTable = await page
+    .locator(".management-scroll table")
+    .boundingBox();
+  await memberButton.click();
+  const memberList = page.getByRole("region", {
+    name: "成員 NT 智慧製造示範隊",
+  });
+  await memberList.waitFor();
+  assert(
+    await memberList.evaluate(
+      (el) =>
+        el.scrollWidth > el.clientWidth &&
+        Array.from(el.querySelectorAll("span")).every(
+          (child) => getComputedStyle(child).whiteSpace === "nowrap",
+        ),
+    ),
+  );
+  const afterMemberTable = await page
+    .locator(".management-scroll table")
+    .boundingBox();
+  assert.deepEqual(
+    afterMemberTable,
+    beforeMemberTable,
+    "member popover cannot resize table",
+  );
+  await memberList.focus();
+  assert(await memberList.evaluate((el) => document.activeElement === el));
   await page.getByText("ENGINEER-DEMO", { exact: true }).waitFor();
   await shot(page, "team-management");
+  await page.keyboard.press("Escape");
+  await memberList.waitFor({ state: "hidden" });
   const toggle = page.getByRole("switch", { name: "唯讀模式 智慧製造示範隊" });
   assert.equal(await toggle.getAttribute("aria-checked"), "false");
   await toggle.click();
@@ -243,8 +304,9 @@ try {
   await toggle.waitFor();
   await page.waitForFunction(
     () =>
-      document.querySelector('[role="switch"]').getAttribute("aria-checked") ===
-      "false",
+      document
+        .querySelector('[role="switch"]')
+        ?.getAttribute("aria-checked") === "false",
   );
   assert.equal(calls.filter((c) => c.suffix === "team/set-readonly").length, 2);
   await page.getByRole("searchbox").fill("TEAM-002");
@@ -264,6 +326,26 @@ try {
       () => document.documentElement.scrollWidth <= innerWidth + 1,
     ),
     "management mobile page must not overflow outside table scroller",
+  );
+  await shot(page, "team-members-mobile-compact");
+  await page.getByRole("button", { name: "檢視成員 智慧製造示範隊" }).click();
+  const mobileMembers = page.getByRole("region", {
+    name: "成員 NT 智慧製造示範隊",
+  });
+  await mobileMembers.waitFor();
+  assert(
+    await mobileMembers.evaluate(
+      (el) =>
+        el.scrollWidth > el.clientWidth &&
+        Array.from(el.querySelectorAll("span")).every(
+          (child) => getComputedStyle(child).whiteSpace === "nowrap",
+        ),
+    ),
+  );
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth + 1,
+    ),
   );
   await shot(page, "team-management-mobile");
   assert.deepEqual(root.errors, []);

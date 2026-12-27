@@ -1,3 +1,4 @@
+import { searchHint } from "../../i18n/search-hints";
 import { RobotRunner } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import {
@@ -1830,8 +1831,9 @@ export function StageAssemblyEditor({
               <Search size={15} />
               <input
                 type="search"
-                aria-label={t("\u641c\u5c0b\u6a21\u578b\u540d\u7a31")}
-                placeholder={t("\u641c\u5c0b\u6a21\u578b\u540d\u7a31")}
+                aria-label={searchHint("model")}
+                placeholder={searchHint("model")}
+                title={searchHint("model")}
                 value={sourceSearch}
                 onChange={(e) => {
                   setSourceSearch(e.target.value);

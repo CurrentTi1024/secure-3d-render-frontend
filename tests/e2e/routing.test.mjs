@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 import { framePng } from "./fixtures/render-frame.mjs";
+import { mkdirSync } from "node:fs";
+const searchShots = process.env.WORKSHOP_SEARCH_SCREENSHOTS;
+if (searchShots) mkdirSync(searchShots, { recursive: true });
 
 const permissions = {
   canRead: true,
@@ -132,6 +135,17 @@ try {
       await page.goBack();
       await page.waitForURL(url("tasks?lang=zh-TW"));
       await page.locator(".task-center").waitFor();
+      assert.equal(
+        await page
+          .locator(".task-center-search input")
+          .getAttribute("placeholder"),
+        "搜尋模型名稱",
+      );
+      if (searchShots && base === "/")
+        await page.screenshot({
+          path: searchShots + "/task-search.png",
+          animations: "disabled",
+        });
       await page.goForward();
       await page.locator(".stage-queue-review").waitFor();
       await page.goto(url("tasks/missing?lang=zh-TW"));
@@ -141,8 +155,51 @@ try {
         .waitFor();
       await page.goto(url("?view=workbench&tab=assembly&lang=zh-TW"));
       await page.waitForURL(url("models/assemblies?lang=zh-TW"));
+      await page.locator(".stage-catalog-search input").waitFor();
+      assert.equal(
+        await page
+          .locator(".stage-catalog-search input")
+          .getAttribute("placeholder"),
+        "搜尋模型名稱",
+      );
+      if (searchShots && base === "/")
+        await page.screenshot({
+          path: searchShots + "/models-search.png",
+          animations: "disabled",
+        });
+      await page.goto(url("library?lang=zh-TW"));
+      await page.locator(".stage-catalog-search input").waitFor();
+      assert.equal(
+        await page
+          .locator(".stage-catalog-search input")
+          .getAttribute("placeholder"),
+        "搜尋模型名稱",
+      );
+      await page.getByTestId("vendor-facet-trigger").click();
+      assert.equal(
+        await page
+          .locator(".library-facet-search input")
+          .getAttribute("placeholder"),
+        "搜尋廠商名稱",
+      );
+      if (searchShots && base === "/")
+        await page.screenshot({
+          path: searchShots + "/library-search.png",
+          animations: "disabled",
+        });
       await page.goto(url("editor/new?lang=zh-TW"));
       await page.locator(".stage-assembly-editor").waitFor();
+      assert.equal(
+        await page
+          .locator(".stage-left-tools input")
+          .getAttribute("placeholder"),
+        "搜尋模型名稱",
+      );
+      if (searchShots && base === "/")
+        await page.screenshot({
+          path: searchShots + "/editor-search.png",
+          animations: "disabled",
+        });
       await page.reload();
       await page.locator(".stage-assembly-editor").waitFor();
       await page.goto(url("library/upload?lang=zh-TW"));

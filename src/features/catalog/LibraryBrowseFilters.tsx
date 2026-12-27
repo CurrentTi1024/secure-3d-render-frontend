@@ -1,3 +1,4 @@
+import { searchHint } from "../../i18n/search-hints";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, Factory, Search, Shapes, X } from "lucide-react";
 import { locale, t } from "../../i18n/locale";
@@ -132,7 +133,8 @@ function FacetPicker(p: PickerProps) {
               ref={input}
               type="search"
               aria-label={p.label + " " + t("搜尋")}
-              placeholder={t("搜尋")}
+              placeholder={searchHint(p.kind)}
+              title={searchHint(p.kind)}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -308,8 +310,9 @@ export function LibraryBrowseFilters(p: {
             <Search aria-hidden="true" />
             <input
               type="search"
-              aria-label={t("搜尋模型名稱")}
-              placeholder={t("搜尋模型名稱")}
+              aria-label={searchHint("model")}
+              placeholder={searchHint("model")}
+              title={searchHint("model")}
               value={p.query}
               maxLength={128}
               onChange={(e) => p.onQuery(e.target.value)}

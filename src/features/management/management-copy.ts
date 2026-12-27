@@ -445,3 +445,33 @@ const totals: Record<Locale, string> = {
   "ru-RU": "Всего",
 };
 export const managementTotalLabel = () => totals[locale];
+
+// Search help mirrors the actual fields: role NT (client), team ID/name/member NT (API).
+const searchPlaceholders: Record<Locale, readonly [string, string]> = {
+  "zh-TW": ["搜尋管理員 NT", "隊伍代碼、名稱或成員 NT"],
+  "en-US": ["Search administrator NT", "Team ID, name or member NT"],
+  "ja-JP": ["管理者 NT を検索", "チーム ID、名称またはメンバー NT"],
+  "ko-KR": ["관리자 NT 검색", "팀 ID, 이름 또는 구성원 NT"],
+  "vi-VN": ["Tìm NT quản trị viên", "Mã đội, tên đội hoặc NT thành viên"],
+  "th-TH": ["ค้นหา NT ผู้ดูแล", "รหัสทีม ชื่อทีม หรือ NT สมาชิก"],
+  "id-ID": ["Cari NT administrator", "ID tim, nama, atau NT anggota"],
+  "hi-IN": ["व्यवस्थापक NT खोजें", "टीम ID, नाम या सदस्य NT"],
+  "ar-SA": ["ابحث عن NT المسؤول", "معرّف الفريق أو اسمه أو NT العضو"],
+  "fr-FR": [
+    "Rechercher un NT administrateur",
+    "ID, nom d’équipe ou NT de membre",
+  ],
+  "de-DE": ["Administrator-NT suchen", "Team-ID, Name oder Mitglieder-NT"],
+  "es-ES": [
+    "Buscar NT de administrador",
+    "ID, nombre del equipo o NT de miembro",
+  ],
+  "pt-BR": ["Buscar NT de administrador", "ID, nome da equipe ou NT de membro"],
+  "it-IT": ["Cerca NT amministratore", "ID, nome del team o NT di membro"],
+  "nl-NL": ["Zoek beheerder-NT", "Team-ID, naam of NT van lid"],
+  "pl-PL": ["Szukaj NT administratora", "ID, nazwa zespołu lub NT członka"],
+  "tr-TR": ["Yönetici NT ara", "Takım kimliği, adı veya üye NT"],
+  "ru-RU": ["Поиск NT администратора", "ID, название команды или NT участника"],
+};
+export const managementSearchPlaceholder = (isRoles: boolean) =>
+  searchPlaceholders[locale][isRoles ? 0 : 1];

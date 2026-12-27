@@ -1,3 +1,4 @@
+import { searchHint } from "./i18n/search-hints";
 import { RobotLoading } from "./shared/RobotRunner";
 import { randomRequestId } from "./shared/browser-crypto";
 import { useWorkshopMedia } from "./shared/workshop-media";
@@ -741,8 +742,9 @@ export function Workshop({
       <input
         ref={catalogSearch}
         type="search"
-        aria-label={t("搜索模型名稱")}
-        placeholder={t("搜索模型名稱")}
+        aria-label={searchHint("model")}
+        placeholder={searchHint("model")}
+        title={searchHint("model")}
         value={query}
         onChange={(e) => {
           search(e.target.value);

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ShieldCheck,
   UsersRound,
@@ -16,7 +17,11 @@ import { postWorkshop, QueueRequestError } from "../../shared/stage-http";
 import { RobotLoading } from "../../shared/RobotRunner";
 import { issueCopy } from "../../shared/issue-copy";
 import { pageSizeLabel } from "../../shared/pager-labels";
-import { managementLabel as m, managementTotalLabel } from "./management-copy";
+import {
+  managementLabel as m,
+  managementTotalLabel,
+  managementSearchPlaceholder,
+} from "./management-copy";
 import {
   validNt,
   type ManagementSection,
@@ -39,6 +44,137 @@ const labelError = (error: unknown) =>
   error instanceof QueueRequestError
     ? issueCopy(error)
     : t("操作失敗，請重試。");
+
+/** Compact one-line preview; the disclosure is a portal so long IDs and large
+ * rosters never resize the table or push adjacent readonly controls. */
+function MemberNtPreview({
+  row,
+  open,
+  setExpanded,
+}: {
+  row: TeamRow;
+  open: boolean;
+  setExpanded: (id: string | undefined) => void;
+}) {
+  const onChange = (next: boolean) => setExpanded(next ? row.id : undefined);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [bounds, setBounds] = useState<{
+    left: number;
+    width: number;
+    top?: number;
+    bottom?: number;
+    maxHeight: number;
+  }>();
+  useLayoutEffect(() => {
+    if (!open || !trigger.current) return;
+    const position = () => {
+      if (!trigger.current) return;
+      const rect = trigger.current.getBoundingClientRect();
+      const width = Math.min(360, window.innerWidth - 16);
+      const left = Math.max(
+        8,
+        Math.min(rect.left, window.innerWidth - width - 8),
+      );
+      const below = window.innerHeight - rect.bottom - 16,
+        above = rect.top - 16;
+      setBounds({
+        left,
+        width,
+        maxHeight: Math.max(72, Math.min(280, Math.max(above, below))),
+        ...(below >= 160 || below >= above
+          ? { top: rect.bottom + 8 }
+          : { bottom: window.innerHeight - rect.top + 8 }),
+      });
+    };
+    position();
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    return () => {
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+    };
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(() => list.current?.focus());
+    const outside = (event: Event) => {
+      if (
+        event.target instanceof Node &&
+        !trigger.current?.contains(event.target) &&
+        !list.current?.contains(event.target)
+      )
+        onChange(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+    };
+  }, [open, setExpanded, row.id]);
+  if (!row.memberNt.length) return <>—</>;
+  return (
+    <>
+      <div className="management-member-preview">
+        <span
+          className="management-member-tag"
+          dir="auto"
+          title={row.memberNt[0]}
+        >
+          {row.memberNt[0]}
+        </span>
+        <button
+          ref={trigger}
+          className="management-members"
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? "members-" + row.id : undefined}
+          aria-label={m("showMembers") + " " + row.teamName}
+          title={m("showMembers") + " · " + row.memberNt.length}
+          onClick={() => onChange(!open)}
+        >
+          {row.memberNt.length > 1 ? (
+            "+" + (row.memberNt.length - 1)
+          ) : (
+            <UsersRound size={15} aria-hidden="true" />
+          )}
+        </button>
+      </div>
+      {open &&
+        bounds &&
+        createPortal(
+          <div
+            ref={list}
+            id={"members-" + row.id}
+            className="management-member-list"
+            role="region"
+            aria-label={m("members") + " " + row.teamName}
+            tabIndex={0}
+            style={bounds}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                onChange(false);
+                trigger.current?.focus();
+              }
+            }}
+          >
+            <div className="management-member-caption">
+              {m("members")} · {row.memberNt.length}
+            </div>
+            {row.memberNt.map((nt) => (
+              <span key={nt} dir="auto" title={nt}>
+                {nt}
+              </span>
+            ))}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
 
 export function ManagementPage({
   section,
@@ -312,8 +448,9 @@ export function ManagementPage({
           <Search size={18} />
           <input
             type="search"
-            aria-label={t("搜尋")}
-            placeholder={t("搜尋")}
+            aria-label={managementSearchPlaceholder(isRoles)}
+            placeholder={managementSearchPlaceholder(isRoles)}
+            title={managementSearchPlaceholder(isRoles)}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             maxLength={128}
@@ -459,30 +596,11 @@ export function ManagementPage({
                             {r.teamName}
                           </td>
                           <td role="cell" data-label={m("members")}>
-                            <button
-                              className="management-members"
-                              type="button"
-                              aria-expanded={expanded === r.id}
-                              aria-label={m("showMembers") + " " + r.teamName}
-                              onClick={() =>
-                                setExpanded(
-                                  expanded === r.id ? undefined : r.id,
-                                )
-                              }
-                            >
-                              {r.memberNt.length} <UsersRound size={15} />
-                            </button>
-                            {expanded === r.id && (
-                              <div className="management-member-list">
-                                {r.memberNt.length
-                                  ? r.memberNt.map((nt) => (
-                                      <span key={nt} dir="auto">
-                                        {nt}
-                                      </span>
-                                    ))
-                                  : "—"}
-                              </div>
-                            )}
+                            <MemberNtPreview
+                              row={r}
+                              open={expanded === r.id}
+                              setExpanded={setExpanded}
+                            />
                           </td>
                           <td role="cell" data-label={t("唯讀模式")}>
                             <button

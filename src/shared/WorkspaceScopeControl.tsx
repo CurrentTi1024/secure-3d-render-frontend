@@ -1,3 +1,4 @@
+import { searchHint } from "../i18n/search-hints";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -604,7 +605,8 @@ export function WorkspaceRailIdentity({
                     className="workspace-team-search"
                     type="search"
                     aria-label={t("搜尋隊伍")}
-                    placeholder={t("搜尋隊伍")}
+                    placeholder={searchHint("workspace")}
+                    title={searchHint("workspace")}
                     value={filter}
                     onChange={(e) => setFilter(e.target.value)}
                     onKeyDown={(e) => {
