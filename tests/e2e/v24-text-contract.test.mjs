@@ -253,8 +253,8 @@ try {
   );
   const runner = page.locator("[data-phase=checking] .robot-runner-live");
   assert.equal(await runner.getAttribute("aria-hidden"), "true");
-  assert.equal(await runner.locator('[fill="#F96D64"]').count(), 1);
-  assert.equal(await runner.locator('[fill="#FFCF56"]').count(), 2);
+  assert.equal(await runner.locator("defs linearGradient").count(), 4);
+  assert.equal(await runner.locator(".robot-runner-scan").count(), 1);
   const initialTransform = await bot.evaluate(
     (el) => getComputedStyle(el).transform,
   );
@@ -467,6 +467,15 @@ try {
     "none",
   );
   assert.equal(await queueRobot.getAttribute("aria-hidden"), "true");
+  const gradientIds = await page
+    .locator(".robot-runner defs [id]")
+    .evaluateAll((nodes) => nodes.map((node) => node.id));
+  assert(gradientIds.length >= 10);
+  assert.equal(
+    new Set(gradientIds).size,
+    gradientIds.length,
+    "Gradient definitions must be unique across multiple loading instances",
+  );
   if (process.env.WORKSHOP_CAPTURE_ROBOT === "1") {
     await page.screenshot({ path: ".local/robot-task-queue.png" });
   }
