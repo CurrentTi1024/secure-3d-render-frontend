@@ -286,7 +286,7 @@ try {
     );
   }
   console.log(
-    "PASS static-only Web, exact 35 C + 6 A synthetic fixture, private routes denied, headers/timeout and SPA " +
+    "PASS static-only Web, exact 37 C + 6 A synthetic fixture, private routes denied, headers/timeout and SPA " +
       base,
   );
 } finally {

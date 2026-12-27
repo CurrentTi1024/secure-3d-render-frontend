@@ -27,6 +27,11 @@ import { StageAssemblyEditor } from "./features/editor/StageAssemblyEditor";
 import { StageAssetList } from "./features/catalog/StageAssetList";
 import { QueuePreview } from "./features/generation/QueuePreview";
 import { Workshop } from "./Workshop";
+import { ManagementPage } from "./features/management/ManagementPage";
+import {
+  canManageRoles,
+  canManageTeams,
+} from "./features/management/admin-contract";
 import { WorkshopStageShell } from "./WorkshopStageShell";
 import { ReadOnlyWorkbench } from "./features/workbench/ReadOnlyWorkbench";
 import { RegistrationPreview } from "./features/workbench/RegistrationPreview";
@@ -77,7 +82,11 @@ export function WorkshopRouter() {
     navigate = useNavigate();
   const query = new URLSearchParams(location.search);
   const queueStage = true;
-  const teamId = query.get("teamId") ?? undefined;
+  const current = routeFor(location.pathname, query);
+  const teamId =
+    current.kind === "management"
+      ? undefined
+      : (query.get("teamId") ?? undefined);
   const identity = useSyncExternalStore(
     sessionIdentity.subscribe,
     sessionIdentity.getSnapshot,
@@ -143,11 +152,13 @@ export function WorkshopRouter() {
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("workshop-api-issue", onIssue);
+    window.addEventListener("workshop-access-refresh", refresh);
     return () => {
       controller?.abort();
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("workshop-api-issue", onIssue);
+      window.removeEventListener("workshop-access-refresh", refresh);
     };
   }, [teamId, identityEpoch]);
   const context =
@@ -175,7 +186,6 @@ export function WorkshopRouter() {
     () => requestFor(teamId, expectedWorkspaceId),
     [teamId, expectedWorkspaceId],
   );
-  const current = routeFor(location.pathname, query);
   const desiredLegacy = oldRoute(location.pathname, query);
   const [stageBusy, setStageBusy] = useState(false);
   const guard = useRef({ dirty: false, busy: false });
@@ -235,7 +245,7 @@ export function WorkshopRouter() {
     const nextUrl = new URL(path, "http://workshop.invalid");
     const language = query.get("lang");
     if (language) nextUrl.searchParams.set("lang", language);
-    if (queueStage && teamId !== undefined)
+    if (target.kind !== "management" && queueStage && teamId !== undefined)
       nextUrl.searchParams.set("teamId", teamId);
     const to = nextUrl.pathname + nextUrl.search;
     if (to === location.pathname + location.search && !location.hash) return;
@@ -275,8 +285,49 @@ export function WorkshopRouter() {
         )}
       </main>
     );
+  if (current.kind === "management") {
+    if (
+      !(current.section === "roles"
+        ? canManageRoles(context)
+        : canManageTeams(context))
+    )
+      return !context.activeWorkspaceId && context.workspaces.length === 0 ? (
+        <WorkspaceEligibilityPage context={context} />
+      ) : (
+        <RouteError />
+      );
+    return (
+      <WorkshopStageShell
+        current={current}
+        move={move}
+        context={context}
+        onWorkspace={(id) => {
+          if (stageBusy || guard.current.busy) return;
+          const params = new URLSearchParams();
+          if (id) params.set("teamId", id);
+          const lang = query.get("lang");
+          if (lang) params.set("lang", lang);
+          navigate("/" + (params.size ? "?" + params.toString() : ""));
+        }}
+        busy={stageBusy}
+      >
+        <ManagementPage
+          key={identityEpoch + ":" + current.section}
+          section={current.section}
+          superAdmin={canManageRoles(context)}
+          onBusyChange={setStageBusy}
+          onGuard={editorGuard}
+        />
+      </WorkshopStageShell>
+    );
+  }
   if (!context.activeWorkspaceId && context.workspaces.length === 0)
-    return <WorkspaceEligibilityPage context={context} />;
+    return (
+      <WorkspaceEligibilityPage
+        context={context}
+        onManagement={(section) => move({ kind: "management", section })}
+      />
+    );
   if (current.kind === "legacy" || current.kind === "not-found")
     return <RouteError notFound />;
   const globalLibrary =

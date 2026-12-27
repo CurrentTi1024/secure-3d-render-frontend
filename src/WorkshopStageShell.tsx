@@ -12,6 +12,7 @@ import {
   Text,
 } from "lucide-react";
 import { t } from "./i18n/locale";
+import { managementLabel } from "./features/management/management-copy";
 import { LocaleSelect } from "./i18n/LocaleSelect";
 import type { AccessContext } from "./shared/request";
 import {
@@ -72,15 +73,18 @@ export function WorkshopStageShell({
       ],
     ],
   ] as const;
-  const title = {
-    home: t("工作臺"),
-    image: "Image/Video to CAD",
-    text: "Text to CAD",
-    tasks: t("任務中心"),
-    single: t("我的模型"),
-    assembly: t("我的模型"),
-    library: "Robot Library",
-  }[tab];
+  const title =
+    current.kind === "management"
+      ? managementLabel(current.section)
+      : {
+          home: t("工作臺"),
+          image: "Image/Video to CAD",
+          text: "Text to CAD",
+          tasks: t("任務中心"),
+          single: t("我的模型"),
+          assembly: t("我的模型"),
+          library: "Robot Library",
+        }[tab];
   return (
     <div className={"workshop" + (compact ? " compact" : "")}>
       <div className="rail">
@@ -120,11 +124,13 @@ export function WorkshopStageShell({
                       key={id}
                       title={name}
                       aria-current={
+                        current.kind !== "management" &&
                         (tab === "assembly" ? "single" : tab) === id
                           ? "page"
                           : undefined
                       }
                       className={
+                        current.kind !== "management" &&
                         (tab === "assembly" ? "single" : tab) === id
                           ? "active"
                           : ""
@@ -159,6 +165,7 @@ export function WorkshopStageShell({
         <WorkspaceRailIdentity
           context={context}
           onWorkspace={onWorkspace}
+          onManagement={(section) => move({ kind: "management", section })}
           disabled={busy}
         />
       </div>
@@ -168,7 +175,9 @@ export function WorkshopStageShell({
           <strong>{t("Robotic Workshop 3D 建模工作站")}</strong>
           <ChevronRight aria-hidden="true" />
           <span>{title}</span>
-          <CurrentWorkspaceBadge context={context} />
+          {current.kind !== "management" && (
+            <CurrentWorkspaceBadge context={context} />
+          )}
           <LocaleSelect blocked={busy} />
         </header>
         <main className="content">{children}</main>

@@ -12,6 +12,7 @@ export type RouteIntent = "arm" | "tool";
 export type WorkshopRoute =
   | { kind: "page"; tab: PageTab; intent?: RouteIntent; importModel?: boolean }
   | { kind: "admin" }
+  | { kind: "management"; section: "roles" | "teams" }
   | { kind: "task"; id: string }
   | { kind: "editor"; mode: "new" | "assembly" | "model"; id?: string }
   | { kind: "registration" | "legacy" | "not-found" };
@@ -41,6 +42,10 @@ export function routeFor(
     };
   }
   if (clean === "/library/upload") return { kind: "admin" };
+  if (clean === "/manage/administrators")
+    return { kind: "management", section: "roles" };
+  if (clean === "/manage/teams")
+    return { kind: "management", section: "teams" };
   if (clean === "/editor/new") {
     const id = search.get("model");
     return id === null || isRouteId(id)
@@ -74,6 +79,10 @@ export function routePath(route: WorkshopRoute) {
       );
     case "admin":
       return "/library/upload";
+    case "management":
+      return route.section === "roles"
+        ? "/manage/administrators"
+        : "/manage/teams";
     case "task":
       return "/tasks/" + route.id;
     case "editor":

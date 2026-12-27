@@ -14,6 +14,8 @@ export const platformRoutes = [
   "role/list",
   "role/create",
   "role/delete",
+  "team/list",
+  "team/set-readonly",
   "job/create",
   "job/text-create",
   "job/list",

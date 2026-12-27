@@ -1,0 +1,576 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  ShieldCheck,
+  UsersRound,
+  Search,
+  Plus,
+  Trash2,
+  ChevronLeft,
+  ChevronRight,
+  RefreshCw,
+  LockKeyhole,
+  UnlockKeyhole,
+} from "lucide-react";
+import { t, locale } from "../../i18n/locale";
+import { postWorkshop, QueueRequestError } from "../../shared/stage-http";
+import { RobotLoading } from "../../shared/RobotRunner";
+import { issueCopy } from "../../shared/issue-copy";
+import { pageSizeLabel } from "../../shared/pager-labels";
+import { managementLabel as m, managementTotalLabel } from "./management-copy";
+import {
+  validNt,
+  type ManagementSection,
+  type RoleRow,
+  type TeamRow,
+  type TeamList,
+} from "./admin-contract";
+import "./management.css";
+const PAGE_SIZES = [10, 20, 50];
+const stamp = (value: string) => {
+  const time = new Date(value);
+  return Number.isFinite(time.getTime())
+    ? new Intl.DateTimeFormat(locale, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(time)
+    : "—";
+};
+const labelError = (error: unknown) =>
+  error instanceof QueueRequestError
+    ? issueCopy(error)
+    : t("操作失敗，請重試。");
+
+export function ManagementPage({
+  section,
+  superAdmin,
+  onBusyChange,
+  onGuard,
+}: {
+  section: ManagementSection;
+  superAdmin: boolean;
+  onBusyChange: (busy: boolean) => void;
+  onGuard: (dirty: boolean, busy: boolean) => void;
+}) {
+  const isRoles = section === "roles";
+  const [query, setQuery] = useState(""),
+    [keyword, setKeyword] = useState(""),
+    [page, setPage] = useState(1),
+    [pageSize, setPageSize] = useState(20);
+  const [roles, setRoles] = useState<RoleRow[]>(),
+    [teams, setTeams] = useState<TeamList>();
+  const [refresh, setRefresh] = useState(0),
+    [loading, setLoading] = useState(true),
+    [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(""),
+    [error, setError] = useState(""),
+    [loadError, setLoadError] = useState("");
+  const [adding, setAdding] = useState(false),
+    [nt, setNt] = useState("");
+  const [confirm, setConfirm] = useState<RoleRow>(),
+    [expanded, setExpanded] = useState<string>();
+  const alive = useRef(true),
+    activeWrite = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      onBusyChange(false);
+      onGuard(false, false);
+    };
+  }, [onBusyChange, onGuard]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setLoadError("");
+    setConfirm(undefined);
+    setExpanded(undefined);
+    (isRoles
+      ? postWorkshop<{ items: RoleRow[] }>(
+          "role/list",
+          {},
+          { signal: controller.signal },
+        )
+      : postWorkshop<TeamList>(
+          "team/list",
+          { keyword, page, pageSize },
+          { signal: controller.signal },
+        )
+    )
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        if (!Array.isArray(data?.items))
+          throw Error("Invalid management response");
+        if (isRoles) {
+          const items = data.items as RoleRow[];
+          if (
+            items.some(
+              (r) =>
+                typeof r.nt !== "string" ||
+                (r.role !== 0 && r.role !== 1) ||
+                typeof r.createTime !== "string",
+            )
+          )
+            throw Error("Invalid role response");
+          setRoles(items);
+        } else {
+          const result = data as TeamList;
+          if (
+            !Number.isSafeInteger(result.total) ||
+            result.total < 0 ||
+            result.items.some(
+              (r) =>
+                typeof r.id !== "string" ||
+                typeof r.teamId !== "string" ||
+                typeof r.teamName !== "string" ||
+                !Array.isArray(r.memberNt) ||
+                r.memberNt.some((nt) => typeof nt !== "string") ||
+                typeof r.readOnly !== "boolean" ||
+                !Number.isSafeInteger(r.revision) ||
+                r.revision < 0,
+            )
+          )
+            throw Error("Invalid team response");
+          setTeams(result);
+        }
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setRoles(undefined);
+          setTeams(undefined);
+          setLoadError(labelError(err));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [isRoles, keyword, page, pageSize, refresh]);
+  const filtered = (roles ?? []).filter((r) =>
+    r.nt.toLocaleLowerCase().includes(keyword.toLocaleLowerCase()),
+  );
+  const total = isRoles ? filtered.length : (teams?.total ?? 0),
+    totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const effectivePage = Math.min(page, totalPages);
+  const shownRoles = filtered.slice(
+    (effectivePage - 1) * pageSize,
+    effectivePage * pageSize,
+  );
+  useEffect(() => {
+    if (!loading && !loadError && page > totalPages) setPage(totalPages);
+  }, [loading, page, totalPages, loadError]);
+  const reload = () => setRefresh((r) => r + 1);
+  async function write(path: string, body: unknown) {
+    if (activeWrite.current || loading) return;
+    activeWrite.current = true;
+    setBusy(true);
+    onBusyChange(true);
+    onGuard(false, true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await postWorkshop<unknown>(path, body);
+      if (!alive.current) return;
+      if (path === "team/set-readonly") {
+        const row = result as TeamRow;
+        setTeams((prior) =>
+          prior
+            ? {
+                ...prior,
+                items: prior.items.map((team) =>
+                  team.id === row.id ? row : team,
+                ),
+              }
+            : prior,
+        );
+      }
+      setMessage(m("success"));
+      setAdding(false);
+      setNt("");
+      setConfirm(undefined);
+      setLoading(true);
+      reload();
+      window.dispatchEvent(new Event("workshop-access-refresh"));
+    } catch (err) {
+      if (!alive.current) return;
+      setError(labelError(err));
+      // A stale revision or ambiguous network outcome must be re-read, not retried.
+      if (
+        !(err instanceof QueueRequestError) ||
+        err.code === 409 ||
+        err.origin === "http"
+      ) {
+        setMessage(m("reload"));
+        setConfirm(undefined);
+        setAdding(false);
+        setNt("");
+        setLoading(true);
+        reload();
+        window.dispatchEvent(new Event("workshop-access-refresh"));
+      }
+    } finally {
+      activeWrite.current = false;
+      if (alive.current) {
+        setBusy(false);
+        onBusyChange(false);
+        onGuard(false, false);
+      }
+    }
+  }
+  function search(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    setPage(1);
+    setKeyword(query.trim());
+  }
+  const disabled = loading || busy;
+  const changePage = (next: number) => {
+    if (!disabled) {
+      setPage(next);
+      setConfirm(undefined);
+      setExpanded(undefined);
+    }
+  };
+  return (
+    <section
+      className="management-page"
+      data-testid={"management-" + section}
+      aria-busy={disabled}
+    >
+      <header className="management-heading">
+        <div className="management-title-icon">
+          {isRoles ? <ShieldCheck /> : <UsersRound />}
+        </div>
+        <h1>{m(section)}</h1>
+        {isRoles && (
+          <button
+            className="management-primary"
+            type="button"
+            disabled={disabled || !superAdmin}
+            onClick={() => {
+              setAdding((v) => !v);
+              setError("");
+              setNt("");
+            }}
+          >
+            <Plus size={17} />
+            {m("addAdmin")}
+          </button>
+        )}
+      </header>
+      {adding && isRoles && superAdmin && (
+        <form
+          className="management-add"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const value = nt.trim();
+            if (!validNt(value)) {
+              setError(m("invalidNt"));
+              return;
+            }
+            void write("role/create", { nt: value });
+          }}
+        >
+          <label>
+            NT
+            <input
+              autoFocus
+              value={nt}
+              onChange={(e) => setNt(e.target.value)}
+              maxLength={256}
+              required
+              disabled={busy}
+            />
+          </label>
+          <button
+            className="management-plain"
+            type="button"
+            onClick={() => setAdding(false)}
+            disabled={busy}
+          >
+            {t("取消")}
+          </button>
+          <button
+            className="management-primary"
+            disabled={disabled || !nt.trim()}
+          >
+            {t("儲存")}
+          </button>
+        </form>
+      )}
+      {(error || message) && (
+        <div className="management-notices">
+          {error && (
+            <div role="alert" className="management-alert">
+              {error}
+            </div>
+          )}
+          {message && <div role="status">{message}</div>}
+        </div>
+      )}
+      <div className="management-table-card">
+        <form className="management-search" onSubmit={search}>
+          <Search size={18} />
+          <input
+            type="search"
+            aria-label={t("搜尋")}
+            placeholder={t("搜尋")}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            maxLength={128}
+            disabled={busy}
+          />
+          <button
+            type="submit"
+            className="management-plain"
+            disabled={disabled}
+          >
+            {t("搜尋")}
+          </button>
+          <button
+            className="management-icon-btn"
+            type="button"
+            disabled={disabled}
+            aria-label={m("reload")}
+            title={m("reload")}
+            onClick={reload}
+          >
+            <RefreshCw size={17} />
+          </button>
+        </form>
+        {loading && (
+          <div className="management-state">
+            <RobotLoading label={t("載入中…")} />
+          </div>
+        )}
+        {!loading && loadError && (
+          <div className="management-state">
+            <p role="alert">{loadError}</p>
+            <button className="management-plain" onClick={reload}>
+              {t("重新整理")}
+            </button>
+          </div>
+        )}
+        {!loading && !loadError && (
+          <>
+            <div className="management-scroll">
+              <table role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    {(isRoles
+                      ? [
+                          "NT",
+                          t("角色"),
+                          m("updatedBy"),
+                          m("createdAt"),
+                          m("updatedAt"),
+                          t("操作"),
+                        ]
+                      : [
+                          m("teamId"),
+                          m("teamName"),
+                          m("members"),
+                          t("唯讀模式"),
+                          m("updatedAt"),
+                        ]
+                    ).map((text, i) => (
+                      <th role="columnheader" key={i} scope="col">
+                        {text}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody role="rowgroup">
+                  {isRoles
+                    ? shownRoles.map((r) => (
+                        <tr role="row" key={r.nt}>
+                          <td role="cell" data-label="NT">
+                            <strong dir="auto">{r.nt}</strong>
+                          </td>
+                          <td role="cell" data-label={t("角色")}>
+                            <span
+                              className={
+                                "management-tag " +
+                                (r.role === 0 ? "super" : "")
+                              }
+                            >
+                              {m(r.role === 0 ? "superAdmin" : "admin")}
+                            </span>
+                          </td>
+                          <td
+                            role="cell"
+                            data-label={m("updatedBy")}
+                            dir="auto"
+                          >
+                            {r.updateNt || "—"}
+                          </td>
+                          <td role="cell" data-label={m("createdAt")}>
+                            {stamp(r.createTime)}
+                          </td>
+                          <td role="cell" data-label={m("updatedAt")}>
+                            {stamp(r.updateTime)}
+                          </td>
+                          <td role="cell" data-label={t("操作")}>
+                            {superAdmin &&
+                              r.role === 1 &&
+                              (confirm?.nt === r.nt ? (
+                                <div className="management-confirm">
+                                  <span>{m("removeConfirm")}</span>
+                                  <button
+                                    className="management-plain"
+                                    disabled={busy}
+                                    onClick={() => setConfirm(undefined)}
+                                  >
+                                    {t("取消")}
+                                  </button>
+                                  <button
+                                    className="management-danger"
+                                    disabled={disabled}
+                                    onClick={() =>
+                                      void write("role/delete", {
+                                        nt: r.nt,
+                                        expectedCreateTime: r.createTime,
+                                      })
+                                    }
+                                  >
+                                    {m("confirmRemove")}
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  className="management-icon-btn danger"
+                                  type="button"
+                                  aria-label={t("刪除") + " " + r.nt}
+                                  title={t("刪除")}
+                                  disabled={disabled}
+                                  onClick={() => setConfirm(r)}
+                                >
+                                  <Trash2 size={17} />
+                                </button>
+                              ))}
+                          </td>
+                        </tr>
+                      ))
+                    : teams?.items.map((r) => (
+                        <tr role="row" key={r.id}>
+                          <td role="cell" data-label={m("teamId")}>
+                            <strong dir="auto">{r.teamId}</strong>
+                          </td>
+                          <td role="cell" data-label={m("teamName")} dir="auto">
+                            {r.teamName}
+                          </td>
+                          <td role="cell" data-label={m("members")}>
+                            <button
+                              className="management-members"
+                              type="button"
+                              aria-expanded={expanded === r.id}
+                              aria-label={m("showMembers") + " " + r.teamName}
+                              onClick={() =>
+                                setExpanded(
+                                  expanded === r.id ? undefined : r.id,
+                                )
+                              }
+                            >
+                              {r.memberNt.length} <UsersRound size={15} />
+                            </button>
+                            {expanded === r.id && (
+                              <div className="management-member-list">
+                                {r.memberNt.length
+                                  ? r.memberNt.map((nt) => (
+                                      <span key={nt} dir="auto">
+                                        {nt}
+                                      </span>
+                                    ))
+                                  : "—"}
+                              </div>
+                            )}
+                          </td>
+                          <td role="cell" data-label={t("唯讀模式")}>
+                            <button
+                              className={
+                                "management-switch " +
+                                (r.readOnly ? "readonly" : "")
+                              }
+                              role="switch"
+                              aria-checked={r.readOnly}
+                              aria-label={t("唯讀模式") + " " + r.teamName}
+                              disabled={disabled}
+                              onClick={() =>
+                                void write("team/set-readonly", {
+                                  id: r.id,
+                                  expectedRevision: r.revision,
+                                  expectedReadOnly: r.readOnly,
+                                  readOnly: !r.readOnly,
+                                })
+                              }
+                            >
+                              <span
+                                className="management-switch-track"
+                                aria-hidden="true"
+                              />
+                              {r.readOnly ? (
+                                <LockKeyhole size={14} />
+                              ) : (
+                                <UnlockKeyhole size={14} />
+                              )}
+                              <span>
+                                {r.readOnly ? t("唯讀模式") : m("editable")}
+                              </span>
+                            </button>
+                          </td>
+                          <td role="cell" data-label={m("updatedAt")}>
+                            {stamp(r.updatedAt)}
+                          </td>
+                        </tr>
+                      ))}
+                </tbody>
+              </table>
+              {!total && <div className="management-state">{m("empty")}</div>}
+            </div>
+            <footer className="management-pager">
+              <span>
+                {managementTotalLabel()}:{" "}
+                {new Intl.NumberFormat(locale).format(total)}
+              </span>
+              <div>
+                <label>
+                  {pageSizeLabel()}{" "}
+                  <select
+                    value={pageSize}
+                    disabled={disabled}
+                    onChange={(e) => {
+                      setPageSize(Number(e.target.value));
+                      setPage(1);
+                    }}
+                  >
+                    {PAGE_SIZES.map((n) => (
+                      <option key={n}>{n}</option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  aria-label={t("上一頁")}
+                  disabled={disabled || effectivePage <= 1}
+                  onClick={() => changePage(effectivePage - 1)}
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <span>
+                  {effectivePage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  aria-label={t("下一頁")}
+                  disabled={disabled || effectivePage >= totalPages}
+                  onClick={() => changePage(effectivePage + 1)}
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            </footer>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

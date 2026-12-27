@@ -12,7 +12,7 @@ test("public local fixture allowlist rejects private and retired prefixes", () =
   const image = new RegExp(publicRoutePattern(imageBase, imageRoutes));
   const app = new RegExp(publicRoutePattern(platformBase, platformRoutes));
   assert.equal(imageRoutes.length, 6);
-  assert.equal(platformRoutes.length, 35);
+  assert.equal(platformRoutes.length, 37);
   for (const name of imageRoutes) {
     assert(image.test(imageBase + name));
     assert(!app.test(imageBase + name));
@@ -26,6 +26,9 @@ test("public local fixture allowlist rejects private and retired prefixes", () =
   for (const role of ["role/list", "role/create", "role/delete"])
     assert(app.test(platformBase + role));
   for (const path of [
+    platformBase + "team/create",
+    platformBase + "team/update",
+    platformBase + "team/delete",
     platformBase + "internal/job-callback",
     platformBase + "job/callback",
     platformBase + "system/ready",

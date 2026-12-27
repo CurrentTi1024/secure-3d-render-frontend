@@ -1,8 +1,20 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronsUpDown, LockKeyhole, UsersRound } from "lucide-react";
+import {
+  Check,
+  ChevronsUpDown,
+  LockKeyhole,
+  UsersRound,
+  ShieldCheck,
+} from "lucide-react";
 import type { AccessContext } from "./request";
 import { t } from "../i18n/locale";
+import {
+  canManageRoles,
+  canManageTeams,
+  type ManagementSection,
+} from "../features/management/admin-contract";
+import { managementLabel } from "../features/management/management-copy";
 import "./workspace-scope.css";
 
 export function workspaceRequiresSelection(context?: AccessContext) {
@@ -103,8 +115,10 @@ export function ReadOnlyIndicator() {
 /** No navigation or tool shell may mount for an ineligible identity. */
 export function WorkspaceEligibilityPage({
   context,
+  onManagement,
 }: {
   context: AccessContext;
+  onManagement?: (section: ManagementSection) => void;
 }) {
   return (
     <main
@@ -136,7 +150,7 @@ export function WorkspaceEligibilityPage({
           <p>{t("若已取得參賽資格，請確認登入帳號或向活動方核對隊伍資料。")}</p>
         )}
         <div className="workspace-eligibility-account">
-          <Person context={context} />
+          <ManagementPerson context={context} onManagement={onManagement} />
         </div>
       </section>
     </main>
@@ -193,10 +207,11 @@ function Person({
   const display = actorDisplayName(context);
   const named = display !== context.actorNt;
   return (
-    <div
+    <span
       className={
         "workspace-person" +
         (context.isAdmin ? " workspace-person-admin" : "") +
+        (canManageRoles(context) ? " workspace-person-super" : "") +
         (popup ? " workspace-person-popup" : "")
       }
       role="group"
@@ -206,7 +221,7 @@ function Person({
       <span className="workspace-person-avatar" aria-hidden="true">
         {actorInitials(context)}
       </span>
-      <div className="workspace-person-copy">
+      <span className="workspace-person-copy">
         {named && (
           <strong className="workspace-actor-name" dir="auto">
             {display}
@@ -218,29 +233,188 @@ function Person({
         >
           {context.actorNt}
         </span>
-      </div>
+      </span>
       {context.isAdmin && (
         <span
           className="workspace-admin-badge workspace-role-badge"
           aria-label={t("管理員操作：{0}", [context.actorNt])}
           title={t("管理員操作：{0}", [context.actorNt])}
         >
-          {t("管理員")}
+          {canManageRoles(context)
+            ? managementLabel("superAdmin")
+            : t("管理員")}
         </span>
       )}
-    </div>
+    </span>
   );
 }
 
+function ManagementPerson({
+  context,
+  onManagement,
+  disabled = false,
+}: {
+  context: AccessContext;
+  onManagement?: (section: ManagementSection) => void;
+  disabled?: boolean;
+}) {
+  const canRoles = canManageRoles(context),
+    canTeams = canManageTeams(context);
+  const [open, setOpen] = useState(false);
+  const [bounds, setBounds] = useState<MenuBounds>();
+  const trigger = useRef<HTMLButtonElement>(null),
+    menu = useRef<HTMLDivElement>(null);
+  const popupId = useId();
+  function dismiss(restore = false) {
+    setOpen(false);
+    if (restore) trigger.current?.focus();
+  }
+  useLayoutEffect(() => {
+    if (!open || !trigger.current) return;
+    const position = () => {
+      if (trigger.current) setBounds(workspaceMenuBounds(trigger.current));
+    };
+    position();
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    return () => {
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+    };
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(() =>
+      menu.current?.querySelector("button")?.focus(),
+    );
+    const outside = (event: Event) => {
+      if (
+        event.target instanceof Node &&
+        !trigger.current?.contains(event.target) &&
+        !menu.current?.contains(event.target)
+      )
+        setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+    };
+  }, [open]);
+  useEffect(() => {
+    if (disabled || (!canRoles && !canTeams)) setOpen(false);
+  }, [disabled, canRoles, canTeams]);
+  if (!onManagement || (!canRoles && !canTeams))
+    return <Person context={context} />;
+  return (
+    <>
+      <button
+        ref={trigger}
+        type="button"
+        data-testid="workspace-person-menu"
+        className="workspace-person-trigger"
+        aria-label={managementLabel("menu")}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? popupId : undefined}
+        disabled={disabled}
+        onClick={() => {
+          if (open) dismiss(true);
+          else if (trigger.current) {
+            setBounds(workspaceMenuBounds(trigger.current));
+            setOpen(true);
+          }
+        }}
+        onKeyDown={(e) => {
+          if (!open && ["ArrowDown", "ArrowUp"].includes(e.key)) {
+            e.preventDefault();
+            trigger.current?.click();
+          }
+        }}
+      >
+        <Person context={context} />
+      </button>
+      {open &&
+        bounds &&
+        createPortal(
+          <div
+            id={popupId}
+            ref={menu}
+            role="menu"
+            aria-label={managementLabel("menu")}
+            className="workspace-team-popover workspace-management-menu"
+            style={bounds}
+            onKeyDown={(e) => {
+              const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
+              if (e.key === "Escape") {
+                e.preventDefault();
+                dismiss(true);
+              } else if (keys.includes(e.key)) {
+                e.preventDefault();
+                const options = Array.from(
+                  menu.current?.querySelectorAll("button") ?? [],
+                );
+                const i = options.indexOf(
+                  document.activeElement as HTMLButtonElement,
+                );
+                const next =
+                  e.key === "Home"
+                    ? 0
+                    : e.key === "End"
+                      ? options.length - 1
+                      : (i +
+                          (e.key === "ArrowDown" ? 1 : -1) +
+                          options.length) %
+                        options.length;
+                options[next]?.focus();
+              }
+            }}
+          >
+            {canRoles && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  dismiss(true);
+                  onManagement("roles");
+                }}
+              >
+                <ShieldCheck size={17} />
+                <span>{managementLabel("roles")}</span>
+              </button>
+            )}
+            {canTeams && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  dismiss(true);
+                  onManagement("teams");
+                }}
+              >
+                <UsersRound size={17} />
+                <span>{managementLabel("teams")}</span>
+              </button>
+            )}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
 /** Team choice affects only the verified active-workspace route. No identity or
  * permission is invented here; the backend remains authoritative. */
 export function WorkspaceRailIdentity({
   context,
   onWorkspace,
+  onManagement,
   disabled = false,
 }: {
   context?: AccessContext;
   onWorkspace?: (id: string) => void;
+  onManagement?: (section: ManagementSection) => void;
   disabled?: boolean;
 }) {
   const popupId = useId();
@@ -359,7 +533,11 @@ export function WorkspaceRailIdentity({
       className="workspace-rail-identity"
       data-testid="workspace-rail-identity"
     >
-      <Person context={context} />
+      <ManagementPerson
+        context={context}
+        onManagement={onManagement}
+        disabled={disabled}
+      />
       <div className="workspace-rail-separator" />
       {canSelect ? (
         <>

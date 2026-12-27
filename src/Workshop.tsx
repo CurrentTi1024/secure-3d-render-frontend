@@ -816,6 +816,11 @@ export function Workshop({
         <WorkspaceRailIdentity
           context={workspaceAccess}
           onWorkspace={onWorkspace}
+          onManagement={
+            routing
+              ? (section) => routing.move({ kind: "management", section })
+              : undefined
+          }
           disabled={busy || generationBusy}
         />
       </div>

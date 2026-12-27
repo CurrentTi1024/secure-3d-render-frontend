@@ -1,0 +1,319 @@
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright-core";
+import { preview } from "vite";
+const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
+const origin = "http://127.0.0.1:" + server.httpServer.address().port;
+const browser = await chromium.launch(
+  process.env.WORKSHOP_CHROMIUM
+    ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
+    : { channel: "chrome", headless: true },
+);
+const screenDir = process.env.WORKSHOP_MANAGEMENT_SCREENSHOTS;
+if (screenDir) mkdirSync(screenDir, { recursive: true });
+const date = "2026-12-27T08:00:00.123456Z",
+  teamId = "10000000-0000-4000-8000-000000000001";
+const can = { canRead: true, canEdit: true, canSubmitRegistration: true },
+  deny = { canRead: false, canEdit: false, canSubmitRegistration: false };
+const summary = {
+  uploading: 0,
+  upload_failed: 0,
+  queued: 0,
+  running: 0,
+  pending_review: 0,
+  failed: 0,
+  saved: 0,
+  discarded: 0,
+};
+let roles = [
+  {
+    nt: "ROOT-DEMO",
+    role: 0,
+    updateNt: "BOOTSTRAP",
+    createTime: date,
+    updateTime: date,
+  },
+  {
+    nt: "ADMIN-DEMO",
+    role: 1,
+    updateNt: "ROOT-DEMO",
+    createTime: date,
+    updateTime: date,
+  },
+];
+let teams = [
+  {
+    id: teamId,
+    teamId: "TEAM-001",
+    teamName: "智慧製造示範隊",
+    memberNt: ["MEMBER-DEMO", "ENGINEER-DEMO"],
+    revision: 7,
+    readOnly: false,
+    isActive: true,
+    updatedAt: date,
+  },
+  {
+    id: "10000000-0000-4000-8000-000000000002",
+    teamId: "TEAM-002",
+    teamName: "自動化示範隊",
+    memberNt: ["OPERATOR-DEMO"],
+    revision: 3,
+    readOnly: true,
+    isActive: true,
+    updatedAt: date,
+  },
+];
+const calls = [];
+let conflict = true;
+async function fixture(role, { noTeam = false } = {}) {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 940 },
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const actor =
+    role === 0 ? "ROOT-DEMO" : role === 1 ? "ADMIN-DEMO" : "MEMBER-DEMO";
+  await page.route("**/api/**", async (route) => {
+    const req = route.request(),
+      suffix = new URL(req.url()).pathname.replace("/api/workbench/v1/", "");
+    const body = req.postDataJSON() ?? {};
+    const headers = await req.allHeaders();
+    assert.equal(req.method(), "POST");
+    assert.equal(headers.authorization, undefined);
+    calls.push({ role, suffix, body });
+    const ok = (data) =>
+      route.fulfill({ json: { code: 0, message: "Success", data } });
+    const fail = (code, message) =>
+      route.fulfill({ json: { code, message, data: null } });
+    if (suffix === "access/context")
+      return ok({
+        actorNt: actor,
+        actorName:
+          role === 0 ? "系統管理員" : role === 1 ? "工作臺管理員" : "參賽者",
+        role,
+        isAdmin: role !== null,
+        isSuperAdmin: role === 0,
+        libraryAdmin: role !== null,
+        workspaces: noTeam
+          ? []
+          : [{ id: teamId, teamName: teams[0].teamName, role: can }],
+        activeWorkspaceId: noTeam ? null : teamId,
+        permissions: noTeam ? deny : can,
+        readOnly: false,
+      });
+    if (suffix === "job/list") return ok({ items: [], total: 0, summary });
+    if (suffix === "asset/list" || suffix === "config/query")
+      return ok({ items: [], total: 0, categories: [], vendors: [] });
+    if (suffix.startsWith("role/") || suffix.startsWith("team/")) {
+      assert.equal(headers["x-workspace-id"], undefined);
+      assert.equal(headers["x-expected-workspace-id"], undefined);
+    }
+    if (suffix === "role/list") {
+      assert.equal(role, 0);
+      return ok({ items: roles });
+    }
+    if (suffix === "role/create") {
+      assert.equal(role, 0);
+      assert.deepEqual(Object.keys(body), ["nt"]);
+      roles.push({
+        nt: body.nt,
+        role: 1,
+        updateNt: actor,
+        createTime: date,
+        updateTime: date,
+      });
+      return ok(roles.at(-1));
+    }
+    if (suffix === "role/delete") {
+      assert.equal(role, 0);
+      const old = roles.find((r) => r.nt === body.nt);
+      assert(old && old.role === 1);
+      assert.equal(body.expectedCreateTime, date);
+      roles = roles.filter((r) => r.nt !== body.nt);
+      return ok({ nt: body.nt, deleted: true });
+    }
+    if (suffix === "team/list") {
+      assert(role !== null);
+      const filtered = teams.filter(
+        (r) =>
+          r.teamName.includes(body.keyword ?? "") ||
+          r.teamId.includes(body.keyword ?? ""),
+      );
+      return ok({
+        items: filtered.slice(
+          (body.page - 1) * body.pageSize,
+          body.page * body.pageSize,
+        ),
+        total: filtered.length,
+        page: body.page,
+        pageSize: body.pageSize,
+      });
+    }
+    if (suffix === "team/set-readonly") {
+      assert(role !== null);
+      const row = teams.find((r) => r.id === body.id);
+      assert(row);
+      assert.equal(body.expectedRevision, row.revision);
+      assert.equal(body.expectedReadOnly, row.readOnly);
+      assert.equal(body.readOnly, !row.readOnly);
+      if (conflict) {
+        conflict = false;
+        row.readOnly = body.readOnly;
+        return fail(409, "Team read-only state changed.");
+      }
+      row.readOnly = body.readOnly;
+      return ok(row);
+    }
+    throw Error("Unexpected API " + suffix);
+  });
+  return { page, context, errors };
+}
+async function openMenu(page) {
+  await page.getByTestId("workspace-person-menu").click();
+  await page.getByRole("menu").waitFor();
+}
+async function shot(page, name) {
+  if (screenDir)
+    await page.screenshot({
+      path: screenDir + "/" + name + ".png",
+      fullPage: true,
+      animations: "disabled",
+    });
+}
+try {
+  const root = await fixture(0),
+    page = root.page;
+  await page.goto(origin + "/?lang=zh-TW");
+  await page.getByTestId("workspace-person-menu").waitFor();
+  await openMenu(page);
+  assert.equal(await page.getByRole("menuitem").count(), 2);
+  await shot(page, "management-menu");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.getByRole("menu").count(), 0);
+  assert(
+    await page
+      .getByTestId("workspace-person-menu")
+      .evaluate((el) => document.activeElement === el),
+  );
+  await openMenu(page);
+  await page.getByRole("menuitem", { name: "管理員管理" }).click();
+  await page.getByTestId("management-roles").waitFor();
+  await page.getByText("ADMIN-DEMO", { exact: true }).waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "刪除 ROOT-DEMO" }).count(),
+    0,
+  );
+  const heading = await page.locator(".management-heading").boundingBox();
+  const card = await page.locator(".management-table-card").boundingBox();
+  assert(
+    heading.y + heading.height <= card.y + 1 && card.width > 900,
+    "desktop table must align below heading, not beside it",
+  );
+  await shot(page, "administrator-management");
+  await page.getByRole("button", { name: "新增管理員" }).click();
+  await page.getByLabel("NT", { exact: true }).fill("NEW-DEMO");
+  await page.getByRole("button", { name: "儲存", exact: true }).click();
+  await page.getByText("NEW-DEMO", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "刪除 NEW-DEMO" }).click();
+  await page.getByRole("button", { name: "確認移除" }).click();
+  await page
+    .getByText("NEW-DEMO", { exact: true })
+    .waitFor({ state: "hidden" });
+  assert.equal(calls.filter((c) => c.suffix === "role/delete").length, 1);
+  await openMenu(page);
+  await page.getByRole("menuitem", { name: "隊伍管理" }).click();
+  await page
+    .getByRole("cell", { name: "智慧製造示範隊", exact: true })
+    .waitFor();
+  await page.getByRole("button", { name: "檢視成員 智慧製造示範隊" }).click();
+  await page.getByText("ENGINEER-DEMO", { exact: true }).waitFor();
+  await shot(page, "team-management");
+  const toggle = page.getByRole("switch", { name: "唯讀模式 智慧製造示範隊" });
+  assert.equal(await toggle.getAttribute("aria-checked"), "false");
+  await toggle.click();
+  await page
+    .getByText("Team read-only state changed.", { exact: true })
+    .first()
+    .waitFor();
+  await toggle.waitFor();
+  assert.equal(await toggle.getAttribute("aria-checked"), "true");
+  assert.equal(calls.filter((c) => c.suffix === "team/set-readonly").length, 1);
+  await toggle.click();
+  await toggle.waitFor();
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[role="switch"]').getAttribute("aria-checked") ===
+      "false",
+  );
+  assert.equal(calls.filter((c) => c.suffix === "team/set-readonly").length, 2);
+  await page.getByRole("searchbox").fill("TEAM-002");
+  await page.getByRole("button", { name: "搜尋", exact: true }).click();
+  await page
+    .getByRole("cell", { name: "智慧製造示範隊", exact: true })
+    .waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await page.getByTestId("management-teams").waitFor();
+  await page
+    .locator(".management-scroll td")
+    .filter({ hasText: "TEAM-001" })
+    .waitFor();
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth + 1,
+    ),
+    "management mobile page must not overflow outside table scroller",
+  );
+  await shot(page, "team-management-mobile");
+  assert.deepEqual(root.errors, []);
+  await root.context.close();
+  const admin = await fixture(1, { noTeam: true });
+  await admin.page.goto(origin + "/?lang=zh-TW");
+  await openMenu(admin.page);
+  assert.equal(
+    await admin.page.getByRole("menuitem", { name: "管理員管理" }).count(),
+    0,
+  );
+  await admin.page.getByRole("menuitem", { name: "隊伍管理" }).click();
+  await admin.page.getByTestId("management-teams").waitFor();
+  await admin.page
+    .getByRole("cell", { name: "智慧製造示範隊", exact: true })
+    .waitFor();
+  assert.equal(await admin.page.locator(".management-danger").count(), 0);
+  await admin.page.goto(origin + "/manage/administrators?lang=zh-TW");
+  await admin.page.getByTestId("workspace-eligibility-page").waitFor();
+  assert.deepEqual(admin.errors, []);
+  await admin.context.close();
+  const noTeamRoot = await fixture(0, { noTeam: true });
+  await noTeamRoot.page.goto(origin + "/?lang=zh-TW");
+  await openMenu(noTeamRoot.page);
+  await noTeamRoot.page.getByRole("menuitem", { name: "管理員管理" }).click();
+  await noTeamRoot.page.getByTestId("management-roles").waitFor();
+  await noTeamRoot.context.close();
+  const member = await fixture(null, { noTeam: true });
+  await member.page.goto(origin + "/?lang=zh-TW");
+  await member.page.getByTestId("workspace-eligibility-page").waitFor();
+  assert.equal(
+    await member.page.getByTestId("workspace-person-menu").count(),
+    0,
+  );
+  await member.page.goto(origin + "/manage/teams?lang=zh-TW");
+  await member.page.getByTestId("workspace-eligibility-page").waitFor();
+  assert.equal(
+    calls.filter((c) => c.role === null && c.suffix.startsWith("team/")).length,
+    0,
+  );
+  await member.context.close();
+  assert(
+    !calls.some((c) =>
+      ["team/create", "team/update", "team/delete"].includes(c.suffix),
+    ),
+  );
+  console.log(
+    "PASS real Chromium management: role0 create/remove role1; role1 team-only; zero-team admins and member denial; CAS stale reload/no retry; team search/member viewer, mobile layout, no team CRUD",
+  );
+} finally {
+  await browser.close();
+  await server.close();
+}
