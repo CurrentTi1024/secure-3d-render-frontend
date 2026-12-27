@@ -52,8 +52,16 @@ function statusFor(task: Task): Status {
     : "unknown";
 }
 
-export function TaskRobot({ running = false }: { running?: boolean }) {
-  return <RobotRunner running={running} className="task-robot" />;
+export function TaskRobot({
+  running = false,
+  compact = false,
+}: {
+  running?: boolean;
+  compact?: boolean;
+}) {
+  return (
+    <RobotRunner running={running} compact={compact} className="task-robot" />
+  );
 }
 
 function TaskThumb({ task, status }: { task: Task; status: Status }) {
@@ -80,7 +88,7 @@ function TaskThumb({ task, status }: { task: Task; status: Status }) {
           onError={() => setBroken(source)}
         />
       ) : status === "queued" || status === "running" ? (
-        <TaskRobot running />
+        <TaskRobot running compact />
       ) : status === "saved" ? (
         <FileCheck2 />
       ) : status === "discarded" ? (

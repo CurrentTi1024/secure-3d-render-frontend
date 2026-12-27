@@ -263,6 +263,50 @@ try {
     await bot.evaluate((el) => getComputedStyle(el).transform),
     initialTransform,
   );
+  // Deterministic poses across a full run cycle, including the chase apex.
+  // Prevent a regression in which the aerial or head is clipped by the SVG.
+  const poses = [0, 320, 960, 1600, 2000, 2560, 3120];
+  for (const pose of poses) {
+    const geometry = await runner.evaluate(async (el, time) => {
+      const animations = el.getAnimations({ subtree: true });
+      animations.forEach((animation) => {
+        animation.pause();
+        animation.currentTime = time;
+      });
+      await new Promise(requestAnimationFrame);
+      const bounds = el.getBoundingClientRect();
+      const head = el
+        .querySelector(".robot-runner-head")
+        .getBoundingClientRect();
+      const body = el
+        .querySelector(".robot-runner-body")
+        .getBoundingClientRect();
+      return {
+        fits:
+          body.left >= bounds.left &&
+          body.right <= bounds.right &&
+          head.top >= bounds.top &&
+          body.bottom <= bounds.bottom,
+        legA: getComputedStyle(el.querySelector(".robot-runner-leg-a"))
+          .transform,
+        legB: getComputedStyle(el.querySelector(".robot-runner-leg-b"))
+          .transform,
+      };
+    }, pose);
+    assert(
+      geometry.fits,
+      `Robot pose ${pose} ms clips within its canvas: ${JSON.stringify(geometry)}`,
+    );
+    if (process.env.WORKSHOP_CAPTURE_ROBOT === "1") {
+      mkdirSync(".local", { recursive: true });
+      await runner.screenshot({ path: `.local/robot-pose-${pose}.png` });
+    }
+  }
+  await runner.evaluate((el) => {
+    el.getAnimations({ subtree: true }).forEach((animation) =>
+      animation.play(),
+    );
+  });
   await page.emulateMedia({ reducedMotion: "reduce" });
   assert.equal(
     await bot.evaluate((el) => getComputedStyle(el).animationName),
@@ -408,7 +452,24 @@ try {
     compact && compact.width <= 481 && compact.height >= 150,
     JSON.stringify(compact),
   );
-  await page.locator("dialog .robot-runner-live").waitFor();
+  const queueRobot = page.locator("dialog .robot-runner-live");
+  await queueRobot.waitFor();
+  assert.doesNotMatch(
+    await queueRobot.getAttribute("class"),
+    /robot-runner-compact/,
+  );
+  const rowRobot = page.locator(".task-center-thumb .robot-runner-live");
+  assert.match(await rowRobot.getAttribute("class"), /robot-runner-compact/);
+  assert.equal(
+    await rowRobot
+      .locator(".robot-runner-world")
+      .evaluate((el) => getComputedStyle(el).display),
+    "none",
+  );
+  assert.equal(await queueRobot.getAttribute("aria-hidden"), "true");
+  if (process.env.WORKSHOP_CAPTURE_ROBOT === "1") {
+    await page.screenshot({ path: ".local/robot-task-queue.png" });
+  }
   assert.deepEqual(previews, []);
   phase = "running";
   await page

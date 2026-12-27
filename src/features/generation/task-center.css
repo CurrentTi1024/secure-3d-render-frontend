@@ -162,55 +162,12 @@
   color: #52739e;
 }
 .task-center-empty .task-robot {
-  width: 82px;
-  height: 60px;
+  width: 128px;
+  height: 63px;
 }
 .task-center-empty p {
   margin: 6px 0 0;
   color: #40536a;
-}
-.task-robot-body {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-.task-robot-live .task-robot-body {
-  animation: task-robot-bob 2.4s ease-in-out infinite;
-}
-.task-robot:not(.task-robot-live) .task-robot-eyes {
-  animation: task-robot-blink 5.5s ease-in-out infinite;
-  transform-box: fill-box;
-  transform-origin: center;
-}
-.task-robot-live .task-robot-glint {
-  animation: task-robot-glow 2.4s ease-in-out infinite;
-}
-@keyframes task-robot-bob {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-3px);
-  }
-}
-@keyframes task-robot-blink {
-  0%,
-  88%,
-  100% {
-    transform: scaleY(1);
-  }
-  92% {
-    transform: scaleY(0.15);
-  }
-}
-@keyframes task-robot-glow {
-  0%,
-  100% {
-    opacity: 0.42;
-  }
-  50% {
-    opacity: 1;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .task-center .task-robot * {
@@ -489,8 +446,8 @@
   color: #496785;
 }
 .queue-status-modal .queue-status-overview .task-robot {
-  width: 70px;
-  height: 52px;
+  width: 136px;
+  height: 66px;
 }
 .queue-status-modal .queue-status-overview > svg:not(.task-robot) {
   width: 24px;

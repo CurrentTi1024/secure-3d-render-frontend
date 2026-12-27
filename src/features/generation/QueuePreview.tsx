@@ -159,7 +159,7 @@ function QueueTaskThumb({
       {previewView && entry?.key === previewKey ? (
         <img src={entry.url} alt="" decoding="async" />
       ) : phase === "queued" || phase === "running" ? (
-        <TaskRobot running={phase === "running"} />
+        <TaskRobot running compact />
       ) : phase === "saved" ? (
         <FileCheck2 />
       ) : phase === "discarded" ? (

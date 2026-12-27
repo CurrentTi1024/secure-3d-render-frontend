@@ -28,48 +28,91 @@
   text-align: start;
 }
 .robot-runner-compact {
-  width: 52px;
+  width: 40px;
 }
-.robot-runner-compact .robot-runner-world {
-  opacity: 0.5;
+.robot-runner-compact .robot-runner-world,
+.robot-runner-compact .robot-runner-target {
+  display: none;
+}
+.robot-runner-live.robot-runner-compact .robot-runner-chase {
+  animation: robot-runner-compact-chase 3.2s ease-in-out infinite;
+}
+@keyframes robot-runner-compact-chase {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(4px);
+  }
 }
 .robot-runner-live .robot-runner-chase {
-  animation: robot-runner-chase 2.6s ease-in-out infinite;
+  animation: robot-runner-chase 3.2s ease-in-out infinite;
 }
 .robot-runner-live .robot-runner-body {
+  transform-origin: 49px 51px;
   animation: robot-runner-bounce 0.42s ease-in-out infinite alternate;
 }
+.robot-runner-live .robot-runner-head {
+  transform-origin: 48px 30px;
+  animation: robot-runner-nod 0.84s ease-in-out infinite;
+}
 .robot-runner-live .robot-runner-target {
-  animation: robot-runner-target 2.6s ease-in-out infinite;
+  animation: robot-runner-target 3.2s ease-in-out infinite;
 }
 .robot-runner-live .robot-runner-leg-a,
 .robot-runner-live .robot-runner-leg-b,
 .robot-runner-live .robot-runner-arm-a,
 .robot-runner-live .robot-runner-arm-b {
-  transform-box: fill-box;
-  transform-origin: center top;
-  animation: robot-runner-stride 0.36s ease-in-out infinite alternate;
+  animation: robot-runner-stride 0.42s ease-in-out infinite alternate;
+}
+.robot-runner-leg-a {
+  transform-origin: 42px 43px;
+}
+.robot-runner-leg-b {
+  transform-origin: 55px 43px;
+}
+.robot-runner-arm-a {
+  transform-origin: 36px 34px;
+}
+.robot-runner-arm-b {
+  transform-origin: 59px 33px;
 }
 .robot-runner-live .robot-runner-leg-b,
 .robot-runner-live .robot-runner-arm-a {
   animation-direction: alternate-reverse;
 }
 .robot-runner-live .robot-runner-dust {
-  animation: robot-runner-dust 0.72s ease-out infinite;
+  animation: robot-runner-dust 0.84s ease-out infinite;
+}
+.robot-runner-live .robot-runner-speed {
+  animation: robot-runner-speed 0.84s ease-out infinite;
+}
+.robot-runner-live .robot-runner-shadow {
+  transform-origin: 49px 54px;
+  animation: robot-runner-shadow 0.42s ease-in-out infinite alternate;
+}
+.robot-runner-live .robot-runner-sparkle {
+  animation: robot-runner-sparkle 1.6s ease-in-out infinite;
+}
+.robot-runner-live .robot-runner-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: robot-runner-blink 4.8s linear infinite;
 }
 @keyframes robot-runner-chase {
   0%,
   100% {
-    transform: translate(0, 0);
+    transform: translateX(0);
   }
-  48% {
-    transform: translate(38px, -3px);
+  45% {
+    transform: translateX(20px);
   }
-  67% {
-    transform: translate(46px, -7px);
+  62% {
+    transform: translateX(28px) translateY(-2px);
   }
-  83% {
-    transform: translate(20px, 0);
+  76% {
+    transform: translateX(22px);
   }
 }
 @keyframes robot-runner-target {
@@ -77,34 +120,89 @@
   100% {
     transform: translate(0, 0);
   }
-  60% {
-    transform: translate(7px, -7px);
+  50% {
+    transform: translate(5px, -5px);
+  }
+  75% {
+    transform: translate(2px, -3px);
   }
 }
 @keyframes robot-runner-bounce {
   from {
-    transform: translateY(0);
+    transform: translateY(0) rotate(3deg);
   }
   to {
-    transform: translateY(-2.5px);
+    transform: translateY(-3.5px) rotate(7deg);
+  }
+}
+@keyframes robot-runner-nod {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg);
   }
 }
 @keyframes robot-runner-stride {
   from {
-    transform: rotate(-28deg);
+    transform: rotate(-36deg);
   }
   to {
-    transform: rotate(28deg);
+    transform: rotate(36deg);
   }
 }
 @keyframes robot-runner-dust {
   from {
-    opacity: 0.75;
-    transform: translateX(2px);
+    opacity: 0.85;
+    transform: translateX(4px);
   }
   to {
     opacity: 0;
-    transform: translateX(-7px);
+    transform: translateX(-6px);
+  }
+}
+@keyframes robot-runner-speed {
+  0% {
+    opacity: 0;
+    transform: translateX(4px);
+  }
+  30% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-3px);
+  }
+}
+@keyframes robot-runner-shadow {
+  from {
+    transform: scaleX(1);
+    opacity: 0.2;
+  }
+  to {
+    transform: scaleX(0.78);
+    opacity: 0.12;
+  }
+}
+@keyframes robot-runner-sparkle {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes robot-runner-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95%,
+  97% {
+    transform: scaleY(0.15);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -119,8 +217,8 @@
   place-items: center;
 }
 .stage-render-wait .robot-runner {
-  width: 52px;
-  height: 25px;
+  width: 32px;
+  height: 28px;
 }
 
 .generation-page .robot-loading-mask {
