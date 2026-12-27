@@ -127,6 +127,9 @@ server {
     # reach a producer, callback, renderer, observability or API readiness.
     location /api/ { return 404; }
     location = /api { return 404; }
+    # Backend/Render infrastructure probes are never browser routes.
+    location = /health { return 404; }
+    location ^~ /health/ { return 404; }
 
     # Reference prototype is not a public application route.
     location = ${WORKSHOP_BASE_PATH}workshop-demo.html {

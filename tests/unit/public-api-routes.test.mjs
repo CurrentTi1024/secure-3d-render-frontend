@@ -59,6 +59,9 @@ test("official Web serves static files and denies all API", () => {
   );
   assert.match(template, /location \^~ \/api\/ \{ return 404; \}/);
   assert.match(template, /location = \/api \{ return 404; \}/);
+  assert.match(template, /location = \/health \{ return 404; \}/);
+  assert.match(template, /location \^~ \/health\/ \{ return 404; \}/);
+  assert.match(template, /location = \/__workshop_health \{/);
   assert.doesNotMatch(
     template,
     /proxy_pass|WORKSHOP_API_ORIGIN|WORKSHOP_IMAGE_ORIGIN/,

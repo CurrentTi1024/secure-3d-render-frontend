@@ -131,6 +131,11 @@ try {
   ])
     await request(path, 404);
   await request(platformBase + "job/list", 404, {}, "GET");
+  for (const path of ["/health", "/health/live", "/health/ready"]) {
+    await request(path, 404, {}, "GET");
+    await request(path, 404);
+  }
+  await request("/__workshop_health", 204, {}, "GET");
   assert(
     !docker(["exec", web, "cat", "/tmp/workshop.conf"]).stdout.includes(
       "proxy_pass",
@@ -237,6 +242,8 @@ try {
     assert.equal(r.headers["X-Provider-Source"], null);
   }
   for (const path of privatePaths) await request(path, 404);
+  for (const path of ["/health", "/health/live", "/health/ready"])
+    await request(path, 404, {}, "GET");
   await request(imageBase + "image/segment", 401, { "X-API-Key": "wrong" });
   await request(imageBase + "image/segment", 405, {}, "GET");
   await request(platformBase + "job/text-create?x=1", 400);

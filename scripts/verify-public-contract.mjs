@@ -9,7 +9,10 @@ const a=new Set(),c=new Set();
 for(const file of files){
   const doc=JSON.parse(readFileSync(path.join(directory,file),"utf8"));
   for(const [route,operation] of Object.entries(doc.paths)){
-    if(route==="/health"&&operation.get&&!operation.post)continue;
+    if (["/health","/health/live","/health/ready"].includes(route)) {
+      assert(operation.get && !["post","put","patch","delete","head","options","trace"].some(method=>operation[method]), "Infrastructure probe must be private GET-only: "+route);
+      continue;
+    }
     assert(operation.post,"Unexpected non-POST business route: "+route);
     if(route.startsWith(platformBase)){
       const suffix=route.slice(platformBase.length);

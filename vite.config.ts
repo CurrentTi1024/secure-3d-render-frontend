@@ -54,6 +54,14 @@ export default defineConfig(({ mode }) => {
         configureServer(server) {
           server.middlewares.use((req, res, next) => {
             const url = req.url ?? "";
+            if (
+              url === "/health" ||
+              url.startsWith("/health/") ||
+              url.startsWith("/health?")
+            ) {
+              res.statusCode = 404;
+              return res.end();
+            }
             if (url !== "/api" && !url.startsWith("/api/")) return next();
             if (
               !new RegExp(imagePattern).test(url) &&

@@ -20,6 +20,9 @@ server {
     # Company OAuth2 Proxy routes public API calls directly; Web never proxies.
     location ^~ /api/ { return 404; }
     location = /api { return 404; }
+    # Backend/Render infrastructure probes are never browser routes.
+    location = /health { return 404; }
+    location ^~ /health/ { return 404; }
 
     # Reference prototype is not a public application route.
     location = ${WORKSHOP_BASE_PATH}workshop-demo.html {

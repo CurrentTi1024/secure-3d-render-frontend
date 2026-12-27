@@ -80,6 +80,10 @@ async function stop() {
 }
 try {
   let base = await start({ WORKSHOP_GATEWAY_SHARED_SECRET: gatewayKey });
+  for (const path of ["/health", "/health/live", "/health/ready"]) {
+    await post(base, path, 404, {}, "GET");
+    await post(base, path, 404);
+  }
   await post(base, "/api/image2cad/v1/image/segment", 403, {
     "X-API-Key": browserKey,
   });
