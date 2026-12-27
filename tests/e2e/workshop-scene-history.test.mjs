@@ -58,7 +58,7 @@ try {
     calls.push(path);
     assert.equal(req.method(), "POST");
     assert(
-      path.startsWith("/api/robotic-3d-workbench/v1/") ||
+      path.startsWith("/api/workbench/v1/") ||
         path.startsWith("/api/image2cad/v1/"),
     );
     const ok = (data) =>
@@ -136,7 +136,7 @@ try {
   async function frameAfter(action, predicate) {
     const promise = p.waitForResponse(
       (r) =>
-        r.url().endsWith("/api/robotic-3d-workbench/v1/editor/frame") &&
+        r.url().endsWith("/api/workbench/v1/editor/frame") &&
         predicate(r.request().postDataJSON().scene.instances),
     );
     await action();
@@ -221,7 +221,7 @@ try {
   holdNextFrame = true;
   const firstRequest = p.waitForRequest(
     (r) =>
-      r.url().endsWith("/api/robotic-3d-workbench/v1/editor/frame") &&
+      r.url().endsWith("/api/workbench/v1/editor/frame") &&
       r.postDataJSON().scene.instances.find((x) => x.id === toolId)
         .positionMm[0] === 1,
   );
@@ -237,7 +237,7 @@ try {
   assert.equal(frames, slowStart + 1, "no overlapping render HTTP request");
   const lastResponse = p.waitForResponse(
     (r) =>
-      r.url().endsWith("/api/robotic-3d-workbench/v1/editor/frame") &&
+      r.url().endsWith("/api/workbench/v1/editor/frame") &&
       r
         .request()
         .postDataJSON()
@@ -331,7 +331,7 @@ try {
   await rotation.focus();
   const rotationFrame = p.waitForResponse(
     (r) =>
-      r.url().endsWith("/api/robotic-3d-workbench/v1/editor/frame") &&
+      r.url().endsWith("/api/workbench/v1/editor/frame") &&
       r
         .request()
         .postDataJSON()

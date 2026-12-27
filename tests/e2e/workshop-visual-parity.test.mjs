@@ -177,7 +177,7 @@ async function actualPage(seed = true, locale = "zh-TW", width = 1440) {
     if (
       new URL(r.url()).pathname.startsWith("/api/") &&
       (!(
-        r.url().includes("/api/robotic-3d-workbench/v1/") ||
+        r.url().includes("/api/workbench/v1/") ||
         r.url().includes("/api/image2cad/v1/")
       ) ||
         r.method() !== "POST")
@@ -190,8 +190,7 @@ async function actualPage(seed = true, locale = "zh-TW", width = 1440) {
       h = await req.allHeaders();
     assert.equal(req.method(), "POST");
     assert(
-      r.startsWith("/api/robotic-3d-workbench/v1/") ||
-        r.startsWith("/api/image2cad/v1/"),
+      r.startsWith("/api/workbench/v1/") || r.startsWith("/api/image2cad/v1/"),
     );
     const ok = (data) =>
       route.fulfill({ json: { code: 0, message: "OK", data } });

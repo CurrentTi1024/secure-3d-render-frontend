@@ -82,7 +82,7 @@ server {
     }
 
     # @PLATFORM_BLOCK_START@
-    location ~ ^/api/robotic-3d-workbench/v1/(?:@PLATFORM_ROUTES@)$ {
+    location ~ ^/api/workbench/v1/(?:@PLATFORM_ROUTES@)$ {
         if ($request_method != POST) { return 405; }
         if ($workshop_origin_denied) { return 403; }
         if ($workshop_cross_site) { return 403; }

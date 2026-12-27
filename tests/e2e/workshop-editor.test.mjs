@@ -56,7 +56,7 @@ try {
     calls.push({ path, body });
     assert.equal(req.method(), "POST");
     assert(
-      path.startsWith("/api/robotic-3d-workbench/v1/") ||
+      path.startsWith("/api/workbench/v1/") ||
         path.startsWith("/api/image2cad/v1/"),
     );
     const ok = (data) =>

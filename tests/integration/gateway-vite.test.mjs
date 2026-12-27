@@ -102,7 +102,7 @@ try {
       a.authorization === null,
   );
   const c = await (
-    await post(base, "/api/robotic-3d-workbench/v1/job/list", 200, {
+    await post(base, "/api/workbench/v1/job/list", 200, {
       "X-API-Key": browserKey,
       "X-Provider-Source": "text",
       "X-Workshop-Gateway-Key": gatewayKey,
@@ -116,16 +116,17 @@ try {
       c.authorization === "Bearer browser",
   );
   for (const path of [
-    "/api/robotic-3d-workbench/v1/internal/job-callback",
-    "/api/robotic-3d-workbench/v1/job/callback",
-    "/api/robotic-3d-workbench/v1/system/ready",
+    "/api/workbench/v1/internal/job-callback",
+    "/api/workbench/v1/job/callback",
+    "/api/workbench/v1/system/ready",
     "/api/image2cad/v1/reconstruction/execute",
     "/api/v1/job/list",
+    "/api/robotic-3d-workbench/v1/job/list",
     "/api/v1/image/segment",
-    "/api/robotic-3d-workbench/v1/job/list?x=1",
-    "/api/robotic-3d-workbench/v1/job/list/",
+    "/api/workbench/v1/job/list?x=1",
+    "/api/workbench/v1/job/list/",
     "/api/image2cad/v1/job/list",
-    "/api/robotic-3d-workbench/v1/image/segment",
+    "/api/workbench/v1/image/segment",
     "/api/render/v1/render/preview-views",
     "/api/text2cad/v1/generation/prompt-check",
   ])
@@ -168,7 +169,7 @@ try {
   assert(
     (
       await (
-        await post(base, "/api/robotic-3d-workbench/v1/job/list", 200, {
+        await post(base, "/api/workbench/v1/job/list", 200, {
           "X-API-Key": browserKey,
         })
       ).json()

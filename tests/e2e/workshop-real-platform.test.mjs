@@ -190,7 +190,7 @@ try {
   await dimension.press("Tab");
   await page.waitForTimeout(500);
   const saveResponse = page.waitForResponse((r) =>
-    r.url().endsWith("/api/robotic-3d-workbench/v1/editor/save"),
+    r.url().endsWith("/api/workbench/v1/editor/save"),
   );
   await page.locator(".stage-editor-footer button").last().click();
   const savedResponse = await saveResponse;
@@ -266,8 +266,7 @@ try {
   await slider.waitFor({ timeout: 30000 });
   const frame = page.waitForRequest(
     (req) => {
-      if (!req.url().endsWith("/api/robotic-3d-workbench/v1/editor/frame"))
-        return false;
+      if (!req.url().endsWith("/api/workbench/v1/editor/frame")) return false;
       return req
         .postDataJSON()
         .scene.instances.some((row) => row.joints?.hinge > 0.1);
@@ -284,7 +283,7 @@ try {
   );
   assert.match(await slider.getAttribute("aria-valuetext"), /°$/);
   const urdfSave = page.waitForResponse((r) =>
-    r.url().endsWith("/api/robotic-3d-workbench/v1/editor/save"),
+    r.url().endsWith("/api/workbench/v1/editor/save"),
   );
   await page.locator(".stage-editor-footer button").last().click();
   const urdfSaved = await urdfSave;
@@ -306,7 +305,7 @@ try {
     calls.every(
       (x) =>
         x.method === "POST" &&
-        (x.path.startsWith("/api/robotic-3d-workbench/v1/") ||
+        (x.path.startsWith("/api/workbench/v1/") ||
           x.path.startsWith("/api/image2cad/v1/")),
     ),
   );
@@ -317,9 +316,7 @@ try {
     "editor/frame",
     "editor/save",
   ]) {
-    assert(
-      calls.some((x) => x.path === `/api/robotic-3d-workbench/v1/${name}`),
-    );
+    assert(calls.some((x) => x.path === `/api/workbench/v1/${name}`));
   }
   assert.deepEqual(errors, []);
   console.log(

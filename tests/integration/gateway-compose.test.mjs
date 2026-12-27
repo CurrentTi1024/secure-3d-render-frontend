@@ -115,6 +115,7 @@ const privatePaths = [
   "/api/text2cad/v1/generation/prompt-check",
   "/api/render/v1/render/frame",
   "/api/v1/job/list",
+  "/api/robotic-3d-workbench/v1/job/list",
   "/api/v1/image/segment",
   platformBase + "job/list/",
   imageBase + "job/list",
@@ -247,7 +248,7 @@ try {
   });
   assert.match(
     docker(["exec", web, "cat", "/tmp/workshop.conf"]).stdout,
-    /location = \/api\/robotic-3d-workbench\/v1\/job\/text-create \{[\s\S]*?proxy_read_timeout 480s;/u,
+    /location = \/api\/workbench\/v1\/job\/text-create \{[\s\S]*?proxy_read_timeout 480s;/u,
   );
   const fixture = await (
     await request(base + "runtime-config.js", 200, {}, "GET")

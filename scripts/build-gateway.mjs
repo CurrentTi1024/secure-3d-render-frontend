@@ -31,8 +31,8 @@ const standard = block
 // origin and method verification are rendered from the same proxy block.
 const textCheck = block
   .replace(
-    "location ~ ^/api/robotic-3d-workbench/v1/(?:@PLATFORM_ROUTES@)$",
-    "location = /api/robotic-3d-workbench/v1/" + textRoute,
+    "location ~ ^/api/workbench/v1/(?:@PLATFORM_ROUTES@)$",
+    "location = /api/workbench/v1/" + textRoute,
   )
   .replace(
     "@PLATFORM_READ_TIMEOUT@",

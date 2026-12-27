@@ -5,7 +5,7 @@
 ## 路由與通訊
 
 - React 18 + TypeScript + Vite，React Router 維護可深連結的正式路由（見 README）。切換頁面或隊伍時取消舊查詢，未儲存／處理中的編輯和生成有離開保護。舊網址導向對應現行路由，已停用的 legacy 路徑回 404。
-- `src/shared/stage-http.ts` 是單一 Axios instance 與精確路由白名單。業務 API 使用同源 `POST /api/robotic-3d-workbench/v1/…`（35 C）或 `/api/image2cad/v1/…`（6 A），依白名單切換 Axios baseURL，保留相對 suffix 與 access/context 身分核對；HTTP 非 200 顯示 error，HTTP 200 但 code 非 0 顯示後端英文 message 的 warning；缺欄位／多欄位、錯誤二進位回應不得視為成功。原始 PNG 必須符合 MIME、大小、簽名與解碼檢查；關閉、切換作用域時釋放短期 object URL。
+- `src/shared/stage-http.ts` 是單一 Axios instance 與精確路由白名單。業務 API 使用同源 `POST /api/workbench/v1/…`（35 C）或 `/api/image2cad/v1/…`（6 A），依白名單切換 Axios baseURL，保留相對 suffix 與 access/context 身分核對；HTTP 非 200 顯示 error，HTTP 200 但 code 非 0 顯示後端英文 message 的 warning；缺欄位／多欄位、錯誤二進位回應不得視為成功。原始 PNG 必須符合 MIME、大小、簽名與解碼檢查；關閉、切換作用域時釋放短期 object URL。
 - OAuth2 Proxy is the only authentication flow. The browser sends same-origin session cookies; the proxy injects the verified official bearer into protected API requests. No browser token input, token callback, or token persistence. Backend enforces roster and explicit workspace scope. The live demo authorizes roster access before mounting its isolated fixture; the frozen prototype is only a historical visual test artifact. Default workspace is chosen deterministically by the API; accounts without active teams cannot access any Workshop tool. All media credentials remain route-specific.
 - 團隊隔離使用服務端已驗證的 `access/context`，明確切隊時 URL teamId／`X-Workspace-Id` 是範圍選擇，不是身分聲明；使用隱含隊伍時以 `X-Expected-Workspace-Id` 防止作用域漂移。角色、寫入能力及全域 Library Admin 由伺服器驗證。Admin 可明確選擇其他有效隊伍，仍用自己 bearer 與 NT、不可代報；本人為該隊有效成員才依普通成員申請報名。切換隊伍重置任務、模型選擇與草稿。裁切、管理功能同時需正式服務能力與授權，不從網址或本機角色推斷。
 

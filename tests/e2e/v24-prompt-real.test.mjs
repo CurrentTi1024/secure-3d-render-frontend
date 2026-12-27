@@ -20,8 +20,7 @@ try {
   });
   const identity = await (
     await context.request.post(
-      new URL("/api/robotic-3d-workbench/v1/access/context", fixtureOrigin)
-        .href,
+      new URL("/api/workbench/v1/access/context", fixtureOrigin).href,
       { data: {} },
     )
   ).json();
@@ -55,22 +54,19 @@ try {
   });
   // This single intentional network failure occurs AFTER the real backend has accepted.
   // The browser misses the real receipt; retry must replay the same durable request ID.
-  await page.route(
-    "**/api/robotic-3d-workbench/v1/job/text-create",
-    async (route) => {
-      if (dropAccepted) {
-        dropAccepted = false;
-        const response = await route.fetch({
-          timeout: 95_000,
-        });
-        lostReceipt = await response.json();
-        assert.equal(lostReceipt.code, 0);
-        assert(lostReceipt.data.job?.jobId);
-        return route.abort("timedout");
-      }
-      return route.fallback();
-    },
-  );
+  await page.route("**/api/workbench/v1/job/text-create", async (route) => {
+    if (dropAccepted) {
+      dropAccepted = false;
+      const response = await route.fetch({
+        timeout: 95_000,
+      });
+      lostReceipt = await response.json();
+      assert.equal(lostReceipt.code, 0);
+      assert(lostReceipt.data.job?.jobId);
+      return route.abort("timedout");
+    }
+    return route.fallback();
+  });
   await page.goto(base + "generate/text?lang=zh-TW");
   const name = page.locator(".model-name-control input");
   const prompt = page.locator(".generation-panel textarea");

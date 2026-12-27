@@ -36,8 +36,7 @@ const requestBody = (req) => {
 const response = (p, endpoint, predicate = () => true, timeout = 120000) =>
   p.waitForResponse(
     (r) =>
-      new URL(r.url()).pathname ===
-        "/api/robotic-3d-workbench/v1/" + endpoint &&
+      new URL(r.url()).pathname === "/api/workbench/v1/" + endpoint &&
       predicate(requestBody(r.request())),
     { timeout },
   );
@@ -173,7 +172,7 @@ async function direct(p, endpoint, data) {
   // Same browser and real server authentication, deliberately exercising denial.
   return p.evaluate(
     async ({ endpoint, data }) => {
-      const r = await fetch("/api/robotic-3d-workbench/v1/" + endpoint, {
+      const r = await fetch("/api/workbench/v1/" + endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

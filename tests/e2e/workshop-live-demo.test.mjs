@@ -17,7 +17,7 @@ const context = await browser.newContext({
 try {
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
-  await page.route("**/api/robotic-3d-workbench/v1/access/context", (r) =>
+  await page.route("**/api/workbench/v1/access/context", (r) =>
     r.fulfill({
       json: {
         code: 0,
@@ -57,7 +57,7 @@ try {
       /^https?:$/u.test(target.protocol) &&
       (target.origin !== new URL(origin).origin ||
         (target.pathname.startsWith("/api/") &&
-          target.pathname !== "/api/robotic-3d-workbench/v1/access/context") ||
+          target.pathname !== "/api/workbench/v1/access/context") ||
         /\.(?:glb|urdf|zip|7z)$/iu.test(target.pathname))
     )
       leaks.push(target.href);

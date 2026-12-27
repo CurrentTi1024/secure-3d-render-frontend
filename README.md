@@ -9,7 +9,7 @@
 
 ## 啟動
 
-需要 Node.js 24。先依 API 與 Render 的 README 啟動同版本的本機服務，再啟動 Vite。開發預設代理至 `WORKSHOP_API_ORIGIN (default dev port 8920)`；可設定 `WORKSHOP_API_PORT`。正式 Web 只提供 `dist/`，公司 OAuth2 Proxy 直接轉發同源 POST `/api/robotic-3d-workbench/v1/…` 或 `/api/image2cad/v1/…`，不使用合成資料、瀏覽器原始模型下載或自行授權。
+需要 Node.js 24。先依 API 與 Render 的 README 啟動同版本的本機服務，再啟動 Vite。開發預設代理至 `WORKSHOP_API_ORIGIN (default dev port 8920)`；可設定 `WORKSHOP_API_PORT`。正式 Web 只提供 `dist/`，公司 OAuth2 Proxy 直接轉發同源 POST `/api/workbench/v1/…` 或 `/api/image2cad/v1/…`，不使用合成資料、瀏覽器原始模型下載或自行授權。
 
 ```powershell
 npm ci
@@ -47,7 +47,7 @@ npm run build
 
 | 公開路徑 | 轉發至 | 安全邊界 |
 | --- | --- | --- |
-| `/api/robotic-3d-workbench/v1/` 下 35 支公開 C API | Workbench API | OAuth2 驗證 session 後注入 Bearer；保留 workspace scope，不帶公開 A-only key。role/list、create、delete 由後端驗證 local role0。 |
+| `/api/workbench/v1/` 下 35 支公開 C API | Workbench API | OAuth2 驗證 session 後注入 Bearer；保留 workspace scope，不帶公開 A-only key。role/list、create、delete 由後端驗證 local role0。 |
 | `/api/image2cad/v1/image/segment` 及 `/api/image2cad/v1/video/{upload,segment,propagate,masks,close}` | Image2CAD | OAuth2 session/ACL + browser-visible A-only key；不得向 provider 轉送 Workbench Bearer、Cookie、workspace 或私有金鑰。 |
 | 其他頁面及靜態資源 | Web | SPA 深層連結回退入口，缺檔與所有 /api/ 路徑均 404。 |
 

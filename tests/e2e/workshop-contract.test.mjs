@@ -42,7 +42,7 @@ try {
     calls.push(path);
     assert.equal(request.method(), "POST");
     assert(
-      path.startsWith("/api/robotic-3d-workbench/v1/") ||
+      path.startsWith("/api/workbench/v1/") ||
         path.startsWith("/api/image2cad/v1/"),
     );
     assert(!headers["x-workshop"]);
@@ -316,7 +316,7 @@ try {
   assert(
     calls.every(
       (path) =>
-        path.startsWith("/api/robotic-3d-workbench/v1/") ||
+        path.startsWith("/api/workbench/v1/") ||
         path.startsWith("/api/image2cad/v1/"),
     ),
   );

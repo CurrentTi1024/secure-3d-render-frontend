@@ -33,6 +33,7 @@ test("public local fixture allowlist rejects private and retired prefixes", () =
     "/api/text2cad/v1/generation/prompt-check",
     "/api/render/v1/render/preview-views",
     "/api/v1/job/create",
+    "/api/robotic-3d-workbench/v1/job/list",
     "/api/v1/image/segment",
     platformBase + "job/create/",
     platformBase + "job/create?x=1",

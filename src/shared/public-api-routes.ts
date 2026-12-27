@@ -1,5 +1,5 @@
 // Canonical V2.4 browser route boundary, used by Axios and local fixture proxies.
-export const platformBase = "/api/robotic-3d-workbench/v1/";
+export const platformBase = "/api/workbench/v1/";
 export const imageBase = "/api/image2cad/v1/";
 export const imageRoutes = [
   "image/segment",

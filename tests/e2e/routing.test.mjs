@@ -55,7 +55,7 @@ try {
       const path = new URL(request.url()).pathname;
       assert.equal(request.method(), "POST");
       assert(
-        path.startsWith("/api/robotic-3d-workbench/v1/") ||
+        path.startsWith("/api/workbench/v1/") ||
           path.startsWith("/api/image2cad/v1/"),
       );
       assert.equal(request.headers().authorization, undefined);
