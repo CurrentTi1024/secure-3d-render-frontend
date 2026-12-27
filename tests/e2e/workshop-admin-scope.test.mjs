@@ -40,19 +40,19 @@ const date = "2026-12-23T01:25:00Z";
 const workspaces = () =>
   actor === "admin"
     ? [
-        { id: "foreign-one", teamName: "Foreign team", role: delegated },
-        { id: "owned-two", teamName: "Owned team", role: own },
+        { teamId: "foreign-one", teamName: "Foreign team", role: delegated },
+        { teamId: "owned-two", teamName: "Owned team", role: own },
       ]
     : actor === "member"
-      ? [{ id: "owned-two", teamName: "Owned team", role: own }]
+      ? [{ teamId: "owned-two", teamName: "Owned team", role: own }]
       : actor === "multi"
         ? [
-            { id: "owned-one", teamName: "First team", role: own },
-            { id: "owned-two", teamName: "Owned team", role: own },
+            { teamId: "owned-one", teamName: "First team", role: own },
+            { teamId: "owned-two", teamName: "Owned team", role: own },
           ]
         : actor === "none"
           ? []
-          : [{ id: "foreign-one", teamName: "Foreign team", role: judge }];
+          : [{ teamId: "foreign-one", teamName: "Foreign team", role: judge }];
 const model = (team, kind = "single", revision = 0, name) => ({
   id: kind + "-" + team,
   kind,
@@ -84,7 +84,7 @@ try {
     const req = route.request();
     const path = new URL(req.url()).pathname;
     const headers = await req.allHeaders();
-    const selected = headers["x-workspace-id"];
+    const selected = headers["x-team-id"];
     const active =
       selected ||
       (actor === "member" || actor === "admin"
@@ -109,7 +109,7 @@ try {
       });
     if (path.endsWith("access/context")) {
       const list = workspaces();
-      const permission = list.find((w) => w.id === active)?.role;
+      const permission = list.find((w) => w.teamId === active)?.role;
       if (selected && !permission)
         return route.fulfill({
           status: 403,
@@ -136,7 +136,7 @@ try {
                 : null,
         isAdmin: actor === "admin",
         workspaces: list,
-        activeWorkspaceId: active || null,
+        activeTeamId: active || null,
         permissions: permission || denied,
         libraryAdmin: actor === "admin",
       });
@@ -154,12 +154,12 @@ try {
       });
     assert(active, "No implicit admin workspace request");
     assert(
-      workspaces().some((w) => w.id === active),
+      workspaces().some((w) => w.teamId === active),
       "Target must be an authorized workspace",
     );
     if (actor === "admin")
       assert.equal(
-        selected ?? headers["x-expected-workspace-id"],
+        selected ?? headers["x-expected-team-id"],
         active,
         "Admin operations require selected or expected workspace header",
       );
@@ -187,10 +187,16 @@ try {
       return ok({ id: data.assetId, revision: 1 });
     }
     if (path.endsWith("job/list")) return ok({ items: [], total: 0, summary });
-    if (path.endsWith("job/text-create")) {
+    if (path.endsWith("job/text-create") && typeof data.prompt === "string") {
       assert.equal(actor, "admin");
       assert.equal(selected, "foreign-one");
       assert.equal(data.name, "Admin generated");
+      assert.equal(data.prompt, "## Build a test support");
+      return ok({ jobId: "job-foreign", attemptNo: 1, phase: "queued" });
+    }
+    if (path.endsWith("job/text-create")) {
+      assert.equal(actor, "admin");
+      assert.equal(selected, "foreign-one");
       assert.equal(data.messages[0].content, "Build a test support");
       return ok(
         data.messages.at(-1).content === "y"
@@ -198,7 +204,6 @@ try {
               stage: "passed",
               passed: true,
               feedback: "",
-              job: { jobId: "job-foreign", attemptNo: 1, phase: "queued" },
             }
           : {
               stage: "confirm",
@@ -282,7 +287,7 @@ try {
     page.waitForResponse(
       (r) =>
         new URL(r.url()).pathname.endsWith(name) &&
-        r.request().headers()["x-workspace-id"] === team,
+        r.request().headers()["x-team-id"] === team,
     );
   await page.goto(home());
   await step4.locator("a").waitFor();
@@ -513,6 +518,8 @@ try {
   // requests before switching this fixture to a different logged-in actor.
   await page.waitForLoadState("networkidle");
   actor = "member";
+  // Force a document navigation, not a same-URL/hash SPA cache transition.
+  await page.goto("about:blank");
   await page.goto(home());
   await step4.locator("a").waitFor();
   assert.equal(await badge.count(), 0);

@@ -154,7 +154,7 @@ export function Workshop({
   routing,
   queueStage = false,
   teamId,
-  expectedWorkspaceId,
+  expectedTeamId,
   workspaceAccess,
   onWorkspace,
 }: {
@@ -167,7 +167,7 @@ export function Workshop({
   routing?: RouteBridge;
   queueStage?: boolean;
   teamId?: string;
-  expectedWorkspaceId?: string;
+  expectedTeamId?: string;
   workspaceAccess?: AccessContext;
   onWorkspace?: (id: string) => void;
 }) {
@@ -374,7 +374,7 @@ export function Workshop({
     teamId,
     queueStage && tab === "home",
     0,
-    expectedWorkspaceId,
+    expectedTeamId,
   );
   const {
     assets,
@@ -454,7 +454,7 @@ export function Workshop({
       data.append("file", file);
       await postWorkshop("asset/import", data, {
         teamId,
-        expectedWorkspaceId,
+        expectedTeamId,
         timeout: 240000,
       });
       homeImport.current = undefined;
@@ -1034,7 +1034,7 @@ export function Workshop({
                 key={tab + (intent || "") + teamId}
                 mode={tab}
                 teamId={teamId}
-                expectedWorkspaceId={expectedWorkspaceId}
+                expectedTeamId={expectedTeamId}
                 intent={intent}
                 onBusy={generationGuard}
                 onSubmitted={() => {

@@ -12,20 +12,18 @@ export const canManageTeams = (context?: AccessContext) =>
 export type RoleRow = {
   nt: string;
   role: 0 | 1;
-  updateNt: string;
-  createTime: string;
-  updateTime: string;
+  updatedBy: string;
+  createdAt: string;
+  updatedAt: string;
 };
 export type TeamRow = {
-  id: string;
   teamId: string;
   teamName: string;
   members: { nt: string; username: string | null }[];
-  memberNt: string[];
   readOnly: boolean;
-  createTime: string | null;
-  updateTime: string;
-  updateNt: string | null;
+  createdAt: string | null;
+  updatedAt: string;
+  updatedBy: string | null;
 };
 export type TeamList = {
   items: TeamRow[];

@@ -49,7 +49,7 @@ try {
       const h = r.headers();
       if (
         h.authorization !== undefined ||
-        h["x-workspace-id"] !== fixture.team ||
+        h["x-team-id"] !== fixture.team ||
         h["x-role"] ||
         h["x-workshop-role"] ||
         h["x-workshop"]
@@ -108,7 +108,7 @@ try {
   await page.goto(url);
   const c = await (await access).json();
   assert.equal(c.code, 0);
-  assert.equal(c.data.activeWorkspaceId, fixture.team);
+  assert.equal(c.data.activeTeamId, fixture.team);
   assert(c.data.features.surfaceCut);
   const trigger = page.getByRole("button", { name: "移除表面", exact: true });
   await trigger.waitFor({ timeout: 120000 });

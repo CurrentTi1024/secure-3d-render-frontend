@@ -1448,3 +1448,11 @@
     width: 94vw;
   }
 }
+.stage-assembly-editor .stage-editor-audit {
+  margin: 0;
+  padding: 5px 14px;
+  color: #53647a;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}

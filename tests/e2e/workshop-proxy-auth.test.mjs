@@ -48,7 +48,7 @@ try {
           actorNt: "NT001",
           isAdmin: false,
           workspaces: [],
-          activeWorkspaceId: null,
+          activeTeamId: null,
           permissions: {
             canRead: false,
             canEdit: false,
@@ -71,13 +71,13 @@ try {
   await page.evaluate(async () => {
     const { postWorkshop } = await import("/src/shared/stage-http.ts");
     await postWorkshop("asset/list", {}, { teamId: "team-1" });
-    await postWorkshop("asset/list", {}, { expectedWorkspaceId: "team-2" });
+    await postWorkshop("asset/list", {}, { expectedTeamId: "team-2" });
     await postWorkshop("image/segment", {});
   });
   const asset = calls.filter((call) => call.path.endsWith("/asset/list"));
   assert.equal(asset.length, 2);
-  assert.equal(asset[0].headers["x-workspace-id"], "team-1");
-  assert.equal(asset[1].headers["x-expected-workspace-id"], "team-2");
+  assert.equal(asset[0].headers["x-team-id"], "team-1");
+  assert.equal(asset[1].headers["x-expected-team-id"], "team-2");
   for (const call of asset) {
     assert.equal(call.headers.authorization, undefined);
     assert.equal(call.headers["x-api-key"], undefined);
@@ -86,7 +86,7 @@ try {
   const image = calls.find((call) => call.path.endsWith("/image/segment"));
   assert.equal(image.headers["x-api-key"], "test-browser");
   assert.equal(image.headers.authorization, undefined);
-  assert.equal(image.headers["x-workspace-id"], undefined);
+  assert.equal(image.headers["x-team-id"], undefined);
   deny = true;
   const error = await page.evaluate(async () => {
     const { postWorkshop } = await import("/src/shared/stage-http.ts");

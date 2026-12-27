@@ -14,13 +14,13 @@ export function RegistrationPreview({
   query,
   production = false,
   teamId,
-  expectedWorkspaceId,
+  expectedTeamId,
 }: {
   request: RequestFn;
   query: URLSearchParams;
   production?: boolean;
   teamId?: string;
-  expectedWorkspaceId?: string;
+  expectedTeamId?: string;
 }) {
   const selection = readRegistrationSelection(query);
   const id = selection?.id,
@@ -66,7 +66,7 @@ export function RegistrationPreview({
                   assetId={asset.id}
                   revision={asset.version}
                   teamId={teamId}
-                  expectedWorkspaceId={expectedWorkspaceId}
+                  expectedTeamId={expectedTeamId}
                   name={asset.name}
                   availableViews={asset.availableViews}
                 />

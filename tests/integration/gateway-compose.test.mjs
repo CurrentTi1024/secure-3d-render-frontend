@@ -98,7 +98,7 @@ class Echo(BaseHTTPRequestHandler):
     def do_POST(self):
         self.rfile.read(int(self.headers.get("Content-Length",0)))
         key=self.headers.get("X-API-Key")
-        keys=["Authorization","Cookie","X-Workspace-Id","X-Expected-Workspace-Id","X-Provider-Source","X-Workshop-Gateway-Key","Forwarded","X-Forwarded-For","Origin"]
+        keys=["Authorization","Cookie","X-Team-Id","X-Expected-Team-Id","X-Provider-Source","X-Workshop-Gateway-Key","Forwarded","X-Forwarded-For","Origin"]
         out=json.dumps({"path":self.path,"key":key,"headers":{k:self.headers.get(k) for k in keys}}).encode()
         self.send_response(401 if os.environ["KIND"]=="image" and key!="test-browser" else 200)
         self.send_header("Content-Type","application/json")
@@ -209,7 +209,7 @@ try {
       await request(imageBase + suffix, 200, {
         "X-API-Key": "test-browser",
         Authorization: "Bearer fixture",
-        "X-Workspace-Id": "fixture",
+        "X-Team-Id": "fixture",
         "X-Provider-Source": "fake",
         "X-Workshop-Gateway-Key": "fake",
         Cookie: "x=y",
@@ -220,7 +220,7 @@ try {
     for (const header of [
       "Authorization",
       "Cookie",
-      "X-Workspace-Id",
+      "X-Team-Id",
       "X-Provider-Source",
       "X-Workshop-Gateway-Key",
     ])
@@ -231,14 +231,14 @@ try {
       await request(platformBase + suffix, 200, {
         Authorization: "Bearer fixture",
         "X-API-Key": "fake",
-        "X-Workspace-Id": "fixture",
+        "X-Team-Id": "fixture",
         "X-Provider-Source": "fake",
       })
     ).json();
     assert.equal(r.path, platformBase + suffix);
     assert.equal(r.key, null);
     assert.equal(r.headers.Authorization, "Bearer fixture");
-    assert.equal(r.headers["X-Workspace-Id"], "fixture");
+    assert.equal(r.headers["X-Team-Id"], "fixture");
     assert.equal(r.headers["X-Provider-Source"], null);
   }
   for (const path of privatePaths) await request(path, 404);

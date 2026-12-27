@@ -26,7 +26,7 @@ try {
   ).json();
   assert.equal(identity.code, 0);
   assert(identity.data.permissions.canEdit);
-  const team = identity.data.activeWorkspaceId;
+  const team = identity.data.activeTeamId;
   const calls = [],
     errors = [],
     binaries = [],
@@ -42,8 +42,8 @@ try {
       path: url.pathname,
       body: r.postDataJSON(),
       method: r.method(),
-      explicit: r.headers()["x-workspace-id"],
-      expected: r.headers()["x-expected-workspace-id"],
+      explicit: r.headers()["x-team-id"],
+      expected: r.headers()["x-expected-team-id"],
       authenticated: r.headers().authorization === undefined,
     });
   });
@@ -55,14 +55,17 @@ try {
   // This single intentional network failure occurs AFTER the real backend has accepted.
   // The browser misses the real receipt; retry must replay the same durable request ID.
   await page.route("**/api/workbench/v1/job/text-create", async (route) => {
-    if (dropAccepted) {
+    if (
+      dropAccepted &&
+      typeof route.request().postDataJSON().prompt === "string"
+    ) {
       dropAccepted = false;
       const response = await route.fetch({
         timeout: 95_000,
       });
       lostReceipt = await response.json();
       assert.equal(lostReceipt.code, 0);
-      assert(lostReceipt.data.job?.jobId);
+      assert(lostReceipt.data.jobId);
       return route.abort("timedout");
     }
     return route.fallback();
@@ -121,7 +124,7 @@ try {
   dropAccepted = true;
   await confirm.click();
   await page.getByTestId("prompt-retry").waitFor({ timeout: 90_000 });
-  assert(lostReceipt?.data.job.jobId);
+  assert(lostReceipt?.data.jobId);
   const replay = page.waitForResponse(
     (r) => r.url().endsWith("/job/text-create"),
     { timeout: 90_000 },
@@ -129,13 +132,12 @@ try {
   await page.getByTestId("prompt-retry").click();
   const ok = await (await replay).json();
   assert.equal(ok.code, 0);
-  assert.equal(ok.data.stage, "passed");
-  assert.equal(ok.data.job.jobId, lostReceipt.data.job.jobId);
+  assert.equal(ok.data.jobId, lostReceipt.data.jobId);
   await page.waitForURL(/\/tasks(?:\?|$)/u, { timeout: 30_000 });
   await page.screenshot({ path: ".local/prompt-real-queued.png" });
   const submissions = calls.filter((c) => c.path.endsWith("/job/text-create"));
-  assert.equal(submissions.length, 5);
-  for (const c of submissions) {
+  assert.equal(submissions.length, 6);
+  for (const c of submissions.slice(0, 4)) {
     assert.deepEqual(Object.keys(c.body).sort(), [
       "conversationId",
       "locale",
@@ -150,7 +152,25 @@ try {
   }
   assert.notEqual(submissions[0].body.requestId, submissions[1].body.requestId);
   assert.notEqual(submissions[1].body.requestId, submissions[2].body.requestId);
-  assert.deepEqual(submissions[3].body, submissions[4].body);
+  assert.deepEqual(submissions[4].body, submissions[5].body);
+  assert.notEqual(submissions[3].body.requestId, submissions[4].body.requestId);
+  assert.deepEqual(Object.keys(submissions[4].body).sort(), [
+    "name",
+    "options",
+    "prompt",
+    "requestId",
+  ]);
+  assert.equal(
+    submissions[4].body.prompt,
+    submissions[3].body.messages.at(-2).content,
+  );
+  assert.deepEqual(submissions[4].body.options, { format: "urdf" });
+  for (const c of submissions.slice(4)) {
+    assert.equal(c.expected, team);
+    assert.equal(c.explicit, undefined);
+    assert(c.authenticated);
+  }
+
   assert.equal(submissions[3].body.messages.at(-1).content, "y");
   assert.equal(
     submissions[2].body.messages.at(-1).content,
@@ -163,7 +183,7 @@ try {
   console.log(
     JSON.stringify({
       passed: true,
-      jobId: ok.data.job.jobId,
+      jobId: ok.data.jobId,
       requests: calls.length,
       proof:
         "Actual signed OAuth API, native checker, animation/reduced motion, multi-turn feedback, revision and confirmation, lost accepted response then durable replay, implicit workspace assertion, fixed URDF schema; no raw model or direct provider access.",

@@ -26,7 +26,7 @@ try {
   );
   await page.route("**/api/**", async (r) => {
     const route = new URL(r.request().url()).pathname;
-    const selected = r.request().headers()["x-workspace-id"];
+    const selected = r.request().headers()["x-team-id"];
     calls.push({ route, actor, selected });
     const nt = actor,
       name = display;
@@ -48,8 +48,10 @@ try {
         actorNt: nt,
         actorName: "Verified name",
         isAdmin: false,
-        workspaces: [{ id: "team-" + nt, teamName: "Team " + nt, role: own }],
-        activeWorkspaceId: "team-" + nt,
+        workspaces: [
+          { teamId: "team-" + nt, teamName: "Team " + nt, role: own },
+        ],
+        activeTeamId: "team-" + nt,
         permissions: own,
         libraryAdmin: false,
       };

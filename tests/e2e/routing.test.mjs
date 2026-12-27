@@ -72,9 +72,9 @@ try {
           actorNt: "route-fixture",
           isAdmin: false,
           libraryAdmin: false,
-          activeWorkspaceId: "team",
+          activeTeamId: "team",
           permissions,
-          workspaces: [{ id: "team", teamName: "Team", role: permissions }],
+          workspaces: [{ teamId: "team", teamName: "Team", role: permissions }],
         });
       if (path.endsWith("job/list"))
         return ok({ items: [job], total: 1, summary });
@@ -175,6 +175,7 @@ try {
           .getAttribute("placeholder"),
         "搜尋模型名稱",
       );
+      await page.locator(".stage-catalog-empty").waitFor();
       await page.getByTestId("vendor-facet-trigger").click();
       assert.equal(
         await page

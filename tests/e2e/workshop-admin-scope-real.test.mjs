@@ -57,7 +57,7 @@ async function authenticate(actor) {
     calls.push({
       path: u.pathname,
       method: req.method(),
-      team: h["x-workspace-id"],
+      team: h["x-team-id"],
     });
     if (
       req.method() !== "POST" ||
@@ -82,7 +82,7 @@ const response = (p, endpoint, team) =>
   p.waitForResponse(
     (r) =>
       new URL(r.url()).pathname.endsWith(endpoint) &&
-      r.request().headers()["x-workspace-id"] === team,
+      r.request().headers()["x-team-id"] === team,
     { timeout: 60000 },
   );
 async function success(r) {
@@ -97,7 +97,7 @@ try {
   await page.goto(url("/", foreignId));
   const permissions = await success(await access);
   assert.equal(permissions.actorNt, adminNt);
-  assert.equal(permissions.activeWorkspaceId, foreignId);
+  assert.equal(permissions.activeTeamId, foreignId);
   assert.equal(permissions.permissions.canEdit, true);
   assert.equal(permissions.permissions.canSubmitRegistration, false);
   await step4(page).waitFor();
@@ -129,10 +129,15 @@ try {
   const verdict = await success(await jobResponse);
   assert.equal(verdict.stage, "confirm");
   const finalResponse = response(page, "/job/text-create", foreignId);
+  const createdResponse = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/job/text-create") &&
+      typeof r.request().postDataJSON().prompt === "string",
+  );
   await page.getByTestId("prompt-confirm").click();
   const result = await success(await finalResponse);
   assert.equal(result.stage, "passed");
-  const job = result.job;
+  const job = await success(await createdResponse);
   assert(job.jobId);
   await page.waitForURL((u) => u.pathname === "/tasks");
   const detailResponse = response(page, "/job/detail", foreignId);

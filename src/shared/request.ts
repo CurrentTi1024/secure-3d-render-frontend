@@ -15,6 +15,9 @@ export type AssetSummary = {
   editable: boolean;
   createdAt: string;
   updatedAt: string;
+  updatedBy: string;
+  isDeleted: boolean;
+  isCompetitionRegistered: boolean;
   categoryId?: string;
   vendorId?: string;
   referenceUrl?: string;
@@ -56,14 +59,14 @@ export type AccessContext = {
   isSuperAdmin?: boolean;
   role?: 0 | 1 | null;
   workspaces: {
-    id: string;
+    teamId: string;
     teamName: string;
     role: WorkspacePermissions;
     readOnly?: boolean;
   }[];
   /** Effective policy for the verified actor; server grants admin bypass. */
   readOnly?: boolean;
-  activeWorkspaceId?: string | null;
+  activeTeamId?: string | null;
   permissions: WorkspacePermissions;
   libraryAdmin: boolean;
   features?: { surfaceCut?: boolean };
@@ -85,14 +88,14 @@ export const toAsset = (item: AssetSummary): Asset => ({
 });
 export function requestFor(
   teamId?: string,
-  expectedWorkspaceId?: string,
+  expectedTeamId?: string,
 ): RequestFn {
   return async function request<T>(
     path: string,
     body?: unknown,
     options?: { signal?: AbortSignal },
   ): Promise<T> {
-    const config = { teamId, expectedWorkspaceId, signal: options?.signal };
+    const config = { teamId, expectedTeamId, signal: options?.signal };
     if (path === "access") {
       const access = await postWorkshop<AccessContext>(
         "access/context",
@@ -131,7 +134,7 @@ export function requestFor(
         config,
       );
       const page: Page<Asset> = {
-        items: data.items.map(toAsset),
+        items: data.items.filter((item) => !item.isDeleted).map(toAsset),
         total: data.total,
         revision: 0,
         vendors: data.vendors?.map((x) => ({ id: x.id, name: x.displayName })),

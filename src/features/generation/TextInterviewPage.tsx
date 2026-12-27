@@ -20,7 +20,7 @@ import "./prompt-interview.css";
 
 type Props = {
   teamId?: string;
-  expectedWorkspaceId?: string;
+  expectedTeamId?: string;
   onSubmitted: () => void;
   intent?: "arm" | "tool";
   onBusy?: (busy: boolean) => void;
@@ -53,7 +53,7 @@ function contentSize(messages: readonly PromptMessage[]) {
 }
 export function TextInterviewPage({
   teamId,
-  expectedWorkspaceId,
+  expectedTeamId,
   onSubmitted,
   intent,
   onBusy,
@@ -66,6 +66,13 @@ export function TextInterviewPage({
   const conversationRef = useRef<Conversation>();
   const [pending, setPending] = useState<Round>();
   const active = useRef<AbortController>();
+  // Only in-memory: once a confirmed reply passes, retry the identical create
+  // after an uncertain response without rechecking or generating a new UUID.
+  const approved = useRef<{
+    round: Round;
+    prompt: string;
+    requestId: string;
+  }>();
   const alive = useRef(true);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
@@ -103,13 +110,14 @@ export function TextInterviewPage({
     // An in-flight final approval can already have created a job. Do not
     // offer a misleading local cancellation once Y was submitted.
     if (
-      active.current &&
+      (active.current || approved.current) &&
       pending?.previousStage === "confirm" &&
       pending.messages.at(-1)?.content === "y"
     )
       return;
     active.current?.abort();
     active.current = undefined;
+    approved.current = undefined;
     updateConversation();
     setPending(undefined);
     setBusy(false);
@@ -135,24 +143,49 @@ export function TextInterviewPage({
       active.current === c &&
       conversationRef.current?.id === round.conversationId;
     try {
-      const result = await queueClient(teamId, expectedWorkspaceId).submitText(
-        round.conversationId,
-        round.requestId,
-        round.name,
-        round.messages,
-        locale,
-        c.signal,
-      );
+      const client = queueClient(teamId, expectedTeamId);
+      const priorApproval = approved.current;
+      const result =
+        priorApproval?.round === round
+          ? {
+              stage: "passed" as const,
+              passed: true as const,
+              feedback: "" as const,
+            }
+          : await client.checkPrompt(
+              round.conversationId,
+              round.requestId,
+              round.name,
+              round.messages,
+              locale,
+              c.signal,
+            );
       if (!stillCurrent()) return;
       if (result.stage === "passed") {
+        const summary = round.messages.at(-2);
         if (
           round.previousStage !== "confirm" ||
-          round.messages.at(-1)?.content !== "y"
+          round.messages.at(-1)?.content !== "y" ||
+          summary?.role !== "assistant" ||
+          validateTextPrompt(summary.content).issue
         )
           throw new QueueRequestError(
             "Invalid prompt quality receipt.",
             "error",
           );
+        // The provider has no new prompt field; the exact confirmed assistant
+        // feedback is the final description, as in the existing provider contract.
+        approved.current =
+          priorApproval?.round === round
+            ? priorApproval
+            : { round, prompt: summary.content, requestId: randomRequestId() };
+        await client.submitText(
+          approved.current.requestId,
+          round.name,
+          approved.current.prompt,
+          c.signal,
+        );
+        if (!stillCurrent()) return;
         setPending(undefined);
         setAccepted(true);
         await new Promise((resolve) => setTimeout(resolve, 350));
@@ -177,7 +210,8 @@ export function TextInterviewPage({
       setRevising(false);
     } catch (error) {
       if (!stillCurrent()) return;
-      if (isDuplicateName(error) && !round.previousStage) {
+      if (isDuplicateName(error)) {
+        approved.current = undefined;
         updateConversation();
         setPending(undefined);
         setNameIssue((error as QueueRequestError).message);
@@ -439,7 +473,9 @@ export function TextInterviewPage({
                 type="button"
                 data-testid="prompt-return"
                 onClick={back}
-                disabled={accepted || (busy && approving)}
+                disabled={
+                  accepted || (approving && (busy || !!approved.current))
+                }
               >
                 {copy.back}
               </button>

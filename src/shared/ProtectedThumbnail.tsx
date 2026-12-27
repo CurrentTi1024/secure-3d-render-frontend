@@ -7,19 +7,21 @@ export function ProtectedThumbnail({
   revision,
   source = "workspace",
   teamId,
-  expectedWorkspaceId,
+  expectedTeamId,
   name,
   availableViews,
   includeUnlisted = false,
+  includeDeleted = false,
 }: {
   assetId: string;
   revision: number;
   source?: "workspace" | "library";
   teamId?: string;
-  expectedWorkspaceId?: string;
+  expectedTeamId?: string;
   name: string;
   availableViews?: readonly PreviewView[];
   includeUnlisted?: boolean;
+  includeDeleted?: boolean;
 }) {
   const host = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
@@ -30,9 +32,10 @@ export function ProtectedThumbnail({
     revision,
     source,
     teamId,
-    expectedWorkspaceId,
+    expectedTeamId,
     previewView,
     includeUnlisted,
+    includeDeleted,
   ]);
   useEffect(() => {
     const target = host.current;
@@ -65,11 +68,12 @@ export function ProtectedThumbnail({
         source,
         view: previewView,
         thumbnail: true,
+        ...(includeDeleted ? { includeDeleted: true } : {}),
         ...(source === "library" && includeUnlisted
           ? { includeUnlisted: true }
           : {}),
       },
-      { teamId, expectedWorkspaceId, signal: c.signal, responseType: "blob" },
+      { teamId, expectedTeamId, signal: c.signal, responseType: "blob" },
     )
       .then((blob) => {
         if (!c.signal.aborted) {
@@ -89,9 +93,10 @@ export function ProtectedThumbnail({
     revision,
     source,
     teamId,
-    expectedWorkspaceId,
+    expectedTeamId,
     previewView,
     includeUnlisted,
+    includeDeleted,
   ]);
   return (
     <span ref={host} className="protected-thumbnail">

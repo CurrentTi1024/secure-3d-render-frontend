@@ -1,0 +1,257 @@
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+const server = await createServer({
+  server: { host: "127.0.0.1", port: 0, hmr: false },
+});
+await server.listen();
+const browser = await chromium.launch(
+  process.env.WORKSHOP_CHROMIUM
+    ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
+    : { channel: "chrome", headless: true },
+);
+const team = "TWN-TEAM-001";
+const old = "00000000-0000-4000-8000-000000000001";
+const registered = "00000000-0000-4000-8000-000000000002";
+const deleted = "00000000-0000-4000-8000-000000000003";
+const date = "2026-12-28T00:00:00Z";
+const model = (id, name, flags = {}) => ({
+  id,
+  kind: "single",
+  source: "upload",
+  name,
+  format: "glb",
+  revision: 1,
+  calibrated: true,
+  locked: false,
+  editable: true,
+  createdAt: date,
+  updatedAt: date,
+  updatedBy: "OTHER-MEMBER",
+  isDeleted: false,
+  isCompetitionRegistered: false,
+  availableViews: [],
+  ...flags,
+});
+const rows = [
+  model(old, "SINGLE-Other member"),
+  model(registered, "SINGLE-Frozen", {
+    isCompetitionRegistered: true,
+    editable: false,
+  }),
+  model(deleted, "SINGLE-Deleted", { isDeleted: true, editable: false }),
+];
+let admin = false,
+  removed = false,
+  calls = [];
+const summary = {
+  uploading: 0,
+  upload_failed: 0,
+  queued: 1,
+  running: 2,
+  pending_review: 0,
+  failed: 0,
+  saved: 0,
+  discarded: 0,
+};
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    acceptDownloads: true,
+  });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/api/**", async (route) => {
+    const req = route.request(),
+      path = new URL(req.url()).pathname;
+    const body = req.postDataJSON() ?? {},
+      headers = await req.allHeaders();
+    calls.push({ path, body });
+    assert.equal(req.method(), "POST");
+    assert.equal(headers["x-workspace-id"], undefined);
+    assert.equal(headers["x-team-id"], team);
+    const ok = (data) =>
+      route.fulfill({ json: { code: 0, message: "Success", data } });
+    if (path.endsWith("access/context"))
+      return ok({
+        actorNt: admin ? "ADMIN" : "MEMBER",
+        isAdmin: admin,
+        libraryAdmin: admin,
+        role: admin ? 1 : null,
+        workspaces: [
+          {
+            teamId: team,
+            teamName: "Official ID team",
+            members: [],
+            role: {
+              canRead: true,
+              canEdit: true,
+              canSubmitRegistration: !admin,
+            },
+          },
+        ],
+        activeTeamId: team,
+        permissions: {
+          canRead: true,
+          canEdit: true,
+          canSubmitRegistration: !admin,
+        },
+        readOnly: false,
+      });
+    if (path.endsWith("asset/list")) {
+      assert(!body.includeDeleted || admin);
+      const items = rows
+        .map((r) =>
+          r.id === old && removed ? { ...r, isDeleted: true, revision: 2 } : r,
+        )
+        .filter((r) => body.includeDeleted || !r.isDeleted);
+      return ok({ items, total: items.length });
+    }
+    if (path.endsWith("asset/delete")) {
+      assert.equal(admin, false);
+      assert.equal(body.assetId, old);
+      assert.equal(body.expectedRevision, 1);
+      removed = true;
+      return ok({ id: old, revision: 2, deleted: true });
+    }
+    if (path.endsWith("asset/download")) {
+      assert(admin);
+      assert.equal(body.assetId, deleted);
+      assert.equal(body.expectedRevision, 1);
+      // Local fixture signature only, backend archive contents are tested separately.
+      return route.fulfill({
+        contentType: "application/zip",
+        body: Buffer.from([80, 75, 3, 4, 0, 0, 0, 0]),
+      });
+    }
+    if (path.endsWith("job/list"))
+      return ok({
+        items: [
+          {
+            jobId: "paused",
+            name: "SINGLE-Paused",
+            sourceType: "text",
+            phase: "queued",
+            executionState: "queued",
+            paused: true,
+            attemptNo: 1,
+            createdBy: "MEMBER",
+            updatedBy: "MEMBER",
+            createdAt: date,
+            updatedAt: date,
+            canRetry: false,
+            availableViews: [],
+          },
+          {
+            jobId: "dispatch",
+            name: "SINGLE-Dispatch",
+            sourceType: "text",
+            phase: "running",
+            executionState: "dispatching",
+            attemptNo: 1,
+            createdBy: "MEMBER",
+            updatedBy: "worker",
+            createdAt: date,
+            updatedAt: date,
+            canRetry: false,
+            availableViews: [],
+          },
+          {
+            jobId: "verify",
+            name: "SINGLE-Verify",
+            sourceType: "text",
+            phase: "running",
+            executionState: "verifying",
+            attemptNo: 1,
+            createdBy: "MEMBER",
+            updatedBy: "worker",
+            createdAt: date,
+            updatedAt: date,
+            canRetry: false,
+            availableViews: [],
+          },
+        ],
+        total: 3,
+        summary,
+      });
+    return route.fulfill({ status: 404 });
+  });
+  const base = server.resolvedUrls.local[0],
+    go = (path) => page.goto(base + path + "?teamId=" + team + "&lang=zh-TW");
+  await go("models");
+  const item = (name) =>
+    page
+      .locator(".library-result-list li")
+      .filter({ has: page.getByText(name, { exact: true }) });
+  await item("SINGLE-Other member").waitFor();
+  assert.equal(await item("SINGLE-Deleted").count(), 0);
+  assert.equal(await page.getByText("包含已刪除").count(), 0);
+  assert.equal(
+    await page.getByRole("button", { name: "下載", exact: true }).count(),
+    0,
+  );
+  assert.equal(
+    await item("SINGLE-Frozen").locator(".stage-card-delete").count(),
+    0,
+  );
+  assert.equal(
+    await item("SINGLE-Frozen")
+      .getByRole("button", { name: "編輯", exact: true })
+      .count(),
+    0,
+  );
+  await item("SINGLE-Frozen").getByText("已報名").waitFor();
+  await item("SINGLE-Other member").locator(".stage-card-delete").click();
+  await page.getByTestId("workspace-asset-delete-confirm").click();
+  await item("SINGLE-Other member").waitFor({ state: "detached" });
+  assert(removed);
+  admin = true;
+  await go("models");
+  await item("SINGLE-Frozen").waitFor();
+  assert.equal(await item("SINGLE-Deleted").count(), 0);
+  await page.getByLabel("包含已刪除").check();
+  await item("SINGLE-Deleted").waitFor();
+  await item("SINGLE-Deleted").getByText("已刪除", { exact: true }).waitFor();
+  assert.equal(
+    await item("SINGLE-Deleted").locator(".stage-card-delete").count(),
+    0,
+  );
+  assert.equal(
+    await item("SINGLE-Deleted")
+      .getByRole("button", { name: "編輯", exact: true })
+      .count(),
+    0,
+  );
+  const artifact = page.waitForEvent("download");
+  await item("SINGLE-Deleted")
+    .getByRole("button", { name: "下載", exact: true })
+    .click();
+  assert.equal(
+    (await artifact).suggestedFilename(),
+    "asset-" + deleted + ".zip",
+  );
+  mkdirSync(".local", { recursive: true });
+  await page.screenshot({ path: ".local/pg-schema-admin-deleted.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".rail-brand button[aria-expanded=true]").click();
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  await page.screenshot({ path: ".local/pg-schema-admin-mobile.png" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await go("tasks");
+  for (const status of ["暫停", "派送中", "驗證中"])
+    await page.getByText(status, { exact: true }).waitFor();
+  assert.equal(await page.locator(".queue-status-progress").count(), 0);
+  assert.deepEqual(errors, []);
+  console.log(
+    "PASS: official textual team ID, member delete of other member model, frozen/removed guard, admin deleted scope and explicit ZIP, dispatching/verifying/paused states, desktop and mobile.",
+  );
+} finally {
+  await browser.close();
+  await server.close();
+}

@@ -1,3 +1,5 @@
+import { AdminAssetDownload } from "./AdminAssetDownload";
+import { schemaCopy } from "../../i18n/workbench-schema";
 import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import {
@@ -147,8 +149,9 @@ export function StageRobotLibrary({
 }) {
   const [preview, selectPreview] = useState<Model>();
   const [includeUnlisted, setIncludeUnlisted] = useState(false);
+  const [includeDeleted, setIncludeDeleted] = useState(false);
   const privateSelection = useRef(false);
-  privateSelection.current = includeUnlisted;
+  privateSelection.current = includeUnlisted || includeDeleted;
   // The route's verified access/context is the display authority; do not race
   // it against a redundant implicit-scope request. Any local denial only
   // suppresses the current observed authority until the router revalidates.
@@ -175,7 +178,8 @@ export function StageRobotLibrary({
   const visibilityRequest = useRef<AbortController>();
   const visibilityAttempt = useRef<{ signature: string; id: string }>();
   const adminAllowed = adminUi && deniedAuthority !== authority;
-  const privateList = adminAllowed && includeUnlisted;
+  const privateList = adminAllowed && (includeUnlisted || includeDeleted);
+  const showDeleted = adminAllowed && includeDeleted;
   const copy = libraryVisibilityMessages[locale];
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -208,6 +212,7 @@ export function StageRobotLibrary({
     setDeleting(undefined);
     setMetadataBusy(false);
     setIncludeUnlisted(false);
+    setIncludeDeleted(false);
     if (privateSelection.current) {
       clearCatalogScope();
       bump((n) => n + 1);
@@ -248,6 +253,7 @@ export function StageRobotLibrary({
       !adminAllowed ||
       !privateList ||
       !model ||
+      model.isDeleted ||
       !knownVisibility(model) ||
       visibilityRequest.current
     )
@@ -381,7 +387,8 @@ export function StageRobotLibrary({
     }
   }
   function startMaintenance(model: Model, kind: "edit" | "delete") {
-    if (!adminAllowed || metadataBusy || visibilityBusy) return;
+    if (!adminAllowed || model.isDeleted || metadataBusy || visibilityBusy)
+      return;
     setMetadataIssue(undefined);
     metadataAttempt.current = undefined;
     if (kind === "edit") setEditing(model);
@@ -389,6 +396,8 @@ export function StageRobotLibrary({
   }
   const readKey = JSON.stringify([
     privateList,
+    showDeleted,
+    includeUnlisted,
     search,
     category,
     vendors,
@@ -407,7 +416,8 @@ export function StageRobotLibrary({
         "list",
         {
           scope: "library",
-          ...(privateList ? { includeUnlisted: true } : {}),
+          ...(privateList && includeUnlisted ? { includeUnlisted: true } : {}),
+          ...(showDeleted ? { includeDeleted: true } : {}),
           keyword: search || undefined,
           categoryId: category,
           vendorIds: vendors.length ? vendors : undefined,
@@ -419,10 +429,12 @@ export function StageRobotLibrary({
       .then(({ data }) => {
         if (!signal.signal.aborted) {
           if (
-            data.items.some((row) =>
-              privateList
-                ? !knownVisibility(row)
-                : row.visible === false || row.status === "unlisted",
+            data.items.some(
+              (row) =>
+                (row.isDeleted && !showDeleted) ||
+                (privateList
+                  ? !knownVisibility(row)
+                  : row.visible === false || row.status === "unlisted"),
             )
           )
             throw new QueueRequestError(
@@ -545,6 +557,19 @@ export function StageRobotLibrary({
                 {copy[0]}
               </label>
             )}
+            {adminAllowed && (
+              <label className="stage-library-visibility-filter">
+                <input
+                  type="checkbox"
+                  checked={showDeleted}
+                  onChange={(event) => {
+                    clearCatalogScope();
+                    setIncludeDeleted(event.target.checked);
+                  }}
+                />
+                {schemaCopy("includeDeleted")}
+              </label>
+            )}
           </>
         }
       />
@@ -569,11 +594,17 @@ export function StageRobotLibrary({
                 name={model.name}
                 availableViews={model.availableViews}
                 includeUnlisted={privateList}
+                includeDeleted={showDeleted && model.isDeleted === true}
               />
             </button>
             <div className="stage-library-card-title">
               <div className="stage-library-card-name">
                 <strong>{model.name}</strong>
+                {model.isDeleted && (
+                  <span className="stage-asset-state deleted">
+                    {schemaCopy("deleted")}
+                  </span>
+                )}
                 {privateList && knownVisibility(model) && (
                   <span
                     className={
@@ -648,7 +679,10 @@ export function StageRobotLibrary({
               </span>
             </div>
 
-            {privateList && knownVisibility(model) && (
+            {adminAllowed && (
+              <AdminAssetDownload asset={model} source="library" />
+            )}
+            {privateList && !model.isDeleted && knownVisibility(model) && (
               <button
                 className="stage-library-visibility-action"
                 type="button"
@@ -662,7 +696,7 @@ export function StageRobotLibrary({
                 {model.visible ? copy[2] : robotLibraryStageMessages[locale][1]}
               </button>
             )}
-            {adminAllowed && (
+            {adminAllowed && !model.isDeleted && (
               <div
                 className="stage-library-maintenance"
                 aria-label={maintenanceCopy[0]}
@@ -706,11 +740,12 @@ export function StageRobotLibrary({
           }}
         />
       )}
-      {preview && (!includeUnlisted || privateList) && (
+      {preview && (!(includeUnlisted || includeDeleted) || privateList) && (
         <StageRobotPreview
           key={preview.id + ":" + preview.revision + ":" + privateList}
           model={preview}
           includeUnlisted={privateList}
+          includeDeleted={showDeleted && preview.isDeleted === true}
           onDenied={loseAdmin}
           close={() => selectPreview(undefined)}
         />
@@ -814,11 +849,13 @@ function StageRobotPreview({
   model,
   close,
   includeUnlisted = false,
+  includeDeleted = false,
   onDenied,
 }: {
   model: Pick<Model, "id" | "revision" | "name" | "availableViews">;
   close: () => void;
   includeUnlisted?: boolean;
+  includeDeleted?: boolean;
   onDenied?: () => void;
 }) {
   const [detail, setDetail] = useState<Model>();
@@ -831,7 +868,12 @@ function StageRobotPreview({
     const ctrl = new AbortController();
     void postWorkshop<Model>(
       "asset/detail",
-      { assetId: model.id, source: "library", includeUnlisted: true },
+      {
+        assetId: model.id,
+        source: "library",
+        includeUnlisted: true,
+        ...(includeDeleted ? { includeDeleted: true } : {}),
+      },
       { signal: ctrl.signal },
     )
       .then((data) => {
@@ -858,7 +900,7 @@ function StageRobotPreview({
         }
       });
     return () => ctrl.abort();
-  }, [model.id, model.revision, includeUnlisted]);
+  }, [model.id, model.revision, includeUnlisted, includeDeleted]);
   const fetchView = useCallback(
     async (view: PreviewView, signal: AbortSignal) => {
       try {
@@ -869,6 +911,7 @@ function StageRobotPreview({
           signal,
           model.revision,
           includeUnlisted,
+          includeDeleted,
         );
       } catch (error) {
         if (
@@ -882,7 +925,7 @@ function StageRobotPreview({
         throw error;
       }
     },
-    [model.id, model.revision, includeUnlisted],
+    [model.id, model.revision, includeUnlisted, includeDeleted],
   );
   return (
     <Modal

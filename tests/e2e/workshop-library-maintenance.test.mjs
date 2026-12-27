@@ -71,7 +71,7 @@ try {
     if (path.endsWith("access/context")) {
       // Selected-scope authority is the source of truth; a redundant implicit
       // context request would not represent this workspace and fails the test.
-      assert.equal(req.headers()["x-workspace-id"], "team");
+      assert.equal(req.headers()["x-team-id"], "team");
       if (holdContext) {
         holdContext = false;
         await new Promise((resolve) => (releaseContext = resolve));
@@ -81,10 +81,10 @@ try {
         isAdmin: admin,
         libraryAdmin: admin,
         readOnly: frozen && !admin,
-        activeWorkspaceId: "team",
+        activeTeamId: "team",
         workspaces: [
           {
-            id: "team",
+            teamId: "team",
             teamName: "Team",
             role: {
               canRead: true,

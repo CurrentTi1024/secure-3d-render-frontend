@@ -56,7 +56,8 @@ function MemberNtPreview({
   open: boolean;
   setExpanded: (id: string | undefined) => void;
 }) {
-  const onChange = (next: boolean) => setExpanded(next ? row.id : undefined);
+  const onChange = (next: boolean) =>
+    setExpanded(next ? row.teamId : undefined);
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [bounds, setBounds] = useState<{
@@ -115,7 +116,7 @@ function MemberNtPreview({
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("focusin", outside);
     };
-  }, [open, setExpanded, row.id]);
+  }, [open, setExpanded, row.teamId]);
   const memberNt = row.members.map((member) => member.nt);
   if (!memberNt.length) return <>—</>;
   return (
@@ -129,7 +130,7 @@ function MemberNtPreview({
           className="management-members"
           type="button"
           aria-expanded={open}
-          aria-controls={open ? "members-" + row.id : undefined}
+          aria-controls={open ? "members-" + row.teamId : undefined}
           aria-label={m("showMembers") + " " + row.teamName}
           title={m("showMembers") + " · " + memberNt.length}
           onClick={() => onChange(!open)}
@@ -152,7 +153,7 @@ function MemberNtPreview({
         createPortal(
           <div
             ref={list}
-            id={"members-" + row.id}
+            id={"members-" + row.teamId}
             className="management-member-list"
             role="region"
             aria-label={m("members") + " " + row.teamName}
@@ -248,7 +249,7 @@ export function ManagementPage({
               (r) =>
                 typeof r.nt !== "string" ||
                 (r.role !== 0 && r.role !== 1) ||
-                typeof r.createTime !== "string",
+                typeof r.createdAt !== "string",
             )
           )
             throw Error("Invalid role response");
@@ -260,7 +261,6 @@ export function ManagementPage({
             result.total < 0 ||
             result.items.some(
               (r) =>
-                typeof r.id !== "string" ||
                 typeof r.teamId !== "string" ||
                 typeof r.teamName !== "string" ||
                 !Array.isArray(r.members) ||
@@ -271,8 +271,8 @@ export function ManagementPage({
                       typeof member.username !== "string"),
                 ) ||
                 typeof r.readOnly !== "boolean" ||
-                typeof r.updateTime !== "string" ||
-                !Number.isFinite(Date.parse(r.updateTime)),
+                typeof r.updatedAt !== "string" ||
+                !Number.isFinite(Date.parse(r.updatedAt)),
             )
           )
             throw Error("Invalid team response");
@@ -323,7 +323,7 @@ export function ManagementPage({
             ? {
                 ...prior,
                 items: prior.items.map((team) =>
-                  team.id === row.id ? row : team,
+                  team.teamId === row.teamId ? row : team,
                 ),
               }
             : prior,
@@ -548,13 +548,13 @@ export function ManagementPage({
                             data-label={m("updatedBy")}
                             dir="auto"
                           >
-                            {r.updateNt || "—"}
+                            {r.updatedBy || "—"}
                           </td>
                           <td role="cell" data-label={m("createdAt")}>
-                            {stamp(r.createTime)}
+                            {stamp(r.createdAt)}
                           </td>
                           <td role="cell" data-label={m("updatedAt")}>
-                            {stamp(r.updateTime)}
+                            {stamp(r.updatedAt)}
                           </td>
                           <td role="cell" data-label={t("操作")}>
                             {superAdmin &&
@@ -575,7 +575,7 @@ export function ManagementPage({
                                     onClick={() =>
                                       void write("role/delete", {
                                         nt: r.nt,
-                                        expectedCreateTime: r.createTime,
+                                        expectedCreatedAt: r.createdAt,
                                       })
                                     }
                                   >
@@ -598,7 +598,7 @@ export function ManagementPage({
                         </tr>
                       ))
                     : teams?.items.map((r) => (
-                        <tr role="row" key={r.id}>
+                        <tr role="row" key={r.teamId}>
                           <td role="cell" data-label={m("teamId")}>
                             <strong dir="auto">{r.teamId}</strong>
                           </td>
@@ -608,7 +608,7 @@ export function ManagementPage({
                           <td role="cell" data-label={m("members")}>
                             <MemberNtPreview
                               row={r}
-                              open={expanded === r.id}
+                              open={expanded === r.teamId}
                               setExpanded={setExpanded}
                             />
                           </td>
@@ -624,8 +624,8 @@ export function ManagementPage({
                               disabled={disabled}
                               onClick={() =>
                                 void write("team/set-readonly", {
-                                  id: r.id,
-                                  expectedUpdateTime: r.updateTime,
+                                  teamId: r.teamId,
+                                  expectedUpdatedAt: r.updatedAt,
                                   expectedReadOnly: r.readOnly,
                                   readOnly: !r.readOnly,
                                 })
@@ -646,7 +646,7 @@ export function ManagementPage({
                             </button>
                           </td>
                           <td role="cell" data-label={m("updatedAt")}>
-                            {stamp(r.updateTime)}
+                            {stamp(r.updatedAt)}
                           </td>
                         </tr>
                       ))}

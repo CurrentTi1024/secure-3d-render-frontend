@@ -168,23 +168,21 @@ export function WorkshopRouter() {
     access.value
       ? displayIdentity(access.value, identity)
       : undefined;
-  const expectedWorkspaceId =
-    teamId === undefined
-      ? (context?.activeWorkspaceId ?? undefined)
-      : undefined;
+  const expectedTeamId =
+    teamId === undefined ? (context?.activeTeamId ?? undefined) : undefined;
   const scopeKey = JSON.stringify([
     identityEpoch,
     context?.actorNt,
     teamId,
-    context?.activeWorkspaceId,
+    context?.activeTeamId,
     context?.readOnly,
     context?.permissions?.canEdit,
     context?.permissions?.canSubmitRegistration,
     context?.libraryAdmin,
   ]);
   const scopedRequest = useMemo(
-    () => requestFor(teamId, expectedWorkspaceId),
-    [teamId, expectedWorkspaceId],
+    () => requestFor(teamId, expectedTeamId),
+    [teamId, expectedTeamId],
   );
   const desiredLegacy = oldRoute(location.pathname, query);
   const [stageBusy, setStageBusy] = useState(false);
@@ -291,7 +289,7 @@ export function WorkshopRouter() {
         ? canManageRoles(context)
         : canManageTeams(context))
     )
-      return !context.activeWorkspaceId && context.workspaces.length === 0 ? (
+      return !context.activeTeamId && context.workspaces.length === 0 ? (
         <WorkspaceEligibilityPage context={context} />
       ) : (
         <RouteError />
@@ -321,7 +319,7 @@ export function WorkshopRouter() {
       </WorkshopStageShell>
     );
   }
-  if (!context.activeWorkspaceId && context.workspaces.length === 0)
+  if (!context.activeTeamId && context.workspaces.length === 0)
     return (
       <WorkspaceEligibilityPage
         context={context}
@@ -334,11 +332,11 @@ export function WorkshopRouter() {
     current.kind === "admin" ||
     (current.kind === "page" && current.tab === "library");
   // Explicit scope must agree with authorization, including global catalog pages.
-  if (teamId && context.activeWorkspaceId !== teamId) return <RouteError />;
-  if (!context.activeWorkspaceId) return <RouteError />;
+  if (teamId && context.activeTeamId !== teamId) return <RouteError />;
+  if (!context.activeTeamId) return <RouteError />;
   function switchWorkspace(id: string, preserveDestination = false) {
     if (stageBusy || guard.current.busy) return;
-    if (id && !context?.workspaces.some((workspace) => workspace.id === id))
+    if (id && !context?.workspaces.some((workspace) => workspace.teamId === id))
       return;
     const params = new URLSearchParams();
     const lang = query.get("lang");
@@ -432,7 +430,7 @@ export function WorkshopRouter() {
         query={query}
         production
         teamId={teamId}
-        expectedWorkspaceId={expectedWorkspaceId}
+        expectedTeamId={expectedTeamId}
         key={scopeKey}
       />
     );
@@ -508,7 +506,7 @@ export function WorkshopRouter() {
         <StageAssemblyEditor
           key={JSON.stringify([scopeKey, current.mode, current.id])}
           teamId={teamId}
-          expectedWorkspaceId={expectedWorkspaceId}
+          expectedTeamId={expectedTeamId}
           workspaceContext={context}
           assetId={current.id}
           mode={current.mode}
@@ -582,6 +580,7 @@ export function WorkshopRouter() {
                 move({ kind: "page", tab: stageAssets }, { replace: true });
             }}
             canWrite={context?.permissions?.canEdit === true}
+            canAdmin={context.isAdmin === true}
             onStartAssembly={(id) => move({ kind: "editor", mode: "new", id })}
             onEdit={(id, kind) =>
               move({
@@ -594,13 +593,13 @@ export function WorkshopRouter() {
               if (kind !== stageAssets) move({ kind: "page", tab: kind });
             }}
             teamId={teamId}
-            expectedWorkspaceId={expectedWorkspaceId}
+            expectedTeamId={expectedTeamId}
           />
         ) : (
           <QueuePreview
             key={scopeKey}
             teamId={teamId}
-            expectedWorkspaceId={expectedWorkspaceId}
+            expectedTeamId={expectedTeamId}
             onBusyChange={setStageBusy}
             initialJobId={current.kind === "task" ? current.id : undefined}
             canWrite={context?.permissions?.canEdit === true}
@@ -630,7 +629,7 @@ export function WorkshopRouter() {
       key={scopeKey}
       queueStage={queueStage}
       teamId={teamId}
-      expectedWorkspaceId={expectedWorkspaceId}
+      expectedTeamId={expectedTeamId}
       workspaceAccess={context}
       onWorkspace={switchWorkspace}
       request={scopedRequest}

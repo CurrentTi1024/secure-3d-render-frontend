@@ -5,14 +5,14 @@ export function registrationDestination(
   route?: string | null,
   selection?: RegistrationSelection,
   fallback = REGISTRATION_PREVIEW,
-  workspaceId?: string,
+  teamId?: string,
 ) {
   const path = route?.trim();
   const href =
     path && /^\/(?!\/)/.test(path) && !/[\\\u0000-\u001f\u007f]/.test(path)
       ? path
       : fallback;
-  if (!selection && !workspaceId) return href;
+  if (!selection && !teamId) return href;
   const anchor = href.indexOf("#");
   const beforeHash = anchor < 0 ? href : href.slice(0, anchor),
     hash = anchor < 0 ? "" : href.slice(anchor);
@@ -25,7 +25,7 @@ export function registrationDestination(
     query.set("assemblyId", selection.id);
     query.set("assemblyVersion", String(selection.version));
   }
-  if (workspaceId) query.set("teamId", workspaceId);
+  if (teamId) query.set("teamId", teamId);
   return base + "?" + query + hash;
 }
 

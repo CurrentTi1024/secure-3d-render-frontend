@@ -65,10 +65,10 @@ try {
         actorNt: "fixture",
         isAdmin: admin,
         libraryAdmin: admin,
-        activeWorkspaceId: "team",
+        activeTeamId: "team",
         workspaces: [
           {
-            id: "team",
+            teamId: "team",
             teamName: "Team",
             role: {
               canRead: true,

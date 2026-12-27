@@ -60,6 +60,8 @@ server {
         proxy_set_header Authorization "";
         proxy_set_header Cookie "";
         proxy_set_header Origin "";
+        proxy_set_header X-Team-Id "";
+        proxy_set_header X-Expected-Team-Id "";
         proxy_set_header X-Workspace-Id "";
         proxy_set_header X-Expected-Workspace-Id "";
         proxy_set_header X-Workshop "";

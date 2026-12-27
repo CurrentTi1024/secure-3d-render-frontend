@@ -7,12 +7,12 @@
 - React 18 + TypeScript + Vite，React Router 維護可深連結的正式路由（見 README）。切換頁面或隊伍時取消舊查詢，未儲存／處理中的編輯和生成有離開保護。舊網址導向對應現行路由，已停用的 legacy 路徑回 404。
 - `src/shared/stage-http.ts` 是單一 Axios instance 與精確路由白名單。業務 API 使用同源 `POST /api/workbench/v1/…`（37 C）或 `/api/image2cad/v1/…`（6 A），依白名單切換 Axios baseURL，保留相對 suffix 與 access/context 身分核對；HTTP 非 200 顯示 error，HTTP 200 但 code 非 0 顯示後端英文 message 的 warning；缺欄位／多欄位、錯誤二進位回應不得視為成功。原始 PNG 必須符合 MIME、大小、簽名與解碼檢查；關閉、切換作用域時釋放短期 object URL。
 - OAuth2 Proxy is the only authentication flow. The browser sends same-origin session cookies; the proxy injects the verified official bearer into protected API requests. No browser token input, token callback, or token persistence. Backend enforces roster and explicit workspace scope. The live demo authorizes roster access before mounting its isolated fixture; the frozen prototype is only a historical visual test artifact. Default workspace is chosen deterministically by the API; accounts without active teams cannot access any Workshop tool. All media credentials remain route-specific.
-- 團隊隔離使用服務端已驗證的 `access/context`，明確切隊時 URL teamId／`X-Workspace-Id` 是範圍選擇，不是身分聲明；使用隱含隊伍時以 `X-Expected-Workspace-Id` 防止作用域漂移。角色、寫入能力及全域 Library Admin 由伺服器驗證。Admin 可明確選擇其他有效隊伍，仍用自己 bearer 與 NT、不可代報；本人為該隊有效成員才依普通成員申請報名。切換隊伍重置任務、模型選擇與草稿。裁切、管理功能同時需正式服務能力與授權，不從網址或本機角色推斷。
+- 團隊隔離使用服務端已驗證的 `access/context`（官網原始文字 team_id；activeTeamId 與 workspaces[].teamId），明確切隊時 URL teamId／`X-Team-Id` 是範圍選擇，不是身分聲明；使用隱含隊伍時以 `X-Expected-Team-Id` 防止作用域漂移。角色、寫入能力及全域 Library Admin 由伺服器驗證。Admin 可明確選擇其他有效隊伍，仍用自己 bearer 與 NT、不可代報；本人為該隊有效成員才依普通成員申請報名。切換隊伍重置任務、模型選擇與草稿。裁切、管理功能同時需正式服務能力與授權，不從網址或本機角色推斷。
 
 ## 建模及任務
 
 - 影像上傳 PNG/JPEG 或 MP4/WebM；保留原始位元組及 SHA-256，凍結分割遮罩與選擇 revision。影片使用 `requestVideoFrameCallback` 的實際 mediaTime 相對首個呈現樣本，對映服務端 PTS（不猜 FPS 或以 seek 時間自認成功）；確認追蹤後須取得 16 個不同的匹配遮罩。切換來源後丟棄前次 session/revision，釋放 session，穩定的 requestId 保護不確定送出時的重試。
-- Text2CAD 固定產出 URDF ZIP、不提供 GLB/URDF 格式選擇。初始頁保留模型名稱與描述範例；「開始需求確認」後左欄變為 AI 建模引導，右欄固定顯示原始描述／可展開的實際歷史。每輪發 `job/text-create`：`{conversationId,requestId,name,messages:[{role,content}],locale}`；每次邏輯請求新 requestId、同輪網路重試保留完整 payload。`stage=question` 與 `confirm` 均為 passed=false、不建立任務；`feedback` 是單一 Markdown 字串。只有一個連續 A./B./C. 編號的 single/multi fenced block 才轉為選擇按鈕，普通 Markdown、安全 GFM 表格、程式碼及不合規格式按普通內容呈現；禁止執行 HTML 或載入 AI 任意遠端資源。最終規格顯示於左欄，「需要調整（N）」展開輸入框、送 n+換行+補充，「確認生成（Y）」送 y；只有伺服器回 `stage=passed,passed=true,feedback="",job` 且已明確送出 y 才跳任務中心。等待使用統一的彩色平台遊戲風格 RobotRunner（奔跑、跳躍、追逐金色立方體）、提醒不刷新、支援 reduced motion，逾時依環境變數；不使用假進度或生成 slot。取消未確認的本機引導只取消瀏覽器等待並忽略遲到結果，最終確認請求執行中不提供誤導性取消。前端保留原始描述、重試精確歷史；後端驗證前輪可信歷史與階段。
+- Text2CAD 固定產出 URDF ZIP、不提供 GLB/URDF 格式選擇。初始頁保留模型名稱與描述範例；「開始需求確認」後左欄變為 AI 建模引導，右欄固定顯示原始描述／可展開的實際歷史。每輪發 `job/text-create`：`{conversationId,requestId,name,messages:[{role,content}],locale}`；每次邏輯請求新 requestId、同輪網路重試保留完整 payload。`stage=question` 與 `confirm` 均為 passed=false、不建立任務；`feedback` 是單一 Markdown 字串。只有一個連續 A./B./C. 編號的 single/multi fenced block 才轉為選擇按鈕，普通 Markdown、安全 GFM 表格、程式碼及不合規格式按普通內容呈現；禁止執行 HTML 或載入 AI 任意遠端資源。最終規格顯示於左欄，「需要調整（N）」展開輸入框、送 n+換行+補充，「確認生成（Y）」送 y；只在明確送出 y 且伺服器回 `stage=passed,passed=true,feedback=""` 後，使用全新的 requestId 發出同一路徑正式生成 payload `{requestId,name,prompt,options:{format:"urdf"}}`；prompt 是精確確認過的上一輪 assistant feedback。正式生成回應遺失時保留該 UUID 及完整輸入，不重跑 PromptCheck、不重複建立任務；有效 JobResult 才跳轉任務中心。等待使用統一的彩色平台遊戲風格 RobotRunner（奔跑、跳躍、追逐金色立方體）、提醒不刷新、支援 reduced motion，逾時依環境變數；不使用假進度或生成 slot。取消未確認的本機引導只取消瀏覽器等待並忽略遲到結果，最終確認請求執行中不提供誤導性取消。前端僅在目前頁面記憶體保留原始描述、重試精確歷史及 passed 判斷；不持久化對話到 PG 或 localStorage。後端只驗證身分、隊伍、輸入 schema 及正式命令冪等；PromptCheck 是產品引導，不是安全授權。
 - 初始描述去除首尾空白一次，不作 Unicode normalization；多輪歷史最多 129 筆、合計 32,000 Unicode code points（非 UTF-16 長度），超限提示返回精簡描述。保留 Tab、CR、LF，拒絕不支援控制字元與孤立 surrogate。名稱使用固定 SINGLE- 前綴和使用者輸入後綴；同一 payload 的重送沿用 requestId，驗證 receipt，確定 queued/running/pending_review 等合法狀態後才導入任務頁。
 - 任務 8 階段：uploading / upload_failed / queued / running / pending_review / failed / saved / discarded。任務中心支持搜尋、來源與狀態篩選、9/18/36 分頁；工作臺讀取未篩選待檢視總數。可見時每 60 秒依活動狀態更新、返回前景重新更新、背景暫停；不由瀏覽器觸發 Worker。失敗重試保留同一任務並檢查 attempt；接受結果需在 pending_review 且預覽全部解碼後，選「儲存並校正尺寸」或「廢棄結果」。成功儲存才進正式模型編輯，不新增無依據的任務或資產。
 
@@ -111,3 +111,12 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 正式 Web 僅 SPA 靜態資源與 runtime-config，所有 /api/ 路徑均 404；公司既有 OAuth2 Proxy 直接分流公開 37 C 與 6 A API，精確 POST allowlist，拒絕 internal callback、system readiness、Text2CAD、Render 及 Image2CAD reconstruction。隔離 local Compose synthetic fixture 才可開啟 Web proxy（development、固定 api:8000 / image-fixture:8080、test-browser）。新 role 三支 API 由後端 local role0 驗權；左下頭像管理選單只顯示實際授權。
 
 管理頁：`/manage/administrators` 僅 role0（清單、新增普通管理員、帶 raw expectedCreateTime 移除 role1；role0 無刪除）；`/manage/teams` role0/1（服務端分頁搜尋、成員 NT 檢視、唯讀開關；不提供隊伍新增／名單編輯／刪除）。全域管理不帶 workspace scope；寫入確認後重新查詢 access/context；唯讀 CAS 參數為 id、expectedRevision、expectedReadOnly、readOnly，保留官網 roster_revision。衝突重新查詢，無自動寫入重試。
+
+
+## 2026-12-28 PostgreSQL schema alignment
+
+- 專案使用官網原始文字隊伍 ID，瀏覽器不再傳送 workspace UUID。管理 API 採 createdAt、updatedAt、updatedBy 及 expectedUpdatedAt / expectedCreatedAt；兩個管理角色由服務端判定。
+- 任務 phase 仍是 UI 篩選的衍生狀態，executionState 是六個真實內部執行狀態，paused 由服務端衍生；不顯示推測百分比或儲存的進度。
+- 普通成員可刪除同隊可變更已保存模型，不限定建立者。報名凍結、邏輯刪除的模型不開放編輯、改名、再刪除或新的引用。管理員可明確切換包含已刪除、檢視最後修改人／時間及逐筆下載 ZIP 收集；預設不顯示。只有明確使用 asset/download 的管理員路徑可接收 bounded ZIP，其他路徑仍維持 PNG/JSON。API 重驗實際權限及 revision。
+- 廠商與分類 config/upsert 的 value 是顯示名稱字串；不用額外 displayName 欄位。裁切預覽 token 改為不透明簽名 recipe，不能推測其內容；正式 apply 由後端重新計算並 CAS，關閉只清除前端預覽，不建立資料庫草稿，無 cancel HTTP 路徑。
+- 以上為新 Workbench 內部契約；Image2CAD 和 Text2CAD 上游 schema 不變。真 PostgreSQL/MinIO/Render 整合由後端 release gate 驗證。

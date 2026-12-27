@@ -21,7 +21,7 @@ try {
           isAdmin: false,
           workspaces: [
             {
-              id: "test",
+              teamId: "test",
               teamName: "Test Team",
               role: {
                 canRead: true,
@@ -30,7 +30,7 @@ try {
               },
             },
           ],
-          activeWorkspaceId: "test",
+          activeTeamId: "test",
           permissions: {
             canRead: true,
             canEdit: true,
@@ -120,6 +120,24 @@ try {
         ...promptCheckMessages["zh-TW"].map((key, index) => [
           key,
           promptCheckMessages[locale][index],
+        ]),
+      );
+      const { schemaCopy } = await import("/src/i18n/workbench-schema.ts");
+      const schemaLabels = {
+        paused: "暫停",
+        dispatching: "派送中",
+        verifying: "驗證中",
+        deleted: "已刪除",
+        registered: "已報名",
+        updated: "最後更新",
+        includeDeleted: "包含已刪除",
+        download: "下載",
+        collect: "收集檔案",
+      };
+      entries.push(
+        ...Object.entries(schemaLabels).map(([key, zh]) => [
+          zh,
+          schemaCopy(key),
         ]),
       );
       return entries;

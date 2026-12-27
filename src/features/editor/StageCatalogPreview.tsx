@@ -21,7 +21,7 @@ export function StageCatalogPreview({
   source,
   anchor,
   teamId,
-  expectedWorkspaceId,
+  expectedTeamId,
   close,
   disabled,
   add,
@@ -29,7 +29,7 @@ export function StageCatalogPreview({
   source: Source;
   anchor?: HTMLButtonElement;
   teamId?: string;
-  expectedWorkspaceId?: string;
+  expectedTeamId?: string;
   close: () => void;
   disabled: boolean;
   add: () => void;
@@ -91,7 +91,7 @@ export function StageCatalogPreview({
         source: source.source,
         view,
       },
-      { teamId, expectedWorkspaceId, signal: c.signal, responseType: "blob" },
+      { teamId, expectedTeamId, signal: c.signal, responseType: "blob" },
     )
       .then(async (blob) => {
         if (c.signal.aborted) return;
@@ -114,7 +114,7 @@ export function StageCatalogPreview({
     source.source,
     view,
     teamId,
-    expectedWorkspaceId,
+    expectedTeamId,
     retry,
   ]);
   return (

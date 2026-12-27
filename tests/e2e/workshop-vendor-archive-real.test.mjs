@@ -134,7 +134,7 @@ try {
   await page.goto(new URL("/models?lang=en-US", origin).href);
   const actor = await success(await access);
   assert.equal(actor.isAdmin, false);
-  assert(actor.activeWorkspaceId);
+  assert(actor.activeTeamId);
   let imported;
   if (process.env.WORKSHOP_VENDOR_EXISTING_NAME) {
     const listed = status(

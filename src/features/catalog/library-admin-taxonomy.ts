@@ -51,7 +51,7 @@ export async function createLibraryTaxonomy(
     }
     const { data } = await taxonomy.post<{ id: string; displayName?: string }>(
       "upsert",
-      { group: kind, key, displayName, value: {}, requestId },
+      { group: kind, key, value: displayName, requestId },
       { signal },
     );
     if (!data || typeof data.id !== "string" || !data.id)
@@ -69,6 +69,7 @@ export async function createLibraryTaxonomy(
     )
       throw error;
     if (
+      error.message === "Configuration key or request ID already exists." ||
       error.message === "This configuration key already exists." ||
       error.message === "This configuration display name already exists."
     ) {
@@ -79,7 +80,12 @@ export async function createLibraryTaxonomy(
         equalTaxonomyName(option.name, displayName),
       );
       if (existing) return existing;
-      if (error.message === "This configuration key already exists." && stem)
+      if (
+        (error.message === "This configuration key already exists." ||
+          error.message ===
+            "Configuration key or request ID already exists.") &&
+        stem
+      )
         return create(stem + "-" + (await hash()).slice(0, 12));
     }
     throw error;

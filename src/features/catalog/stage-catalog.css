@@ -630,3 +630,72 @@
   color: #33465b;
   overflow-wrap: anywhere;
 }
+
+.stage-catalog .stage-include-deleted {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin-block: 6px 12px;
+  color: #334155;
+  font-weight: 600;
+}
+.stage-catalog .stage-include-deleted input {
+  accent-color: #1259ba;
+  width: 16px;
+  height: 16px;
+}
+.stage-catalog .stage-asset-state {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 12px;
+  margin-inline-end: 6px;
+  justify-self: start;
+  width: fit-content;
+}
+.stage-catalog .stage-asset-state.deleted {
+  color: #773e25;
+  background: #fff1e8;
+}
+.stage-catalog .stage-asset-state.registered {
+  color: #1b5e4a;
+  background: #e7f6ee;
+}
+.stage-catalog .stage-asset-audit {
+  display: block;
+  color: #53647a;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.stage-admin-download {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 4px;
+}
+.stage-admin-download button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #164675;
+  background: #eef5fc;
+  border-color: #c9d9ed;
+}
+.stage-admin-download button:hover:not(:disabled) {
+  background: #d9e9fa;
+  color: #123d6b;
+}
+.stage-admin-download button:focus-visible {
+  outline: 2px solid #1259ba;
+  outline-offset: 2px;
+}
+
+.stage-catalog .stage-catalog-search > button {
+  white-space: nowrap;
+  flex: none;
+}

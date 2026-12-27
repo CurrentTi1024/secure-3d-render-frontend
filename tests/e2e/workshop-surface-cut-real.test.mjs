@@ -49,7 +49,7 @@ try {
       const headers = r.headers();
       if (
         headers.authorization !== undefined ||
-        headers["x-workspace-id"] !== team ||
+        headers["x-team-id"] !== team ||
         headers["x-role"] ||
         headers["x-workshop"] ||
         headers["x-workshop-role"]
@@ -77,7 +77,7 @@ try {
   await page.goto(url);
   const context = await (await access).json();
   assert.equal(context.code, 0);
-  assert.equal(context.data.activeWorkspaceId, team);
+  assert.equal(context.data.activeTeamId, team);
   assert.equal(context.data.permissions.canEdit, true);
   assert.equal(context.data.features?.surfaceCut, true);
   if (expectedAdmin) {
@@ -327,7 +327,7 @@ try {
       (await r.body()).subarray(0, 8),
       Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     );
-    assert.equal(r.request().headers()["x-workspace-id"], team);
+    assert.equal(r.request().headers()["x-team-id"], team);
     assert.equal(r.request().headers().authorization, undefined);
   }
   await page.screenshot({

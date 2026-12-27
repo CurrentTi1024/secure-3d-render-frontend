@@ -22,14 +22,21 @@ export type QueueJob = {
   sourceType: Exclude<QueueSource, "image_video">;
   phase: QueuePhase;
   attemptNo: number;
-  progress?: number;
+  executionState?:
+    | "queued"
+    | "dispatching"
+    | "running"
+    | "verifying"
+    | "succeeded"
+    | "failed";
+  paused?: boolean;
+  updatedBy?: string;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
   canRetry: boolean;
   errorCode?: string;
   errorMessage?: string;
-  inputExpiresAt?: string;
   availableViews?: PreviewView[];
 };
 export type QueueSummary = { pendingReview: number; active: number };
@@ -94,7 +101,7 @@ export type PromptMessage = { role: "user" | "assistant"; content: string };
 export type PromptStage = "question" | "confirm";
 export type TextSubmitResult =
   | { stage: PromptStage; passed: false; feedback: string }
-  | { stage: "passed"; passed: true; feedback: ""; job: JobResult };
+  | { stage: "passed"; passed: true; feedback: "" };
 
 function validFeedback(value: unknown): value is string {
   return (
@@ -110,7 +117,6 @@ export function requireTextSubmitReceipt(data: unknown): TextSubmitResult {
     stage?: unknown;
     passed?: unknown;
     feedback?: unknown;
-    job?: unknown;
   } | null;
   if (!result || typeof result !== "object" || !validFeedback(result.feedback))
     throw new QueueRequestError("Invalid prompt quality receipt.", "error");
@@ -125,24 +131,23 @@ export function requireTextSubmitReceipt(data: unknown): TextSubmitResult {
     result.stage === "passed" &&
     result.passed === true &&
     result.feedback === "" &&
-    Object.keys(result).length === 4
+    Object.keys(result).length === 3
   )
     return {
       stage: "passed",
       passed: true,
       feedback: "",
-      job: requireJobReceipt(result.job),
     };
   throw new QueueRequestError("Invalid prompt quality receipt.", "error");
 }
 export function activeCount(summary: QueuePage["summary"]) {
   return summary.uploading + summary.queued + summary.running;
 }
-export function queueClient(teamId?: string, expectedWorkspaceId?: string) {
+export function queueClient(teamId?: string, expectedTeamId?: string) {
   const post = <T>(route: string, data: unknown, signal?: AbortSignal) =>
     postWorkshop<T>(`job/${route}`, data, {
       teamId,
-      expectedWorkspaceId,
+      expectedTeamId,
       signal,
     });
   return {
@@ -161,7 +166,7 @@ export function queueClient(teamId?: string, expectedWorkspaceId?: string) {
         active: activeCount(summary),
       };
     },
-    submitText: async (
+    checkPrompt: async (
       conversationId: string,
       requestId: string,
       name: string,
@@ -172,19 +177,21 @@ export function queueClient(teamId?: string, expectedWorkspaceId?: string) {
       requireTextSubmitReceipt(
         await postWorkshop<unknown>(
           "job/text-create",
-          {
-            conversationId,
-            requestId,
-            name,
-            messages,
-            locale,
-          },
-          {
-            teamId,
-            expectedWorkspaceId,
-            signal,
-            timeout: promptCheckTimeoutMs(),
-          },
+          { conversationId, requestId, name, messages, locale },
+          { teamId, expectedTeamId, signal, timeout: promptCheckTimeoutMs() },
+        ),
+      ),
+    submitText: async (
+      requestId: string,
+      name: string,
+      prompt: string,
+      signal?: AbortSignal,
+    ): Promise<JobResult> =>
+      requireJobReceipt(
+        await post<unknown>(
+          "text-create",
+          { requestId, name, prompt, options: { format: "urdf" } },
+          signal,
         ),
       ),
     retry: async (
@@ -231,10 +238,10 @@ export const queuePreviewImage = (
   view: PreviewView,
   teamId: string | undefined,
   signal: AbortSignal,
-  expectedWorkspaceId?: string,
+  expectedTeamId?: string,
 ) =>
   postWorkshop<Blob>(
     "job/preview",
     { jobId, attemptNo, view },
-    { teamId, expectedWorkspaceId, signal, responseType: "blob" },
+    { teamId, expectedTeamId, signal, responseType: "blob" },
   );

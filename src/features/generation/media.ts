@@ -348,7 +348,7 @@ export async function createMediaJob(
   requestId: string,
   teamId?: string,
   signal?: AbortSignal,
-  expectedWorkspaceId?: string,
+  expectedTeamId?: string,
 ) {
   const digest = await sha256(file);
   if (signal?.aborted) throw signal.reason;
@@ -362,7 +362,7 @@ export async function createMediaJob(
   return requireJobReceipt(
     await postWorkshop<unknown>("job/create", form, {
       teamId,
-      expectedWorkspaceId,
+      expectedTeamId,
       signal,
       timeout: 240000,
     }),

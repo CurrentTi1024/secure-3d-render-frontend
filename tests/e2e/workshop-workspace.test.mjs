@@ -18,22 +18,22 @@ try {
     foreign = { canRead: true, canEdit: false, canSubmitRegistration: false },
     none = { canRead: false, canEdit: false, canSubmitRegistration: false };
   const workspaces = [
-    { id: "owned-one", teamName: "Owned One", role: own },
-    { id: "owned-two", teamName: "Owned Two", role: own },
-    { id: "foreign-one", teamName: "Foreign", role: foreign },
+    { teamId: "owned-one", teamName: "Owned One", role: own },
+    { teamId: "owned-two", teamName: "Owned Two", role: own },
+    { teamId: "foreign-one", teamName: "Foreign", role: foreign },
   ];
   await page.route("**/api/**", async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname,
       headers = await req.allHeaders();
-    const selected = headers["x-workspace-id"];
+    const selected = headers["x-team-id"];
     assert.equal(req.method(), "POST");
     assert.equal(headers.authorization, undefined);
     assert(!headers["x-workshop"]);
     calls.push({ path, selected });
     if (!path.endsWith("access/context"))
       assert(
-        selected || headers["x-expected-workspace-id"] === "owned-one",
+        selected || headers["x-expected-team-id"] === "owned-one",
         "scope is chosen before any scoped request",
       );
     const data = path.endsWith("access/context")
@@ -41,7 +41,7 @@ try {
           actorNt: "test-admin",
           isAdmin: true,
           workspaces,
-          activeWorkspaceId: selected ?? "owned-one",
+          activeTeamId: selected ?? "owned-one",
           permissions: selected === "foreign-one" ? foreign : own,
           libraryAdmin: true,
         }
@@ -76,7 +76,7 @@ try {
     page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname.endsWith("asset/list") &&
-        response.request().headers()["x-workspace-id"] === team,
+        response.request().headers()["x-team-id"] === team,
     );
   const foreignAssets = assetListFor("foreign-one");
   await selectWorkspace(page, "foreign-one");

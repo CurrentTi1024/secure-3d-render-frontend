@@ -35,7 +35,7 @@ export function SurfaceCutDialog({
   assetId,
   revision,
   teamId,
-  expectedWorkspaceId,
+  expectedTeamId,
   name,
   close,
   onSaved,
@@ -44,7 +44,7 @@ export function SurfaceCutDialog({
   assetId: string;
   revision: number;
   teamId?: string;
-  expectedWorkspaceId?: string;
+  expectedTeamId?: string;
   name: string;
   close: () => void;
   onSaved: () => void;
@@ -71,7 +71,7 @@ export function SurfaceCutDialog({
   }>();
   const [imageReady, setImageReady] = useState(false);
   const [status, setStatus] = useState<
-    "idle" | "preview" | "apply" | "cancel" | "uncertain"
+    "idle" | "preview" | "apply" | "uncertain"
   >("idle");
   const [issue, setIssue] = useState<QueueRequestError>();
   const [now, setNow] = useState(Date.now);
@@ -87,7 +87,7 @@ export function SurfaceCutDialog({
     source.view === view
       ? source
       : undefined;
-  const requestOptions = { teamId, expectedWorkspaceId, timeout: 65000 };
+  const requestOptions = { teamId, expectedTeamId, timeout: 65000 };
   const payload =
     activeSource &&
     validSelection(selection) &&
@@ -111,8 +111,7 @@ export function SurfaceCutDialog({
   const receipt =
     !editing && previewed?.recipe === recipe ? previewed?.receipt : undefined;
   const expired = !!receipt && Date.parse(receipt.expiresAt) <= now;
-  const busy =
-    status === "preview" || status === "apply" || status === "cancel";
+  const busy = status === "preview" || status === "apply";
   const uncertain = status === "uncertain";
 
   useEffect(() => {
@@ -123,7 +122,7 @@ export function SurfaceCutDialog({
     void postWorkshop<unknown>(
       "editor/surface-cut-source",
       { assetId, expectedRevision: revision, view },
-      { teamId, expectedWorkspaceId, signal: ctrl.signal, timeout: 65000 },
+      { teamId, expectedTeamId, signal: ctrl.signal, timeout: 65000 },
     )
       .then(async (value) => {
         const checked = cutSource(value, assetId, revision, view);
@@ -148,7 +147,7 @@ export function SurfaceCutDialog({
         if (!ctrl.signal.aborted) setSourceLoading(false);
       });
     return () => ctrl.abort();
-  }, [assetId, revision, view, teamId, expectedWorkspaceId, reload]);
+  }, [assetId, revision, view, teamId, expectedTeamId, reload]);
 
   useEffect(() => {
     if (!receipt) return;
@@ -262,16 +261,6 @@ export function SurfaceCutDialog({
     } else if (depthText !== displayMm(depth)) changeDepth(value);
     edit(false);
   }
-  async function release(signal?: AbortSignal) {
-    const previous = intent.current;
-    if (!previous) return;
-    await postWorkshop(
-      "editor/surface-cut-cancel",
-      { assetId, expectedRevision: revision, previewId: previous.previewId },
-      { ...requestOptions, signal },
-    );
-    if (intent.current === previous) intent.current = undefined;
-  }
   function finish() {
     controller.current = undefined;
     inFlight.current = false;
@@ -294,7 +283,7 @@ export function SurfaceCutDialog({
     setStatus("preview");
     clearDisplay();
     try {
-      await release(ctrl.signal);
+      intent.current = undefined; // stateless preview: discard prior token locally
       const value = await postWorkshop<unknown>(
         "editor/surface-cut-preview",
         payload,
@@ -359,7 +348,7 @@ export function SurfaceCutDialog({
     }
   }
   function requestClose() {
-    if (status === "apply" || status === "cancel") return;
+    if (status === "apply") return;
     if (uncertain) {
       onSaved();
       return;
@@ -368,28 +357,12 @@ export function SurfaceCutDialog({
       controller.current?.abort();
       onBusy(false);
       close();
-      return; // Server-side TTL bounds an aborted intent.
+      return; // Aborted stateless previews create no persisted draft.
     }
     if (inFlight.current) return;
-    if (!intent.current) {
-      close();
-      return;
-    }
-    inFlight.current = true;
-    onBusy(true);
-    setStatus("cancel");
-    const ctrl = new AbortController();
-    controller.current = ctrl;
-    void release(ctrl.signal)
-      .catch(() => {
-        /* No asset mutation; server expiry is cleanup fallback. */
-      })
-      .finally(() => {
-        if (!ctrl.signal.aborted) {
-          onBusy(false);
-          close();
-        }
-      });
+    // No server draft exists: closing just drops the signed recipe.
+    intent.current = undefined;
+    close();
   }
 
   return (
@@ -397,7 +370,7 @@ export function SurfaceCutDialog({
       className="surface-cut-modal"
       title={t("移除表面")}
       close={requestClose}
-      closeDisabled={status === "apply" || status === "cancel"}
+      closeDisabled={status === "apply"}
     >
       <p className="surface-cut-subtitle">{name}</p>
       <p className="surface-cut-summary">
@@ -697,7 +670,7 @@ export function SurfaceCutDialog({
           <p>{t("結果將覆蓋此模型，無法復原。")}</p>
           <button
             type="button"
-            disabled={status === "apply" || status === "cancel"}
+            disabled={status === "apply"}
             onClick={requestClose}
           >
             {t("取消")}

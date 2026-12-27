@@ -78,12 +78,14 @@ try {
     const headers = await q.allHeaders();
     if (route.endsWith("access/context")) {
       accessCalls++;
-      assert.equal(headers["x-expected-workspace-id"], undefined);
+      assert.equal(headers["x-expected-team-id"], undefined);
       return ok(r, {
         actorNt: "member",
         isAdmin: false,
-        workspaces: [{ id: defaultWorkspace, teamName: "Team", role: perms }],
-        activeWorkspaceId: defaultWorkspace,
+        workspaces: [
+          { teamId: defaultWorkspace, teamName: "Team", role: perms },
+        ],
+        activeTeamId: defaultWorkspace,
         permissions: perms,
         libraryAdmin: false,
       });
@@ -91,7 +93,7 @@ try {
     if (route.includes("/video/")) {
       assert.equal(headers["x-api-key"], "test-browser");
       assert.equal(headers.authorization, undefined);
-      assert.equal(headers["x-expected-workspace-id"], undefined);
+      assert.equal(headers["x-expected-team-id"], undefined);
       if (route.endsWith("upload")) {
         uploadId++;
         hitRevision = 0;
@@ -163,17 +165,25 @@ try {
         }); // invalid progress
       }
     }
+    if (
+      route.endsWith("job/text-create") &&
+      typeof q.postDataJSON().prompt === "string"
+    ) {
+      assert.equal(headers["x-expected-team-id"], defaultWorkspace);
+      assert.equal(q.postDataJSON().prompt, "## Fixture model");
+      return ok(r, { jobId: "text-1", attemptNo: 1, phase: "queued" });
+    }
     if (route.endsWith("job/text-create")) {
-      assert.equal(headers["x-workspace-id"], undefined);
+      assert.equal(headers["x-team-id"], undefined);
       textCalls.push({
         body: q.postDataJSON(),
-        expected: headers["x-expected-workspace-id"],
+        expected: headers["x-expected-team-id"],
       });
       if (textCalls.length === 1) {
         await waitSubmit;
         return ok(r, null); // malformed success must keep UI and request identity
       }
-      if (headers["x-expected-workspace-id"] !== defaultWorkspace)
+      if (headers["x-expected-team-id"] !== defaultWorkspace)
         return err(
           r,
           409,
@@ -186,13 +196,12 @@ try {
               stage: "passed",
               passed: true,
               feedback: "",
-              job: { jobId: "text-1", attemptNo: 1, phase: "queued" },
             }
           : { stage: "confirm", passed: false, feedback: "## Fixture model" },
       );
     }
     if (route.endsWith("job/create")) {
-      assert.equal(headers["x-expected-workspace-id"], defaultWorkspace);
+      assert.equal(headers["x-expected-team-id"], defaultWorkspace);
       const form = q.postDataBuffer().toString("latin1");
       const match = form.match(
         /name="selection"[^\r\n]*\r\n(?:[^\r\n]+\r\n)*\r\n(\{[^\r\n]+\})/,

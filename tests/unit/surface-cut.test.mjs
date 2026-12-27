@@ -173,7 +173,7 @@ test("actual inverse CTM rejects visual padding and clamps captured drag; no DPR
 test("preview validates ownership/revision/view, expiry, PNG marker and face caps", () => {
   const now = 100000,
     data = {
-      previewId: "12345678-1234-1234-1234-123456789abc",
+      previewId: "fixtureRecipe.fixtureSignature",
       assetId: "asset",
       revision: 5,
       sourceFaces: 300,

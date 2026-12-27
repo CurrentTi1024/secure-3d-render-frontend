@@ -13,7 +13,7 @@ import { queuePreviewImage } from "./queue-client";
 import { TaskRobot } from "./TaskCenter";
 import { issueCopy } from "../../shared/issue-copy";
 import { useEffect, useMemo, useState, useRef, useCallback } from "react";
-import { t } from "../../i18n/locale";
+import { locale, t } from "../../i18n/locale";
 import {
   queueClient,
   queuePhases,
@@ -32,6 +32,7 @@ import { ModelNameField } from "../../shared/ModelNameField";
 import { nameSuffix } from "./media";
 import { QueueSixViews } from "./QueueSixViews";
 import { availablePreviewViews } from "../../shared/preview-views";
+import { schemaCopy } from "../../i18n/workbench-schema";
 import "./task-center.css";
 const phaseLabels: Record<QueuePhase, string> = {
   uploading: "上傳中",
@@ -43,6 +44,12 @@ const phaseLabels: Record<QueuePhase, string> = {
   saved: "已儲存",
   discarded: "已廢棄",
 };
+function jobLabel(job: QueueJob) {
+  if (job.paused && job.phase === "queued") return schemaCopy("paused");
+  if (job.executionState === "dispatching") return schemaCopy("dispatching");
+  if (job.executionState === "verifying") return schemaCopy("verifying");
+  return t(phaseLabels[job.phase]);
+}
 const phaseIsActive = (phase: QueuePhase) =>
   ["uploading", "queued", "running"].includes(phase);
 const keepPagePoll = (data: QueuePage) => activeCount(data.summary) > 0;
@@ -75,11 +82,11 @@ function statusStyle(phase: QueuePhase) {
 function QueueTaskThumb({
   job,
   teamId,
-  expectedWorkspaceId,
+  expectedTeamId,
 }: {
   job: QueueJob;
   teamId?: string;
-  expectedWorkspaceId?: string;
+  expectedTeamId?: string;
 }) {
   const host = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
@@ -87,7 +94,7 @@ function QueueTaskThumb({
   const previewView = availablePreviewViews(job.availableViews)[0]?.[0];
   const previewKey = JSON.stringify([
     teamId,
-    expectedWorkspaceId,
+    expectedTeamId,
     job.jobId,
     job.attemptNo,
     job.phase,
@@ -126,7 +133,7 @@ function QueueTaskThumb({
       previewView,
       teamId,
       ctrl.signal,
-      expectedWorkspaceId,
+      expectedTeamId,
     )
       .then((blob) => {
         if (!ctrl.signal.aborted) {
@@ -145,7 +152,7 @@ function QueueTaskThumb({
     job.attemptNo,
     job.phase,
     teamId,
-    expectedWorkspaceId,
+    expectedTeamId,
     previewView,
     previewKey,
   ]);
@@ -233,11 +240,11 @@ export function useQueueSummary(
   teamId: string | undefined,
   enabled: boolean,
   refresh = 0,
-  expectedWorkspaceId?: string,
+  expectedTeamId?: string,
 ) {
   const read = useMemo(
-    () => queueClient(teamId, expectedWorkspaceId).summary,
-    [teamId, expectedWorkspaceId, refresh],
+    () => queueClient(teamId, expectedTeamId).summary,
+    [teamId, expectedTeamId, refresh],
   );
   return useQueueRead(read, enabled, keepSummaryPoll);
 }
@@ -253,7 +260,7 @@ export function QueueIssue({ issue }: { issue?: QueueRequestError }) {
 }
 export function QueuePreview({
   teamId,
-  expectedWorkspaceId,
+  expectedTeamId,
   initialJobId,
   canWrite = teamId === undefined,
   onOpenJob,
@@ -262,7 +269,7 @@ export function QueuePreview({
   onBusyChange,
 }: {
   teamId?: string;
-  expectedWorkspaceId?: string;
+  expectedTeamId?: string;
   initialJobId?: string;
   canWrite?: boolean;
   onOpenJob?: (id: string) => void;
@@ -271,8 +278,8 @@ export function QueuePreview({
   onBusyChange?: (busy: boolean) => void;
 }) {
   const client = useMemo(
-    () => queueClient(teamId, expectedWorkspaceId),
-    [teamId, expectedWorkspaceId],
+    () => queueClient(teamId, expectedTeamId),
+    [teamId, expectedTeamId],
   );
   const [refresh, reload] = useState(0);
   const [keyword, setKeyword] = useState("");
@@ -424,7 +431,7 @@ export function QueuePreview({
                             }
                             job={job}
                             teamId={teamId}
-                            expectedWorkspaceId={expectedWorkspaceId}
+                            expectedTeamId={expectedTeamId}
                           />
                           <strong className="task-center-name">
                             {job.name}
@@ -438,11 +445,8 @@ export function QueuePreview({
                           data-status={statusStyle(job.phase)}
                         >
                           <span />
-                          {t(phaseLabels[job.phase])}
+                          {jobLabel(job)}
                         </span>
-                        {job.progress !== undefined && (
-                          <small> {Math.round(job.progress * 100)}%</small>
-                        )}
                         {job.errorCode && (
                           <small className="task-center-error">
                             {job.errorCode}
@@ -501,7 +505,7 @@ export function QueuePreview({
                   .join(",")}`}
                 job={detail.data}
                 teamId={teamId}
-                expectedWorkspaceId={expectedWorkspaceId}
+                expectedTeamId={expectedTeamId}
                 canWrite={canWrite}
                 onBusyChange={onBusyChange}
                 onDecided={(assetId) => {
@@ -524,14 +528,14 @@ export function QueuePreview({
 function QueueReview({
   job,
   teamId,
-  expectedWorkspaceId,
+  expectedTeamId,
   canWrite,
   onDecided,
   onBusyChange,
 }: {
   job: QueueJob;
   teamId?: string;
-  expectedWorkspaceId?: string;
+  expectedTeamId?: string;
   canWrite: boolean;
   onDecided: (assetId?: string) => void;
   onBusyChange?: (busy: boolean) => void;
@@ -572,7 +576,7 @@ function QueueReview({
       const key = JSON.stringify([job.jobId, job.attemptNo, action, named]);
       if (requestKey.current?.key !== key)
         requestKey.current = { key, id: randomRequestId() };
-      const client = queueClient(teamId, expectedWorkspaceId);
+      const client = queueClient(teamId, expectedTeamId);
       if (action === "retry")
         await client.retry(
           job.jobId,
@@ -625,22 +629,22 @@ function QueueReview({
           role="status"
         >
           <span aria-hidden="true" />
-          {t(phaseLabels[job.phase])}
+          {jobLabel(job)}
         </span>
-        {job.progress !== undefined && (
-          <span className="queue-status-progress">
-            {Math.round(job.progress * 100)}%
-          </span>
-        )}
       </div>
       {job.errorMessage && <p role="alert">{job.errorMessage}</p>}
-      {job.inputExpiresAt && <small>{job.inputExpiresAt}</small>}
+      {job.updatedBy && (
+        <small>
+          {schemaCopy("updated")} · <bdi>{job.updatedBy}</bdi> ·{" "}
+          {new Date(job.updatedAt).toLocaleString(locale)}
+        </small>
+      )}
       {(job.phase === "pending_review" || job.phase === "saved") && (
         <QueueSixViews
           jobId={job.jobId}
           attemptNo={job.attemptNo}
           teamId={teamId}
-          expectedWorkspaceId={expectedWorkspaceId}
+          expectedTeamId={expectedTeamId}
           name={job.name}
           onReady={markReady}
           availableViews={job.availableViews}

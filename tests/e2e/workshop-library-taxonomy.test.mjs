@@ -91,10 +91,10 @@ try {
         actorNt: "fixture",
         isAdmin: admin,
         libraryAdmin: admin,
-        activeWorkspaceId: "team",
+        activeTeamId: "team",
         workspaces: [
           {
-            id: "team",
+            teamId: "team",
             teamName: "Team",
             role: {
               canRead: true,
@@ -220,14 +220,14 @@ try {
       upserts.push(body);
       const options = body.group === "vendor" ? vendors : categories;
       // Simulate an existing distinct key, then verify safe fallback suffix.
-      if (collision && body.displayName === "Upload Vendor") {
+      if (collision && body.value === "Upload Vendor") {
         collision = false;
         return err(409, "This configuration key already exists.");
       }
       const item = {
         id: body.group + "-" + upserts.length,
         slug: body.key,
-        displayName: body.displayName,
+        displayName: body.value,
       };
       options.push(item);
       return ok({ id: item.id, displayName: item.displayName });
@@ -811,7 +811,7 @@ try {
   assert.equal(upserts.length, 5);
   assert.notEqual(upserts[0].key, upserts[1].key);
   assert.notEqual(upserts[0].requestId, upserts[1].requestId);
-  assert(upserts.every((u) => u.displayName === u.displayName.trim()));
+  assert(upserts.every((u) => u.value === u.value.trim()));
   assert.equal(errors.length, 0);
   console.log(
     "PASS both upload/edit remote taxonomy search plus four inline creations, canonical duplicates, stale request, slug collision, preserved form and correct submitted IDs",

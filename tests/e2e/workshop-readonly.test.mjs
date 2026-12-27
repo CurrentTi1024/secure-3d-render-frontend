@@ -45,13 +45,13 @@ const workspaces = () => {
   const base =
     actor === "admin"
       ? [
-          { id: "foreign-one", teamName: "Foreign team", role: delegated },
+          { teamId: "foreign-one", teamName: "Foreign team", role: delegated },
           ...(!noOwn
-            ? [{ id: "owned-two", teamName: "Owned team", role: own }]
+            ? [{ teamId: "owned-two", teamName: "Owned team", role: own }]
             : []),
           ...(largeMenu
             ? Array.from({ length: 73 }, (_, i) => ({
-                id: "team-" + (i + 3),
+                teamId: "team-" + (i + 3),
                 teamName: "Workshop Team " + String(i + 3).padStart(2, "0"),
                 role: delegated,
               }))
@@ -59,9 +59,10 @@ const workspaces = () => {
         ]
       : actor === "none"
         ? []
-        : [{ id: "owned-two", teamName: "Owned team", role: own }];
+        : [{ teamId: "owned-two", teamName: "Owned team", role: own }];
   return base.map((w) => {
-    const readOnly = actor !== "admin" && (frozenGlobal || w.id === frozenTeam);
+    const readOnly =
+      actor !== "admin" && (frozenGlobal || w.teamId === frozenTeam);
     return {
       ...w,
       readOnly,
@@ -102,7 +103,7 @@ try {
     const req = route.request();
     const path = new URL(req.url()).pathname;
     const headers = await req.allHeaders();
-    const selected = headers["x-workspace-id"];
+    const selected = headers["x-team-id"];
     const active =
       selected ||
       (actor === "member" || actor === "admin"
@@ -129,7 +130,7 @@ try {
       });
     if (path.endsWith("access/context")) {
       const list = workspaces();
-      const selectedTeam = list.find((w) => w.id === active);
+      const selectedTeam = list.find((w) => w.teamId === active);
       const permission = selectedTeam?.role;
       const readOnly = selectedTeam?.readOnly ?? false;
       if (selected && !permission)
@@ -158,7 +159,7 @@ try {
                 : null,
         isAdmin: actor === "admin",
         workspaces: list,
-        activeWorkspaceId: active || null,
+        activeTeamId: active || null,
         permissions:
           noOwn && !selected && !readOnly
             ? { ...permission, canEdit: false, canSubmitRegistration: false }
@@ -180,12 +181,12 @@ try {
       });
     assert(active, "No implicit admin workspace request");
     assert(
-      workspaces().some((w) => w.id === active),
+      workspaces().some((w) => w.teamId === active),
       "Target must be an authorized workspace",
     );
     if (actor === "admin")
       assert.equal(
-        selected ?? headers["x-expected-workspace-id"],
+        selected ?? headers["x-expected-team-id"],
         active,
         "Admin operations require selected or expected workspace header",
       );
@@ -213,10 +214,16 @@ try {
       return ok({ id: data.assetId, revision: 1 });
     }
     if (path.endsWith("job/list")) return ok({ items: [], total: 0, summary });
-    if (path.endsWith("job/text-create")) {
+    if (path.endsWith("job/text-create") && typeof data.prompt === "string") {
       assert.equal(actor, "admin");
       assert.equal(selected, "foreign-one");
       assert.equal(data.name, "Admin generated");
+      assert.equal(data.prompt, "## Build a test support");
+      return ok({ jobId: "job-foreign", attemptNo: 1, phase: "queued" });
+    }
+    if (path.endsWith("job/text-create")) {
+      assert.equal(actor, "admin");
+      assert.equal(selected, "foreign-one");
       assert.equal(data.messages[0].content, "Build a test support");
       return ok(
         data.messages.at(-1).content === "y"
@@ -224,7 +231,6 @@ try {
               stage: "passed",
               passed: true,
               feedback: "",
-              job: { jobId: "job-foreign", attemptNo: 1, phase: "queued" },
             }
           : {
               stage: "confirm",
@@ -308,7 +314,7 @@ try {
     page.waitForResponse(
       (r) =>
         new URL(r.url()).pathname.endsWith(name) &&
-        r.request().headers()["x-workspace-id"] === team,
+        r.request().headers()["x-team-id"] === team,
     );
   const countMutations = () =>
     calls.filter(

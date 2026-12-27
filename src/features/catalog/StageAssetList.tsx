@@ -6,7 +6,9 @@ import { Trash2, Search, Upload, Plus } from "lucide-react";
 import { SegmentedControl } from "../../shared/SegmentedControl";
 import "./stage-catalog.css";
 import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
-import { t } from "../../i18n/locale";
+import { locale, t } from "../../i18n/locale";
+import { AdminAssetDownload } from "./AdminAssetDownload";
+import { schemaCopy } from "../../i18n/workbench-schema";
 import { QueueRequestError, postWorkshop } from "../../shared/stage-http";
 import { ModelNameField } from "../../shared/ModelNameField";
 import { Modal, Pager } from "../../shared/components";
@@ -32,9 +34,10 @@ const issueFor = (cause: unknown) =>
 export function StageAssetList({
   kind,
   teamId,
-  expectedWorkspaceId,
+  expectedTeamId,
   onKindChange,
   canWrite = false,
+  canAdmin = false,
   canSubmitRegistration = false,
   onEdit,
   onStartAssembly,
@@ -44,9 +47,10 @@ export function StageAssetList({
 }: {
   kind: Kind;
   teamId?: string;
-  expectedWorkspaceId?: string;
+  expectedTeamId?: string;
   onKindChange: (kind: Kind) => void;
   canWrite?: boolean;
+  canAdmin?: boolean;
   canSubmitRegistration?: boolean;
   onEdit?: (id: string, kind: Kind) => void;
   onStartAssembly?: (id?: string) => void;
@@ -54,6 +58,10 @@ export function StageAssetList({
   onCloseImport?: () => void;
   onBusyChange?: (busy: boolean) => void;
 }) {
+  const [includeDeleted, setIncludeDeleted] = useState(false);
+  const showDeleted = canAdmin && includeDeleted;
+  const mutable = (asset: AssetSummary) =>
+    canWrite && !asset.isDeleted && !asset.isCompetitionRegistered;
   const heading = kind === "assembly" ? t("組裝模型") : t("我的模型");
   const [preview, setPreview] = useState<AssetSummary>();
   const [selectedEntry, setSelectedEntry] = useState<AssetSummary>();
@@ -84,7 +92,8 @@ export function StageAssetList({
   const key = JSON.stringify([
     kind,
     teamId,
-    expectedWorkspaceId,
+    expectedTeamId,
+    showDeleted,
     query,
     page,
     pageSize,
@@ -97,12 +106,26 @@ export function StageAssetList({
     setLoading(true);
     void postWorkshop<AssetList>(
       "asset/list",
-      { scope: kind, keyword: query || undefined, page, pageSize },
-      { teamId, expectedWorkspaceId, signal: c.signal },
+      {
+        scope: kind,
+        keyword: query || undefined,
+        page,
+        pageSize,
+        ...(showDeleted ? { includeDeleted: true } : {}),
+      },
+      { teamId, expectedTeamId, signal: c.signal },
     )
       .then((value) => {
         if (!c.signal.aborted) {
-          setResult({ key, data: value });
+          setResult({
+            key,
+            data: {
+              ...value,
+              items: value.items.filter(
+                (asset) => showDeleted || !asset.isDeleted,
+              ),
+            },
+          });
           if (page > 1 && !value.items.length)
             setPage(Math.max(1, Math.ceil(value.total / pageSize)));
         }
@@ -114,7 +137,7 @@ export function StageAssetList({
         if (!c.signal.aborted) setLoading(false);
       });
     return () => c.abort();
-  }, [key, kind, query, page, pageSize, teamId, expectedWorkspaceId]);
+  }, [key, kind, query, page, pageSize, teamId, expectedTeamId, showDeleted]);
   useEffect(() => () => writing.current?.abort(), []);
   async function importFile(file: File, displayName: string, target: Kind) {
     if (!canWrite || writing.current) throw Error("Import is unavailable.");
@@ -144,7 +167,7 @@ export function StageAssetList({
       form.append("file", file);
       await postWorkshop("asset/import", form, {
         teamId,
-        expectedWorkspaceId,
+        expectedTeamId,
         signal: c.signal,
         timeout: 240000,
       });
@@ -166,7 +189,7 @@ export function StageAssetList({
   }
   async function change(asset: AssetSummary, action: "rename" | "delete") {
     if (
-      !canWrite ||
+      !mutable(asset) ||
       writing.current ||
       !data?.items.some(
         (row) => row.id === asset.id && row.revision === asset.revision,
@@ -199,7 +222,7 @@ export function StageAssetList({
           requestId: mutation.current.id,
           ...(newName ? { name: newName } : {}),
         },
-        { teamId, expectedWorkspaceId, signal: c.signal },
+        { teamId, expectedTeamId, signal: c.signal },
       );
       if (
         !receipt ||
@@ -342,6 +365,21 @@ export function StageAssetList({
           </div>
         </div>
       )}
+      {canAdmin && (
+        <label className="stage-include-deleted">
+          <input
+            type="checkbox"
+            checked={showDeleted}
+            onChange={(event) => {
+              setIncludeDeleted(event.target.checked);
+              setPage(1);
+              setPreview(undefined);
+              setSelectedEntry(undefined);
+            }}
+          />
+          {schemaCopy("includeDeleted")}
+        </label>
+      )}
       <QueueIssue issue={issue} />
       {loading ? (
         <RobotLoading label={t("載入中…")} />
@@ -377,14 +415,15 @@ export function StageAssetList({
                     assetId={asset.id}
                     revision={asset.revision}
                     teamId={teamId}
-                    expectedWorkspaceId={expectedWorkspaceId}
+                    expectedTeamId={expectedTeamId}
                     name={asset.name}
                     availableViews={asset.availableViews}
+                    includeDeleted={showDeleted && asset.isDeleted === true}
                   />
                 </button>
                 <div className="stage-card-heading">
                   <strong>{asset.name}</strong>
-                  {canWrite && (
+                  {mutable(asset) && (
                     <button
                       type="button"
                       className="stage-card-delete"
@@ -401,6 +440,22 @@ export function StageAssetList({
                   )}
                 </div>
                 <p>{asset.format}</p>
+                {asset.isDeleted && (
+                  <span className="stage-asset-state deleted">
+                    {schemaCopy("deleted")}
+                  </span>
+                )}
+                {asset.isCompetitionRegistered && (
+                  <span className="stage-asset-state registered">
+                    {schemaCopy("registered")}
+                  </span>
+                )}
+                {asset.updatedBy && (
+                  <small className="stage-asset-audit">
+                    {schemaCopy("updated")} · <bdi>{asset.updatedBy}</bdi> ·{" "}
+                    {new Date(asset.updatedAt).toLocaleString(locale)}
+                  </small>
+                )}
                 {asset.approximate === true && (
                   <small>{t("已簡化互動顯示（原始模型未變更）")}</small>
                 )}
@@ -408,7 +463,15 @@ export function StageAssetList({
                   <button type="button" onClick={() => setPreview(asset)}>
                     {t("檢視")}
                   </button>
-                  {canWrite && (
+                  {canAdmin && (
+                    <AdminAssetDownload
+                      asset={asset}
+                      source="workspace"
+                      teamId={teamId}
+                      expectedTeamId={expectedTeamId}
+                    />
+                  )}
+                  {mutable(asset) && (
                     <>
                       <button
                         type="button"
@@ -483,7 +546,8 @@ export function StageAssetList({
           key={`${preview.id}:${preview.revision}:${teamId}`}
           asset={preview}
           teamId={teamId}
-          expectedWorkspaceId={expectedWorkspaceId}
+          expectedTeamId={expectedTeamId}
+          includeDeleted={showDeleted && preview.isDeleted === true}
           close={() => setPreview(undefined)}
         />
       )}
@@ -568,12 +632,14 @@ export function StageAssetList({
 function AssetPreview({
   asset,
   teamId,
-  expectedWorkspaceId,
+  expectedTeamId,
+  includeDeleted = false,
   close,
 }: {
   asset: AssetSummary;
   teamId?: string;
-  expectedWorkspaceId?: string;
+  expectedTeamId?: string;
+  includeDeleted?: boolean;
   close: () => void;
 }) {
   const fetchView = useCallback(
@@ -585,10 +651,11 @@ function AssetPreview({
           source: "workspace",
           expectedRevision: asset.revision,
           view,
+          ...(includeDeleted ? { includeDeleted: true } : {}),
         },
-        { teamId, expectedWorkspaceId, signal, responseType: "blob" },
+        { teamId, expectedTeamId, signal, responseType: "blob" },
       ),
-    [asset.id, asset.revision, teamId, expectedWorkspaceId],
+    [asset.id, asset.revision, teamId, expectedTeamId, includeDeleted],
   );
   return (
     <Modal title={asset.name} close={close} className="asset-six-modal">

@@ -51,11 +51,11 @@ const validPng = (value: unknown): value is string => {
     uint32(20) === 700
   );
 };
-const uuid = (value: unknown): value is string =>
+// Server-authenticated stateless recipe. Do not parse or trust its payload.
+const signedPreview = (value: unknown): value is string =>
   typeof value === "string" &&
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(
-    value,
-  );
+  value.length <= 16_384 &&
+  /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u.test(value);
 
 export function cutCapability(value: unknown): CutBounds | undefined {
   if (!record(value) || value.enabled !== true) return;
@@ -80,7 +80,7 @@ export function cutReceipt(
 ): CutReceipt | undefined {
   if (!record(value)) return;
   if (
-    !uuid(value.previewId) ||
+    !signedPreview(value.previewId) ||
     value.assetId !== assetId ||
     value.revision !== revision ||
     value.view !== view ||

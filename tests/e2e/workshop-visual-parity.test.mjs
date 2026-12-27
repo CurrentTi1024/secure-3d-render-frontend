@@ -153,7 +153,6 @@ const jobs = [
         ],
       }
     : {}),
-  progress: phase === "running" ? 0.45 : undefined,
 }));
 const summary = {
   uploading: 0,
@@ -201,12 +200,12 @@ async function actualPage(seed = true, locale = "zh-TW", width = 1440) {
         isAdmin: true,
         workspaces: [
           {
-            id: "visual-team",
+            teamId: "visual-team",
             teamName: "Workshop 團隊",
             role: { canRead: true, canEdit: true, canSubmitRegistration: true },
           },
         ],
-        activeWorkspaceId: "visual-team",
+        activeTeamId: "visual-team",
         permissions: {
           canRead: true,
           canEdit: true,

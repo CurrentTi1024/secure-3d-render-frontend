@@ -76,7 +76,7 @@ try {
           isAdmin: false,
           workspaces: [
             {
-              id: "team",
+              teamId: "team",
               teamName: "Test",
               role: {
                 canRead: true,
@@ -85,7 +85,7 @@ try {
               },
             },
           ],
-          activeWorkspaceId: "team",
+          activeTeamId: "team",
           permissions: {
             canRead: true,
             canEdit: true,

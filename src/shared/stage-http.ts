@@ -141,7 +141,31 @@ client.interceptors.response.use(
         throw notify(
           new QueueRequestError("Invalid preview response.", "error"),
         );
+      const archive = response.config.url === "asset/download";
       if (
+        archive &&
+        item.type.split(";")[0] === "application/zip" &&
+        item.size <= 129 * 1024 * 1024
+      ) {
+        // This one explicitly scoped administrator route is the only binary
+        // archive path. All other previews remain PNG only.
+        const marker = new Uint8Array(await item.slice(0, 4).arrayBuffer());
+        if (
+          marker.length === 4 &&
+          marker[0] === 80 &&
+          marker[1] === 75 &&
+          marker[2] === 3 &&
+          marker[3] === 4
+        ) {
+          if (epoch !== sessionIdentity.getSnapshot().epoch)
+            throw new axios.CanceledError(
+              "Identity changed; stale response discarded.",
+            );
+          return response;
+        }
+      }
+      if (
+        !archive &&
         item.type.split(";")[0] === "image/png" &&
         item.size <= 8 * 1024 * 1024
       ) {
@@ -249,7 +273,7 @@ export type RequestOptions = {
   signal?: AbortSignal;
   timeout?: number;
   teamId?: string;
-  expectedWorkspaceId?: string;
+  expectedTeamId?: string;
   responseType?: "blob";
 };
 /** Only the documented same-origin routes are accepted; upstream execution is never browser-callable. */
@@ -268,8 +292,10 @@ export async function postWorkshop<T>(
     responseType: options.responseType,
     headers: {
       Authorization: undefined,
+      "X-Team-Id": undefined,
       "X-Workspace-Id": undefined,
       "X-Expected-Workspace-Id": undefined,
+      "X-Expected-Team-Id": undefined,
       "X-Workshop": undefined,
       "X-API-Key": undefined,
       "X-Provider-Source": undefined,
@@ -317,24 +343,24 @@ export async function postWorkshop<T>(
     // The official same-origin OAuth2 Proxy validates the session cookie and
     // injects the bearer upstream. The browser never obtains or sends it.
     if (options.teamId !== undefined) {
-      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(options.teamId))
-        throw notify(
-          new QueueRequestError("Invalid workspace ID.", "warning", 422),
-        );
-      config.headers = { ...config.headers, "X-Workspace-Id": options.teamId };
+      if (
+        !/^[A-Za-z0-9_-]{1,128}$/.test(options.teamId) ||
+        options.teamId.toLowerCase() === "robot_library"
+      )
+        throw notify(new QueueRequestError("Invalid team ID.", "warning", 422));
+      config.headers = { ...config.headers, "X-Team-Id": options.teamId };
     } else if (
       route !== "access/context" &&
-      options.expectedWorkspaceId !== undefined
+      options.expectedTeamId !== undefined
     ) {
       if (
-        !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(options.expectedWorkspaceId)
+        !/^[A-Za-z0-9_-]{1,128}$/.test(options.expectedTeamId) ||
+        options.expectedTeamId.toLowerCase() === "robot_library"
       )
-        throw notify(
-          new QueueRequestError("Invalid workspace ID.", "warning", 422),
-        );
+        throw notify(new QueueRequestError("Invalid team ID.", "warning", 422));
       config.headers = {
         ...config.headers,
-        "X-Expected-Workspace-Id": options.expectedWorkspaceId,
+        "X-Expected-Team-Id": options.expectedTeamId,
       };
     }
   }

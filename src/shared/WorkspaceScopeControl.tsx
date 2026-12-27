@@ -24,14 +24,14 @@ export function workspaceRequiresSelection(context?: AccessContext) {
     !context.readOnly &&
     !context.permissions.canEdit &&
     context.workspaces.some(
-      (w) => w.id === context.activeWorkspaceId && w.role.canEdit,
+      (w) => w.teamId === context.activeTeamId && w.role.canEdit,
     )
   );
 }
 export function workspaceName(context: AccessContext) {
   return (
     context.workspaces.find(
-      (workspace) => workspace.id === context.activeWorkspaceId,
+      (workspace) => workspace.teamId === context.activeTeamId,
     )?.teamName ?? (context.workspaces.length ? t("選擇隊伍") : t("尚無隊伍"))
   );
 }
@@ -82,7 +82,7 @@ export function CurrentWorkspaceBadge({
 }: {
   context?: AccessContext;
 }) {
-  if (!context?.activeWorkspaceId) return null;
+  if (!context?.activeTeamId) return null;
   const name = workspaceName(context);
   return (
     <div
@@ -434,7 +434,7 @@ export function WorkspaceRailIdentity({
       w.teamName
         .toLocaleLowerCase()
         .includes(filter.trim().toLocaleLowerCase()) ||
-      w.id.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()),
+      w.teamId.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()),
   );
   const [open, setOpen] = useState(false);
   const [bounds, setBounds] = useState<MenuBounds>();
@@ -443,9 +443,7 @@ export function WorkspaceRailIdentity({
     !!onWorkspace &&
     context.workspaces.length > 0 &&
     (context.isAdmin || context.workspaces.length > 1);
-  const selected = options.findIndex(
-    (w) => w.id === context?.activeWorkspaceId,
-  );
+  const selected = options.findIndex((w) => w.teamId === context?.activeTeamId);
   function dismiss(restore = false) {
     setOpen(false);
     if (restore) trigger.current?.focus();
@@ -527,10 +525,7 @@ export function WorkspaceRailIdentity({
   function choose(id: string) {
     if (disabled || !canSelect) return;
     dismiss(true);
-    if (
-      id !== context!.activeWorkspaceId ||
-      workspaceRequiresSelection(context)
-    )
+    if (id !== context!.activeTeamId || workspaceRequiresSelection(context))
       onWorkspace?.(id);
   }
   return (
@@ -551,10 +546,10 @@ export function WorkspaceRailIdentity({
             ref={trigger}
             className={
               "workspace-team-trigger" +
-              (context.activeWorkspaceId ? " has-active-team" : "")
+              (context.activeTeamId ? " has-active-team" : "")
             }
             data-testid="workspace-team-trigger"
-            data-workspace-id={context.activeWorkspaceId ?? ""}
+            data-workspace-id={context.activeTeamId ?? ""}
             aria-label={t("Workshop 團隊")}
             aria-haspopup="listbox"
             aria-expanded={open}
@@ -577,7 +572,7 @@ export function WorkspaceRailIdentity({
             </span>
             <span className="workspace-team-copy">
               <strong dir="auto">
-                {context.activeWorkspaceId && (
+                {context.activeTeamId && (
                   <i className="workspace-active-dot" aria-hidden="true" />
                 )}
                 {label}
@@ -626,7 +621,7 @@ export function WorkspaceRailIdentity({
                         dismiss(true);
                       } else if (e.key === "Enter" && options.length === 1) {
                         e.preventDefault();
-                        choose(options[0].id);
+                        choose(options[0].teamId);
                       }
                     }}
                   />
@@ -686,18 +681,18 @@ export function WorkspaceRailIdentity({
                   {options.map((workspace, i) => (
                     <button
                       type="button"
-                      key={workspace.id}
+                      key={workspace.teamId}
                       role="option"
-                      aria-selected={workspace.id === context.activeWorkspaceId}
+                      aria-selected={workspace.teamId === context.activeTeamId}
                       tabIndex={-1}
                       ref={(el) => {
                         items.current[i] = el;
                       }}
-                      data-workspace-id={workspace.id}
-                      onClick={() => choose(workspace.id)}
+                      data-workspace-id={workspace.teamId}
+                      onClick={() => choose(workspace.teamId)}
                     >
                       <span dir="auto">
-                        {workspace.id === context.activeWorkspaceId && (
+                        {workspace.teamId === context.activeTeamId && (
                           <i
                             className="workspace-active-dot"
                             aria-hidden="true"
@@ -710,7 +705,7 @@ export function WorkspaceRailIdentity({
                           </small>
                         )}
                       </span>
-                      {workspace.id === context.activeWorkspaceId && (
+                      {workspace.teamId === context.activeTeamId && (
                         <Check size={16} aria-hidden="true" />
                       )}
                     </button>
@@ -724,19 +719,19 @@ export function WorkspaceRailIdentity({
         <div
           className={
             "workspace-team-static" +
-            (context.activeWorkspaceId ? " has-active-team" : "")
+            (context.activeTeamId ? " has-active-team" : "")
           }
           title={label}
           aria-label={t("目前隊伍") + ": " + label}
           data-testid="workspace-team-static"
-          data-workspace-id={context.activeWorkspaceId ?? ""}
+          data-workspace-id={context.activeTeamId ?? ""}
         >
           <span className="workspace-team-avatar" aria-hidden="true">
             <UsersRound size={17} />
           </span>
           <span className="workspace-team-copy">
             <strong dir="auto">
-              {context.activeWorkspaceId && (
+              {context.activeTeamId && (
                 <i className="workspace-active-dot" aria-hidden="true" />
               )}
               {label}

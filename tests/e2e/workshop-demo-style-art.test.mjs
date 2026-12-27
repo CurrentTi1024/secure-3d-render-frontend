@@ -27,12 +27,12 @@ try {
         isAdmin: false,
         workspaces: [
           {
-            id: "team",
+            teamId: "team",
             teamName: "Team",
             role: { canRead: true, canEdit: true, canSubmitRegistration: true },
           },
         ],
-        activeWorkspaceId: "team",
+        activeTeamId: "team",
         permissions: {
           canRead: true,
           canEdit: true,

@@ -54,7 +54,7 @@ export function WorkshopStageShell({
           ? current.tab
           : "home";
   const scopeUnavailable =
-    !!context && (!context.activeWorkspaceId || !context.permissions?.canRead);
+    !!context && (!context.activeTeamId || !context.permissions?.canRead);
   const groups = [
     [t("工作臺"), [["home", t("工作臺"), House]]],
     [

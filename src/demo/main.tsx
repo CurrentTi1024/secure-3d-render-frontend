@@ -19,14 +19,14 @@ void prepareLanguage()
       {},
       { teamId },
     );
-    if (!context.activeWorkspaceId && context.workspaces.length === 0) {
+    if (!context.activeTeamId && context.workspaces.length === 0) {
       root.render(<WorkspaceEligibilityPage context={context} />);
       return;
     }
     if (
-      !context.activeWorkspaceId ||
+      !context.activeTeamId ||
       !context.permissions?.canRead ||
-      (teamId && teamId !== context.activeWorkspaceId)
+      (teamId && teamId !== context.activeTeamId)
     )
       throw new Error("Workshop access denied");
     if (context.readOnly || workspaceRequiresSelection(context)) {

@@ -93,8 +93,8 @@ try {
       body = req.postDataJSON();
     assert.equal(req.method(), "POST");
     assert.equal(req.headers().authorization, undefined);
-    const explicit = req.headers()["x-workspace-id"];
-    const pinned = req.headers()["x-expected-workspace-id"];
+    const explicit = req.headers()["x-team-id"];
+    const pinned = req.headers()["x-expected-team-id"];
     assert(!(explicit && pinned));
     if (!path.endsWith("access/context"))
       assert.equal(explicit || pinned, "team");
@@ -107,7 +107,7 @@ try {
         isAdmin: admin,
         workspaces: [
           {
-            id: "team",
+            teamId: "team",
             teamName: "Team",
             role: {
               canRead: true,
@@ -116,7 +116,7 @@ try {
             },
           },
         ],
-        activeWorkspaceId: "team",
+        activeTeamId: "team",
         permissions: {
           canRead: true,
           canEdit: editable,
@@ -250,7 +250,7 @@ try {
       assert(!("cutterMinM" in body));
       if (holdPreview) await new Promise((r) => (release = r));
       return ok({
-        previewId: randomUUID(),
+        previewId: randomUUID().replaceAll("-", "") + ".fixtureSignature",
         assetId: stale ? "wrong" : assetId,
         revision,
         sourceFaces: 312,
@@ -263,7 +263,6 @@ try {
       }).catch(() => {});
     }
 
-    if (path.endsWith("surface-cut-cancel")) return ok({ cancelled: true });
     if (path.endsWith("surface-cut-apply")) {
       assert.equal(body.assetId, assetId);
       assert.equal(body.expectedRevision, revision);
@@ -669,11 +668,10 @@ try {
   feature = true;
   await open();
   await enter();
-  const cancelled = count("surface-cut-cancel");
   await runPreview();
   await close();
   await dialog.waitFor({ state: "detached" });
-  assert.equal(count("surface-cut-cancel"), cancelled + 1);
+  assert.equal(count("surface-cut-cancel"), 0);
   await p.goto(base + "/?teamId=team&lang=en-US");
   const registration = p.locator(".workbench-step[data-step='04']");
   await registration.waitFor();
@@ -701,7 +699,7 @@ try {
     .filter((c) => c.path.includes("surface-cut-"));
   assert(pinned.some((c) => c.path.endsWith("surface-cut-source")));
   assert(pinned.some((c) => c.path.endsWith("surface-cut-preview")));
-  assert(pinned.some((c) => c.path.endsWith("surface-cut-cancel")));
+  assert(!pinned.some((c) => c.path.endsWith("surface-cut-cancel")));
   for (const call of pinned) {
     assert.equal(call.explicit, undefined);
     assert.equal(call.pinned, "team");

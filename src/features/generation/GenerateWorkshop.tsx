@@ -46,7 +46,7 @@ const accepted =
 type GenerateWorkshopProps = {
   mode: "image" | "text";
   teamId?: string;
-  expectedWorkspaceId?: string;
+  expectedTeamId?: string;
   onSubmitted: () => void;
   intent?: "arm" | "tool";
   onBusy?: (busy: boolean) => void;
@@ -60,7 +60,7 @@ export function GenerateWorkshop(props: GenerateWorkshopProps) {
 }
 function MediaWorkshop({
   teamId,
-  expectedWorkspaceId,
+  expectedTeamId,
   onSubmitted,
   onBusy,
 }: GenerateWorkshopProps) {
@@ -438,7 +438,7 @@ function MediaWorkshop({
       createKey(key),
       teamId,
       signal,
-      expectedWorkspaceId,
+      expectedTeamId,
     );
     if (result.phase === "upload_failed" || result.phase === "uploading")
       throw new Error(t("尚未確認上傳，請重試同一筆送出。"));

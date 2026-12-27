@@ -17,6 +17,7 @@ const png = Buffer.from(
 );
 const views = ["front", "back", "left", "right", "top", "bottom", "iso"];
 const submitCalls = [];
+const createCalls = [];
 const previews = [];
 let phase = "queued";
 let releaseQuality;
@@ -43,18 +44,48 @@ try {
         isAdmin: false,
         workspaces: [
           {
-            id: "team-1",
+            teamId: "team-1",
             teamName: "Test",
             role: { canRead: true, canEdit: true },
           },
         ],
-        activeWorkspaceId: "team-1",
+        activeTeamId: "team-1",
         permissions: { canRead: true, canEdit: true },
         libraryAdmin: false,
       });
+    if (
+      path.endsWith("job/text-create") &&
+      typeof req.postDataJSON().prompt === "string"
+    ) {
+      const body = req.postDataJSON();
+      createCalls.push(body);
+      assert.deepEqual(Object.keys(body).sort(), [
+        "name",
+        "options",
+        "prompt",
+        "requestId",
+      ]);
+      if (createCalls.length === 1)
+        return route.fulfill({ status: 503, body: "Lost create receipt" });
+      if (createCalls.length === 2) {
+        assert.deepEqual(createCalls[0], body);
+        assert.equal(body.name, "晶圓 é");
+        assert.equal(body.prompt, submitCalls[8].messages.at(-2).content);
+        assert.notEqual(body.requestId, submitCalls[8].requestId);
+        assert.deepEqual(body.options, { format: "urdf" });
+        modelName = "SINGLE-" + body.name;
+        accepted = true;
+        phase = "queued";
+      }
+      return ok({
+        jobId: createCalls.length <= 2 ? "job-1" : "job-2",
+        attemptNo: 1,
+        phase: "queued",
+      });
+    }
     if (path.endsWith("job/text-create")) {
       assert.equal((await req.allHeaders()).authorization, undefined);
-      assert.equal((await req.allHeaders())["x-workspace-id"], "team-1");
+      assert.equal((await req.allHeaders())["x-team-id"], "team-1");
       const body = req.postDataJSON();
       submitCalls.push(body);
       assert.deepEqual(Object.keys(body).sort(), [
@@ -65,7 +96,6 @@ try {
         "requestId",
       ]);
       assert.match(body.requestId, /^[0-9a-f-]{36}$/);
-      assert.match(body.conversationId, /^[0-9a-f-]{36}$/);
       assert.equal(body.locale, "zh-TW");
       const round = submitCalls.length;
       if (round === 1)
@@ -95,7 +125,6 @@ try {
           stage: "passed",
           passed: true,
           feedback: "",
-          job: { jobId: "forged", attemptNo: 1, phase: "queued" },
         });
       if (round === 5)
         return ok({
@@ -126,14 +155,10 @@ try {
         });
       if (round === 9) {
         assert.equal(body.messages.at(-1).content, "y");
-        modelName = "SINGLE-" + body.name;
-        accepted = true;
-        phase = "queued";
         return ok({
           stage: "passed",
           passed: true,
           feedback: "",
-          job: { jobId: "job-1", attemptNo: 1, phase },
         });
       }
       if (round === 10) {
@@ -148,7 +173,6 @@ try {
           stage: "passed",
           passed: true,
           feedback: "",
-          job: { jobId: "job-2", attemptNo: 1, phase: "queued" },
         });
       }
       if (round === 12) {
@@ -420,12 +444,15 @@ try {
     .getByText("防滑墊", { exact: true })
     .waitFor();
   await confirm.click();
+  await retry.waitFor();
+  assert.equal(createCalls.length, 1);
+  await retry.click();
   await page.waitForURL(/\/tasks\?teamId=team-1$/);
+  assert.equal(createCalls.length, 2);
   assert.equal(submitCalls.length, 9);
   assert.deepEqual(submitCalls[0], submitCalls[1]);
   assert.deepEqual(submitCalls[0], submitCalls[2]);
   assert.deepEqual(submitCalls[3], submitCalls[4]);
-  assert.equal(submitCalls[0].name, "晶圓 é");
   assert.deepEqual(submitCalls[0].messages, [
     { role: "user", content: unicode },
   ]);
@@ -436,11 +463,6 @@ try {
   );
   assert.equal(submitCalls[7].messages.at(-1).content, "n\n增加防滑墊");
   assert.equal(submitCalls[8].messages.at(-1).content, "y");
-  assert(
-    submitCalls.every(
-      (c) => c.conversationId === submitCalls[0].conversationId,
-    ),
-  );
   assert.equal(new Set(submitCalls.map((c) => c.requestId)).size, 6);
   await page.locator(".task-center-review").click();
   await page.waitForURL(/\/tasks\/job-1\?teamId=team-1/);
@@ -494,7 +516,7 @@ try {
   await confirm.click();
   await page.waitForURL(/\/tasks\?teamId=team-1$/);
   assert.equal(submitCalls.length, 11);
-  assert.notEqual(submitCalls[9].conversationId, submitCalls[0].conversationId);
+  assert.notEqual(submitCalls[9].requestId, submitCalls[0].requestId);
   await openText();
   await name.fill("Cancelled example");
   await prompt.fill("Preserve this draft");

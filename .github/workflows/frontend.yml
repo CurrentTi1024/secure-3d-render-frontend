@@ -48,6 +48,7 @@ jobs:
       - run: node tests/e2e/workshop-admin-scope.test.mjs
       - run: node tests/e2e/workshop-management.test.mjs
       - run: node tests/e2e/workshop-readonly.test.mjs
+      - run: node tests/e2e/workshop-pg-schema.test.mjs
       - run: node tests/e2e/workshop-locales.test.mjs
       - run: node tests/e2e/workshop-nested-assembly.test.mjs
       - run: node tests/e2e/workshop-scene-history.test.mjs

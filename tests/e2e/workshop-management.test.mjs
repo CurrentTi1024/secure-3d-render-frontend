@@ -12,7 +12,7 @@ const browser = await chromium.launch(
 const screenDir = process.env.WORKSHOP_MANAGEMENT_SCREENSHOTS;
 if (screenDir) mkdirSync(screenDir, { recursive: true });
 const date = "2026-12-27T08:00:00.123456Z",
-  teamId = "10000000-0000-4000-8000-000000000001";
+  teamId = "TEAM-001";
 const can = { canRead: true, canEdit: true, canSubmitRegistration: true },
   deny = { canRead: false, canEdit: false, canSubmitRegistration: false };
 const summary = {
@@ -29,21 +29,20 @@ let roles = [
   {
     nt: "ROOT-DEMO",
     role: 0,
-    updateNt: "BOOTSTRAP",
-    createTime: date,
-    updateTime: date,
+    updatedBy: "BOOTSTRAP",
+    createdAt: date,
+    updatedAt: date,
   },
   {
     nt: "ADMIN-DEMO",
     role: 1,
-    updateNt: "ROOT-DEMO",
-    createTime: date,
-    updateTime: date,
+    updatedBy: "ROOT-DEMO",
+    createdAt: date,
+    updatedAt: date,
   },
 ];
 let teams = [
   {
-    id: teamId,
     teamId: "TEAM-001",
     teamName: "智慧製造示範隊",
     memberNt: [
@@ -57,21 +56,20 @@ let teams = [
       "DEMO-008",
     ],
     readOnly: false,
-    createTime: date,
-    updateTime: date,
-    updateNt: null,
+    createdAt: date,
+    updatedAt: date,
+    updatedBy: null,
   },
   {
-    id: "10000000-0000-4000-8000-000000000002",
     teamId: "TEAM-002",
     teamName: "自動化示範隊",
     memberNt: [
       "SYNTHETIC-SINGLE-LONG-OPERATOR-NT-12345678901234567890123456789012345678901234567890",
     ],
     readOnly: true,
-    createTime: date,
-    updateTime: date,
-    updateNt: null,
+    createdAt: date,
+    updatedAt: date,
+    updatedBy: null,
   },
 ];
 teams = teams.map((team) => ({
@@ -117,8 +115,8 @@ async function fixture(role, { noTeam = false } = {}) {
         libraryAdmin: role !== null,
         workspaces: noTeam
           ? []
-          : [{ id: teamId, teamName: teams[0].teamName, role: can }],
-        activeWorkspaceId: noTeam ? null : teamId,
+          : [{ teamId: teamId, teamName: teams[0].teamName, role: can }],
+        activeTeamId: noTeam ? null : teamId,
         permissions: noTeam ? deny : can,
         readOnly: false,
       });
@@ -126,8 +124,8 @@ async function fixture(role, { noTeam = false } = {}) {
     if (suffix === "asset/list" || suffix === "config/query")
       return ok({ items: [], total: 0, categories: [], vendors: [] });
     if (suffix.startsWith("role/") || suffix.startsWith("team/")) {
-      assert.equal(headers["x-workspace-id"], undefined);
-      assert.equal(headers["x-expected-workspace-id"], undefined);
+      assert.equal(headers["x-team-id"], undefined);
+      assert.equal(headers["x-expected-team-id"], undefined);
     }
     if (suffix === "role/list") {
       assert.equal(role, 0);
@@ -139,9 +137,9 @@ async function fixture(role, { noTeam = false } = {}) {
       roles.push({
         nt: body.nt,
         role: 1,
-        updateNt: actor,
-        createTime: date,
-        updateTime: date,
+        updatedBy: actor,
+        createdAt: date,
+        updatedAt: date,
       });
       return ok(roles.at(-1));
     }
@@ -149,7 +147,7 @@ async function fixture(role, { noTeam = false } = {}) {
       assert.equal(role, 0);
       const old = roles.find((r) => r.nt === body.nt);
       assert(old && old.role === 1);
-      assert.equal(body.expectedCreateTime, date);
+      assert.equal(body.expectedCreatedAt, date);
       roles = roles.filter((r) => r.nt !== body.nt);
       return ok({ nt: body.nt, deleted: true });
     }
@@ -173,27 +171,27 @@ async function fixture(role, { noTeam = false } = {}) {
     }
     if (suffix === "team/set-readonly") {
       assert(role !== null);
-      const row = teams.find((r) => r.id === body.id);
+      const row = teams.find((r) => r.teamId === body.teamId);
       assert(row);
       assert.deepEqual(Object.keys(body).sort(), [
         "expectedReadOnly",
-        "expectedUpdateTime",
-        "id",
+        "expectedUpdatedAt",
         "readOnly",
+        "teamId",
       ]);
-      assert.equal(body.expectedUpdateTime, row.updateTime);
+      assert.equal(body.expectedUpdatedAt, row.updatedAt);
       assert.equal(body.expectedReadOnly, row.readOnly);
       assert.equal(body.readOnly, !row.readOnly);
       if (conflict) {
         conflict = false;
         row.readOnly = body.readOnly;
-        row.updateTime = staleTime;
-        row.updateNt = "OTHER-ADMIN-DEMO";
+        row.updatedAt = staleTime;
+        row.updatedBy = "OTHER-ADMIN-DEMO";
         return fail(409, "Team read-only state changed.");
       }
       row.readOnly = body.readOnly;
-      row.updateTime = savedTime;
-      row.updateNt = actor;
+      row.updatedAt = savedTime;
+      row.updatedBy = actor;
       return ok(row);
     }
     throw Error("Unexpected API " + suffix);
@@ -352,7 +350,7 @@ try {
   assert.deepEqual(
     calls
       .filter((c) => c.suffix === "team/set-readonly")
-      .map((c) => c.body.expectedUpdateTime),
+      .map((c) => c.body.expectedUpdatedAt),
     [date, staleTime],
     "Use untouched server UTC timestamp, including microseconds",
   );

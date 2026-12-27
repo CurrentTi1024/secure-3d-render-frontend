@@ -26,6 +26,7 @@ test("public local fixture allowlist rejects private and retired prefixes", () =
   for (const role of ["role/list", "role/create", "role/delete"])
     assert(app.test(platformBase + role));
   for (const path of [
+    platformBase + "editor/surface-cut-cancel",
     platformBase + "team/create",
     platformBase + "team/update",
     platformBase + "team/delete",

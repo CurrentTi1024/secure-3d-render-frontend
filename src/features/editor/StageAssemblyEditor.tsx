@@ -1,3 +1,4 @@
+import { schemaCopy } from "../../i18n/workbench-schema";
 import { searchHint } from "../../i18n/search-hints";
 import { RobotRunner } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
@@ -62,7 +63,7 @@ import {
   useState,
   useReducer,
 } from "react";
-import { t } from "../../i18n/locale";
+import { locale, t } from "../../i18n/locale";
 import { Modal } from "../../shared/components";
 import { SixViewGallery, type OrthoView } from "../../shared/SixViewGallery";
 import { QueueRequestError, postWorkshop } from "../../shared/stage-http";
@@ -240,7 +241,7 @@ export function StageAssemblyEditor({
   back,
   onSaved,
   teamId,
-  expectedWorkspaceId,
+  expectedTeamId,
   workspaceContext,
   assetId,
   mode = "new",
@@ -250,7 +251,7 @@ export function StageAssemblyEditor({
   back: () => void;
   onSaved: () => void;
   teamId?: string;
-  expectedWorkspaceId?: string;
+  expectedTeamId?: string;
   workspaceContext?: AccessContext;
   assetId?: string;
   mode?: "new" | "model" | "assembly";
@@ -303,7 +304,7 @@ export function StageAssemblyEditor({
       const data = await postWorkshop<AssetList>(
         "asset/list",
         { scope, page: next, pageSize: 9 },
-        { teamId, expectedWorkspaceId, signal: c.signal },
+        { teamId, expectedTeamId, signal: c.signal },
       );
       if (c.signal.aborted) return;
       setSourcePages((prev) => ({ ...prev, [scope]: next }));
@@ -313,19 +314,22 @@ export function StageAssemblyEditor({
           new Map(
             [
               ...prev,
-              ...data.items.map((item) => ({
-                assetId: item.id,
-                name: item.name,
-                revision: item.revision,
-                availableViews: item.availableViews,
-                vendor: data.vendors?.find((v) => v.id === item.vendorId)
-                  ?.displayName,
-                category: data.categories?.find((v) => v.id === item.categoryId)
-                  ?.displayName,
-                source: (scope === "library"
-                  ? "library"
-                  : "workspace") as Source["source"],
-              })),
+              ...data.items
+                .filter((item) => !item.isDeleted)
+                .map((item) => ({
+                  assetId: item.id,
+                  name: item.name,
+                  revision: item.revision,
+                  availableViews: item.availableViews,
+                  vendor: data.vendors?.find((v) => v.id === item.vendorId)
+                    ?.displayName,
+                  category: data.categories?.find(
+                    (v) => v.id === item.categoryId,
+                  )?.displayName,
+                  source: (scope === "library"
+                    ? "library"
+                    : "workspace") as Source["source"],
+                })),
             ].map((item) => [item.source + item.assetId, item]),
           ).values(),
         ),
@@ -381,6 +385,7 @@ export function StageAssemblyEditor({
   const [pictures, setPictures] = useState<Record<PreviewView, string>>();
   const [picturesApproximate, setPicturesApproximate] = useState(false);
   const [issue, setIssue] = useState<QueueRequestError>();
+  const [latestAudit, setLatestAudit] = useState<AssetSummary>();
   const [saveBusy, setSaveBusy] = useState(false);
   const [sourceIssue, setSourceIssue] = useState<QueueRequestError>();
   const [waiting, setWaiting] = useState(false);
@@ -531,7 +536,7 @@ export function StageAssemblyEditor({
         spanMm: cam?.span,
         centerMm: cam?.center,
       },
-      { teamId, expectedWorkspaceId, signal, timeout: 45000 },
+      { teamId, expectedTeamId, signal, timeout: 45000 },
     );
     return {
       ...data,
@@ -551,22 +556,25 @@ export function StageAssemblyEditor({
       const data = await postWorkshop<AssetList>(
         "asset/list",
         { scope, page, pageSize: 9 },
-        { teamId, expectedWorkspaceId, signal },
+        { teamId, expectedTeamId, signal },
       );
       if (!signal.aborted)
         setSourceMore((prev) => ({ ...prev, [scope]: data.total > 9 }));
-      return data.items.map((item) => ({
-        assetId: item.id,
-        name: item.name,
-        revision: item.revision,
-        availableViews: item.availableViews,
-        vendor: data.vendors?.find((v) => v.id === item.vendorId)?.displayName,
-        category: data.categories?.find((v) => v.id === item.categoryId)
-          ?.displayName,
-        source: (scope === "library"
-          ? "library"
-          : "workspace") as Source["source"],
-      }));
+      return data.items
+        .filter((item) => !item.isDeleted)
+        .map((item) => ({
+          assetId: item.id,
+          name: item.name,
+          revision: item.revision,
+          availableViews: item.availableViews,
+          vendor: data.vendors?.find((v) => v.id === item.vendorId)
+            ?.displayName,
+          category: data.categories?.find((v) => v.id === item.categoryId)
+            ?.displayName,
+          source: (scope === "library"
+            ? "library"
+            : "workspace") as Source["source"],
+        }));
     };
     void Promise.allSettled([
       load("single"),
@@ -602,7 +610,7 @@ export function StageAssemblyEditor({
         };
         sources: AssetSummary[];
         editable: boolean;
-      }>("editor/open", { assetId }, { teamId, expectedWorkspaceId, signal })
+      }>("editor/open", { assetId }, { teamId, expectedTeamId, signal })
         .then((data) => {
           if (signal.aborted) return;
           if (!data.editable) throw Error("This model cannot be edited.");
@@ -649,7 +657,7 @@ export function StageAssemblyEditor({
         });
     }
     return () => controller.abort();
-  }, [assetId, teamId, expectedWorkspaceId, mode]);
+  }, [assetId, teamId, expectedTeamId, mode]);
   useEffect(() => {
     onGuard?.(
       cutOpen ||
@@ -1127,7 +1135,7 @@ export function StageAssemblyEditor({
         }>(
           "editor/open",
           { assetId: source.assetId },
-          { teamId, expectedWorkspaceId, signal: ctrl.signal },
+          { teamId, expectedTeamId, signal: ctrl.signal },
         );
         if (ctrl.signal.aborted) return;
         if (
@@ -1190,7 +1198,7 @@ export function StageAssemblyEditor({
       const detail = await postWorkshop<AssetSummary>(
         "asset/detail",
         { assetId: source.assetId, source: source.source },
-        { teamId, expectedWorkspaceId, signal: ctrl.signal },
+        { teamId, expectedTeamId, signal: ctrl.signal },
       );
       const data = sourceProfile(detail, source.source);
       if (ctrl.signal.aborted) return;
@@ -1266,7 +1274,7 @@ export function StageAssemblyEditor({
         revision: number;
       }>("asset/import", form, {
         teamId,
-        expectedWorkspaceId,
+        expectedTeamId,
         signal: controller.signal,
         timeout: 240000,
       });
@@ -1411,7 +1419,7 @@ export function StageAssemblyEditor({
         const receipt = await postWorkshop<{ id: string; revision: number }>(
           "editor/save",
           { ...payload, requestId: attempt.current.id },
-          { teamId, expectedWorkspaceId, signal: ctrl.signal, timeout: 240000 },
+          { teamId, expectedTeamId, signal: ctrl.signal, timeout: 240000 },
         );
         if (
           !receipt ||
@@ -1436,6 +1444,19 @@ export function StageAssemblyEditor({
         const failure = issueFor(error);
         setIssue(failure);
         if (kind === "save" && failure.code === 503) setSaveBusy(true);
+        if (kind === "save" && failure.code === 409 && opened) {
+          try {
+            const latest = await postWorkshop<AssetSummary>(
+              "asset/detail",
+              { assetId: opened.id, source: "workspace" },
+              { teamId, expectedTeamId, signal: ctrl.signal },
+            );
+            if (!ctrl.signal.aborted && latest.id === opened.id)
+              setLatestAudit(latest);
+          } catch {
+            /* The original authoritative conflict remains visible. */
+          }
+        }
       }
     } finally {
       if (!ctrl.signal.aborted) {
@@ -1545,12 +1566,7 @@ export function StageAssemblyEditor({
     !rows[0].pin &&
     rows[0].parentId === null;
   const cutKey = cutEligible
-    ? JSON.stringify([
-        teamId,
-        expectedWorkspaceId,
-        opened!.id,
-        opened!.revision,
-      ])
+    ? JSON.stringify([teamId, expectedTeamId, opened!.id, opened!.revision])
     : "";
   const cutReady =
     cutEligible &&
@@ -1582,14 +1598,14 @@ export function StageAssemblyEditor({
         const value = await postWorkshop<unknown>(
           "editor/surface-cut-capability",
           { assetId: opened.id, expectedRevision: opened.revision },
-          { teamId, expectedWorkspaceId, signal },
+          { teamId, expectedTeamId, signal },
         );
         if (live()) setCutGate({ key: cutKey, bounds: cutCapability(value) });
       } catch {
         if (live()) setCutGate({ key: cutKey });
       }
     });
-  }, [cutKey, cutReady, cutGate?.key, opened, teamId, expectedWorkspaceId]);
+  }, [cutKey, cutReady, cutGate?.key, opened, teamId, expectedTeamId]);
   const cutBounds =
     cutEligible && cutGate?.key === cutKey ? cutGate.bounds : undefined;
   const cutDirty =
@@ -1742,6 +1758,16 @@ export function StageAssemblyEditor({
         </div>
       </header>
       <QueueIssue issue={issue} />
+      {(latestAudit || opened)?.updatedBy && (
+        <p
+          className="stage-editor-audit"
+          role={latestAudit ? "status" : undefined}
+        >
+          {schemaCopy("updated")} ·{" "}
+          <bdi>{(latestAudit || opened)!.updatedBy}</bdi> ·{" "}
+          {new Date((latestAudit || opened)!.updatedAt).toLocaleString(locale)}
+        </p>
+      )}
       {saveBusy && (
         <p
           className="stage-save-busy"
@@ -1926,7 +1952,7 @@ export function StageAssemblyEditor({
               source={sourcePreview}
               anchor={sourceAnchor.current}
               teamId={teamId}
-              expectedWorkspaceId={expectedWorkspaceId}
+              expectedTeamId={expectedTeamId}
               close={() => setSourcePreview(undefined)}
               disabled={rows.length >= 24 || adding || saving}
               add={() => void add(sourcePreview)}
@@ -2534,7 +2560,7 @@ export function StageAssemblyEditor({
           revision={opened.revision}
           name={opened.name}
           teamId={teamId}
-          expectedWorkspaceId={expectedWorkspaceId}
+          expectedTeamId={expectedTeamId}
           onBusy={setCutBusy}
           close={() => {
             setCutOpen(false);
