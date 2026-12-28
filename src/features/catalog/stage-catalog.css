@@ -677,6 +677,9 @@
   min-width: 0;
   gap: 4px;
 }
+.stage-catalog .library-result-list .stage-admin-download {
+  margin-block-start: 12px;
+}
 .stage-admin-download button {
   display: inline-flex;
   align-items: center;

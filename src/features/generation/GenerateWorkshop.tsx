@@ -14,8 +14,7 @@ import {
   videoUpload,
   videoSegment,
   videoPropagate,
-  videoMasks,
-  closeVideo,
+  videoPreview,
   createMediaJob,
   frameForTime,
   mediaIssue,
@@ -23,10 +22,10 @@ import {
   type Point,
   type ImageSelection,
   type VideoSession,
-  type VideoSelection,
+  type PropagationResult,
   type VideoPrompt,
-  type MaskBatch,
 } from "./media";
+import { MaskPreview } from "./MaskPreview";
 import { MAX_VIDEO_KEYFRAMES, replaceFramePrompt } from "./video-prompts";
 import "./generation.css";
 
@@ -42,7 +41,6 @@ const isDuplicateName = (error: unknown) =>
   error instanceof QueueRequestError &&
   error.code === 409 &&
   error.message === "This model name is already in use in the workspace.";
-const png = (value: string) => `data:image/png;base64,${value}`;
 const accepted =
   "image/png,image/jpeg,video/mp4,video/webm,.png,.jpg,.jpeg,.mp4,.webm";
 type GenerateWorkshopProps = {
@@ -81,8 +79,33 @@ function MediaWorkshop({
   const [session, setSession] = useState<VideoSession>();
   const [prompts, setPrompts] = useState<VideoPrompt[]>([]);
   const editGeneration = useRef(0);
-  const [selection, setSelection] = useState<VideoSelection>();
-  const [batch, setBatch] = useState<MaskBatch>();
+  const [propagation, setPropagation] = useState<PropagationResult>();
+  const selection = propagation?.selection;
+  const [segmentationReviewed, setSegmentationReviewed] = useState(false);
+  const [previewBlob, setPreviewBlob] = useState<Blob>();
+  const [previewEntry, setPreviewEntry] = useState<{
+    blob: Blob;
+    url: string;
+  }>();
+  const [previewLoaded, setPreviewLoaded] = useState<Blob>();
+  const [previewIssue, setPreviewIssue] = useState("");
+  useEffect(() => {
+    setPreviewLoaded(undefined);
+    if (!previewBlob) {
+      setPreviewEntry(undefined);
+      return;
+    }
+    const url = URL.createObjectURL(previewBlob);
+    setPreviewEntry({ blob: previewBlob, url });
+    return () => URL.revokeObjectURL(url);
+  }, [previewBlob]);
+  const readyVideoPreview =
+    !!previewBlob && previewLoaded === previewBlob && !previewIssue;
+  function clearVideoPreview() {
+    setPreviewBlob(undefined);
+    setPreviewLoaded(undefined);
+    setPreviewIssue("");
+  }
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!busy && nameIssue) nameInput.current?.focus();
@@ -108,7 +131,6 @@ function MediaWorkshop({
   const firstPTS = useRef<number>();
   const lastPTS = useRef<number>();
   const seeking = useRef(false);
-  const sessionRef = useRef<VideoSession>();
   const sourceKey = useRef("");
   const uploadKey = useRequestKey(),
     maskKey = useRequestKey(),
@@ -119,7 +141,6 @@ function MediaWorkshop({
     return () => {
       alive.current = false;
       active.current?.abort();
-      if (sessionRef.current) void closeVideo(sessionRef.current.videoId);
     };
   }, []);
   useEffect(
@@ -200,13 +221,12 @@ function MediaWorkshop({
     editGeneration.current += 1;
     setPoints(next);
     setMask(undefined);
-    setSelection(undefined);
-    setBatch(undefined);
+    setSegmentationReviewed(false);
+    setPropagation(undefined);
+    clearVideoPreview();
     setIssue("");
   }
   function restartVideoSession() {
-    if (sessionRef.current) void closeVideo(sessionRef.current.videoId);
-    sessionRef.current = undefined;
     sourceKey.current = randomRequestId();
     setSession(undefined);
     setPrompts([]);
@@ -236,10 +256,6 @@ function MediaWorkshop({
       return;
     }
     active.current?.abort();
-    if (sessionRef.current) {
-      void closeVideo(sessionRef.current.videoId);
-      sessionRef.current = undefined;
-    }
     imageDimensions.current = undefined;
     setSession(undefined);
     setPrompts([]);
@@ -332,22 +348,19 @@ function MediaWorkshop({
   async function prepareVideo(signal: AbortSignal) {
     if (!file || !video) return;
     const value = await videoUpload(file, uploadKey(sourceKey.current), signal);
-    if (signal.aborted || !alive.current) {
-      void closeVideo(value.videoId);
-      return;
-    }
-    sessionRef.current = value;
+    if (signal.aborted || !alive.current) return;
     setSession(value);
   }
   async function segment(signal: AbortSignal) {
     if (!file || !frame || !points.some((p) => p.positive)) return;
+    setMask(undefined);
+    setSegmentationReviewed(false);
     const generation = editGeneration.current;
     if (video) {
       if (!session || frameIndex === undefined)
         throw new Error(t("選擇影片幀"));
-      setSelection(undefined);
-      setBatch(undefined);
-      setMask(undefined);
+      setPropagation(undefined);
+      clearVideoPreview();
       const next = await videoSegment(session, prompts, frameIndex, signal);
       if (!signal.aborted && generation === editGeneration.current) {
         setMask({
@@ -373,11 +386,45 @@ function MediaWorkshop({
       }
     }
   }
-  async function propagate(signal: AbortSignal) {
-    if (!session || !prompts.length || !mask) return;
+  async function loadVideoPreview(
+    value: PropagationResult,
+    signal: AbortSignal,
+  ) {
+    if (!session) return;
     const generation = editGeneration.current;
-    setSelection(undefined);
-    setBatch(undefined);
+    setPreviewIssue("");
+    clearVideoPreview();
+    try {
+      const blob = await videoPreview(session, value.propagationId, signal);
+      if (
+        !signal.aborted &&
+        alive.current &&
+        generation === editGeneration.current
+      )
+        setPreviewBlob(blob);
+    } catch (error) {
+      if (
+        !signal.aborted &&
+        alive.current &&
+        generation === editGeneration.current
+      ) {
+        if (error instanceof QueueRequestError && error.code === 410) {
+          restartVideoSession();
+          setIssue(issueCopy(error));
+        } else
+          setPreviewIssue(
+            error instanceof QueueRequestError
+              ? issueCopy(error)
+              : t("無法產生預覽"),
+          );
+      }
+    }
+  }
+  async function propagate(signal: AbortSignal) {
+    if (!session || !prompts.length || !mask || !segmentationReviewed) return;
+    const generation = editGeneration.current;
+    setPropagation(undefined);
+    clearVideoPreview();
     const value = await videoPropagate(
       session,
       prompts,
@@ -385,8 +432,8 @@ function MediaWorkshop({
       signal,
     );
     if (!signal.aborted && generation === editGeneration.current) {
-      setSelection(value);
-      setBatch(undefined);
+      setPropagation(value);
+      await loadVideoPreview(value, signal);
     }
   }
   function submitWithValidation() {
@@ -407,7 +454,11 @@ function MediaWorkshop({
   async function submit(signal: AbortSignal) {
     const normalized = nameSuffix(name);
     const frozen = video ? selection : mask;
-    if (!file || !frozen)
+    if (
+      !file ||
+      !frozen ||
+      (video ? !readyVideoPreview : !segmentationReviewed)
+    )
       throw new Error(t("請先標記要保留的設備，並核對分割預覽。"));
     const key = JSON.stringify([
       sourceKey.current,
@@ -428,10 +479,6 @@ function MediaWorkshop({
     if (result.phase === "upload_failed" || result.phase === "uploading")
       throw new Error(t("尚未確認上傳，請重試同一筆送出。"));
     if (!signal.aborted) {
-      if (sessionRef.current) {
-        void closeVideo(sessionRef.current.videoId);
-        sessionRef.current = undefined;
-      }
       onSubmitted();
     }
   }
@@ -688,13 +735,11 @@ function MediaWorkshop({
             style={{ "--mask-aspect": aspect } as React.CSSProperties}
           >
             {mask ? (
-              <div className="generation-mask">
-                <img src={frame} alt="" />
-                <img
-                  src={png(mask.maskBase64)}
-                  alt={t("服務端產生的分割預覽")}
-                />
-              </div>
+              <MaskPreview
+                frame={frame}
+                mask={mask}
+                onReady={setSegmentationReviewed}
+              />
             ) : busy ? (
               <RobotLoading label={t("處理中")} />
             ) : (
@@ -706,49 +751,79 @@ function MediaWorkshop({
               </span>
             )}
           </div>
-          {video && mask && (
+          {video && (
             <>
-              <button type="button" onClick={() => void run(propagate, true)}>
-                {t("追蹤影片")}
-              </button>
-              {selection && <p role="status">{t("{0} 個有效影格", [16])}</p>}
-              {selection && (
+              <div className="generation-propagation-actions">
+                <h3>{t("傳播預覽")}</h3>
                 <button
                   type="button"
-                  disabled={!!batch && batch.nextStart === undefined}
-                  onClick={() =>
-                    void run(async (signal) => {
-                      if (session && selection) {
-                        const generation = editGeneration.current;
-                        const data = await videoMasks(
-                          session,
-                          selection.propagationId,
-                          batch?.nextStart ?? 0,
-                          4,
-                          signal,
-                        );
-                        if (
-                          !signal.aborted &&
-                          generation === editGeneration.current
-                        )
-                          setBatch(data);
-                      }
-                    })
-                  }
+                  className="primary"
+                  disabled={!mask || !segmentationReviewed}
+                  onClick={() => void run(propagate, true)}
                 >
-                  {t("查看追蹤影格")}
+                  {t("追蹤影片")}
                 </button>
+              </div>
+              {!segmentationReviewed && (
+                <p>{t("請先核對分割預覽，再執行影片傳播。")}</p>
               )}
-              {batch && (
-                <div className="generation-controls">
-                  {batch.items.map((m) => (
-                    <img
-                      key={m.frameIndex}
-                      src={png(m.maskBase64)}
-                      alt={t("影格 {0}", [m.frameIndex])}
-                      width={64}
+              {propagation && (
+                <p role="status">
+                  {t("{0} 個有效影格", [propagation.validFrameCount])}
+                </p>
+              )}
+              {propagation?.reasonCode && (
+                <p role="alert">
+                  {issueCopy(
+                    new QueueRequestError(propagation.reasonCode, "warning"),
+                  )}
+                </p>
+              )}
+              {propagation && (
+                <div className="masked-video-review">
+                  {previewEntry && previewEntry.blob === previewBlob ? (
+                    <video
+                      key={previewEntry.url}
+                      src={previewEntry.url}
+                      data-testid="masked-propagation-video"
+                      aria-label={t("核對遮罩追蹤效果")}
+                      playsInline
+                      muted
+                      controls
+                      preload="auto"
+                      onLoadedData={(event) => {
+                        if (
+                          event.currentTarget.videoWidth > 0 &&
+                          event.currentTarget.videoHeight > 0
+                        )
+                          setPreviewLoaded(previewEntry.blob);
+                      }}
+                      onError={() => {
+                        setPreviewLoaded(undefined);
+                        setPreviewIssue(t("影片無法讀取。"));
+                      }}
                     />
-                  ))}
+                  ) : (
+                    busy && <RobotLoading compact label={t("載入中…")} />
+                  )}
+                  {previewIssue && (
+                    <div role="alert" className="generation-preview-error">
+                      {previewIssue}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void run((signal) =>
+                            loadVideoPreview(propagation, signal),
+                          )
+                        }
+                      >
+                        {t("重試")}
+                      </button>
+                    </div>
+                  )}
+                  {readyVideoPreview && (
+                    <p>{t("請先播放或拖曳進度，核對遮罩追蹤效果。")}</p>
+                  )}
                 </div>
               )}
             </>
@@ -762,7 +837,11 @@ function MediaWorkshop({
           <button
             className="primary generation-submit"
             type="button"
-            disabled={!(video ? selection : mask)}
+            disabled={
+              !(video
+                ? selection && readyVideoPreview
+                : mask && segmentationReviewed)
+            }
             onClick={submitWithValidation}
           >
             <Send />

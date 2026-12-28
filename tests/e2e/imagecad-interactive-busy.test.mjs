@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
+import { readFileSync } from "node:fs";
+const maskedMp4 = readFileSync(
+  new URL("./fixtures/masked-preview.mp4", import.meta.url),
+);
 import { createServer } from "vite";
 
 // Real Chromium + mounted Workbench. Provider responses are synthetic and do
@@ -181,6 +185,7 @@ try {
         const pending = postWorkshop(route, body, {
           signal: controller.signal,
           timeout: 10000,
+          ...(route === "video/preview" ? { responseType: "blob" } : {}),
         });
         if (mode === "abort") setTimeout(() => controller.abort(), 100);
         if (mode === "mutate")
@@ -188,14 +193,20 @@ try {
             body.prompts[0].frameIndex = 99;
           }, 100);
         try {
-          return { data: await pending };
+          const result = await pending;
+          return {
+            data:
+              result instanceof Blob
+                ? { type: result.type, size: result.size }
+                : result,
+          };
         } catch (error) {
           return { message: error.message, code: error.code };
         }
       },
       { route, body, mode },
     );
-  for (const route of ["video/segment", "video/propagate", "video/masks"]) {
+  for (const route of ["video/segment", "video/propagate", "video/preview"]) {
     const body = {
       requestId: "same",
       videoId: "some-source",
@@ -204,12 +215,17 @@ try {
     await reset(
       [
         { json: busy },
-        { json: { code: 0, message: "Success", data: { done: true } } },
+        route === "video/preview"
+          ? { contentType: "video/mp4", body: maskedMp4 }
+          : { json: { code: 0, message: "Success", data: { done: true } } },
       ],
       route,
     );
     assert.deepEqual(await direct(route, body, "mutate"), {
-      data: { done: true },
+      data:
+        route === "video/preview"
+          ? { type: "video/mp4", size: maskedMp4.length }
+          : { done: true },
     });
     assert.equal(calls.length, 2);
     assert.equal(calls[0].body, calls[1].body);
@@ -246,12 +262,12 @@ try {
     { json: { ...busy, extra: true } },
     { abort: true },
   ]) {
-    await reset([response], "video/masks");
-    await direct("video/masks", {});
+    await reset([response], "video/preview");
+    await direct("video/preview", {});
     assert.equal(calls.length, 1);
     assert.equal((await issueEvents()).length, 1);
   }
-  for (const route of ["video/upload", "video/close"]) {
+  for (const route of ["video/upload"]) {
     await reset([{ json: busy }], route);
     assert.deepEqual(await direct(route, {}), {
       message: "Image2CAD busy.",

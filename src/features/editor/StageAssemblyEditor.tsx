@@ -26,6 +26,9 @@ import {
   SlidersHorizontal,
   Pencil,
   Maximize2,
+  Compass,
+  ChevronUp,
+  AlertCircle,
   Minimize2,
 } from "lucide-react";
 import { newSceneHistory, sceneHistoryReducer } from "./scene-history";
@@ -116,6 +119,8 @@ type Profile = {
   dimensions_mm: Vec;
   revision: number;
   locked: boolean;
+  editable: boolean;
+  kind: AssetSummary["kind"];
   format: string;
   links: string[];
   controls: Control[];
@@ -256,6 +261,7 @@ export function StageAssemblyEditor({
   assetId,
   mode = "new",
   surfaceCutEnabled = false,
+  onOpenModel,
   onGuard,
 }: {
   back: () => void;
@@ -266,6 +272,7 @@ export function StageAssemblyEditor({
   assetId?: string;
   mode?: "new" | "model" | "assembly";
   surfaceCutEnabled?: boolean;
+  onOpenModel?: (id: string) => void;
   onGuard?: (dirty: boolean, busy: boolean) => void;
 }) {
   const [opened, setOpened] = useState<AssetSummary>();
@@ -368,6 +375,7 @@ export function StageAssemblyEditor({
   }
   const [selected, select] = useState("");
   const [view, setView] = useState<"iso" | OrthoView>("iso");
+  const [viewPickerOpen, setViewPickerOpen] = useState(false);
   const [camera, setCamera] = useState<Camera>();
   const canvas = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState<FrameViewport>();
@@ -406,6 +414,7 @@ export function StageAssemblyEditor({
     ready: (ok: boolean) => void;
   }>();
   const [name, setName] = useState("");
+  const [nameIssue, setNameIssue] = useState("");
   const [pictures, setPictures] = useState<Record<PreviewView, string>>();
   const [picturesApproximate, setPicturesApproximate] = useState(false);
   const [issue, setIssue] = useState<QueueRequestError>();
@@ -416,7 +425,12 @@ export function StageAssemblyEditor({
   const [saving, setSaving] = useState(false);
   const [cutOpen, setCutOpen] = useState(false);
   const [cutBusy, setCutBusy] = useState(false);
-  const [cutGate, setCutGate] = useState<{ key: string; bounds?: CutBounds }>();
+  const [cutGate, setCutGate] = useState<{
+    key: string;
+    bounds?: CutBounds;
+    reason?: string;
+    retryable?: boolean;
+  }>();
   const action = useRef<AbortController>();
   const sequence = useRef(0);
   const frameQueue = useRef(new LatestFrameQueue());
@@ -537,6 +551,8 @@ export function StageAssemblyEditor({
     dimensions_mm: (data.dimensionsMm ?? []) as Vec,
     revision: data.revision,
     locked: data.locked,
+    editable: data.editable,
+    kind: data.kind,
     format: data.format,
     links: data.links ?? [],
     controls: data.controls ?? [],
@@ -1517,6 +1533,18 @@ export function StageAssemblyEditor({
   }
   async function command(kind: "preview" | "save") {
     if (!rows.length || action.current || waiting || adding || opening) return;
+    if (kind === "save") {
+      try {
+        nameSuffix(name);
+        setNameIssue("");
+      } catch {
+        setNameIssue(
+          t(mode === "model" ? "請填寫模型名稱。" : "請填寫組裝名稱。"),
+        );
+        nameInput.current?.focus();
+        return;
+      }
+    }
     const ctrl = new AbortController();
     action.current = ctrl;
     setSaving(true);
@@ -1727,6 +1755,11 @@ export function StageAssemblyEditor({
   const profile = active ? profiles[active.id] : undefined;
   // The standalone, persisted asset is the only safe mutation target; never
   // replace an assembly instance, pinned revision, protected library model, or dirty draft.
+  const cutCandidate =
+    mode === "model" &&
+    !!opened &&
+    opened.kind === "single" &&
+    opened.format === "glb";
   const cutEligible =
     surfaceCutEnabled &&
     mode === "model" &&
@@ -1735,7 +1768,7 @@ export function StageAssemblyEditor({
     opened.format === "glb" &&
     opened.editable &&
     !opened.locked &&
-    opened.source === "ai" &&
+    (opened.source === "ai" || opened.source === "upload") &&
     rows.length === 1 &&
     rows[0].assetId === opened.id &&
     rows[0].assetRevision === opened.revision &&
@@ -1778,8 +1811,13 @@ export function StageAssemblyEditor({
           { teamId, expectedTeamId, signal },
         );
         if (live()) setCutGate({ key: cutKey, bounds: cutCapability(value) });
-      } catch {
-        if (live()) setCutGate({ key: cutKey });
+      } catch (error) {
+        if (live())
+          setCutGate({
+            key: cutKey,
+            reason: issueFor(error).message,
+            retryable: true,
+          });
       }
     });
   }, [cutKey, cutReady, cutGate?.key, opened, teamId, expectedTeamId]);
@@ -1867,12 +1905,18 @@ export function StageAssemblyEditor({
         <div className="stage-editor-footer">
           <ModelNameField
             inputRef={nameInput}
-            placeholder={t("\u6a21\u578b\u540d\u7a31")}
+            label={t(mode === "model" ? "模型名稱" : "組裝名稱")}
+            placeholder={t(mode === "model" ? "模型名稱" : "組裝名稱")}
             prefix={mode === "model" ? "SINGLE-" : "ASSEMBLY-"}
             suffixLimit={128}
             value={name}
             disabled={saving}
-            onChange={setName}
+            aria-invalid={!!nameIssue}
+            aria-describedby={nameIssue ? "stage-editor-name-issue" : undefined}
+            onChange={(value) => {
+              setName(value);
+              if (nameIssue) setNameIssue("");
+            }}
           />
           <button
             type="button"
@@ -1919,14 +1963,7 @@ export function StageAssemblyEditor({
           </button>
           <button
             type="button"
-            disabled={
-              !rows.length ||
-              saving ||
-              waiting ||
-              adding ||
-              opening ||
-              !name.trim()
-            }
+            disabled={!rows.length || saving || waiting || adding || opening}
             className="primary"
             onClick={() => void command("save")}
           >
@@ -1934,6 +1971,16 @@ export function StageAssemblyEditor({
           </button>
         </div>
       </header>
+      {nameIssue && (
+        <p
+          id="stage-editor-name-issue"
+          className="stage-name-error"
+          role="alert"
+        >
+          <AlertCircle size={18} aria-hidden="true" />
+          {nameIssue}
+        </p>
+      )}
       <QueueIssue issue={issue} />
       {(latestAudit || opened)?.updatedBy && (
         <p
@@ -2501,23 +2548,67 @@ export function StageAssemblyEditor({
               </button>
             </div>
             <div className="stage-view-picker">
-              <select
+              {viewPickerOpen && (
+                <div
+                  id="stage-view-options"
+                  className="stage-view-options"
+                  role="group"
+                  aria-label={t("切換視角")}
+                >
+                  {previewViews.map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      disabled={saving}
+                      data-view={id}
+                      aria-pressed={view === id}
+                      onClick={() => {
+                        setView(id);
+                        setCamera(undefined);
+                        interact();
+                      }}
+                    >
+                      <span
+                        className="stage-view-option-axis"
+                        aria-hidden="true"
+                      >
+                        {
+                          {
+                            iso: "ISO",
+                            front: "F",
+                            back: "B",
+                            left: "←",
+                            right: "→",
+                            top: "↑",
+                            bottom: "↓",
+                          }[id]
+                        }
+                      </span>
+                      {t(label)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <button
+                type="button"
+                className="stage-view-toggle"
+                data-testid="view-picker-toggle"
                 aria-label={t("切換視角")}
-                value={view}
-                disabled={saving}
-                onChange={(event) => {
-                  setView(event.target.value as typeof view);
-                  setCamera(undefined);
-                  interact();
-                }}
+                title={t("切換視角")}
+                aria-expanded={viewPickerOpen}
+                aria-controls={
+                  viewPickerOpen ? "stage-view-options" : undefined
+                }
+                onClick={() => setViewPickerOpen((previous) => !previous)}
               >
-                <option value="iso">ISO</option>
-                {orthographicViews.map(([id, label]) => (
-                  <option key={id} value={id}>
-                    {t(label)}
-                  </option>
-                ))}
-              </select>
+                <Compass size={19} aria-hidden="true" />
+                <span>
+                  {view === "iso"
+                    ? "ISO"
+                    : t(previewViews.find(([id]) => id === view)![1])}
+                </span>
+                <ChevronUp size={13} aria-hidden="true" />
+              </button>
             </div>
           </div>
           <div className="stage-editor-help">
@@ -2642,11 +2733,39 @@ export function StageAssemblyEditor({
                   </label>
                 </div>
               )}
-              {cutBounds && active.assetId === opened?.id && (
+              {mode !== "model" && profile.format === "glb" && (
                 <div className="surface-cut-trigger">
                   <button
                     type="button"
                     disabled={
+                      !surfaceCutEnabled ||
+                      !onOpenModel ||
+                      active.source !== "workspace" ||
+                      !!active.pin ||
+                      profile.kind !== "single" ||
+                      !profile.editable ||
+                      profile.locked ||
+                      saving ||
+                      waiting ||
+                      adding ||
+                      opening
+                    }
+                    onClick={() => onOpenModel?.(active.assetId)}
+                  >
+                    <BoxSelect size={17} />
+                    {t("移除表面")}
+                  </button>
+                  <small>
+                    {t("在單一模型編輯器中裁切，避免更改組裝引用。")}
+                  </small>
+                </div>
+              )}
+              {cutCandidate && active.assetId === opened?.id && (
+                <div className="surface-cut-trigger">
+                  <button
+                    type="button"
+                    disabled={
+                      !cutBounds ||
                       cutDirty ||
                       saving ||
                       opening ||
@@ -2661,9 +2780,30 @@ export function StageAssemblyEditor({
                     <BoxSelect size={17} />
                     {t("移除表面")}
                   </button>
-                  {cutDirty && (
+                  {!surfaceCutEnabled ? (
+                    <small>{t("目前無法使用裁切功能。")}</small>
+                  ) : !cutEligible ? (
+                    <small>{t("僅支援可編輯的單一 GLB 模型。")}</small>
+                  ) : cutDirty ? (
                     <small>{t("先儲存目前的修改，再移除表面。")}</small>
-                  )}
+                  ) : cutGate?.key !== cutKey ? (
+                    <small role="status">{t("載入中…")}</small>
+                  ) : !cutBounds ? (
+                    <>
+                      <small role="status">
+                        {cutGate.reason || t("此模型暫不支援裁切。")}
+                      </small>
+                      {cutGate.retryable && (
+                        <button
+                          type="button"
+                          disabled={saving || waiting}
+                          onClick={() => setCutGate(undefined)}
+                        >
+                          {t("重試")}
+                        </button>
+                      )}
+                    </>
+                  ) : null}
                 </div>
               )}
               {profile.controls.length > 0 && (

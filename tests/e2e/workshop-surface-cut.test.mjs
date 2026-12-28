@@ -344,13 +344,13 @@ try {
     );
   }
   await open();
-  assert.equal(await trigger.count(), 0);
+  assert.equal(await trigger.isDisabled(), true);
   assert.equal(count("surface-cut-capability"), 0);
   feature = true;
   capability = false;
   await open();
   await p.waitForTimeout(800);
-  assert.equal(await trigger.count(), 0);
+  assert.equal(await trigger.isDisabled(), true);
   assert.equal(count("surface-cut-capability"), 1);
   capability = true;
   format = "urdf";
@@ -359,12 +359,14 @@ try {
   format = "glb";
   source = "library";
   await open();
-  assert.equal(await trigger.count(), 0);
+  assert.equal(await trigger.isDisabled(), true);
   source = "upload";
   const beforeUpload = count("surface-cut-capability");
   await open();
-  assert.equal(await trigger.count(), 0);
-  assert.equal(count("surface-cut-capability"), beforeUpload);
+  await p.waitForFunction(
+    () => !document.querySelector(".surface-cut-trigger button")?.disabled,
+  );
+  assert.equal(count("surface-cut-capability"), beforeUpload + 1);
   source = "ai";
   editable = false;
   await p.goto(url);
@@ -664,7 +666,7 @@ try {
     await p.locator(".workspace-admin-badge").innerText(),
     /ADMIN-FIXTURE/,
   );
-  assert.equal(await trigger.count(), 0);
+  assert.equal(await trigger.isDisabled(), true);
   assert.equal(count("surface-cut-capability"), beforeAdmin);
   feature = true;
   await open();

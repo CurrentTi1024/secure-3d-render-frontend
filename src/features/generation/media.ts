@@ -53,10 +53,11 @@ export type Propagation = {
     | "TRACKING_LOST"
     | "INSUFFICIENT_VIEW_COVERAGE";
 };
-export type MaskBatch = {
+export type PropagationResult = {
   propagationId: string;
-  items: FrameMask[];
-  nextStart?: number;
+  validFrameCount: number;
+  selection?: VideoSelection;
+  reasonCode?: Propagation["reasonCode"];
 };
 const mediaTimeout = 180_000;
 const fail = (message: string): never => {
@@ -276,7 +277,7 @@ export async function videoPropagate(
   prompts: VideoPrompt[],
   requestId: string,
   signal?: AbortSignal,
-): Promise<VideoSelection> {
+): Promise<PropagationResult> {
   if (!validVideoPrompts(prompts, session.frameCount))
     return fail("Invalid video prompt snapshot.");
   const response = await postWorkshop<Propagation>(
@@ -323,7 +324,11 @@ export async function videoPropagate(
       (reason === "INSUFFICIENT_VALID_FRAMES" && response.validFrameCount >= 16)
     )
       return fail("Invalid tracked frames.");
-    throw new QueueRequestError(reason, "warning");
+    return {
+      propagationId: response.propagationId,
+      validFrameCount: response.validFrameCount,
+      reasonCode: reason,
+    };
   }
   if (
     response.reasonCode !== undefined ||
@@ -338,53 +343,28 @@ export async function videoPropagate(
     return fail("Invalid tracked frames.");
   return {
     propagationId: response.propagationId,
-    width: session.width,
-    height: session.height,
-    frameCount: session.frameCount,
-    masks: response.selected.map((mask) => ({ ...mask })),
+    validFrameCount: response.validFrameCount,
+    selection: {
+      propagationId: response.propagationId,
+      width: session.width,
+      height: session.height,
+      frameCount: session.frameCount,
+      masks: response.selected.map((mask) => ({ ...mask })),
+    },
   };
 }
-export async function videoMasks(
+export async function videoPreview(
   session: VideoSession,
   propagationId: string,
-  start: number,
-  count: number,
   signal?: AbortSignal,
-): Promise<MaskBatch> {
-  const response = await postWorkshop<MaskBatch>(
-    "video/masks",
-    {
-      videoId: session.videoId,
-      propagationId,
-      start,
-      count,
-    },
-    { signal, timeout: mediaTimeout },
-  );
-  if (
-    !response ||
-    !hasShape(response, ["propagationId", "items"], ["nextStart"]) ||
-    response.propagationId !== propagationId ||
-    !Array.isArray(response.items) ||
-    response.items.length > count ||
-    !response.items.every(
-      (mask, i) =>
-        frameMaskValid(mask, session) && mask.frameIndex === start + i,
-    ) ||
-    (start < session.frameCount && response.items.length === 0) ||
-    (start + response.items.length < session.frameCount
-      ? response.nextStart !== start + response.items.length
-      : response.nextStart !== undefined)
-  )
+): Promise<Blob> {
+  if (!validPropagationId(propagationId))
     return fail("Invalid tracked frames.");
-  return response;
-}
-export async function closeVideo(videoId: string) {
-  try {
-    await postWorkshop("video/close", { videoId }, { timeout: 10000 });
-  } catch {
-    /* provider TTL covers failed cleanup */
-  }
+  return postWorkshop<Blob>(
+    "video/preview",
+    { videoId: session.videoId, propagationId },
+    { signal, timeout: mediaTimeout, responseType: "blob" },
+  );
 }
 export async function createMediaJob(
   file: File,

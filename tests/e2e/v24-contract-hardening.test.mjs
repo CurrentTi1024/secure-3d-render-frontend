@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import { deflateSync } from "node:zlib";
+import { readFileSync } from "node:fs";
+const maskedMp4 = readFileSync(
+  new URL("./fixtures/masked-preview.mp4", import.meta.url),
+);
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
@@ -29,8 +33,9 @@ const propagationBodies = [];
 const propagationIds = new Map();
 let lastPropagationId;
 let failPropagationOnce = false;
-let expireMaskBatch = false;
-let validMaskBatch = false;
+let expirePreview = false;
+let validPreview = false;
+let previewCalls = 0;
 const idFor = (rid) => {
   if (!propagationIds.has(rid))
     propagationIds.set(
@@ -139,7 +144,6 @@ try {
           averageFps: 10,
         });
       }
-      if (route.endsWith("close")) return ok(r, {});
       const body = q.postDataJSON();
       if (route.endsWith("segment")) {
         segmentCalls++;
@@ -205,29 +209,21 @@ try {
           selected: Array.from({ length: 16 }, (_, i) => frame(i)),
         });
       }
-      if (route.endsWith("masks")) {
+      if (route.endsWith("preview")) {
+        previewCalls++;
         assert.deepEqual(Object.keys(body).sort(), [
-          "count",
           "propagationId",
-          "start",
           "videoId",
         ]);
         assert.equal(body.propagationId, lastPropagationId);
         await providerDelay();
-        if (expireMaskBatch) return err(r, 410, "Video session expired.");
-        if (validMaskBatch)
-          return ok(r, {
-            propagationId: body.propagationId,
-            items: Array.from({ length: body.count }, (_, i) =>
-              frame(body.start + i),
-            ),
-            nextStart: body.start + body.count,
-          });
-        return ok(r, {
-          propagationId: body.propagationId,
-          items: [frame(3)],
-          nextStart: 0,
-        }); // invalid progress
+        if (expirePreview) return err(r, 410, "Video session expired.");
+        if (validPreview)
+          return r.fulfill({ contentType: "video/mp4", body: maskedMp4 });
+        return r.fulfill({
+          contentType: "video/mp4",
+          body: Buffer.from("not-a-valid-mp4"),
+        });
       }
     }
     if (
@@ -405,7 +401,23 @@ try {
   await waitIdle();
   assert.equal(await confirm.isEnabled(), false);
   await track.click();
-  await waitConfirm(); // only enabled after the valid response is consumed
+  await page.locator(".generation-preview-error").waitFor();
+  await waitIdle();
+  assert.equal(await confirm.isEnabled(), false);
+  validPreview = true;
+  await page
+    .locator(".generation-preview-error")
+    .getByRole("button", { name: "重試" })
+    .click();
+  await waitConfirm(); // only enabled after a real MP4 is decoded by the browser
+  const maskedVideo = page.getByTestId("masked-propagation-video");
+  assert.equal(await maskedVideo.evaluate((el) => el.videoWidth), 64);
+  await maskedVideo.evaluate(async (video) => {
+    await video.play();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    video.pause();
+  });
+  assert((await maskedVideo.evaluate((video) => video.currentTime)) > 0);
   assert.equal(await confirm.isEnabled(), true);
   const toastDismiss = page.getByRole("button", { name: "關閉", exact: true });
   if (await toastDismiss.isVisible()) await toastDismiss.click();
@@ -466,6 +478,27 @@ try {
         4.5,
       "Annotated count contrast",
     );
+    const reviewLayout = await maskedVideo.evaluate((el) => {
+      const video = el.getBoundingClientRect();
+      const parent = el.closest(".masked-video-review");
+      const caption = parent.querySelector("p").getBoundingClientRect();
+      const bounds = parent.getBoundingClientRect();
+      return {
+        gap: caption.top - video.bottom,
+        height: bounds.height,
+        width: bounds.width,
+        page: innerWidth,
+      };
+    });
+    assert(
+      reviewLayout.gap >= 0 && reviewLayout.gap <= 24,
+      "Video caption must stay close to the player: " +
+        JSON.stringify(reviewLayout),
+    );
+    assert(
+      reviewLayout.height < 360 && reviewLayout.width <= reviewLayout.page,
+      "Preview must not stretch to page height",
+    );
     if (process.env.WORKSHOP_VIDEO_CAPTURE_DIR)
       await page.screenshot({
         path:
@@ -479,25 +512,8 @@ try {
   if (await expand.isVisible()) await expand.click();
   assert.deepEqual(propagationBodies[0], propagationBodies[1]);
   assert.equal(propagationBodies[1].requestId, propagationBodies[0].requestId);
-  await page.getByRole("button", { name: "查看追蹤影格", exact: true }).click();
-  await generationAlert.waitFor(); // invalid nonadvancing cursor
-  await waitIdle();
-  assert.equal(await page.locator(".generation-controls img").count(), 0);
-  validMaskBatch = true;
-  const inspectMasks = page.getByRole("button", {
-    name: "查看追蹤影格",
-    exact: true,
-  });
-  await inspectMasks.click();
-  await page.locator(".generation-controls img").first().waitFor();
-  await waitIdle();
-  assert.equal(await page.locator(".generation-controls img").count(), 4);
-  await inspectMasks.click();
-  await waitIdle();
-  assert.equal(
-    await page.locator(".generation-controls img").first().getAttribute("alt"),
-    "影格 4",
-  );
+  assert.equal(await maskedVideo.count(), 1);
+  assert.equal(await maskedVideo.getAttribute("controls"), "");
   const firstFrame = segmentBodies[0].frameIndex;
   // Add a second keyframe without resetting the first provider prompt.
   await page
@@ -525,6 +541,12 @@ try {
     .getByText("有效影格不足 16 張。請使用較長且清晰的影片。", { exact: true })
     .waitFor();
   await waitIdle();
+  await page.getByTestId("masked-propagation-video").waitFor();
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-testid="masked-propagation-video"]')
+        .readyState >= 2,
+  );
   assert.equal(await confirm.isEnabled(), false);
   await page.locator(".generation-photo").click({ position: { x: 12, y: 12 } });
   await segment.click();
@@ -540,14 +562,13 @@ try {
   await track.click();
   await waitConfirm();
   assert.equal(await confirm.isEnabled(), true);
-  // Frozen durable input independent of provider session expiry.
-  expireMaskBatch = true;
-  await page.getByRole("button", { name: "查看追蹤影格", exact: true }).click();
-  await generationAlert.waitFor();
-  await waitIdle();
-  assert.equal(await confirm.isEnabled(), true);
+  // The native decoded preview and frozen durable selection do not need a
+  // live inference pod or additional provider calls to submit a formal job.
+  expirePreview = true;
+  const lastPreviewCalls = previewCalls;
   await confirm.click();
   await page.waitForURL(/\/tasks$/);
+  assert.equal(previewCalls, lastPreviewCalls);
   assert.equal(videoCreate.propagationId, lastPropagationId);
   assert.deepEqual(Object.keys(videoCreate).sort(), [
     "frameCount",

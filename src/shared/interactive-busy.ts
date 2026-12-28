@@ -4,7 +4,7 @@ const busyRoutes = new Set([
   "image/segment",
   "video/segment",
   "video/propagate",
-  "video/masks",
+  "video/preview",
 ]);
 export const interactiveBusyRoute = (route: unknown): boolean =>
   typeof route === "string" && busyRoutes.has(route);

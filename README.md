@@ -49,7 +49,7 @@ npm run build
 | 公開路徑 | 轉發至 | 安全邊界 |
 | --- | --- | --- |
 | `/api/workbench/v1/` 下 37 支公開 C API | Workbench API | OAuth2 驗證 session 後注入 Bearer；保留 workspace scope，不帶公開 A-only key。role/list、create、delete 由後端驗證 local role0。 |
-| `/api/image2cad/v1/image/segment` 及 `/api/image2cad/v1/video/{upload,segment,propagate,masks,close}` | Image2CAD | OAuth2 session/ACL + browser-visible A-only key；不得向 provider 轉送 Workbench Bearer、Cookie、workspace 或私有金鑰。 |
+| `/api/image2cad/v1/image/segment` 及 `/api/image2cad/v1/video/{upload,segment,propagate,preview}` | Image2CAD | OAuth2 session/ACL + browser-visible A-only key；不得向 provider 轉送 Workbench Bearer、Cookie、workspace 或私有金鑰。 |
 | 其他頁面及靜態資源 | Web | SPA 深層連結回退入口，缺檔與所有 /api/ 路徑均 404。 |
 
 公司閘道需拒絕其他 API，包括 internal/job-callback、system/ready、Image2CAD reconstruction、所有 Text2CAD/Render 與 /health、/health/live、/health/ready，不得用無條件 AP 前綴轉發。拒絕非 POST 業務、query、trailing slash、跨站請求；現有 image 不修改，各項 SSO header/TLS/ACL/timeout 由公司環境驗收。若公司閘道不能滿足精確 allowlist 與 header 隔離，不應直接上線。瀏覽器不自行保存 token 或私密 key。

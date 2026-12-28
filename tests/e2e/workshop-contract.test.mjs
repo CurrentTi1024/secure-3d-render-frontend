@@ -235,7 +235,7 @@ try {
     .setInputFiles({ name: "tiny.png", mimeType: "image/png", buffer: png });
   await page.locator(".generation-photo").click();
   await page.locator(".generation-controls button").last().click();
-  await page.locator(".generation-mask img").last().waitFor();
+  await page.locator(".generation-mask canvas").last().waitFor();
   await page.locator(".model-name-control input").fill("Test");
   await page.locator(".generation-panel button.generation-submit").click();
   await page.waitForURL(/\/tasks\?teamId=team-1/);

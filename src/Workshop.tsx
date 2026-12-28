@@ -26,8 +26,6 @@ import {
 import {
   LibraryReference,
   LibraryReferenceEditor,
-  ManufacturerLineups,
-  ManufacturerReference,
 } from "./features/catalog/LibraryReference";
 import { VendorFilter } from "./features/catalog/VendorFilter";
 import { LibraryAdminUpload } from "./features/catalog/LibraryAdminUpload";
@@ -1123,7 +1121,6 @@ export function Workshop({
                           turn(1);
                         }}
                       />
-                      <ManufacturerLineups />
                     </div>
                   </div>
                 ) : (
@@ -1453,7 +1450,6 @@ export function Workshop({
                 {tab === "library" && (
                   <>
                     <LibraryReference href={detail.referenceUrl} />
-                    <ManufacturerReference vendor={detail.vendor} />
                     {adminCapability.authorized?.setReference && (
                       <LibraryReferenceEditor
                         adapter={adminCapability.authorized}

@@ -37,12 +37,19 @@ export type Facet = {
   displayName: string;
   count?: number;
 };
+export type LibraryResourceLink = {
+  id: string;
+  key: string;
+  label: string;
+  url: string;
+};
 export type AssetList = {
   items: AssetSummary[];
   total: number;
   categories?: Facet[];
   vendors?: Facet[];
   vendorFacets?: Facet[];
+  resourceLinks?: LibraryResourceLink[];
 };
 export type WorkspacePermissions = {
   canRead: boolean;

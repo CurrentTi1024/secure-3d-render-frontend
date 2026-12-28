@@ -11,7 +11,7 @@ import {
 test("public local fixture allowlist rejects private and retired prefixes", () => {
   const image = new RegExp(publicRoutePattern(imageBase, imageRoutes));
   const app = new RegExp(publicRoutePattern(platformBase, platformRoutes));
-  assert.equal(imageRoutes.length, 6);
+  assert.equal(imageRoutes.length, 5);
   assert.equal(platformRoutes.length, 37);
   for (const name of imageRoutes) {
     assert(image.test(imageBase + name));
@@ -34,6 +34,8 @@ test("public local fixture allowlist rejects private and retired prefixes", () =
     platformBase + "job/callback",
     platformBase + "system/ready",
     imageBase + "reconstruction/execute",
+    imageBase + "video/close",
+    imageBase + "video/masks",
     "/api/text2cad/v1/generation/prompt-check",
     "/api/render/v1/render/preview-views",
     "/api/v1/job/create",

@@ -400,8 +400,35 @@ try {
   );
   while (!releaseMeasurement)
     await new Promise((resolve) => setTimeout(resolve, 10));
-  await page.locator(".stage-view-picker select").selectOption("front");
+  await page.getByTestId("view-picker-toggle").click();
+  await page.locator(".stage-view-options [data-view=front]").click();
+  assert.equal(
+    await page.getByTestId("view-picker-toggle").getAttribute("aria-expanded"),
+    "true",
+  );
   releaseMeasurement();
+  await page.locator(".stage-assembly-canvas[aria-busy=false]").waitFor();
+  const priorToast = page.locator(".workshop-api-toast button");
+  if (await priorToast.isVisible()) await priorToast.click();
+  const menuRect = await page.locator(".stage-view-options").boundingBox();
+  const noteRect = await page.locator(".stage-approximate").boundingBox();
+  assert(
+    menuRect.x + menuRect.width <= noteRect.x ||
+      noteRect.x + noteRect.width <= menuRect.x,
+    "Open view menu must not cover the simplified-model status",
+  );
+  await shot("04a-persistent-view-picker");
+  await page.locator(".stage-view-options [data-view=left]").click();
+  assert.equal(
+    await page.getByTestId("view-picker-toggle").getAttribute("aria-expanded"),
+    "true",
+  );
+  await page.locator(".stage-view-options [data-view=front]").click();
+  await page.getByTestId("view-picker-toggle").click();
+  assert.equal(
+    await page.getByTestId("view-picker-toggle").getAttribute("aria-expanded"),
+    "false",
+  );
   await page.locator(".stage-assembly-canvas[aria-busy=false]").waitFor();
   assert.equal(
     await page.locator(".stage-assembly-canvas output").count(),
@@ -489,16 +516,34 @@ try {
   assert.equal(gallery.length, 7);
   assert.deepEqual(
     gallery.map((c) => c.body.view),
-    ["front", "back", "left", "right", "top", "bottom", "orbit"],
+    ["orbit", "front", "back", "left", "right", "top", "bottom"],
   );
-  const iso = gallery.at(-1).body;
+  const iso = gallery[0].body;
   assert.equal(iso.azimuth, 45);
   assert(Math.abs(iso.elevation - 35.264389682754654) < 1e-8);
   assert.equal(exact.body.elevation, 30, "editor orbit remains legacy 30°");
   await page.keyboard.press("Escape");
   await page.locator("dialog.asset-six-modal").waitFor({ state: "detached" });
-  await page.locator(".stage-editor-footer input").fill("NativeScene");
+  const nameField = page.locator(".stage-editor-footer input");
   const saveButton = page.locator(".stage-editor-footer button").last();
+  await nameField.fill("");
+  assert.equal(await saveButton.isEnabled(), true);
+  await saveButton.click();
+  await page.locator("#stage-editor-name-issue").waitFor();
+  assert.equal(
+    await page.locator("#stage-editor-name-issue").innerText(),
+    "請填寫組裝名稱。",
+  );
+  assert.equal(await nameField.getAttribute("aria-invalid"), "true");
+  assert.equal(
+    await nameField.evaluate((el) => el === document.activeElement),
+    true,
+  );
+  assert.equal(calls.filter((c) => c.path.endsWith("editor/save")).length, 0);
+  await page.locator(".stage-assembly-canvas[aria-busy=false]").waitFor();
+  await shot("06a-required-name");
+  await nameField.fill("NativeScene");
+  assert.equal(await page.locator("#stage-editor-name-issue").count(), 0);
   await saveButton.click();
   await saveButton.waitFor({ state: "visible" });
   await page.getByTestId("save-busy-notice").waitFor();
@@ -516,7 +561,9 @@ try {
     "503 must not automatically retry mutation",
   );
   // A subsequent successful non-mutating frame must not hide the save warning.
-  await page.locator(".stage-view-picker select").selectOption("back");
+  await page.getByTestId("view-picker-toggle").click();
+  await page.locator(".stage-view-options [data-view=back]").click();
+  await page.getByTestId("view-picker-toggle").click();
   await page.locator(".stage-assembly-canvas[aria-busy=false]").waitFor();
   assert(await page.getByTestId("save-busy-notice").isVisible());
 

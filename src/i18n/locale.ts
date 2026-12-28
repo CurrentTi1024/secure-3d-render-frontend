@@ -5,6 +5,7 @@ import { readOnlyMessages } from "./workspace-readonly";
 import { workspaceScopeMessages } from "./workspace-scope";
 import { generationQueueMessages } from "./generation-queue";
 import { editorToolMessages } from "./editor-tools";
+import { workbenchFixMessages } from "./workbench-fixes";
 import { surfaceCutMessages } from "./surface-cut";
 import { importMessages } from "./imports";
 import { archiveImportMessages } from "./archive-imports";
@@ -127,6 +128,7 @@ export function t(key: string, values: readonly unknown[] = []): string {
           ...importMessages[locale],
           ...editorToolMessages[locale],
           ...surfaceCutMessages[locale],
+          ...workbenchFixMessages[locale],
           ...archiveImportMessages[locale],
           ...workspaceScopeMessages[locale],
           ...readOnlyMessages[locale],

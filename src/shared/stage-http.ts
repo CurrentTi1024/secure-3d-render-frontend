@@ -66,6 +66,7 @@ declare global {
     }>;
   }
 }
+const MAX_VIDEO_PREVIEW_BYTES = 32 * 1024 * 1024;
 const client = axios.create({
   baseURL: platformBase,
   timeout: 65_000,
@@ -160,6 +161,31 @@ client.interceptors.response.use(
           new QueueRequestError("Invalid preview response.", "error"),
         );
       const archive = response.config.url === "asset/download";
+      const videoPreview = response.config.url === "video/preview";
+      if (
+        videoPreview &&
+        item.type.split(";")[0] === "video/mp4" &&
+        item.size >= 16 &&
+        item.size <= MAX_VIDEO_PREVIEW_BYTES
+      ) {
+        // Only this route accepts MP4. Validate the top-level ftyp box before
+        // allocating a Blob URL; the browser must then decode an actual frame.
+        const marker = new Uint8Array(await item.slice(0, 8).arrayBuffer());
+        const length = new DataView(marker.buffer).getUint32(0);
+        if (
+          marker
+            .slice(4)
+            .every((byte, index) => byte === [102, 116, 121, 112][index]) &&
+          length >= 16 &&
+          length <= item.size
+        ) {
+          if (epoch !== sessionIdentity.getSnapshot().epoch)
+            throw new axios.CanceledError(
+              "Identity changed; stale response discarded.",
+            );
+          return response;
+        }
+      }
       if (
         archive &&
         item.type.split(";")[0] === "application/zip" &&
@@ -184,6 +210,7 @@ client.interceptors.response.use(
       }
       if (
         !archive &&
+        !videoPreview &&
         item.type.split(";")[0] === "image/png" &&
         item.size <= 8 * 1024 * 1024
       ) {
@@ -216,6 +243,8 @@ client.interceptors.response.use(
           );
         if ((value as { code?: unknown })?.code === 401)
           sessionIdentity.unauthorized(epoch);
+        if (isInteractiveBusy(response.config.url, response.status, value))
+          throw new InteractiveBusy();
         envelope(value); // throws the exact English business warning when code != 0
       }
       throw notify(new QueueRequestError("Invalid preview response.", "error"));
@@ -322,6 +351,22 @@ export async function postWorkshop<T>(
       "X-Workshop-Gateway-Key": undefined,
     },
   };
+  // Bound the in-browser download in addition to the provider's server-side
+  // cap and the final Blob check. An over-limit response is not BUSY.
+  const previewLimit =
+    route === "video/preview" ? new AbortController() : undefined;
+  if (previewLimit) {
+    config.signal = options.signal
+      ? AbortSignal.any([options.signal, previewLimit.signal])
+      : previewLimit.signal;
+    config.onDownloadProgress = ({ loaded, total }) => {
+      if (
+        loaded > MAX_VIDEO_PREVIEW_BYTES ||
+        (total ?? 0) > MAX_VIDEO_PREVIEW_BYTES
+      )
+        previewLimit.abort();
+    };
+  }
   if (isImage) {
     // The A media key is intentionally public and scoped to Image2CAD A routes.
     // Do not attach the private provider key, browser bearer, or workspace scope.
@@ -401,6 +446,10 @@ export async function postWorkshop<T>(
       { signal: options.signal, assertCurrent },
     );
   } catch (error) {
+    if (previewLimit?.signal.aborted && !options.signal?.aborted) {
+      assertCurrent();
+      throw notify(new QueueRequestError("Invalid preview response.", "error"));
+    }
     if (!(error instanceof InteractiveBusy)) throw error;
     options.signal?.throwIfAborted();
     assertCurrent();

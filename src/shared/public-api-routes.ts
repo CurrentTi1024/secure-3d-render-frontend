@@ -6,8 +6,7 @@ export const imageRoutes = [
   "video/upload",
   "video/segment",
   "video/propagate",
-  "video/masks",
-  "video/close",
+  "video/preview",
 ] as const;
 export const platformRoutes = [
   "access/context",

@@ -94,6 +94,20 @@ try {
         vendors: [vendor],
         vendorFacets: [vendor],
         categories: [category],
+        resourceLinks: [
+          {
+            id: "link-1",
+            key: "new-maker",
+            label: "Configured maker",
+            url: "https://example.com/catalog",
+          },
+          {
+            id: "link-2",
+            key: "unsafe",
+            label: "Unsafe",
+            url: "javascript:alert(1)",
+          },
+        ],
       });
     }
     if (path.endsWith("asset/detail")) {
@@ -190,6 +204,46 @@ try {
   await page.getByText("Public arm", { exact: true }).waitFor();
   assert.equal(await page.getByText("Private arm", { exact: true }).count(), 0);
   assert(!calls.some((c) => c.body?.includeUnlisted));
+  const publicCard = page
+    .locator(".library-result-list li")
+    .filter({ hasText: "Public arm" });
+  await publicCard
+    .getByRole("button", { name: "Download", exact: true })
+    .waitFor();
+  const downloadGap = await publicCard.evaluate((card) => {
+    const tags = card
+      .querySelector(".stage-library-tags")
+      .getBoundingClientRect();
+    return (
+      card.querySelector(".stage-admin-download button").getBoundingClientRect()
+        .top - tags.bottom
+    );
+  });
+  assert(downloadGap >= 10, "Download should not touch tags");
+  await page.locator(".library-reference-directory summary").click();
+  assert.equal(
+    await page
+      .getByRole("link", { name: "Configured maker" })
+      .getAttribute("href"),
+    "https://example.com/catalog",
+  );
+  assert.equal(await page.getByRole("link", { name: "Unsafe" }).count(), 0);
+  await page.locator(".library-reference-directory summary").click();
+  if (process.env.WORKSHOP_LIBRARY_CAPTURE_DIR)
+    await page.screenshot({
+      path: process.env.WORKSHOP_LIBRARY_CAPTURE_DIR + "/admin-library.png",
+      animations: "disabled",
+      fullPage: true,
+    });
+  assert(
+    calls.some(
+      (c) =>
+        c.path.endsWith("asset/preview") &&
+        c.body.thumbnail === true &&
+        c.body.view === "iso",
+    ),
+  );
+
   await filter.check();
   const privateCard = page
     .locator(".library-result-list li")
@@ -273,6 +327,19 @@ try {
   await filter.waitFor({ state: "detached" });
   await privateCard.waitFor({ state: "detached" });
   await page.getByText("Public arm", { exact: true }).waitFor();
+  assert.equal(
+    await publicCard
+      .getByRole("button", { name: "Download", exact: true })
+      .count(),
+    0,
+  );
+  assert.equal(await publicCard.getByTestId("library-delete").count(), 0);
+  if (process.env.WORKSHOP_LIBRARY_CAPTURE_DIR)
+    await page.screenshot({
+      path: process.env.WORKSHOP_LIBRARY_CAPTURE_DIR + "/member-library.png",
+      animations: "disabled",
+      fullPage: true,
+    });
   const ordinaryCallsStart = calls.length;
   await page.getByTestId("vendor-facet-trigger").click();
   await page
