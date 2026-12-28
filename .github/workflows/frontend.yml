@@ -34,6 +34,7 @@ jobs:
       # tests remain separate from the current application contract checks.
       - run: npm run test:routing
       - run: node tests/e2e/workshop-contract.test.mjs
+      - run: node tests/e2e/workshop-queue-retry.test.mjs
       - run: node tests/e2e/workshop-proxy-auth.test.mjs
       - run: node tests/e2e/workshop-session-identity.test.mjs
       - run: node tests/e2e/v24-text-contract.test.mjs
@@ -65,6 +66,7 @@ jobs:
           curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/workshop-demo.html >/dev/null
           WORKSHOP_DEMO_CHANNELS=chrome WORKSHOP_DEMO_EXECUTABLE="$WORKSHOP_CHROMIUM" node tests/e2e/workshop-demo-build.test.cjs http://127.0.0.1:4173
           node tests/e2e/workshop-live-demo.test.mjs http://127.0.0.1:4173
+          node tests/e2e/workshop-current-guide.test.mjs http://127.0.0.1:4173
 
       - run: node tests/integration/gateway-vite.test.mjs
       - name: Docker Web gateway security and routing

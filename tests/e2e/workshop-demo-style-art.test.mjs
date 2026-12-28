@@ -68,7 +68,7 @@ try {
       demo.on("download", (f) => traffic.push(f.suggestedFilename()));
       await Promise.all([
         production.goto(origin + "/?lang=zh-TW"),
-        demo.goto(origin + "/workshop-live-demo.html?lang=zh-TW"),
+        demo.goto(origin + "/workshop-live-demo.html?lang=zh-TW&concept=1"),
       ]);
       for (const page of [production, demo])
         await page.locator(".workbench-steps").waitFor();
