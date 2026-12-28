@@ -430,7 +430,12 @@ export async function createMultiImageJob(
     signal?.throwIfAborted();
     if (digests.has(mediaSha256)) return fail("Duplicate photo content.");
     digests.add(mediaSha256);
-    views.push({ mediaSha256, width: photo.mask.width, height: photo.mask.height, maskBase64: photo.mask.maskBase64 });
+    views.push({
+      mediaSha256,
+      width: photo.mask.width,
+      height: photo.mask.height,
+      maskBase64: photo.mask.maskBase64,
+    });
   }
   const form = new FormData();
   form.append("requestId", requestId);
