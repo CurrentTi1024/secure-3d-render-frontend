@@ -3,6 +3,10 @@ import { randomRequestId } from "../../shared/browser-crypto";
 import { useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
 import { locale, t } from "../../i18n/locale";
+import { multiPhotoCopy } from "../../i18n/multi-image";
+import type { AccessContext } from "../../shared/request";
+import { multiImageLimits, multiImageIssue } from "./multi-image";
+import { MultiImageWorkshop, type InitialPhoto } from "./MultiImageWorkshop";
 import { videoPromptUi } from "../../i18n/video-tracking";
 import { ModelNameField } from "../../shared/ModelNameField";
 import { workshopPath } from "../../shared/workshop-path";
@@ -50,6 +54,7 @@ type GenerateWorkshopProps = {
   onSubmitted: () => void;
   intent?: "arm" | "tool";
   onBusy?: (busy: boolean) => void;
+  features?: AccessContext["features"];
 };
 export function GenerateWorkshop(props: GenerateWorkshopProps) {
   return props.mode === "text" ? (
@@ -63,8 +68,16 @@ function MediaWorkshop({
   expectedTeamId,
   onSubmitted,
   onBusy,
+  features,
 }: GenerateWorkshopProps) {
   const [name, setName] = useState("");
+  const multiLimits = multiImageLimits(features);
+  const [multi, setMulti] = useState<{
+    files: File[];
+    previous?: InitialPhoto;
+  }>();
+  const appendImages = useRef(false);
+
   const [nameIssue, setNameIssue] = useState("");
   const nameInput = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File>();
@@ -122,6 +135,9 @@ function MediaWorkshop({
   useEffect(() => () => onBusy?.(false), [onBusy]);
   const imageDimensions = useRef<{ width: number; height: number }>();
   const [issue, setIssue] = useState("");
+  useEffect(() => {
+    if (!multiLimits && multi) setMulti(undefined);
+  }, [multiLimits?.maxImages, multiLimits?.maxBytes, multi]);
   const [timelineReady, setTimelineReady] = useState(false);
   const [time, setTime] = useState(0);
   const active = useRef<AbortController>();
@@ -237,6 +253,41 @@ function MediaWorkshop({
     firstPTS.current = undefined;
     lastPTS.current = undefined;
     seeking.current = false;
+    resetPoints([]);
+  }
+  function selectMedia(files: File[], append = false) {
+    if (!files.length) return;
+    if (append && file && !video) files = [file, ...files];
+    if (files.length === 1) {
+      choose(files[0]);
+      return;
+    }
+    if (!multiLimits) {
+      setIssue(multiPhotoCopy("limit"));
+      return;
+    }
+    const problem = multiImageIssue(files, multiLimits);
+    if (problem) {
+      setIssue(multiPhotoCopy(problem === "type" ? "type" : "limit"));
+      return;
+    }
+    active.current?.abort();
+    const previous =
+      files[0] === file && file && !video
+        ? {
+            file,
+            dimensions: imageDimensions.current,
+            points,
+            mask: segmentationReviewed ? mask : undefined,
+          }
+        : undefined;
+    setMulti({ files, previous });
+    setFile(undefined);
+    setSource("");
+    setSession(undefined);
+    setPrompts([]);
+    setFrame("");
+    setVideo(false);
     resetPoints([]);
   }
   function choose(next: File) {
@@ -482,6 +533,20 @@ function MediaWorkshop({
       onSubmitted();
     }
   }
+  if (multi && multiLimits)
+    return (
+      <MultiImageWorkshop
+        initial={multi.files}
+        previous={multi.previous}
+        initialName={name}
+        limits={multiLimits}
+        teamId={teamId}
+        expectedTeamId={expectedTeamId}
+        onSubmitted={onSubmitted}
+        onBusy={onBusy}
+        onExit={() => setMulti(undefined)}
+      />
+    );
   const nameField = (
     <>
       <ModelNameField
@@ -516,20 +581,42 @@ function MediaWorkshop({
         <div className="generation-panel">
           <div className="generation-head">
             <h2>{t("1. 上傳素材，選取設備")}</h2>
-            <button type="button" onClick={() => input.current?.click()}>
-              {t("上傳圖片或影片")}
-            </button>
+            <div className="generation-controls">
+              <button
+                type="button"
+                onClick={() => {
+                  appendImages.current = false;
+                  input.current?.click();
+                }}
+              >
+                {t("上傳圖片或影片")}
+              </button>
+              {multiLimits && file && !video && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    appendImages.current = true;
+                    input.current?.click();
+                  }}
+                >
+                  {multiPhotoCopy("add")}
+                </button>
+              )}
+            </div>
           </div>
           <input
             hidden
             type="file"
             ref={input}
+            multiple={!!multiLimits}
             accept={accepted}
             aria-label={t("現場照片或影片")}
             onChange={(event) => {
-              const f = event.currentTarget.files?.[0];
+              const files = Array.from(event.currentTarget.files ?? []);
               event.currentTarget.value = "";
-              if (f) choose(f);
+              const append = appendImages.current;
+              appendImages.current = false;
+              selectMedia(files, append);
             }}
           />
           {source && !video && !frame && (
@@ -541,7 +628,19 @@ function MediaWorkshop({
               onError={() => setIssue(t("圖片無法讀取。"))}
             />
           )}
-          <div className="generation-stage photo-stage">
+          <div
+            className="generation-stage photo-stage"
+            onDragOver={(event) => {
+              if (!busy) {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "copy";
+              }
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              if (!busy) selectMedia(Array.from(event.dataTransfer.files));
+            }}
+          >
             {!source ? (
               <div className="generation-empty">
                 <strong>{t("還沒選照片或影片")}</strong>

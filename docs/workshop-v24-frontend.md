@@ -154,3 +154,9 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 - `v24-contract-hardening`、`imagecad-interactive-busy`：原始標記快照、真實原生 MP4 播放、無效 MP4 拒絕、結果不足仍可預覽且不可送出、過期與舊請求隔離、精確 BUSY 最多三次、不重送一般錯誤。
 - `v24-preview-views`、`v24-library-visibility`、`workshop-library-maintenance`、`workshop-pg-schema`、`workshop-contract`、`workshop-surface-cut`：舊六視角相容、七視角 ISO 第一、管理員/一般成員隔離、配置連結與非法 URL 拒絕、下載按鈕間距、GLB 單一模型裁切入口與形狀互動。
 - 桌面 1440px / 手機 390px 實際畫面已檢視；這些是瀏覽器合成資料驗收，不代表公司的實際 Image2CAD 生成效果、公司專用 GLB/URDF 或真實 provider multi-Pod 聯調已驗證。
+
+## 2026-12-29 多角度照片生成
+- 只在 access/context 的 features.multiImageGeneration 為 true 且 multiImageMaxImages (2–8)、multiImageMaxBytes (≤104857600) 均合法時啟用多選／拖曳；缺少或停用 capability 時保留原單張照片及影片流程。
+- 同一物件不同角度的照片分別標註、分割、檢視原圖合成遮罩並逐張確認。可追加、替換、刪除、重排；修改該張會撤銷其舊確認，其他張不受影響。正在分割可取消，過期回應不能套到新圖片。
+- 每張 ≤20 MiB；總大小及數量使用已驗證的服務配置；本地驗證原生尺寸並限制總像素，後端仍負責實際解碼、逐檔 SHA、總像素和名稱/權限的權威驗證。完全相同 SHA 拒絕重複照片。
+- 僅在至少兩張且全部已確認時允許送出單筆 job/create。metadata 的 selection 為 {views:[{mediaSha256,width,height,maskBase64}]}，然後依畫面排序附上重複 file multipart 欄位，無頂層 mediaSha256；保持單張／影片既有協議。同一份邏輯請求重試沿用 requestId。

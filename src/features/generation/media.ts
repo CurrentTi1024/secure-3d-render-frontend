@@ -1,6 +1,11 @@
 import { sha256Blob } from "../../shared/browser-crypto";
 import { postWorkshop, QueueRequestError } from "../../shared/stage-http";
 import { requireJobReceipt } from "./queue-client";
+import {
+  multiImageIssue,
+  multiPixelLimit,
+  type MultiImageLimits,
+} from "./multi-image";
 
 import {
   validPropagationId,
@@ -385,6 +390,56 @@ export async function createMediaJob(
   form.append("mediaSha256", digest);
   form.append("selection", jsonPart(selection));
   form.append("file", file);
+  return requireJobReceipt(
+    await postWorkshop<unknown>("job/create", form, {
+      teamId,
+      expectedTeamId,
+      signal,
+      timeout: 240000,
+    }),
+    undefined,
+    true,
+  );
+}
+
+/** A separate, backward-compatible multi-image variant of the same job/create. */
+export async function createMultiImageJob(
+  photos: readonly { file: File; mask: ImageSelection }[],
+  name: string,
+  requestId: string,
+  limits: MultiImageLimits,
+  teamId?: string,
+  signal?: AbortSignal,
+  expectedTeamId?: string,
+) {
+  if (
+    multiImageIssue(
+      photos.map((photo) => photo.file),
+      limits,
+    ) ||
+    !multiPixelLimit(photos.map((photo) => photo.mask))
+  )
+    return fail("Invalid multi-image media.");
+  const views: Array<ImageSelection & { mediaSha256: string }> = [];
+  const digests = new Set<string>();
+  for (const photo of photos) {
+    signal?.throwIfAborted();
+    if (!maskValid(photo.mask.maskBase64, photo.mask.width, photo.mask.height))
+      return fail("Invalid segmentation response.");
+    const mediaSha256 = await sha256(photo.file);
+    signal?.throwIfAborted();
+    if (digests.has(mediaSha256)) return fail("Duplicate photo content.");
+    digests.add(mediaSha256);
+    views.push({ mediaSha256, width: photo.mask.width, height: photo.mask.height, maskBase64: photo.mask.maskBase64 });
+  }
+  const form = new FormData();
+  form.append("requestId", requestId);
+  form.append("name", nameSuffix(name));
+  form.append("sourceType", "image");
+  // Multipart metadata must precede all repeated files; their wire order
+  // corresponds exactly to the views array. No top-level scalar mediaSha256.
+  form.append("selection", jsonPart({ views }));
+  photos.forEach((photo) => form.append("file", photo.file));
   return requireJobReceipt(
     await postWorkshop<unknown>("job/create", form, {
       teamId,

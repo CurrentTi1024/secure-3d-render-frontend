@@ -29,13 +29,16 @@ async function overlay(mask: string, width: number, height: number) {
   const { canvas, ctx } = raster(width, height);
   ctx.drawImage(img, 0, 0, width, height);
   const pixels = ctx.getImageData(0, 0, width, height);
+  let visible = false;
   for (let i = 0; i < pixels.data.length; i += 4) {
     const alpha = Math.round(pixels.data[i] * 0.5);
+    visible ||= alpha > 0;
     pixels.data[i] = 24;
     pixels.data[i + 1] = 205;
     pixels.data[i + 2] = 145;
     pixels.data[i + 3] = alpha;
   }
+  if (!visible) throw Error("Empty preview mask");
   ctx.putImageData(pixels, 0, 0);
   return canvas;
 }

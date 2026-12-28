@@ -77,7 +77,12 @@ export type AccessContext = {
   activeTeamId?: string | null;
   permissions: WorkspacePermissions;
   libraryAdmin: boolean;
-  features?: { surfaceCut?: boolean };
+  features?: {
+    surfaceCut?: boolean;
+    multiImageGeneration?: boolean;
+    multiImageMaxImages?: number;
+    multiImageMaxBytes?: number;
+  };
 };
 export const toAsset = (item: AssetSummary): Asset => ({
   id: item.id,

@@ -527,6 +527,8 @@ try {
   const nameField = page.locator(".stage-editor-footer input");
   const saveButton = page.locator(".stage-editor-footer button").last();
   await nameField.fill("");
+  await page.locator(".stage-editor-footer button:not([disabled])").last().waitFor({state:"visible", timeout:15000});
+  await saveButton.click({ trial: true, timeout: 15000 });
   assert.equal(await saveButton.isEnabled(), true);
   await saveButton.click();
   await page.locator("#stage-editor-name-issue").waitFor();

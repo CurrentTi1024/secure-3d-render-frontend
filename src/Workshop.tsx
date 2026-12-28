@@ -1038,6 +1038,7 @@ export function Workshop({
                 mode={tab}
                 teamId={teamId}
                 expectedTeamId={expectedTeamId}
+                features={workspaceAccess?.features}
                 intent={intent}
                 onBusy={generationGuard}
                 onSubmitted={() => {
