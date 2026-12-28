@@ -385,13 +385,14 @@ try {
   );
   // Camera/view changes are not undo history; undo must still remove
   // the previously removed model, not revert a view or a measurement.
+  const viewPicker = p.getByTestId("view-picker-toggle");
+  await viewPicker.click();
   await frameAfter(
-    () =>
-      p
-        .getByRole("combobox", { name: "切換視角", exact: true })
-        .selectOption("front"),
+    () => p.locator('#stage-view-options button[data-view="front"]').click(),
     (rows) => rows.length === 2,
   );
+  assert.equal(await viewPicker.getAttribute("aria-expanded"), "true");
+  await viewPicker.click();
   await p.locator(".stage-assembly-editor header h2").click();
   await frameAfter(
     () => p.keyboard.press("Control+Shift+Z"),

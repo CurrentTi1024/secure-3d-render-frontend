@@ -294,6 +294,15 @@ export function MultiImageWorkshop({
             "This model name is already in use in the workspace."
         )
           setNameIssue(error.message);
+        else if (
+          error instanceof QueueRequestError &&
+          error.origin === "http" &&
+          error.code !== 401 &&
+          error.code !== 403
+        )
+          setIssue(
+            kind === "submit" ? copy("retrySubmit") : t("操作失敗，請重試。"),
+          );
         else setIssue(messageFor(error));
       }
     } finally {
@@ -329,6 +338,7 @@ export function MultiImageWorkshop({
         target.points,
         requestId,
         signal,
+        true,
       );
       if (signal.aborted || !live.current) return;
       if (

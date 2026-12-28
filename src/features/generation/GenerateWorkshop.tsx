@@ -575,7 +575,11 @@ function MediaWorkshop({
     <div className="generation-page">
       <div className="workshop-page-head">
         <h1>{t("用照片或影片做模型")}</h1>
-        <p>{t("上傳一張圖，或者從影片選一幀。點一下要建模的設備，再送出。")}</p>
+        <p>
+          {multiLimits
+            ? multiPhotoCopy("entry")
+            : t("上傳一張圖，或者從影片選一幀。點一下要建模的設備，再送出。")}
+        </p>
       </div>
       <fieldset disabled={busy} className="generation-grid generation-media">
         <div className="generation-panel">
@@ -644,7 +648,11 @@ function MediaWorkshop({
             {!source ? (
               <div className="generation-empty">
                 <strong>{t("還沒選照片或影片")}</strong>
-                <p>{t("先上傳素材，或試一張潔凈室示意圖。")}</p>
+                <p>
+                  {multiLimits
+                    ? multiPhotoCopy("description")
+                    : t("先上傳素材，或試一張潔凈室示意圖。")}
+                </p>
                 <button
                   type="button"
                   onClick={() =>

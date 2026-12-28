@@ -75,14 +75,17 @@ const client = axios.create({
   validateStatus: (status) => status === 200,
 });
 
-function notify(issue: QueueRequestError): QueueRequestError {
-  if (typeof window !== "undefined")
+function notify(
+  issue: QueueRequestError,
+  inlineIssue = false,
+): QueueRequestError {
+  if (!inlineIssue && typeof window !== "undefined")
     window.dispatchEvent(
       new CustomEvent("workshop-api-issue", { detail: issue }),
     );
   return issue;
 }
-export function envelope(value: unknown) {
+export function envelope(value: unknown, inlineIssue = false) {
   if (
     !value ||
     typeof value !== "object" ||
@@ -96,15 +99,20 @@ export function envelope(value: unknown) {
     !Object.hasOwn(value, "data") ||
     !("data" in value)
   ) {
-    throw notify(new QueueRequestError("Invalid API response.", "error"));
+    throw notify(
+      new QueueRequestError("Invalid API response.", "error"),
+      inlineIssue,
+    );
   }
   const code = value.code as number;
   if (code !== 0)
     throw notify(
       new QueueRequestError(value.message, "warning", code, "business"),
+      inlineIssue,
     );
   return value.data;
 }
+type InlineConfig = AxiosRequestConfig & { workshopInlineIssue?: boolean };
 const responseEpoch = new WeakMap<object, number>();
 client.interceptors.request.use((config) => {
   responseEpoch.set(config, sessionIdentity.getSnapshot().epoch);
@@ -141,6 +149,8 @@ client.interceptors.response.use(
   async (response) => {
     // The response that actually ends the session still owns its error/warning.
     // Only responses issued under an older epoch are cancelled silently.
+    const inlineIssue =
+      (response.config as InlineConfig).workshopInlineIssue === true;
     const requestEpoch = epochFor(response.config);
     if (requestEpoch !== sessionIdentity.getSnapshot().epoch)
       throw new axios.CanceledError(
@@ -151,7 +161,7 @@ client.interceptors.response.use(
       response.config.responseType !== "blob"
     ) {
       sessionIdentity.unauthorized(requestEpoch);
-      envelope(response.data);
+      envelope(response.data, inlineIssue);
     }
     const epoch = responseIdentity(response);
     if (response.config.responseType === "blob") {
@@ -159,6 +169,7 @@ client.interceptors.response.use(
       if (!(item instanceof Blob) || item.size === 0)
         throw notify(
           new QueueRequestError("Invalid preview response.", "error"),
+          inlineIssue,
         );
       const archive = response.config.url === "asset/download";
       const videoPreview = response.config.url === "video/preview";
@@ -235,6 +246,7 @@ client.interceptors.response.use(
         } catch {
           throw notify(
             new QueueRequestError("Invalid preview response.", "error"),
+            inlineIssue,
           );
         }
         if (epoch !== sessionIdentity.getSnapshot().epoch)
@@ -245,9 +257,12 @@ client.interceptors.response.use(
           sessionIdentity.unauthorized(epoch);
         if (isInteractiveBusy(response.config.url, response.status, value))
           throw new InteractiveBusy();
-        envelope(value); // throws the exact English business warning when code != 0
+        envelope(value, inlineIssue); // throws the exact English business warning when code != 0
       }
-      throw notify(new QueueRequestError("Invalid preview response.", "error"));
+      throw notify(
+        new QueueRequestError("Invalid preview response.", "error"),
+        inlineIssue,
+      );
     }
     if (epoch !== sessionIdentity.getSnapshot().epoch)
       throw new axios.CanceledError(
@@ -255,7 +270,7 @@ client.interceptors.response.use(
       );
     if (isInteractiveBusy(response.config.url, response.status, response.data))
       throw new InteractiveBusy();
-    const data = envelope(response.data);
+    const data = envelope(response.data, inlineIssue);
     if (
       response.config.url === "access/context" &&
       !sessionIdentity.verify(
@@ -314,6 +329,9 @@ client.interceptors.response.use(
             )
           : undefined,
       ),
+      axios.isAxiosError(cause) &&
+        (cause.config as InlineConfig | undefined)?.workshopInlineIssue ===
+          true,
     );
   },
 );
@@ -324,6 +342,8 @@ export type RequestOptions = {
   teamId?: string;
   expectedTeamId?: string;
   responseType?: "blob";
+  /** A feature with its own live inline alert opts out of duplicate global toasts. */
+  inlineIssue?: boolean;
 };
 /** Only the documented same-origin routes are accepted; upstream execution is never browser-callable. */
 export async function postWorkshop<T>(
@@ -334,7 +354,8 @@ export async function postWorkshop<T>(
   const isImage = imageRouteSet.has(route);
   if (!isImage && !platformRouteSet.has(route))
     throw notify(new QueueRequestError("Unsupported API route.", "error"));
-  const config: AxiosRequestConfig = {
+  const config: InlineConfig = {
+    workshopInlineIssue: options.inlineIssue,
     baseURL: isImage ? imageBase : platformBase,
     signal: options.signal,
     timeout: options.timeout,
@@ -455,6 +476,7 @@ export async function postWorkshop<T>(
     assertCurrent();
     throw notify(
       new QueueRequestError("IMAGE2CAD_BUSY_EXHAUSTED", "warning", 429),
+      options.inlineIssue,
     );
   }
 }

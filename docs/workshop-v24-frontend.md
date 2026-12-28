@@ -160,3 +160,13 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 - 同一物件不同角度的照片分別標註、分割、檢視原圖合成遮罩並逐張確認。可追加、替換、刪除、重排；修改該張會撤銷其舊確認，其他張不受影響。正在分割可取消，過期回應不能套到新圖片。
 - 每張 ≤20 MiB；總大小及數量使用已驗證的服務配置；本地驗證原生尺寸並限制總像素，後端仍負責實際解碼、逐檔 SHA、總像素和名稱/權限的權威驗證。完全相同 SHA 拒絕重複照片。
 - 僅在至少兩張且全部已確認時允許送出單筆 job/create。metadata 的 selection 為 {views:[{mediaSha256,width,height,maskBase64}]}，然後依畫面排序附上重複 file multipart 欄位，無頂層 mediaSha256；保持單張／影片既有協議。同一份邏輯請求重試沿用 requestId。
+
+### 三輪前端驗收（2026-12-29）
+
+| 輪次 | 檢查項目及證據 |
+| --- | --- |
+| 1. 靜態與視覺 | `workshop-visual-parity` 真實 Chromium 15 頁面與桌面/390px 手機彈窗、間距、停用狀態對比、溢位驗收通過；多照片畫面沿用既有色彩、欄位和卡片，逐步截圖檢視。實際 hover 後主操作按鈕對比 ≥4.5:1。 |
+| 2. 操作與異常 | `workshop-editor`、`workshop-scene-history`、`workshop-surface-cut`、`v24-preview-views`、`v24-library-visibility`、`imagecad-interactive-busy`、`workshop-multi-image` 實際 Chromium 驗證視角常駐、鍵盤與焦點、復原重做、肖像/橫向畫布、裁切、角色可見性、多照片標註/遮罩確認/取消/重排以及原生小機器人等待動畫。HTTP503 顯示一次本地化可重試的提醒，BUSY 只做三次退避，耗盡後單一提醒。 |
+| 3. 功能與契約結果 | 93/93 單元測試、Prettier、TypeScript、Vite build；`v24-contract-hardening` 真實 Chromium 解碼播放測試 H264 MP4（合成 provider），過期與不足結果安全拒絕生成；`workshop-multi-image` 驗證排序後 multipart 精確欄位、原檔 SHA、遮罩對應、網路重試保留 ID、一次邏輯 job 與排隊頁面；`workshop-scene-history` 31 真實瀏覽器 frame requests，無意外 API 異動。 |
+
+重現完整多照片畫面：`WORKSHOP_MULTI_CAPTURE_DIR=/tmp/workshop-multi-evidence node tests/e2e/workshop-multi-image.test.mjs`（需可執行 Chrome/Chromium；可設 `WORKSHOP_CHROMIUM`）。截圖 01 初始選擇、02 多照、03 標註、04 等待動畫、05 遮罩、06 下一張、07 完成、07b 可重試錯誤、08 排隊；另 05b BUSY 耗盡及 390px 搭配驗收。素材為合成工業手臂的不同視圖及逐張有效 PNG mask，真實 Chromium UI 及 multipart 檢查，不是實際公司 AI provider 生成結果。正式多照能力仍須 provider 聯調並由後端開啟。

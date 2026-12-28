@@ -174,6 +174,7 @@ export async function imageSegment(
   points: Point[],
   requestId: string,
   signal?: AbortSignal,
+  inlineIssue = false,
 ): Promise<ImageSelection> {
   const form = new FormData();
   form.append("requestId", requestId);
@@ -182,6 +183,7 @@ export async function imageSegment(
   const result = await postWorkshop<ImageSelection>("image/segment", form, {
     signal,
     timeout: mediaTimeout,
+    inlineIssue,
   });
   if (
     !dimensionsValid(result.width, result.height) ||
@@ -451,6 +453,7 @@ export async function createMultiImageJob(
       expectedTeamId,
       signal,
       timeout: 240000,
+      inlineIssue: true,
     }),
     undefined,
     true,

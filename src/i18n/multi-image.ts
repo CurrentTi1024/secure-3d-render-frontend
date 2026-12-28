@@ -18,6 +18,8 @@ const keys = [
   "bounds",
   "pixels",
   "duplicate",
+  "entry",
+  "retrySubmit",
 ] as const;
 type Key = (typeof keys)[number];
 type Localized<T extends readonly string[]> = {
@@ -42,6 +44,8 @@ const copy: Record<Locale, Localized<typeof keys>> = {
     "每張最多 20 MiB，共 {0} MiB，最多 {1} 張。",
     "照片尺寸或總像素超過限制。",
     "請移除重複照片，再提交生成。",
+    "可上傳一張或多張同一物體的照片，或一段影片。",
+    "暫時無法送出，請稍後重試。",
   ],
   "en-US": [
     "Multi-angle photos",
@@ -61,6 +65,8 @@ const copy: Record<Locale, Localized<typeof keys>> = {
     "20 MiB per photo, {0} MiB total, up to {1} photos.",
     "Photo dimensions or total pixels exceed the limit.",
     "Remove duplicate photos before submitting.",
+    "Upload one or more photos of the same object, or a video.",
+    "Unable to submit right now. Please try again later.",
   ],
   "ja-JP": [
     "複数アングルの写真",
@@ -80,6 +86,8 @@ const copy: Record<Locale, Localized<typeof keys>> = {
     "1枚20 MiB、合計{0} MiB、最大{1}枚。",
     "画像サイズまたは総画素数が上限を超えています。",
     "重複した写真を削除してから送信してください。",
+    "同じ物体の写真を1枚以上、または動画をアップロードできます。",
+    "現在送信できません。しばらくしてから再試行してください。",
   ],
   "ko-KR": [
     "다각도 사진",
@@ -99,6 +107,8 @@ const copy: Record<Locale, Localized<typeof keys>> = {
     "장당 20 MiB, 총 {0} MiB, 최대 {1}장.",
     "사진 크기 또는 총 픽셀이 제한을 초과합니다.",
     "제출하기 전에 중복 사진을 제거하세요.",
+    "같은 물체의 사진 한 장 이상 또는 동영상을 업로드할 수 있습니다.",
+    "지금은 제출할 수 없습니다. 잠시 후 다시 시도하세요.",
   ],
   "vi-VN": [
     "Ảnh nhiều góc",
@@ -118,6 +128,8 @@ const copy: Record<Locale, Localized<typeof keys>> = {
     "20 MiB mỗi ảnh, tổng {0} MiB, tối đa {1} ảnh.",
     "Kích thước hoặc tổng pixel vượt giới hạn.",
     "Xóa ảnh trùng trước khi gửi.",
+    "Tải lên một hoặc nhiều ảnh của cùng một vật thể hoặc một video.",
+    "Tạm thời không thể gửi. Vui lòng thử lại sau.",
   ],
   "th-TH": [
     "ภาพหลายมุม",
@@ -137,6 +149,8 @@ const copy: Record<Locale, Localized<typeof keys>> = {
     "20 MiB ต่อภาพ รวม {0} MiB สูงสุด {1} ภาพ",
     "ขนาดภาพหรือจำนวนพิกเซลรวมเกินขีดจำกัด",
     "ลบภาพซ้ำก่อนส่ง",
+    "อัปโหลดภาพวัตถุเดียวกันหนึ่งภาพหรือหลายภาพ หรือวิดีโอหนึ่งรายการ",
+    "ไม่สามารถส่งได้ในขณะนี้ โปรดลองอีกครั้งในภายหลัง",
   ],
   "id-ID": [
     "Foto berbagai sudut",
@@ -156,6 +170,8 @@ const copy: Record<Locale, Localized<typeof keys>> = {
     "20 MiB per foto, total {0} MiB, maksimal {1} foto.",
     "Dimensi atau total piksel melebihi batas.",
     "Hapus foto duplikat sebelum mengirim.",
+    "Unggah satu atau beberapa foto objek yang sama, atau sebuah video.",
+    "Pengiriman belum dapat dilakukan. Silakan coba lagi nanti.",
   ],
   "hi-IN": [
     "कई कोणों की तस्वीरें",
@@ -175,6 +191,8 @@ const copy: Record<Locale, Localized<typeof keys>> = {
     "हर फ़ोटो 20 MiB, कुल {0} MiB, अधिकतम {1} फ़ोटो।",
     "फ़ोटो का आकार या कुल पिक्सेल सीमा से अधिक हैं।",
     "सबमिट करने से पहले डुप्लिकेट फ़ोटो हटाएँ।",
+    "एक ही वस्तु की एक या अधिक फ़ोटो, या एक वीडियो अपलोड करें।",
+    "अभी सबमिट नहीं हो सका। कृपया कुछ देर बाद पुनः प्रयास करें।",
   ],
   "ar-SA": [
     "صور متعددة الزوايا",
@@ -194,6 +212,8 @@ const copy: Record<Locale, Localized<typeof keys>> = {
     "20 MiB لكل صورة، الإجمالي {0} MiB، حتى {1} صور.",
     "أبعاد الصور أو إجمالي البكسلات تتجاوز الحد.",
     "أزل الصور المكررة قبل الإرسال.",
+    "حمّل صورة واحدة أو عدة صور للعنصر نفسه، أو مقطع فيديو.",
+    "يتعذر الإرسال الآن. يُرجى المحاولة مرة أخرى لاحقًا.",
   ],
   "fr-FR": [
     "Photos multi-angles",
@@ -213,6 +233,8 @@ const copy: Record<Locale, Localized<typeof keys>> = {
     "20 Mio par photo, {0} Mio au total, jusqu'à {1} photos.",
     "Les dimensions ou le total de pixels dépassent la limite.",
     "Supprimez les photos en double avant l’envoi.",
+    "Importez une ou plusieurs photos du même objet, ou une vidéo.",
+    "Envoi temporairement impossible. Réessayez plus tard.",
   ],
   "de-DE": [
     "Fotos aus mehreren Winkeln",
@@ -232,6 +254,8 @@ const copy: Record<Locale, Localized<typeof keys>> = {
     "20 MiB pro Foto, {0} MiB gesamt, bis zu {1} Fotos.",
     "Bildabmessungen oder Gesamtpixel überschreiten die Grenze.",
     "Entfernen Sie doppelte Fotos vor dem Absenden.",
+    "Laden Sie ein oder mehrere Fotos desselben Objekts oder ein Video hoch.",
+    "Senden derzeit nicht möglich. Versuchen Sie es später erneut.",
   ],
   "es-ES": [
     "Fotos desde varios ángulos",
@@ -251,6 +275,8 @@ const copy: Record<Locale, Localized<typeof keys>> = {
     "20 MiB por foto, {0} MiB en total, hasta {1} fotos.",
     "Las dimensiones o píxeles superan el límite.",
     "Elimine las fotos duplicadas antes de enviar.",
+    "Sube una o varias fotos del mismo objeto, o un vídeo.",
+    "No se puede enviar ahora. Inténtalo de nuevo más tarde.",
   ],
   "pt-BR": [
     "Fotos de vários ângulos",
@@ -270,6 +296,8 @@ const copy: Record<Locale, Localized<typeof keys>> = {
     "20 MiB por foto, {0} MiB no total, até {1} fotos.",
     "As dimensões ou pixels totais excedem o limite.",
     "Remova as fotos duplicadas antes de enviar.",
+    "Envie uma ou mais fotos do mesmo objeto ou um vídeo.",
+    "Não foi possível enviar agora. Tente novamente mais tarde.",
   ],
   "it-IT": [
     "Foto da più angolazioni",
@@ -289,6 +317,8 @@ const copy: Record<Locale, Localized<typeof keys>> = {
     "20 MiB per foto, {0} MiB totali, fino a {1} foto.",
     "Dimensioni o pixel totali superano il limite.",
     "Rimuovi le foto duplicate prima di inviare.",
+    "Carica una o più foto dello stesso oggetto oppure un video.",
+    "Invio temporaneamente non disponibile. Riprova più tardi.",
   ],
   "nl-NL": [
     "Foto's vanuit meerdere hoeken",
@@ -308,6 +338,8 @@ const copy: Record<Locale, Localized<typeof keys>> = {
     "20 MiB per foto, totaal {0} MiB, maximaal {1} foto's.",
     "Afmetingen of totaal aantal pixels overschrijden de limiet.",
     "Verwijder dubbele foto's vóór verzending.",
+    "Upload één of meer foto’s van hetzelfde object, of een video.",
+    "Verzenden is nu niet mogelijk. Probeer het later opnieuw.",
   ],
   "pl-PL": [
     "Zdjęcia z wielu kątów",
@@ -327,6 +359,8 @@ const copy: Record<Locale, Localized<typeof keys>> = {
     "20 MiB na zdjęcie, łącznie {0} MiB, maks. {1} zdjęć.",
     "Wymiary lub suma pikseli przekraczają limit.",
     "Usuń zduplikowane zdjęcia przed wysłaniem.",
+    "Prześlij jedno lub więcej zdjęć tego samego obiektu albo film.",
+    "Nie można teraz wysłać. Spróbuj ponownie później.",
   ],
   "tr-TR": [
     "Çok açılı fotoğraflar",
@@ -346,6 +380,8 @@ const copy: Record<Locale, Localized<typeof keys>> = {
     "Fotoğraf başına 20 MiB, toplam {0} MiB, en fazla {1} fotoğraf.",
     "Boyutlar veya toplam piksel sınırı aşıyor.",
     "Göndermeden önce yinelenen fotoğrafları kaldırın.",
+    "Aynı nesnenin bir veya daha fazla fotoğrafını ya da bir video yükleyin.",
+    "Şu anda gönderilemiyor. Daha sonra tekrar deneyin.",
   ],
   "ru-RU": [
     "Фото с разных ракурсов",
@@ -365,6 +401,8 @@ const copy: Record<Locale, Localized<typeof keys>> = {
     "20 MiB на фото, всего {0} MiB, до {1} фото.",
     "Размеры или сумма пикселей превышают лимит.",
     "Удалите дубликаты фото перед отправкой.",
+    "Загрузите одну или несколько фотографий одного объекта либо видео.",
+    "Сейчас отправка невозможна. Повторите попытку позже.",
   ],
 };
 export function multiPhotoCopy(key: Key, values: readonly unknown[] = []) {

@@ -29,8 +29,8 @@ const chunk = (type, data) => {
   return Buffer.concat([header, name, data, trailer]);
 };
 function png(pixel) {
-  const width = 64,
-    height = 64,
+  const width = 256,
+    height = 256,
     header = Buffer.alloc(13),
     data = Buffer.alloc((width + 1) * height);
   header.writeUInt32BE(width, 0);
@@ -45,12 +45,49 @@ function png(pixel) {
     chunk("IEND", Buffer.alloc(0)),
   ]);
 }
-const photos = [
-  png((x, y) => 60 + x + y),
-  png((x, y) => 160 + x - y),
-  png((x, y) => 230 - y),
+// Purpose-built synthetic workcell: base, rotary joint, angled arm, wrist
+// and gripper. Three viewpoint projections share one physical object.
+const inRect = (x, y, l, t, r, b) => x >= l && y >= t && x <= r && y <= b;
+const dist = (x, y, ax, ay, bx, by) => {
+  const d = (bx - ax) ** 2 + (by - ay) ** 2;
+  const t = Math.min(
+    1,
+    Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / d),
+  );
+  return Math.hypot(x - (ax + t * (bx - ax)), y - (ay + t * (by - ay)));
+};
+const poses = [
+  [104, 116, 183, 88],
+  [132, 108, 191, 115],
+  [88, 99, 145, 63],
 ];
-const mask = png((x, y) => (x < 32 && y < 32 ? 255 : 0));
+const shape = (x, y, i) => {
+  const [ax, ay, bx, by] = poses[i];
+  if (inRect(x, y, 38, 207, 210, 228)) return 55;
+  if (inRect(x, y, 78, 178, 134, 208)) return 92;
+  if (Math.hypot(x - 106, y - 174) < 25) return 112;
+  if (dist(x, y, 106, 166, ax, ay) < 18) return 174;
+  if (Math.hypot(x - ax, y - ay) < 21) return 96;
+  if (dist(x, y, ax, ay, bx, by) < 12) return 195;
+  if (Math.hypot(x - bx, y - by) < 15) return 105;
+  if (inRect(x, y, bx - 9, by + 6, bx + 9, by + 26)) return 135;
+  if (inRect(x, y, bx - 17, by + 23, bx + 17, by + 32)) return 89;
+  if (
+    inRect(x, y, bx - 17, by + 32, bx - 11, by + 44) ||
+    inRect(x, y, bx + 11, by + 32, bx + 17, by + 44)
+  )
+    return 68;
+  return 0;
+};
+const photos = poses.map((_, i) =>
+  png((x, y) => {
+    const v = shape(x, y, i);
+    return v
+      ? Math.min(245, v + Math.round((x % 15) * 1.2) + i * 7)
+      : Math.round(230 - y / 8 + (y > 230 ? -18 : 0));
+  }),
+);
+const masks = poses.map((_, i) => png((x, y) => (shape(x, y, i) ? 255 : 0)));
 const cap = {
   multiImageGeneration: true,
   multiImageMaxImages: 3,
@@ -85,6 +122,7 @@ function parts(req) {
 }
 let capability = false,
   firstBusy = true,
+  forcedBusy = false,
   holdSegment = false;
 let releaseSegment;
 const segmentCalls = [],
@@ -114,12 +152,28 @@ try {
     if (path.endsWith("asset/list")) return ok(route, { items: [], total: 0 });
     if (path.endsWith("job/list"))
       return ok(route, {
-        items: [],
-        total: 0,
+        items:
+          jobCalls.length < 2
+            ? []
+            : [
+                {
+                  jobId: "multi-job",
+                  name: "SINGLE-Multi fixture",
+                  sourceType: "image",
+                  phase: "queued",
+                  attemptNo: 1,
+                  createdBy: "fixture",
+                  createdAt: "2026-12-29T00:00:00Z",
+                  updatedAt: "2026-12-29T00:00:00Z",
+                  canRetry: false,
+                  availableViews: [],
+                },
+              ],
+        total: jobCalls.length >= 2 ? 1 : 0,
         summary: {
           uploading: 0,
           upload_failed: 0,
-          queued: 0,
+          queued: jobCalls.length >= 2 ? 1 : 0,
           running: 0,
           pending_review: 0,
           failed: 0,
@@ -136,7 +190,7 @@ try {
         points: JSON.parse(byName.points.value),
         id: byName.requestId.value.toString(),
       });
-      if (firstBusy) {
+      if (firstBusy || forcedBusy) {
         firstBusy = false;
         return route.fulfill({
           json: { code: 429, message: "Image2CAD busy.", data: null },
@@ -147,9 +201,12 @@ try {
         await new Promise((resolve) => (releaseSegment = resolve));
       }
       return ok(route, {
-        width: 64,
-        height: 64,
-        maskBase64: mask.toString("base64"),
+        width: 256,
+        height: 256,
+        maskBase64:
+          masks[
+            photos.findIndex((photo) => hash(photo) === hash(byName.file.value))
+          ].toString("base64"),
       }).catch(() => {});
     }
     if (path.endsWith("job/create")) {
@@ -162,12 +219,24 @@ try {
   });
   const url = server.resolvedUrls.local[0] + "generate/image";
   await page.goto(url);
+  const captureDir = process.env.WORKSHOP_MULTI_CAPTURE_DIR;
+  if (captureDir) mkdirSync(captureDir, { recursive: true });
+  const shot = async (label) => {
+    if (!captureDir) return;
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({
+      path: captureDir + "/" + label + ".png",
+      animations: "disabled",
+      fullPage: true,
+    });
+  };
   const initialInput = page.locator(".generation-page input[type=file]");
   assert.equal(await initialInput.getAttribute("multiple"), null);
   capability = true;
   await page.reload();
   await initialInput.waitFor({ state: "attached" });
   assert.equal(await initialInput.getAttribute("multiple"), "");
+  await shot("01-initial-upload");
   await initialInput.setInputFiles([
     file(0),
     { name: "bad.webm", mimeType: "video/webm", buffer: Buffer.from("bad") },
@@ -201,11 +270,40 @@ try {
   await panel.waitFor();
   const select = page.getByTestId("multi-photo-select");
   await select.nth(1).waitFor();
+  await shot("02-multi-upload");
   const annotate = page.getByTestId("multi-photo-annotate");
   const segment = panel.getByRole("button", { name: "分割預覽", exact: true });
   const confirm = page.getByTestId("multi-confirm-mask");
   const submit = panel.locator(".generation-submit");
   const name = panel.locator(".model-name-control input");
+  assert(
+    await panel
+      .getByRole("button", { name: "新增照片", exact: true })
+      .first()
+      .isVisible(),
+  );
+  // Hovered primary controls retain readable WCAG-AA button foreground.
+  async function buttonContrast(locator) {
+    await locator.hover();
+    await page.waitForTimeout(250); // CSS colour transition settles before auditing the hover state.
+    const ratio = await locator.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const channels = (color) =>
+        color
+          .match(/[\d.]+/g)
+          .slice(0, 3)
+          .map((x) => {
+            const c = Number(x) / 255;
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+          });
+      const luminance = (rgb) =>
+        0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+      const a = luminance(channels(style.color)),
+        b = luminance(channels(style.backgroundColor));
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    });
+    assert(ratio >= 4.5, "button hover contrast " + ratio);
+  }
   await page
     .getByTestId("multi-photo-add")
     .setInputFiles([file(2), file(2, "fourth.png")]);
@@ -215,14 +313,30 @@ try {
     .waitFor();
   assert.equal(await select.count(), 2);
 
+  let reviewStep = 0;
   const markAndConfirm = async () => {
     await annotate.waitFor();
     await annotate.focus();
     await annotate.press("Enter");
+    if (reviewStep === 0) {
+      await buttonContrast(segment);
+      await shot("03-photo-marking");
+    }
     await segment.click();
+    if (reviewStep === 0) {
+      await panel.locator(".robot-loading").waitFor();
+      assert(await panel.locator(".robot-runner-live").isVisible());
+      await shot("04-segmentation-loading");
+    }
     await panel.locator(".generation-mask canvas:not([hidden])").waitFor();
+    if (reviewStep === 0) await shot("05-mask-confirmation");
     assert.equal(await submit.isEnabled(), false);
     await confirm.click();
+    if (reviewStep === 0) {
+      await select.nth(1).waitFor();
+      await shot("06-next-photo");
+    }
+    reviewStep++;
   };
   assert.equal(await submit.isEnabled(), false);
   await markAndConfirm();
@@ -244,6 +358,18 @@ try {
     await select.nth(1).getByText("已確認", { exact: true }).count(),
     1,
   );
+  // Provider BUSY exhausts exactly three retries and renders a single actionable inline alert.
+  const attemptsBeforeBusy = segmentCalls.length;
+  forcedBusy = true;
+  await segment.click();
+  await panel
+    .getByRole("alert")
+    .filter({ hasText: "服務忙碌中，請稍後再試。" })
+    .waitFor();
+  assert.equal(segmentCalls.length - attemptsBeforeBusy, 4);
+  assert.equal(await page.locator(".workshop-api-toast").count(), 0);
+  await shot("05b-busy-exhausted");
+  forcedBusy = false;
   // A cancelled response never revives the stale mask.
   holdSegment = true;
   await segment.click();
@@ -290,6 +416,7 @@ try {
   assert.equal(jobCalls.length, 0);
   assert(await name.evaluate((el) => el === document.activeElement));
   await name.fill("Multi fixture");
+  await shot("07-all-confirmed");
   if (process.env.WORKSHOP_MULTI_CAPTURE_DIR)
     mkdirSync(process.env.WORKSHOP_MULTI_CAPTURE_DIR, { recursive: true });
   for (const width of [1440, 390]) {
@@ -320,11 +447,22 @@ try {
   await submit.click();
   await panel
     .getByRole("alert")
-    .filter({ hasText: /status code 503/ })
+    .filter({ hasText: "暫時無法送出，請稍後重試。" })
     .waitFor();
   assert.equal(jobCalls.length, 1);
+  assert.equal(await page.locator(".workshop-api-toast").count(), 0);
+  assert.equal(
+    await panel
+      .getByRole("alert")
+      .filter({ hasText: "暫時無法送出，請稍後重試。" })
+      .count(),
+    1,
+  );
+  await shot("07b-retriable-error");
   await submit.click();
   await page.waitForURL(/\/tasks$/);
+  await page.getByText("SINGLE-Multi fixture", { exact: true }).waitFor();
+  await shot("08-task-page");
   assert.equal(jobCalls.length, 2);
   for (const call of jobCalls) {
     assert.deepEqual(
@@ -334,6 +472,13 @@ try {
     assert.equal(call[2].value.toString(), "image");
     const selection = JSON.parse(call[3].value);
     assert.deepEqual(Object.keys(selection), ["views"]);
+    for (const view of selection.views)
+      assert.deepEqual(Object.keys(view).sort(), [
+        "height",
+        "maskBase64",
+        "mediaSha256",
+        "width",
+      ]);
     assert.deepEqual(
       selection.views.map((view) => view.mediaSha256),
       [hash(photos[2]), hash(photos[0])],
@@ -341,8 +486,8 @@ try {
     assert.deepEqual(
       selection.views.map((view) => [view.width, view.height, view.maskBase64]),
       [
-        [64, 64, mask.toString("base64")],
-        [64, 64, mask.toString("base64")],
+        [256, 256, masks[2].toString("base64")],
+        [256, 256, masks[0].toString("base64")],
       ],
     );
     assert.deepEqual(
