@@ -38,6 +38,7 @@ jobs:
       - run: node tests/e2e/workshop-session-identity.test.mjs
       - run: node tests/e2e/v24-text-contract.test.mjs
       - run: node tests/e2e/v24-contract-hardening.test.mjs
+      - run: node tests/e2e/imagecad-interactive-busy.test.mjs
       - run: node tests/e2e/v24-preview-views.test.mjs
       - run: npm run test:stage4:browser
       - run: node tests/e2e/workshop-library-maintenance.test.mjs

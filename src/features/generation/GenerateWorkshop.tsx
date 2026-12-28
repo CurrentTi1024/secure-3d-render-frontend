@@ -235,6 +235,7 @@ function MediaWorkshop({
       setIssue(t("請選擇有效的 PNG、JPEG、MP4 或 WebM 檔案。"));
       return;
     }
+    active.current?.abort();
     if (sessionRef.current) {
       void closeVideo(sessionRef.current.videoId);
       sessionRef.current = undefined;

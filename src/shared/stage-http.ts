@@ -6,6 +6,13 @@ import {
 } from "./public-api-routes.ts";
 import axios, { type AxiosRequestConfig } from "axios";
 import {
+  InteractiveBusy,
+  interactiveBusyRoute,
+  isInteractiveBusy,
+  retryInteractiveBusy,
+  snapshotInteractiveBody,
+} from "./interactive-busy.ts";
+import {
   sessionIdentity,
   identityHeaderMap,
   type IdentityHeaderMap,
@@ -217,6 +224,8 @@ client.interceptors.response.use(
       throw new axios.CanceledError(
         "Identity changed; stale response discarded.",
       );
+    if (isInteractiveBusy(response.config.url, response.status, response.data))
+      throw new InteractiveBusy();
     const data = envelope(response.data);
     if (
       response.config.url === "access/context" &&
@@ -375,7 +384,30 @@ export async function postWorkshop<T>(
       };
     }
   }
-  return (await client.post<T>(route, data, config)).data;
+  if (!interactiveBusyRoute(route))
+    return (await client.post<T>(route, data, config)).data;
+
+  const snapshot = snapshotInteractiveBody(data);
+  const epoch = sessionIdentity.getSnapshot().epoch;
+  const assertCurrent = () => {
+    if (epoch !== sessionIdentity.getSnapshot().epoch)
+      throw new axios.CanceledError(
+        "Identity changed; stale request discarded.",
+      );
+  };
+  try {
+    return await retryInteractiveBusy(
+      async () => (await client.post<T>(route, snapshot, config)).data,
+      { signal: options.signal, assertCurrent },
+    );
+  } catch (error) {
+    if (!(error instanceof InteractiveBusy)) throw error;
+    options.signal?.throwIfAborted();
+    assertCurrent();
+    throw notify(
+      new QueueRequestError("IMAGE2CAD_BUSY_EXHAUSTED", "warning", 429),
+    );
+  }
 }
 
 /** Deliberately small adapter for feature modules, with one underlying Axios instance. */

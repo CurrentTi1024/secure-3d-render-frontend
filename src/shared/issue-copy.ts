@@ -1,11 +1,16 @@
 import { locale, t } from "../i18n/locale";
-import { videoTrackingMessages } from "../i18n/video-tracking";
+import {
+  interactiveBusyMessages,
+  videoTrackingMessages,
+} from "../i18n/video-tracking";
 import { QueueRequestError } from "./stage-http";
 
 /** Translate only locally manufactured notices; never rewrite backend business or HTTP errors. */
 export function issueCopy(error: QueueRequestError) {
   if (error.origin !== "client") return error.message;
   switch (error.message) {
+    case "IMAGE2CAD_BUSY_EXHAUSTED":
+      return interactiveBusyMessages[locale];
     case "READ_ONLY_WORKSPACE":
       return t("僅供瀏覽，無法操作。");
     case "WORKSPACE_SELECTION_REQUIRED":

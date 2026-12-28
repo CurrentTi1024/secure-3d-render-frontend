@@ -170,3 +170,25 @@ export const videoPromptUi = {
     "Достигнут предел. Удалите метки одного кадра, прежде чем добавить новый.",
   ],
 } satisfies Record<Locale, readonly [string, string]>;
+
+// Localized only for the exact retry-exhausted interactive provider notice.
+export const interactiveBusyMessages = {
+  "zh-TW": "服務忙碌中，請稍後再試。",
+  "en-US": "The service is busy. Please try again later.",
+  "ja-JP": "サービスが混み合っています。しばらくしてから再試行してください。",
+  "ko-KR": "서비스가 혼잡합니다. 잠시 후 다시 시도하세요.",
+  "vi-VN": "Dịch vụ đang bận. Vui lòng thử lại sau.",
+  "th-TH": "บริการกำลังยุ่ง โปรดลองอีกครั้งในภายหลัง",
+  "id-ID": "Layanan sedang sibuk. Silakan coba lagi nanti.",
+  "hi-IN": "सेवा व्यस्त है। कृपया कुछ देर बाद फिर प्रयास करें।",
+  "ar-SA": "الخدمة مشغولة. يُرجى المحاولة مرة أخرى لاحقًا.",
+  "fr-FR": "Le service est occupé. Réessayez plus tard.",
+  "de-DE": "Der Dienst ist ausgelastet. Versuchen Sie es später erneut.",
+  "es-ES": "El servicio está ocupado. Inténtalo de nuevo más tarde.",
+  "pt-BR": "O serviço está ocupado. Tente novamente mais tarde.",
+  "it-IT": "Il servizio è occupato. Riprova più tardi.",
+  "nl-NL": "De dienst is bezet. Probeer het later opnieuw.",
+  "pl-PL": "Usługa jest zajęta. Spróbuj ponownie później.",
+  "tr-TR": "Hizmet meşgul. Lütfen daha sonra tekrar deneyin.",
+  "ru-RU": "Сервис занят. Повторите попытку позже.",
+} satisfies Record<Locale, string>;
