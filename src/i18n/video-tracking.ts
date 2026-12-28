@@ -93,3 +93,80 @@ export const videoTrackingMessages = {
     "Недостаточно ракурсов. Используйте видео с большим числом ракурсов.",
   ],
 } satisfies Record<Locale, readonly [string, string, string]>;
+
+// Browser-owned keyframe selection. All locales distinguish the count of
+// annotated keyframes from the total decoded frames in the source clip.
+export const videoPromptUi = {
+  "zh-TW": [
+    "已標記 {0}/{1} 個影格",
+    "已達標記上限，請先清空其中一個影格的標記。",
+  ],
+  "en-US": [
+    "{0}/{1} annotated frames",
+    "Keyframe limit reached. Clear one annotated frame before adding another.",
+  ],
+  "ja-JP": [
+    "マーク済みフレーム {0}/{1}",
+    "上限に達しました。別のフレームを追加する前に、マーク済みのフレームを一つ消去してください。",
+  ],
+  "ko-KR": [
+    "표시된 프레임 {0}/{1}",
+    "프레임 표시 한도에 도달했습니다. 새 프레임을 추가하기 전에 기존 표시를 지우세요.",
+  ],
+  "vi-VN": [
+    "Đã đánh dấu {0}/{1} khung hình",
+    "Đã đạt giới hạn. Hãy xóa dấu trên một khung hình trước khi thêm khung khác.",
+  ],
+  "th-TH": [
+    "ทำเครื่องหมายแล้ว {0}/{1} เฟรม",
+    "ถึงขีดจำกัดแล้ว โปรดล้างเครื่องหมายในเฟรมหนึ่งก่อนเพิ่มเฟรมใหม่",
+  ],
+  "id-ID": [
+    "{0}/{1} bingkai ditandai",
+    "Batas bingkai tercapai. Hapus tanda pada satu bingkai sebelum menambahkan yang lain.",
+  ],
+  "hi-IN": [
+    "{0}/{1} फ़्रेम चिह्नित",
+    "फ़्रेम सीमा पूरी हो गई है। नया फ़्रेम जोड़ने से पहले किसी एक फ़्रेम के चिह्न हटाएँ।",
+  ],
+  "ar-SA": [
+    "تم تحديد {0}/{1} إطار",
+    "بلغت الحد الأقصى للإطارات. امسح علامات أحد الإطارات قبل إضافة إطار آخر.",
+  ],
+  "fr-FR": [
+    "{0}/{1} images annotées",
+    "Limite atteinte. Effacez les annotations d’une image avant d’en ajouter une autre.",
+  ],
+  "de-DE": [
+    "{0}/{1} markierte Bilder",
+    "Maximale Anzahl erreicht. Löschen Sie die Markierungen eines Bildes, bevor Sie ein weiteres hinzufügen.",
+  ],
+  "es-ES": [
+    "{0}/{1} fotogramas marcados",
+    "Límite alcanzado. Borra las marcas de un fotograma antes de añadir otro.",
+  ],
+  "pt-BR": [
+    "{0}/{1} quadros marcados",
+    "Limite atingido. Limpe as marcações de um quadro antes de adicionar outro.",
+  ],
+  "it-IT": [
+    "{0}/{1} fotogrammi annotati",
+    "Limite raggiunto. Cancella le annotazioni di un fotogramma prima di aggiungerne un altro.",
+  ],
+  "nl-NL": [
+    "{0}/{1} gemarkeerde frames",
+    "Limiet bereikt. Wis de markeringen van een frame voordat u een nieuw frame toevoegt.",
+  ],
+  "pl-PL": [
+    "Oznaczone klatki: {0}/{1}",
+    "Osiągnięto limit. Usuń oznaczenia jednej klatki przed dodaniem kolejnej.",
+  ],
+  "tr-TR": [
+    "{0}/{1} işaretli kare",
+    "Kare sınırına ulaşıldı. Yeni bir kare eklemeden önce bir karenin işaretlerini temizleyin.",
+  ],
+  "ru-RU": [
+    "Отмечено кадров: {0}/{1}",
+    "Достигнут предел. Удалите метки одного кадра, прежде чем добавить новый.",
+  ],
+} satisfies Record<Locale, readonly [string, string]>;

@@ -3,15 +3,18 @@ export type ManagementSection = "roles" | "teams";
 export const canManageRoles = (context?: AccessContext) =>
   context?.isAdmin === true &&
   context.isSuperAdmin === true &&
-  context.role === 0;
+  context.role === "admin" &&
+  context.priority === 0;
 export const canManageTeams = (context?: AccessContext) =>
   canManageRoles(context) ||
   (context?.isAdmin === true &&
-    context.role === 1 &&
+    context.role === "admin" &&
+    context.priority === 1 &&
     context.isSuperAdmin !== true);
 export type RoleRow = {
   nt: string;
-  role: 0 | 1;
+  role: "admin";
+  priority: 0 | 1;
   updatedBy: string;
   createdAt: string;
   updatedAt: string;

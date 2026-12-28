@@ -2,7 +2,8 @@ import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import { useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
-import { t } from "../../i18n/locale";
+import { locale, t } from "../../i18n/locale";
+import { videoPromptUi } from "../../i18n/video-tracking";
 import { ModelNameField } from "../../shared/ModelNameField";
 import { workshopPath } from "../../shared/workshop-path";
 import { issueCopy } from "../../shared/issue-copy";
@@ -22,10 +23,11 @@ import {
   type Point,
   type ImageSelection,
   type VideoSession,
-  type VideoHit,
   type VideoSelection,
+  type VideoPrompt,
   type MaskBatch,
 } from "./media";
+import { MAX_VIDEO_KEYFRAMES, replaceFramePrompt } from "./video-prompts";
 import "./generation.css";
 
 function useRequestKey() {
@@ -77,7 +79,8 @@ function MediaWorkshop({
   const [points, setPoints] = useState<Point[]>([]);
   const [mask, setMask] = useState<ImageSelection>();
   const [session, setSession] = useState<VideoSession>();
-  const [hit, setHit] = useState<VideoHit>();
+  const [prompts, setPrompts] = useState<VideoPrompt[]>([]);
+  const editGeneration = useRef(0);
   const [selection, setSelection] = useState<VideoSelection>();
   const [batch, setBatch] = useState<MaskBatch>();
   const [busy, setBusy] = useState(false);
@@ -94,7 +97,6 @@ function MediaWorkshop({
     return () => window.removeEventListener("beforeunload", warn);
   }, [busy]);
   useEffect(() => () => onBusy?.(false), [onBusy]);
-  const [maskPending, setMaskPending] = useState(false);
   const imageDimensions = useRef<{ width: number; height: number }>();
   const [issue, setIssue] = useState("");
   const [timelineReady, setTimelineReady] = useState(false);
@@ -152,7 +154,10 @@ function MediaWorkshop({
       element.cancelVideoFrameCallback(callback);
     };
   }, [source, video, frame]);
-  async function run(fn: (signal: AbortSignal) => Promise<void>) {
+  async function run(
+    fn: (signal: AbortSignal) => Promise<void>,
+    restartOnExpiry = false,
+  ) {
     if (active.current) return;
     const c = new AbortController();
     active.current = c;
@@ -166,7 +171,7 @@ function MediaWorkshop({
         if (
           error instanceof QueueRequestError &&
           error.code === 410 &&
-          sessionRef.current
+          restartOnExpiry
         )
           restartVideoSession();
         if (isDuplicateName(error)) {
@@ -192,6 +197,7 @@ function MediaWorkshop({
     }
   }
   function resetPoints(next: Point[]) {
+    editGeneration.current += 1;
     setPoints(next);
     setMask(undefined);
     setSelection(undefined);
@@ -203,7 +209,7 @@ function MediaWorkshop({
     sessionRef.current = undefined;
     sourceKey.current = randomRequestId();
     setSession(undefined);
-    setHit(undefined);
+    setPrompts([]);
     setFrame("");
     setFrameIndex(undefined);
     setTime(0);
@@ -211,7 +217,6 @@ function MediaWorkshop({
     firstPTS.current = undefined;
     lastPTS.current = undefined;
     seeking.current = false;
-    setMaskPending(false);
     resetPoints([]);
   }
   function choose(next: File) {
@@ -234,10 +239,9 @@ function MediaWorkshop({
       void closeVideo(sessionRef.current.videoId);
       sessionRef.current = undefined;
     }
-    setMaskPending(false);
     imageDimensions.current = undefined;
     setSession(undefined);
-    setHit(undefined);
+    setPrompts([]);
     setFrame("");
     setFrameIndex(undefined);
     setTime(0);
@@ -286,7 +290,9 @@ function MediaWorkshop({
       setFrameIndex(index);
       setAspect(c.width / c.height);
       setFrame(c.toDataURL("image/jpeg", 0.88));
-      resetPoints([]);
+      resetPoints(
+        prompts.find((prompt) => prompt.frameIndex === index)?.points ?? [],
+      );
     } catch (error) {
       setIssue(
         error instanceof QueueRequestError
@@ -297,9 +303,23 @@ function MediaWorkshop({
       );
     }
   }
+  function updatePoints(next: Point[]) {
+    if (video && frameIndex !== undefined) {
+      if (
+        next.some((point) => point.positive) &&
+        prompts.length >= MAX_VIDEO_KEYFRAMES &&
+        !prompts.some((prompt) => prompt.frameIndex === frameIndex)
+      ) {
+        setIssue(videoPromptUi[locale][1]);
+        return;
+      }
+      setPrompts(replaceFramePrompt(prompts, frameIndex, next));
+    }
+    resetPoints(next);
+  }
   function mark(x: number, y: number) {
-    if (busy || maskPending || points.length >= 64) return;
-    resetPoints([
+    if (busy || active.current || points.length >= 64) return;
+    updatePoints([
       ...points,
       {
         x: Math.max(0, Math.min(1, x)),
@@ -317,46 +337,18 @@ function MediaWorkshop({
     }
     sessionRef.current = value;
     setSession(value);
-    setHit(undefined);
   }
   async function segment(signal: AbortSignal) {
     if (!file || !frame || !points.some((p) => p.positive)) return;
+    const generation = editGeneration.current;
     if (video) {
       if (!session || frameIndex === undefined)
         throw new Error(t("選擇影片幀"));
-      const key = JSON.stringify([
-        sourceKey.current,
-        frameIndex,
-        hit?.revision ?? 0,
-        points,
-      ]);
       setSelection(undefined);
       setBatch(undefined);
       setMask(undefined);
-      setMaskPending(true);
-      let next: VideoHit;
-      try {
-        next = await videoSegment(
-          session,
-          points,
-          frameIndex,
-          maskKey(key),
-          hit,
-          signal,
-        );
-      } catch (error) {
-        if (
-          !signal.aborted &&
-          error instanceof QueueRequestError &&
-          error.code === 409 &&
-          error.message === "Mask revision changed."
-        )
-          restartVideoSession();
-        throw error;
-      }
-      if (!signal.aborted) {
-        setMaskPending(false);
-        setHit(next);
+      const next = await videoSegment(session, prompts, frameIndex, signal);
+      if (!signal.aborted && generation === editGeneration.current) {
         setMask({
           width: next.width,
           height: next.height,
@@ -370,7 +362,7 @@ function MediaWorkshop({
         maskKey(JSON.stringify([sourceKey.current, points])),
         signal,
       );
-      if (!signal.aborted) {
+      if (!signal.aborted && generation === editGeneration.current) {
         if (
           value.width !== imageDimensions.current?.width ||
           value.height !== imageDimensions.current?.height
@@ -381,16 +373,17 @@ function MediaWorkshop({
     }
   }
   async function propagate(signal: AbortSignal) {
-    if (!session || !hit || !mask) return;
+    if (!session || !prompts.length || !mask) return;
+    const generation = editGeneration.current;
     setSelection(undefined);
     setBatch(undefined);
     const value = await videoPropagate(
       session,
-      hit,
-      propagationKey(`${session.videoId}:${hit.objectId}:${hit.revision}`),
+      prompts,
+      propagationKey(JSON.stringify([session.videoId, prompts])),
       signal,
     );
-    if (!signal.aborted) {
+    if (!signal.aborted && generation === editGeneration.current) {
       setSelection(value);
       setBatch(undefined);
     }
@@ -413,16 +406,7 @@ function MediaWorkshop({
   async function submit(signal: AbortSignal) {
     const normalized = nameSuffix(name);
     const frozen = video ? selection : mask;
-    if (
-      !file ||
-      !frozen ||
-      (video &&
-        (!hit ||
-          !selection ||
-          selection.revision !== hit.revision ||
-          selection.objectId !== hit.objectId ||
-          maskPending))
-    )
+    if (!file || !frozen)
       throw new Error(t("請先標記要保留的設備，並核對分割預覽。"));
     const key = JSON.stringify([
       sourceKey.current,
@@ -596,11 +580,21 @@ function MediaWorkshop({
           {video && (
             <div className="generation-controls generation-video-controls">
               {!session ? (
-                <button type="button" onClick={() => void run(prepareVideo)}>
+                <button
+                  type="button"
+                  onClick={() => void run(prepareVideo, true)}
+                >
                   {t("準備影片")}
                 </button>
               ) : (
-                <span>{t("{0} 個影格", [session.frameCount])}</span>
+                <>
+                  <span>{t("{0} 個影格", [session.frameCount])}</span>
+                  <span aria-live="polite">
+                    {videoPromptUi[locale][0]
+                      .replace("{0}", String(prompts.length))
+                      .replace("{1}", String(MAX_VIDEO_KEYFRAMES))}
+                  </span>
+                </>
               )}
               {!frame ? (
                 <>
@@ -632,11 +626,8 @@ function MediaWorkshop({
                 <button
                   type="button"
                   onClick={() => {
-                    if (maskPending) {
-                      restartVideoSession();
-                      return;
-                    }
                     lastPTS.current = undefined;
+                    setTime(0);
                     setFrame("");
                     setFrameIndex(undefined);
                     resetPoints([]);
@@ -669,8 +660,8 @@ function MediaWorkshop({
             </button>
             <button
               type="button"
-              disabled={maskPending}
-              onClick={() => resetPoints([])}
+              disabled={!frame || !points.length}
+              onClick={() => updatePoints([])}
             >
               {t("清空標記")}
             </button>
@@ -678,7 +669,7 @@ function MediaWorkshop({
               type="button"
               className="primary generation-segment"
               disabled={!frame || !points.some((p) => p.positive)}
-              onClick={() => void run(segment)}
+              onClick={() => void run(segment, video)}
             >
               {t("分割預覽")}
             </button>
@@ -716,7 +707,7 @@ function MediaWorkshop({
           </div>
           {video && mask && (
             <>
-              <button type="button" onClick={() => void run(propagate)}>
+              <button type="button" onClick={() => void run(propagate, true)}>
                 {t("追蹤影片")}
               </button>
               {selection && <p role="status">{t("{0} 個有效影格", [16])}</p>}
@@ -726,15 +717,20 @@ function MediaWorkshop({
                   disabled={!!batch && batch.nextStart === undefined}
                   onClick={() =>
                     void run(async (signal) => {
-                      if (session && hit) {
+                      if (session && selection) {
+                        const generation = editGeneration.current;
                         const data = await videoMasks(
                           session,
-                          hit,
+                          selection.propagationId,
                           batch?.nextStart ?? 0,
                           4,
                           signal,
                         );
-                        if (!signal.aborted) setBatch(data);
+                        if (
+                          !signal.aborted &&
+                          generation === editGeneration.current
+                        )
+                          setBatch(data);
                       }
                     })
                   }
@@ -756,9 +752,6 @@ function MediaWorkshop({
               )}
             </>
           )}
-          {maskPending && (
-            <p role="status">{t("請重試同一筆分割要求，或重新選擇影片。")}</p>
-          )}
           <p>
             {t(
               "送出後直接進入任務進度，完成後先檢視各個視角，再決定是否儲存。",
@@ -768,15 +761,7 @@ function MediaWorkshop({
           <button
             className="primary generation-submit"
             type="button"
-            disabled={
-              !(video
-                ? selection &&
-                  hit &&
-                  selection.revision === hit.revision &&
-                  selection.objectId === hit.objectId &&
-                  !maskPending
-                : mask)
-            }
+            disabled={!(video ? selection : mask)}
             onClick={submitWithValidation}
           >
             <Send />

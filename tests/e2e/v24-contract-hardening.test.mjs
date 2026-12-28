@@ -24,7 +24,37 @@ let videoCreate;
 let releaseSubmit;
 let waitSubmit = new Promise((resolve) => (releaseSubmit = resolve));
 let uploadId = 0;
-let hitRevision = 0;
+const segmentBodies = [];
+const propagationBodies = [];
+const propagationIds = new Map();
+let lastPropagationId;
+let failPropagationOnce = false;
+let expireMaskBatch = false;
+let validMaskBatch = false;
+const idFor = (rid) => {
+  if (!propagationIds.has(rid))
+    propagationIds.set(
+      rid,
+      "20000000-0000-4000-8000-" +
+        String(propagationIds.size + 1).padStart(12, "0"),
+    );
+  return propagationIds.get(rid);
+};
+function checkPrompts(prompts) {
+  assert(prompts.length > 0 && prompts.length <= 64);
+  assert(
+    prompts.every(
+      (item, i) =>
+        Number.isInteger(item.frameIndex) &&
+        item.frameIndex >= 0 &&
+        item.frameIndex < frameCount &&
+        (i === 0 || item.frameIndex > prompts[i - 1].frameIndex) &&
+        item.points.length > 0 &&
+        item.points.length <= 64 &&
+        item.points.some((point) => point.positive),
+    ),
+  );
+}
 let expireNext = false;
 // A deliberately slow provider exposes UI races even on a fast workstation.
 // Every assertion below waits for the relevant response to be committed by React.
@@ -96,7 +126,6 @@ try {
       assert.equal(headers["x-expected-team-id"], undefined);
       if (route.endsWith("upload")) {
         uploadId++;
-        hitRevision = 0;
         videos.push(q.postDataBuffer().toString("latin1"));
         return ok(r, {
           videoId: "synthetic-session-" + String(uploadId).padStart(8, "0"),
@@ -106,34 +135,54 @@ try {
           framePtsUs: times,
           durationUs: 1800000,
           expiresAt: "2027-01-01T00:00:00Z",
+          frameRateMode: "constant",
+          averageFps: 10,
         });
       }
       if (route.endsWith("close")) return ok(r, {});
       const body = q.postDataJSON();
       if (route.endsWith("segment")) {
         segmentCalls++;
-        assert.equal(body.expectedRevision, hitRevision);
+        assert.deepEqual(Object.keys(body).sort(), [
+          "frameIndex",
+          "prompts",
+          "videoId",
+        ]);
+        checkPrompts(body.prompts);
+        assert(
+          body.prompts.some((prompt) => prompt.frameIndex === body.frameIndex),
+        );
+        segmentBodies.push(body);
         await providerDelay();
         if (expireNext) {
           expireNext = false;
           return err(r, 410, "Video session expired.");
         }
-        hitRevision++;
         return ok(r, {
-          objectId: "target",
           width: 64,
           height: 64,
-          revision: hitRevision,
           mask: frame(body.frameIndex),
         });
       }
       if (route.endsWith("propagate")) {
         propagationCalls++;
-        assert.equal(body.revision, hitRevision);
+        assert.deepEqual(Object.keys(body).sort(), [
+          "prompts",
+          "requestId",
+          "videoId",
+        ]);
+        checkPrompts(body.prompts);
+        propagationBodies.push(body);
+        lastPropagationId = idFor(body.requestId);
         await providerDelay();
+        if (failPropagationOnce) {
+          failPropagationOnce = false;
+          propagationCalls--;
+          return err(r, 503, "Temporary propagation unavailable.");
+        }
         if (propagationCalls === 2)
           return ok(r, {
-            revision: hitRevision,
+            propagationId: lastPropagationId,
             frameCount,
             validFrameCount: 15,
             canGenerate: false,
@@ -142,14 +191,14 @@ try {
           });
         if (propagationCalls === 3)
           return ok(r, {
-            revision: hitRevision,
+            propagationId: lastPropagationId,
             frameCount,
             validFrameCount: 16,
             canGenerate: true,
             selected: Array.from({ length: 16 }, (_, i) => frame(15 - i)),
           });
         return ok(r, {
-          revision: hitRevision,
+          propagationId: lastPropagationId,
           frameCount,
           validFrameCount: 16,
           canGenerate: true,
@@ -157,9 +206,25 @@ try {
         });
       }
       if (route.endsWith("masks")) {
+        assert.deepEqual(Object.keys(body).sort(), [
+          "count",
+          "propagationId",
+          "start",
+          "videoId",
+        ]);
+        assert.equal(body.propagationId, lastPropagationId);
         await providerDelay();
+        if (expireMaskBatch) return err(r, 410, "Video session expired.");
+        if (validMaskBatch)
+          return ok(r, {
+            propagationId: body.propagationId,
+            items: Array.from({ length: body.count }, (_, i) =>
+              frame(body.start + i),
+            ),
+            nextStart: body.start + body.count,
+          });
         return ok(r, {
-          revision: hitRevision,
+          propagationId: body.propagationId,
           items: [frame(3)],
           nextStart: 0,
         }); // invalid progress
@@ -334,37 +399,182 @@ try {
   await segment.click();
   await waitIdle();
   assert.equal(await confirm.isEnabled(), false);
+  failPropagationOnce = true;
+  await track.click();
+  await generationAlert.waitFor();
+  await waitIdle();
+  assert.equal(await confirm.isEnabled(), false);
   await track.click();
   await waitConfirm(); // only enabled after the valid response is consumed
   assert.equal(await confirm.isEnabled(), true);
+  const toastDismiss = page.getByRole("button", { name: "關閉", exact: true });
+  if (await toastDismiss.isVisible()) await toastDismiss.click();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (width === 390) {
+      const collapse = page.getByRole("button", {
+        name: "收起選單",
+        exact: true,
+      });
+      if (await collapse.isVisible()) await collapse.click();
+    }
+    const layout = await page.evaluate(() => {
+      const labels = [
+        ...document.querySelectorAll(".generation-video-controls span"),
+      ];
+      const marked = labels.find((label) =>
+        label.textContent.includes("已標記"),
+      );
+      const rect = marked.getBoundingClientRect();
+      const controls = marked
+        .closest(".generation-video-controls")
+        .getBoundingClientRect();
+      const color = getComputedStyle(marked).color;
+      const background = getComputedStyle(
+        marked.closest(".generation-panel"),
+      ).backgroundColor;
+      return {
+        marked: marked.textContent.trim(),
+        fits:
+          rect.left >= controls.left - 1 &&
+          rect.right <= controls.right + 1 &&
+          document.documentElement.scrollWidth <= innerWidth + 1,
+        color,
+        background,
+      };
+    });
+    assert.equal(layout.marked, "已標記 1/64 個影格");
+    assert(layout.fits, "Annotated count fits its panel and viewport");
+    function luminance(rgb) {
+      const values = rgb
+        .match(/\d+/gu)
+        .slice(0, 3)
+        .map(Number)
+        .map((c) => {
+          const channel = c / 255;
+          return channel <= 0.04045
+            ? channel / 12.92
+            : ((channel + 0.055) / 1.055) ** 2.4;
+        });
+      return values[0] * 0.2126 + values[1] * 0.7152 + values[2] * 0.0722;
+    }
+    const foreground = luminance(layout.color),
+      background = luminance(layout.background);
+    assert(
+      (Math.max(foreground, background) + 0.05) /
+        (Math.min(foreground, background) + 0.05) >=
+        4.5,
+      "Annotated count contrast",
+    );
+    if (process.env.WORKSHOP_VIDEO_CAPTURE_DIR)
+      await page.screenshot({
+        path:
+          process.env.WORKSHOP_VIDEO_CAPTURE_DIR + "/video-" + width + ".png",
+        animations: "disabled",
+        fullPage: true,
+      });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const expand = page.getByRole("button", { name: "展開選單", exact: true });
+  if (await expand.isVisible()) await expand.click();
+  assert.deepEqual(propagationBodies[0], propagationBodies[1]);
+  assert.equal(propagationBodies[1].requestId, propagationBodies[0].requestId);
   await page.getByRole("button", { name: "查看追蹤影格", exact: true }).click();
   await generationAlert.waitFor(); // invalid nonadvancing cursor
   await waitIdle();
   assert.equal(await page.locator(".generation-controls img").count(), 0);
+  validMaskBatch = true;
+  const inspectMasks = page.getByRole("button", {
+    name: "查看追蹤影格",
+    exact: true,
+  });
+  await inspectMasks.click();
+  await page.locator(".generation-controls img").first().waitFor();
+  await waitIdle();
+  assert.equal(await page.locator(".generation-controls img").count(), 4);
+  await inspectMasks.click();
+  await waitIdle();
+  assert.equal(
+    await page.locator(".generation-controls img").first().getAttribute("alt"),
+    "影格 4",
+  );
+  const firstFrame = segmentBodies[0].frameIndex;
+  // Add a second keyframe without resetting the first provider prompt.
+  await page
+    .getByRole("button", { name: "選擇其他影片幀", exact: true })
+    .click();
+  await page.locator("video").evaluate(async (video) => {
+    await video.play();
+    await new Promise((resolve) => setTimeout(resolve, 950));
+    video.pause();
+  });
+  await page.getByRole("button", { name: "截取當前幀", exact: true }).click();
+  await page.locator(".generation-photo").click();
   await segment.click();
   assert.equal(await confirm.isEnabled(), false); // immediately invalidate before response
   await waitIdle(); // previous successful selection must remain invalidated
   assert.equal(await confirm.isEnabled(), false);
+  assert.notEqual(segmentBodies[1].frameIndex, firstFrame);
+  assert.equal(segmentBodies[1].prompts.length, 2);
+  assert.deepEqual(
+    segmentBodies[1].prompts.find((item) => item.frameIndex === firstFrame),
+    segmentBodies[0].prompts[0],
+  );
   await track.click();
   await page
     .getByText("有效影格不足 16 張。請使用較長且清晰的影片。", { exact: true })
     .waitFor();
   await waitIdle();
   assert.equal(await confirm.isEnabled(), false);
+  await page.locator(".generation-photo").click({ position: { x: 12, y: 12 } });
   await segment.click();
   await waitIdle();
   assert.equal(await confirm.isEnabled(), false);
   await track.click(); // malformed descending selected
   await waitForRejectedTracking();
+  await page.getByRole("button", { name: "清空標記", exact: true }).click();
+  await page.locator(".generation-photo").click({ position: { x: 20, y: 20 } });
   await segment.click();
   await waitIdle();
   assert.equal(await confirm.isEnabled(), false);
   await track.click();
   await waitConfirm();
   assert.equal(await confirm.isEnabled(), true);
+  // Frozen durable input independent of provider session expiry.
+  expireMaskBatch = true;
+  await page.getByRole("button", { name: "查看追蹤影格", exact: true }).click();
+  await generationAlert.waitFor();
+  await waitIdle();
+  assert.equal(await confirm.isEnabled(), true);
   await confirm.click();
   await page.waitForURL(/\/tasks$/);
-  assert.equal(videoCreate.revision, 4);
+  assert.equal(videoCreate.propagationId, lastPropagationId);
+  assert.deepEqual(Object.keys(videoCreate).sort(), [
+    "frameCount",
+    "height",
+    "masks",
+    "propagationId",
+    "width",
+  ]);
+  assert.equal(propagationBodies[2].prompts.length, 2);
+  assert.equal(propagationBodies[4].prompts.length, 2);
+  assert.equal(
+    propagationBodies[4].prompts.find((item) => item.frameIndex !== firstFrame)
+      .points.length,
+    1,
+  );
+  assert.notEqual(
+    propagationBodies[1].requestId,
+    propagationBodies[2].requestId,
+  );
+  assert.notEqual(
+    propagationBodies[2].requestId,
+    propagationBodies[3].requestId,
+  );
+  assert.notEqual(
+    propagationBodies[3].requestId,
+    propagationBodies[4].requestId,
+  );
   assert.equal(videoCreate.masks.length, 16);
   assert.equal(segmentCalls, 4);
   // An expired provider session must leave the original local video available
@@ -395,7 +605,7 @@ try {
   assert(uploadKey(videos[1]) && uploadKey(videos[2]));
   assert.notEqual(uploadKey(videos[1]), uploadKey(videos[2]));
   console.log(
-    "PASS: implicit workspace assertion/refresh, malformed receipt, in-flight navigation, same requestId retry; real Chromium video revision invalidation, reason feedback, ordering, cursor validation, correct saved selection.",
+    "PASS: implicit workspace assertion/refresh, malformed receipt, in-flight navigation, same requestId retry; real Chromium video immutable prompt snapshots, same-request retry, stale selection invalidation, reason feedback, ordering, cursor validation, correct saved selection.",
   );
 } finally {
   await browser.close();

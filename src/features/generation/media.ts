@@ -2,7 +2,13 @@ import { sha256Blob } from "../../shared/browser-crypto";
 import { postWorkshop, QueueRequestError } from "../../shared/stage-http";
 import { requireJobReceipt } from "./queue-client";
 
-export type Point = { x: number; y: number; positive: boolean };
+import {
+  validPropagationId,
+  validVideoPrompts,
+  type Point,
+  type VideoPrompt,
+} from "./video-prompts";
+export type { Point, VideoPrompt } from "./video-prompts";
 export type ImageSelection = {
   width: number;
   height: number;
@@ -21,24 +27,23 @@ export type VideoSession = {
   framePtsUs: number[];
   durationUs: number;
   expiresAt: string;
+  frameRateMode: "constant" | "variable";
+  averageFps?: number;
 };
 export type VideoHit = {
-  objectId: string;
-  revision: number;
   width: number;
   height: number;
   mask: FrameMask;
 };
 export type VideoSelection = {
-  objectId: string;
-  revision: number;
+  propagationId: string;
   width: number;
   height: number;
   frameCount: number;
   masks: FrameMask[];
 };
 export type Propagation = {
-  revision: number;
+  propagationId: string;
   frameCount: number;
   validFrameCount: number;
   canGenerate: boolean;
@@ -49,7 +54,7 @@ export type Propagation = {
     | "INSUFFICIENT_VIEW_COVERAGE";
 };
 export type MaskBatch = {
-  revision: number;
+  propagationId: string;
   items: FrameMask[];
   nextStart?: number;
 };
@@ -115,8 +120,19 @@ const dimensionsValid = (w: number, h: number) =>
   w <= 8192 &&
   h <= 8192 &&
   w * h <= 16777216;
+function hasShape(value: unknown, required: string[], optional: string[] = []) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  return (
+    required.every((key) => Object.hasOwn(value, key)) &&
+    Object.keys(value).every(
+      (key) => required.includes(key) || optional.includes(key),
+    )
+  );
+}
 function frameMaskValid(mask: FrameMask, session: VideoSession) {
   return (
+    !!mask &&
+    hasShape(mask, ["frameIndex", "ptsUs", "maskBase64"]) &&
     Number.isSafeInteger(mask.frameIndex) &&
     mask.frameIndex >= 0 &&
     mask.frameIndex < session.frameCount &&
@@ -181,8 +197,32 @@ export async function videoUpload(
     timeout: mediaTimeout,
   });
   if (
+    !result ||
+    !hasShape(
+      result,
+      [
+        "videoId",
+        "width",
+        "height",
+        "frameCount",
+        "framePtsUs",
+        "durationUs",
+        "expiresAt",
+        "frameRateMode",
+      ],
+      ["averageFps"],
+    ) ||
+    typeof result.expiresAt !== "string" ||
+    !result.expiresAt.endsWith("Z") ||
+    !Number.isFinite(Date.parse(result.expiresAt)) ||
+    !["constant", "variable"].includes(result.frameRateMode) ||
+    (result.averageFps !== undefined &&
+      (!Number.isFinite(result.averageFps) ||
+        result.averageFps <= 0 ||
+        result.averageFps > 240)) ||
     !dimensionsValid(result.width, result.height) ||
     typeof result.videoId !== "string" ||
+    !/^[A-Za-z0-9_-]{22,128}$/u.test(result.videoId) ||
     !Number.isSafeInteger(result.frameCount) ||
     result.frameCount < 1 ||
     result.frameCount > 18000 ||
@@ -206,55 +246,62 @@ export async function videoUpload(
 }
 export async function videoSegment(
   session: VideoSession,
-  points: Point[],
+  prompts: VideoPrompt[],
   frameIndex: number,
-  requestId: string,
-  prior?: VideoHit,
   signal?: AbortSignal,
 ): Promise<VideoHit> {
+  if (
+    !validVideoPrompts(prompts, session.frameCount) ||
+    !prompts.some((frame) => frame.frameIndex === frameIndex)
+  )
+    return fail("Invalid video prompt snapshot.");
   const result = await postWorkshop<VideoHit>(
     "video/segment",
-    {
-      requestId,
-      videoId: session.videoId,
-      expectedRevision: prior?.revision ?? 0,
-      frameIndex,
-      points,
-      ...(prior ? { objectId: prior.objectId } : {}),
-    },
+    { videoId: session.videoId, frameIndex, prompts },
     { signal, timeout: mediaTimeout },
   );
   if (
-    typeof result.objectId !== "string" ||
-    (prior && result.objectId !== prior.objectId) ||
-    result.revision !== (prior?.revision ?? 0) + 1 ||
+    !result ||
+    !hasShape(result, ["width", "height", "mask"]) ||
     result.width !== session.width ||
     result.height !== session.height ||
-    result.mask.frameIndex !== frameIndex ||
+    result.mask?.frameIndex !== frameIndex ||
     !frameMaskValid(result.mask, session)
   )
-    return fail("Invalid mask revision or frame.");
+    return fail("Invalid preview mask or frame.");
   return result;
 }
 export async function videoPropagate(
   session: VideoSession,
-  hit: VideoHit,
+  prompts: VideoPrompt[],
   requestId: string,
   signal?: AbortSignal,
 ): Promise<VideoSelection> {
+  if (!validVideoPrompts(prompts, session.frameCount))
+    return fail("Invalid video prompt snapshot.");
   const response = await postWorkshop<Propagation>(
     "video/propagate",
     {
       requestId,
       videoId: session.videoId,
-      objectId: hit.objectId,
-      revision: hit.revision,
+      prompts,
     },
     { signal, timeout: mediaTimeout },
   );
   if (
     !response ||
-    response.revision !== hit.revision ||
+    !hasShape(
+      response,
+      [
+        "propagationId",
+        "frameCount",
+        "validFrameCount",
+        "canGenerate",
+        "selected",
+      ],
+      ["reasonCode"],
+    ) ||
+    !validPropagationId(response.propagationId) ||
     response.frameCount !== session.frameCount ||
     typeof response.canGenerate !== "boolean" ||
     !Number.isSafeInteger(response.validFrameCount) ||
@@ -290,8 +337,7 @@ export async function videoPropagate(
   )
     return fail("Invalid tracked frames.");
   return {
-    objectId: hit.objectId,
-    revision: hit.revision,
+    propagationId: response.propagationId,
     width: session.width,
     height: session.height,
     frameCount: session.frameCount,
@@ -300,7 +346,7 @@ export async function videoPropagate(
 }
 export async function videoMasks(
   session: VideoSession,
-  hit: VideoHit,
+  propagationId: string,
   start: number,
   count: number,
   signal?: AbortSignal,
@@ -309,8 +355,7 @@ export async function videoMasks(
     "video/masks",
     {
       videoId: session.videoId,
-      objectId: hit.objectId,
-      revision: hit.revision,
+      propagationId,
       start,
       count,
     },
@@ -318,7 +363,8 @@ export async function videoMasks(
   );
   if (
     !response ||
-    response.revision !== hit.revision ||
+    !hasShape(response, ["propagationId", "items"], ["nextStart"]) ||
+    response.propagationId !== propagationId ||
     !Array.isArray(response.items) ||
     response.items.length > count ||
     !response.items.every(

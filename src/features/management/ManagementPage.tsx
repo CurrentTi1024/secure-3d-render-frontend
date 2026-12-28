@@ -248,7 +248,8 @@ export function ManagementPage({
             items.some(
               (r) =>
                 typeof r.nt !== "string" ||
-                (r.role !== 0 && r.role !== 1) ||
+                r.role !== "admin" ||
+                (r.priority !== 0 && r.priority !== 1) ||
                 typeof r.createdAt !== "string",
             )
           )
@@ -537,10 +538,10 @@ export function ManagementPage({
                             <span
                               className={
                                 "management-tag " +
-                                (r.role === 0 ? "super" : "")
+                                (r.priority === 0 ? "super" : "")
                               }
                             >
-                              {m(r.role === 0 ? "superAdmin" : "admin")}
+                              {m(r.priority === 0 ? "superAdmin" : "admin")}
                             </span>
                           </td>
                           <td
@@ -558,7 +559,7 @@ export function ManagementPage({
                           </td>
                           <td role="cell" data-label={t("操作")}>
                             {superAdmin &&
-                              r.role === 1 &&
+                              r.priority === 1 &&
                               (confirm?.nt === r.nt ? (
                                 <div className="management-confirm">
                                   <span>{m("removeConfirm")}</span>

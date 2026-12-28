@@ -28,14 +28,16 @@ const summary = {
 let roles = [
   {
     nt: "ROOT-DEMO",
-    role: 0,
+    role: "admin",
+    priority: 0,
     updatedBy: "BOOTSTRAP",
     createdAt: date,
     updatedAt: date,
   },
   {
     nt: "ADMIN-DEMO",
-    role: 1,
+    role: "admin",
+    priority: 1,
     updatedBy: "ROOT-DEMO",
     createdAt: date,
     updatedAt: date,
@@ -109,7 +111,8 @@ async function fixture(role, { noTeam = false } = {}) {
         actorNt: actor,
         actorName:
           role === 0 ? "系統管理員" : role === 1 ? "工作臺管理員" : "參賽者",
-        role,
+        role: role === null ? null : "admin",
+        priority: role,
         isAdmin: role !== null,
         isSuperAdmin: role === 0,
         libraryAdmin: role !== null,
@@ -136,7 +139,8 @@ async function fixture(role, { noTeam = false } = {}) {
       assert.deepEqual(Object.keys(body), ["nt"]);
       roles.push({
         nt: body.nt,
-        role: 1,
+        role: "admin",
+        priority: 1,
         updatedBy: actor,
         createdAt: date,
         updatedAt: date,
@@ -146,7 +150,7 @@ async function fixture(role, { noTeam = false } = {}) {
     if (suffix === "role/delete") {
       assert.equal(role, 0);
       const old = roles.find((r) => r.nt === body.nt);
-      assert(old && old.role === 1);
+      assert(old && old.role === "admin" && old.priority === 1);
       assert.equal(body.expectedCreatedAt, date);
       roles = roles.filter((r) => r.nt !== body.nt);
       return ok({ nt: body.nt, deleted: true });

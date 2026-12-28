@@ -57,7 +57,8 @@ export type AccessContext = {
   actorDepartmentName?: string | null;
   isAdmin: boolean;
   isSuperAdmin?: boolean;
-  role?: 0 | 1 | null;
+  role?: "admin" | null;
+  priority?: 0 | 1 | null;
   workspaces: {
     teamId: string;
     teamName: string;
