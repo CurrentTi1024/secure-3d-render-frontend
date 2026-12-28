@@ -258,6 +258,19 @@ try {
   assert.equal(await initialInput.getAttribute("multiple"), null);
   assert.equal(await singleMode.getAttribute("aria-pressed"), "true");
   assert(await multiMode.isEnabled());
+  assert.equal(
+    await page
+      .locator(".media-mode-chooser button")
+      .first()
+      .getAttribute("data-testid"),
+    "media-mode-multi",
+  );
+  assert(await multiMode.getByText("推薦", { exact: true }).isVisible());
+  await page.getByRole("heading", { name: "支援三種生成模式" }).waitFor();
+  const singleChooser = page.waitForEvent("filechooser");
+  await page.getByTestId("media-upload").click();
+  assert.equal((await singleChooser).isMultiple(), false);
+
   await shot("01-initial-upload");
   const exactLimit = 10_000_000;
   await initialInput.setInputFiles({
@@ -292,6 +305,9 @@ try {
   assert.equal(await videoMode.getAttribute("aria-pressed"), "true");
   assert.match(await initialInput.getAttribute("accept"), /video\/mp4/);
   await shot("01b-video-mode");
+  const videoChooser = page.waitForEvent("filechooser");
+  await page.getByTestId("media-upload").click();
+  assert.equal((await videoChooser).isMultiple(), false);
   await multiMode.click();
   const multiInput = page.getByTestId("multi-photo-add");
   assert.equal(await multiInput.getAttribute("multiple"), "");
@@ -314,7 +330,11 @@ try {
     .filter({ hasText: "照片數量或檔案大小超過限制。" })
     .waitFor();
   assert.equal(await page.getByTestId("multi-photo-select").count(), 0);
-  await multiInput.setInputFiles({
+  const multiChooser = page.waitForEvent("filechooser");
+  await page.getByTestId("multi-photo-upload-area").click();
+  const multiDialog = await multiChooser;
+  assert(multiDialog.isMultiple());
+  await multiDialog.setFiles({
     name: "boundary.png",
     mimeType: "image/png",
     buffer: padded,
@@ -338,6 +358,9 @@ try {
   await page.getByRole("button", { name: "切換並清除", exact: true }).click();
   await initialInput.waitFor({ state: "attached" });
   assert.equal(await singleMode.getAttribute("aria-pressed"), "true");
+  await multiMode.click();
+  await page.getByTestId("multi-photo-upload-area").waitFor();
+  await shot("01d-multi-upload-box");
   await page.locator(".photo-stage").evaluate(
     (el, payload) => {
       const transfer = new DataTransfer();
@@ -489,9 +512,11 @@ try {
   await confirm.click();
   assert(await submit.isEnabled());
   // Duplicate exact original bytes are rejected before workbench job creation.
-  await page
-    .getByTestId("multi-photo-add")
-    .setInputFiles([file(0, "duplicate.png")]);
+  const appendChooser = page.waitForEvent("filechooser");
+  await page.locator(".multi-photo-add-card button").click();
+  const appendDialog = await appendChooser;
+  assert(appendDialog.isMultiple());
+  await appendDialog.setFiles([file(0, "duplicate.png")]);
   await select.nth(2).click();
   await markAndConfirm();
   await name.fill("Multi fixture");
@@ -501,8 +526,23 @@ try {
     .filter({ hasText: "請移除重複照片" })
     .waitFor();
   assert.equal(jobCalls.length, 0);
-  await page.getByRole("button", { name: "移除照片", exact: true }).click();
+  await select.nth(0).click();
+  await page.getByTestId("multi-photo-delete").nth(2).click();
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "移除此照片會一併清除其標記與遮罩。" })
+    .waitFor();
+  assert.equal(await select.nth(0).getAttribute("aria-pressed"), "true");
+  await shot("06c-remove-confirm");
+  await page
+    .locator(".multi-photo-delete-confirm")
+    .getByRole("button", { name: "取消", exact: true })
+    .click();
+  assert.equal(await select.count(), 3);
+  await page.getByTestId("multi-photo-delete").nth(2).click();
+  await page.getByTestId("multi-photo-delete-confirm").click();
   assert.equal(await select.count(), 2);
+  assert.equal(await select.nth(0).getAttribute("aria-pressed"), "true");
   // Replace second photo, preserving first reviewed view.
   await select.nth(1).click();
   await page.getByTestId("multi-photo-replace").setInputFiles(file(2));
@@ -531,6 +571,22 @@ try {
         exact: true,
       });
       if (await collapse.isVisible()) await collapse.click();
+      const rail = page.getByTestId("multi-photo-rail");
+      const before = await rail.evaluate((el) => el.scrollLeft);
+      const scrollRight = page.getByTestId("multi-photo-scroll-right");
+      if (await scrollRight.isEnabled()) {
+        await scrollRight.click();
+        await page.waitForFunction(
+          (initial) =>
+            document.querySelector('[data-testid="multi-photo-rail"]')
+              .scrollLeft > initial,
+          before,
+        );
+      }
+      assert.equal(await select.nth(0).getAttribute("aria-pressed"), "true");
+      await select.nth(1).click();
+      assert.equal(await select.nth(1).getAttribute("aria-pressed"), "true");
+      await select.nth(0).click();
     }
     assert(
       await panel.evaluate(

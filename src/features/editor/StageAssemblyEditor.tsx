@@ -27,7 +27,6 @@ import {
   Pencil,
   Maximize2,
   Compass,
-  ChevronUp,
   AlertCircle,
   Minimize2,
 } from "lucide-react";
@@ -423,6 +422,9 @@ export function StageAssemblyEditor({
   const [sourceIssue, setSourceIssue] = useState<QueueRequestError>();
   const [waiting, setWaiting] = useState(false);
   const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (!saving && nameIssue) nameInput.current?.focus();
+  }, [saving, nameIssue]);
   const [cutOpen, setCutOpen] = useState(false);
   const [cutBusy, setCutBusy] = useState(false);
   const [cutGate, setCutGate] = useState<{
@@ -1624,7 +1626,13 @@ export function StageAssemblyEditor({
         const receipt = await postWorkshop<{ id: string; revision: number }>(
           "editor/save",
           { ...payload, requestId: attempt.current.id },
-          { teamId, expectedTeamId, signal: ctrl.signal, timeout: 240000 },
+          {
+            teamId,
+            expectedTeamId,
+            signal: ctrl.signal,
+            timeout: 240000,
+            inlineIssue: true,
+          },
         );
         if (
           !receipt ||
@@ -1647,6 +1655,16 @@ export function StageAssemblyEditor({
     } catch (error) {
       if (!ctrl.signal.aborted) {
         const failure = issueFor(error);
+        if (
+          kind === "save" &&
+          failure.origin === "business" &&
+          failure.code === 409 &&
+          failure.message ===
+            "This model name is already in use in the workspace."
+        ) {
+          setNameIssue(t("此名稱已存在，請輸入其他名稱。"));
+          return;
+        }
         setIssue(failure);
         if (kind === "save" && failure.code === 503) setSaveBusy(true);
         if (kind === "save" && failure.code === 409 && opened) {
@@ -2594,20 +2612,31 @@ export function StageAssemblyEditor({
                 className="stage-view-toggle"
                 data-testid="view-picker-toggle"
                 aria-label={t("切換視角")}
-                title={t("切換視角")}
+                title={
+                  t("切換視角") +
+                  " · " +
+                  t(previewViews.find(([id]) => id === view)![1])
+                }
                 aria-expanded={viewPickerOpen}
                 aria-controls={
                   viewPickerOpen ? "stage-view-options" : undefined
                 }
                 onClick={() => setViewPickerOpen((previous) => !previous)}
               >
-                <Compass size={19} aria-hidden="true" />
+                <Compass size={20} aria-hidden="true" />
                 <span>
-                  {view === "iso"
-                    ? "ISO"
-                    : t(previewViews.find(([id]) => id === view)![1])}
+                  {
+                    {
+                      iso: "ISO",
+                      front: "F",
+                      back: "B",
+                      left: "←",
+                      right: "→",
+                      top: "↑",
+                      bottom: "↓",
+                    }[view]
+                  }
                 </span>
-                <ChevronUp size={13} aria-hidden="true" />
               </button>
             </div>
           </div>

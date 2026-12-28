@@ -768,26 +768,27 @@
 }
 .stage-view-picker .stage-view-toggle {
   display: flex;
-  min-height: 42px;
-  gap: 7px;
+  flex-direction: column;
+  width: 52px;
+  height: 52px;
+  min-height: 52px;
+  gap: 1px;
   align-items: center;
   justify-content: center;
-  padding: 8px 10px;
-  border-radius: 24px;
+  padding: 4px;
+  border-radius: 50%;
   border: 1px solid #cbd7e6;
   background: #fff;
   color: #243b55;
   box-shadow: 0 5px 18px #24456a25;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
 }
 .stage-view-picker .stage-view-toggle[aria-expanded="true"] {
   background: #e9f2ff;
   color: #153f77;
   border-color: #a6c5f2;
-}
-.stage-view-toggle[aria-expanded="true"] > svg:last-child {
-  transform: rotate(180deg);
 }
 .stage-view-options {
   position: absolute;
@@ -1494,7 +1495,7 @@
   box-shadow: 0 0 0 2px #478bdc22;
 }
 .stage-assembly-canvas .stage-approximate {
-  bottom: 68px;
+  bottom: 82px;
 }
 /* The persistent chooser must not cover the simplified-render status. */
 .stage-view-surface:has(.stage-view-options) .stage-approximate {

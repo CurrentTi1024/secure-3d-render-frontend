@@ -49,6 +49,23 @@ try {
       await page.screenshot({ path: evidenceDir + "/" + name + ".png" });
   }
   page.on("pageerror", (error) => errors.push(error.message));
+  const modelTransfers = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (
+      /\.(glb|gltf|urdf|stl|dae|obj|ply)$/i.test(path) ||
+      path.endsWith("/asset/download")
+    )
+      modelTransfers.push(path);
+  });
+  page.on("response", (response) => {
+    const type = (response.headers()["content-type"] ?? "").toLowerCase();
+    if (
+      response.url().includes("/api/") &&
+      /model\/|octet-stream|application\/zip|application\/xml/.test(type)
+    )
+      modelTransfers.push(type);
+  });
   await page.route("**/api/**", async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname,
@@ -151,6 +168,14 @@ try {
       );
     }
     if (path.endsWith("editor/save")) {
+      if (body.name === "Existing")
+        return route.fulfill({
+          json: {
+            code: 409,
+            message: "This model name is already in use in the workspace.",
+            data: null,
+          },
+        });
       if (failSave) {
         failSave = false;
         return route.fulfill({
@@ -257,6 +282,26 @@ try {
     .locator(".stage-assembly-canvas img[data-frame-bitmap=composite]")
     .waitFor();
   await shot("03-selected-model");
+  const initialViewPicker = page.getByTestId("view-picker-toggle");
+  assert.equal(await initialViewPicker.getAttribute("aria-expanded"), "false");
+  assert.match(await initialViewPicker.innerText(), /ISO/);
+  await shot("03a-view-picker-collapsed");
+  await initialViewPicker.click();
+  assert.equal(
+    await page
+      .locator(".stage-view-options [data-view]")
+      .first()
+      .getAttribute("data-view"),
+    "iso",
+  );
+  assert.equal(
+    await page
+      .locator(".stage-view-options [data-view=iso]")
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  await shot("03b-view-picker-expanded-iso");
+  await initialViewPicker.click();
   assert(
     (
       await page
@@ -308,6 +353,12 @@ try {
   const ruler = page.locator(".stage-editor-toolbar button").last();
   assert.equal(await ruler.isDisabled(), false);
   await ruler.click();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector(".stage-editor-toolbar button:last-child")
+        ?.getAttribute("aria-pressed") === "true",
+  );
   await page.locator(".stage-assembly-canvas[aria-busy=false]").waitFor();
   await ruler.hover();
   const toolColors = await ruler.evaluate((el) => ({
@@ -400,7 +451,26 @@ try {
   );
   while (!releaseMeasurement)
     await new Promise((resolve) => setTimeout(resolve, 10));
-  await page.getByTestId("view-picker-toggle").click();
+  const viewToggle = page.getByTestId("view-picker-toggle");
+  assert.equal(await viewToggle.getAttribute("aria-expanded"), "false");
+  assert.match(await viewToggle.innerText(), /ISO/);
+  assert.equal(await page.locator(".stage-view-options").count(), 0);
+  const triggerBox = await viewToggle.boundingBox();
+  assert(
+    Math.abs(triggerBox.width - triggerBox.height) <= 1,
+    "Compact round trigger",
+  );
+  await shot("04b-view-picker-collapsed");
+  await viewToggle.click();
+  const views = page.locator(".stage-view-options [data-view]");
+  assert.deepEqual(
+    await views.evaluateAll((elements) =>
+      elements.map((el) => el.getAttribute("data-view")),
+    ),
+    ["iso", "front", "back", "left", "right", "top", "bottom"],
+  );
+  assert.equal(await views.first().getAttribute("aria-pressed"), "true");
+  await shot("04c-view-picker-iso-first");
   await page.locator(".stage-view-options [data-view=front]").click();
   assert.equal(
     await page.getByTestId("view-picker-toggle").getAttribute("aria-expanded"),
@@ -419,6 +489,12 @@ try {
   );
   await shot("04a-persistent-view-picker");
   await page.locator(".stage-view-options [data-view=left]").click();
+  await page.locator(".stage-assembly-canvas[aria-busy=false]").waitFor();
+  const canvasRect = await page.locator(".stage-assembly-canvas").boundingBox();
+  await page.mouse.click(
+    canvasRect.x + canvasRect.width * 0.68,
+    canvasRect.y + canvasRect.height * 0.45,
+  );
   assert.equal(
     await page.getByTestId("view-picker-toggle").getAttribute("aria-expanded"),
     "true",
@@ -547,6 +623,18 @@ try {
   assert.equal(calls.filter((c) => c.path.endsWith("editor/save")).length, 0);
   await page.locator(".stage-assembly-canvas[aria-busy=false]").waitFor();
   await shot("06a-required-name");
+  await nameField.fill("Existing");
+  await saveButton.click();
+  await page
+    .locator("#stage-editor-name-issue")
+    .filter({ hasText: "此名稱已存在，請輸入其他名稱。" })
+    .waitFor();
+  await page.waitForFunction(() =>
+    document.activeElement?.matches(".stage-editor-footer input"),
+  );
+  assert.equal(await nameField.getAttribute("aria-invalid"), "true");
+  assert.equal(await page.locator(".workshop-api-toast").count(), 0);
+  await shot("06b-duplicate-name");
   await nameField.fill("NativeScene");
   assert.equal(await page.locator("#stage-editor-name-issue").count(), 0);
   await saveButton.click();
@@ -558,11 +646,11 @@ try {
     "NativeScene",
   );
   assert.match(page.url(), /\/editor\/new/);
-  assert.equal(calls.filter((c) => c.path.endsWith("editor/save")).length, 1);
+  assert.equal(calls.filter((c) => c.path.endsWith("editor/save")).length, 2);
   await page.waitForTimeout(300);
   assert.equal(
     calls.filter((c) => c.path.endsWith("editor/save")).length,
-    1,
+    2,
     "503 must not automatically retry mutation",
   );
   // A subsequent successful non-mutating frame must not hide the save warning.
@@ -587,11 +675,12 @@ try {
   await saveButton.click();
   await page.waitForURL(/\/models\/assemblies$/);
   const saves = calls.filter((c) => c.path.endsWith("editor/save"));
-  assert.equal(saves.length, 3);
-  assert.equal(saves[0].body.requestId, saves[1].body.requestId);
-  assert.equal(saves[0].body.requestId, saves[2].body.requestId);
-  assert.deepEqual(saves[0].body, saves[1].body);
-  assert.deepEqual(saves[0].body, saves[2].body);
+  assert.equal(saves.length, 4);
+  assert.notEqual(saves[0].body.requestId, saves[1].body.requestId);
+  assert.equal(saves[1].body.requestId, saves[2].body.requestId);
+  assert.equal(saves[1].body.requestId, saves[3].body.requestId);
+  assert.deepEqual(saves[1].body, saves[2].body);
+  assert.deepEqual(saves[1].body, saves[3].body);
   await page
     .locator(".library-result-list li")
     .filter({ hasText: "ASSEMBLY-NativeScene" })
@@ -601,6 +690,57 @@ try {
   await slider.waitFor();
   assert(Number(await slider.inputValue()) > 1);
   await page.locator(".stage-assembly-canvas[aria-busy=false]").waitFor();
+  const toolbar = page.locator(".stage-editor-toolbar");
+  for (const label of ["移動", "旋轉", "選擇 / 環視"]) {
+    const control = toolbar.getByRole("button", { name: label, exact: true });
+    await control.click();
+    await control.waitFor();
+    assert.equal(await control.getAttribute("aria-pressed"), "true");
+    await shot("07a-tool-" + label.replaceAll("/", "-"));
+  }
+  const zoom = page.locator(".stage-zoom");
+  async function zoomFrame(label, predicate) {
+    const request = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("editor/frame") &&
+        predicate(r.request().postDataJSON()),
+    );
+    await zoom.getByRole("button", { name: label, exact: true }).click();
+    assert((await request).ok());
+    await page.locator(".stage-assembly-canvas[aria-busy=false]").waitFor();
+  }
+  await zoomFrame("縮小", (body) => body.spanMm > 500);
+  await shot("07b-zoom-out");
+  await zoomFrame("放大", (body) => body.spanMm < 500);
+  await zoomFrame(
+    "還原 100%",
+    (body) => body.spanMm === undefined || body.spanMm === 500,
+  );
+  for (const side of ["left", "right"]) {
+    const fold = page.locator(".stage-fold-" + side);
+    const before = await fold.getAttribute("aria-label");
+    await fold.click();
+    assert.notEqual(await fold.getAttribute("aria-label"), before);
+    await shot("07c-fold-" + side);
+    await fold.click();
+    assert.equal(await fold.getAttribute("aria-label"), before);
+  }
+  const fullscreen = page.locator(".stage-fullscreen");
+  if (await fullscreen.isEnabled()) {
+    await fullscreen.click();
+    await page.waitForFunction(() => !!document.fullscreenElement);
+    await shot("07d-fullscreen");
+    await fullscreen.click();
+    await page.waitForFunction(() => !document.fullscreenElement);
+  }
+  await page.locator(".stage-view-cube .cube-top").click();
+  await page.locator(".stage-assembly-canvas[aria-busy=false]").waitFor();
+  assert.equal(
+    await page
+      .locator(".stage-view-cube .cube-top")
+      .getAttribute("aria-pressed"),
+    "true",
+  );
   await page.getByRole("button", { name: "從場景移除", exact: true }).click();
   await page
     .locator(".stage-assembly-canvas img[data-frame-bitmap=composite]")
@@ -656,6 +796,15 @@ try {
     "RTL drawer fold controls sit at opposite edges",
   );
   await shot("07-editor-ar-SA");
+  assert.deepEqual(
+    modelTransfers,
+    [],
+    "Ordinary editor + previews must never fetch model/mesh/archive bytes",
+  );
+  assert.equal(
+    calls.some((call) => call.path.endsWith("/asset/download")),
+    false,
+  );
   console.log(
     "PASS: mocked canonical catalog paging, non-blocking preview before add, native URDF preset and angle input, revisioned assembly save/reopen; no uncaught browser errors.",
   );

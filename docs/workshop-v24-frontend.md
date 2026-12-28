@@ -176,3 +176,11 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 - 以三個明確模式選擇單張照片、多角度照片、影片；拖曳依實際檔案辨識，多照片可先建立一張草稿再追加；切換已存在的草稿先明示確認，不直接丟棄。每張照片可重新標記、替換、移除、重排，其餘已確認的遮罩保持不變。
 - mediaLimits.imageMaxBytes、videoMaxBytes、videoMaxSeconds 由 access/context 即時提供（DB 的整數 MB 為十進位）。缺漏或越界時禁止素材請求；刷新後限制變小時當前超限素材無法再派送。影片在 HTMLVideoElement 本機 loadedmetadata/durationchange 完成後才允許準備影片；長度非有限正值或超出設定均於前端拒絕，不呼叫 video/upload。
 - 瀏覽器實際測試覆蓋 10,000,000 bytes 及 +1、設定縮小至 9 MB、單張素材草稿、多照片獨立重新標記、影片 1.8 秒在 1 秒上限拒絕且零 provider POST、調整至 2 秒後正常流程，另有政策缺漏、角色禁用及 RTL 情況。
+
+### 素材選擇、相片輪播與編輯器視角交互精修
+
+- 三種模式以明確小標題顯示，多角度照片置首並顯示推薦標籤（能力未開放時不可選）；預設單張照片。左側上傳框可點選或拖放，單張照片及影片原生檔案選擇器只允許一檔；多照片可選多檔，下一張由靠近尾端的虛線加號追加。受支援副檔名：照片 .jpg / .jpeg / .png；影片 .mp4 / .webm，並顯示 DB 提供的大小限制及影片秒數。瀏覽器校驗副檔名與有報告時的 MIME，後端再依檔案實際 bytes/decoder 驗證，不信任單純改副檔名。
+- 縮圖列兩側箭頭只捲動輪播、不變更選中照片；點任一縮圖才切換其標記及遮罩。每張右上角可獨立刪除；已有標記／遮罩時清楚提示並確認，取消保持原狀，刪除非目前照片不改變當前選中。重排與捲動獨立，重新標記及替換仍保留。
+- 3D 編輯器浮動視角預設收合，圓形 52×52 控制顯示目前視角。展开後 ISO 在首列且預設選中；依序 ISO、正、背、左、右、頂、底，點畫布／切換視角不收合，僅再點控制才收合。簡化顯示提示不遮擋。組裝名稱為空或後端明確回 409 名稱重複時聚焦名稱欄位並本地化提示，保留未儲存草稿；改名建立新 requestId，busy/不確定回應同一邏輯儲存沿用 requestId。
+- 編輯器不得向普通使用者傳送模型本體。StageAssemblyEditor 僅呼叫 editor/open、editor/frame 等受控 API，StudioFrameVisual 使用 CPU 後端回傳的 PNG composite/selected/background layer，DOM/CSS/SVG 做瞬時移動與輪廓；沒有 Three.js/WebGL/GLTF/URDF loader。普通使用者的真實 Chromium transport 回歸驗證沒有 .glb/.gltf/.urdf/.stl/.dae/.obj/.ply request、asset/download、模型 MIME、ZIP、二進位或 XML response。管理員才可在 AdminAssetDownload 明確下載，後端重驗權限；實際服務隔離以 API 的真實 Compose gate 為準。
+- 驗收證據：`workshop-multi-image`（真實 Chromium 模式選擇、filechooser 單／多選、drop、多照片標記/確認/re-mark/替換/重排、輪播捲動、刪除取消/確認、各尺寸/語系、BUSY/HTTP503、精確 payload）；`workshop-editor`（真實 Chromium 本地模擬 API，來源卡片、原生軸/關節控制、量測 hover 及兩點、7視角/縮放/全螢幕/面板/工具按鈕、空白與重複名字、忙碌/回應不確定重試、無模型本體傳輸）；`workshop-scene-history`（拖曳/滑桿釋放才請求、undo/redo、連桿裝配、31 frame requests）；`workshop-editor-capacity`（真實瀏覽器請求序列鎖）；`workshop-surface-cut`（矩形/圓/橢圓/多邊形、深度、源視角、前後預覽、取消/過期/應用）；`v24-preview-views`（ISO first、舊六視角、真正 PNG）。本地合成資料與公司實際模型/生成服務須分開驗收。

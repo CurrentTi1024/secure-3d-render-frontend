@@ -1,7 +1,7 @@
 import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import { useEffect, useRef, useState } from "react";
-import { Send } from "lucide-react";
+import { Send, Upload } from "lucide-react";
 import { locale, t } from "../../i18n/locale";
 import { mediaModeCopy as modeCopy } from "../../i18n/media-modes";
 import { multiPhotoCopy } from "../../i18n/multi-image";
@@ -277,6 +277,14 @@ function MediaWorkshop({
     seeking.current = false;
     resetPoints([]);
   }
+  function openPicker(append = false) {
+    appendImages.current = append;
+    if (!input.current) return;
+    input.current.multiple = append;
+    input.current.accept =
+      append || mediaMode !== "video" ? imageAccept : videoAccept;
+    input.current.click();
+  }
   function selectMedia(files: File[], append = false) {
     if (!files.length || !policy) return;
     if (append && file && !video) files = [file, ...files];
@@ -314,8 +322,16 @@ function MediaWorkshop({
     resetPoints([]);
   }
   function choose(next: File) {
-    const isVideo =
-      /^video\//.test(next.type) || /\.(mp4|webm)$/i.test(next.name);
+    const isVideo = /\.(mp4|webm)$/i.test(next.name);
+    const typeOk =
+      !next.type ||
+      (isVideo
+        ? ["video/mp4", "video/webm"].includes(next.type)
+        : ["image/png", "image/jpeg"].includes(next.type));
+    if (!typeOk || !/\.(png|jpe?g|mp4|webm)$/i.test(next.name)) {
+      setIssue(t("請選擇有效的 PNG、JPEG、MP4 或 WebM 檔案。"));
+      return;
+    }
     const error = mediaIssue(next, isVideo, policy);
     if (error) {
       setIssue(
@@ -325,10 +341,6 @@ function MediaWorkshop({
             " MB",
         ]),
       );
-      return;
-    }
-    if (!/\.(png|jpe?g|mp4|webm)$/i.test(next.name)) {
-      setIssue(t("請選擇有效的 PNG、JPEG、MP4 或 WebM 檔案。"));
       return;
     }
     active.current?.abort();
@@ -667,35 +679,19 @@ function MediaWorkshop({
           <div className="generation-head">
             <h2>{t("1. 上傳素材，選取設備")}</h2>
             <div className="generation-controls">
-              <button
-                type="button"
-                data-testid="media-upload"
-                onClick={() => {
-                  appendImages.current = false;
-                  if (input.current) {
-                    input.current.multiple = false;
-                    input.current.accept =
-                      mediaMode === "video" ? videoAccept : imageAccept;
-                    input.current.click();
-                  }
-                }}
-              >
-                {modeCopy(
-                  mediaMode === "video" ? "uploadVideo" : "uploadSingle",
-                )}
-              </button>
-              {multiLimits && file && !video && (
+              {source && (
                 <button
                   type="button"
-                  onClick={() => {
-                    appendImages.current = true;
-                    if (input.current) {
-                      input.current.multiple = true;
-                      input.current.accept = imageAccept;
-                      input.current.click();
-                    }
-                  }}
+                  data-testid="media-upload"
+                  onClick={() => openPicker()}
                 >
+                  {modeCopy(
+                    mediaMode === "video" ? "uploadVideo" : "uploadSingle",
+                  )}
+                </button>
+              )}
+              {multiLimits && file && !video && (
+                <button type="button" onClick={() => openPicker(true)}>
                   {multiPhotoCopy("add")}
                 </button>
               )}
@@ -755,11 +751,23 @@ function MediaWorkshop({
           >
             {!source ? (
               <div className="generation-empty">
-                <strong>
-                  {modeCopy(mediaMode === "video" ? "video" : "single")}
-                </strong>
+                <button
+                  type="button"
+                  className="media-drop-choose"
+                  data-testid="media-upload"
+                  onClick={() => openPicker()}
+                >
+                  <Upload size={23} aria-hidden="true" />
+                  {modeCopy(
+                    mediaMode === "video" ? "uploadVideo" : "uploadSingle",
+                  )}
+                </button>
+                <strong>{modeCopy("dropOne")}</strong>
                 <p>
-                  {mediaMode === "video" ? "MP4 / WebM" : "JPG / PNG"} ·{" "}
+                  {mediaMode === "video"
+                    ? ".mp4 / .webm"
+                    : ".jpg / .jpeg / .png"}{" "}
+                  ·{" "}
                   {policy
                     ? (mediaMode === "video"
                         ? policy.videoMaxBytes

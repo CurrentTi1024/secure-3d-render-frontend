@@ -20,12 +20,15 @@ export function MediaModeChooser({
 }) {
   const [pending, setPending] = useState<MediaMode>();
   const modes = [
-    ["single", Image, copy("single"), copy("singleHelp")],
     ["multi", Images, copy("multi"), copy("multiHelp")],
+    ["single", Image, copy("single"), copy("singleHelp")],
     ["video", Film, copy("video"), copy("videoHelp")],
   ] as const;
   return (
     <>
+      <h2 className="media-mode-heading">
+        {multiEnabled ? copy("supportModes") : copy("title")}
+      </h2>
       <div
         className="media-mode-chooser"
         role="group"
@@ -60,6 +63,11 @@ export function MediaModeChooser({
                 <strong>{label}</strong>
                 <small>{unavailable ? copy("unavailable") : description}</small>
               </span>
+              {id === "multi" && !unavailable && (
+                <span className="media-mode-recommended">
+                  {copy("recommended")}
+                </span>
+              )}
               {unavailable ? (
                 <LockKeyhole size={15} aria-hidden="true" />
               ) : mode === id ? (

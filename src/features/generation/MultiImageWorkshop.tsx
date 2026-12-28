@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft,
-  ArrowRight,
+  ArrowUp,
+  ArrowDown,
+  ChevronLeft,
+  ChevronRight,
+  Upload,
+  X,
   Check,
   CirclePlus,
-  ImagePlus,
   Send,
-  Trash2,
 } from "lucide-react";
 import { t } from "../../i18n/locale";
 import { multiPhotoCopy as copy } from "../../i18n/multi-image";
@@ -102,6 +104,56 @@ export function MultiImageWorkshop({
 }: Props) {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [selected, select] = useState("");
+  const rail = useRef<HTMLUListElement>(null);
+  const [scrollEdges, setScrollEdges] = useState({ left: false, right: false });
+  const [pendingRemove, setPendingRemove] = useState<string>();
+  const updateScrollEdges = useCallback(() => {
+    const el = rail.current;
+    if (!el) return;
+    const bounds = el.getBoundingClientRect();
+    const children = [...el.children];
+    setScrollEdges({
+      left: children.some(
+        (child) => child.getBoundingClientRect().left < bounds.left + 3,
+      ),
+      right: children.some(
+        (child) => child.getBoundingClientRect().right > bounds.right - 3,
+      ),
+    });
+  }, []);
+  useEffect(() => {
+    const el = rail.current;
+    if (!el) return;
+    const observer = new ResizeObserver(updateScrollEdges);
+    observer.observe(el);
+    updateScrollEdges();
+    return () => observer.disconnect();
+  }, [photos.length, updateScrollEdges]);
+  useEffect(() => {
+    const el = rail.current;
+    const child = el?.querySelector('[aria-pressed="true"]');
+    if (!el || !child) return;
+    const bounds = el.getBoundingClientRect(),
+      selectedBounds = child.getBoundingClientRect();
+    if (selectedBounds.left < bounds.left)
+      el.scrollBy({
+        left: selectedBounds.left - bounds.left - 8,
+        behavior: "smooth",
+      });
+    else if (selectedBounds.right > bounds.right)
+      el.scrollBy({
+        left: selectedBounds.right - bounds.right + 8,
+        behavior: "smooth",
+      });
+  }, [selected]);
+  function scrollPhotos(direction: number) {
+    const el = rail.current;
+    if (el)
+      el.scrollBy({
+        left: direction * Math.max(100, el.clientWidth * 0.75),
+        behavior: "smooth",
+      });
+  }
   const [name, setName] = useState(initialName);
   const [nameIssue, setNameIssue] = useState("");
   const [issue, setIssue] = useState("");
@@ -221,13 +273,23 @@ export function MultiImageWorkshop({
     select(replacement.id);
     setIssue("");
   }
-  function removeActive() {
-    if (!active || currentRequest.current) return;
-    const next = photos.filter((photo) => photo.id !== active.id);
-    revoke(active);
+  function removePhoto(id: string) {
+    if (currentRequest.current) return;
+    const photo = photos.find((p) => p.id === id);
+    if (!photo) return;
+    const idx = photos.indexOf(photo);
+    const next = photos.filter((p) => p.id !== id);
+    revoke(photo);
     setPhotos(next);
-    select(next[Math.min(index, next.length - 1)]?.id ?? "");
+    if (selected === id) select(next[Math.min(idx, next.length - 1)]?.id ?? "");
+    setPendingRemove(undefined);
     setIssue("");
+  }
+  function requestRemove(photo: Photo) {
+    if (currentRequest.current) return;
+    if (photo.points.length || photo.mask || photo.confirmed)
+      setPendingRemove(photo.id);
+    else removePhoto(photo.id);
   }
   function move(offset: number) {
     if (!active || currentRequest.current) return;
@@ -437,14 +499,6 @@ export function MultiImageWorkshop({
           </span>
         </div>
         <div className="generation-controls">
-          <button
-            type="button"
-            disabled={!!busy || photos.length >= limits.maxImages}
-            onClick={() => upload.current?.click()}
-          >
-            <ImagePlus aria-hidden="true" />
-            {photos.length ? copy("add") : modeCopy("uploadMulti")}
-          </button>
           {busy === "segment" && (
             <button
               type="button"
@@ -481,99 +535,163 @@ export function MultiImageWorkshop({
           if (file) replaceActive(file);
         }}
       />
-      <ul
-        className="multi-photo-rail"
-        aria-label={copy("title")}
-        onDragOver={(event) => {
-          event.preventDefault();
-          event.dataTransfer.dropEffect = "copy";
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          add(Array.from(event.dataTransfer.files));
-        }}
-      >
-        {photos.map((photo, i) => (
-          <li key={photo.id}>
-            <button
-              disabled={!!busy}
-              type="button"
-              aria-pressed={selected === photo.id}
-              data-testid="multi-photo-select"
-              aria-label={String(i + 1) + ". " + photo.file.name}
-              onClick={() => {
-                select(photo.id);
-                setIssue("");
-              }}
-            >
-              <img
-                src={photo.url}
-                alt=""
-                draggable={false}
-                onLoad={(event) => {
-                  const { naturalWidth: width, naturalHeight: height } =
-                    event.currentTarget;
-                  if (
-                    width &&
-                    height &&
-                    (!photo.dimensions ||
-                      photo.dimensions.width !== width ||
-                      photo.dimensions.height !== height)
-                  )
-                    update(photo.id, (current) => ({
-                      ...current,
-                      dimensions: { width, height },
-                    }));
-                }}
-                onError={() =>
-                  update(photo.id, (current) => ({
-                    ...current,
-                    issue: t("圖片無法讀取。"),
-                    dimensions: undefined,
-                    confirmed: false,
-                  }))
-                }
-              />
-              <div>
-                <span className="multi-photo-name" title={photo.file.name}>
-                  {i + 1}. {photo.file.name}
-                </span>
-                <span
-                  className={
-                    photo.confirmed
-                      ? "multi-photo-status complete"
-                      : "multi-photo-status"
-                  }
-                >
-                  {photo.confirmed ? (
-                    <Check size={13} aria-hidden="true" />
-                  ) : null}
-                  {photo.confirmed
-                    ? copy("checked")
-                    : modeCopy(
-                        photo.mask
-                          ? "reviewMask"
-                          : photo.points.length
-                            ? "marked"
-                            : "unmarked",
-                      )}
-                </span>
-              </div>
-            </button>
-          </li>
-        ))}
-        <li className="multi-photo-add-card">
+      {photos.length > 0 && (
+        <div className="multi-photo-carousel">
           <button
             type="button"
-            disabled={!!busy || photos.length >= limits.maxImages}
-            onClick={() => upload.current?.click()}
-            aria-label={copy("add")}
+            className="multi-photo-scroll left"
+            data-testid="multi-photo-scroll-left"
+            disabled={!scrollEdges.left || !!busy}
+            aria-label={modeCopy("scrollLeft")}
+            title={modeCopy("scrollLeft")}
+            onClick={() => scrollPhotos(-1)}
           >
-            <CirclePlus aria-hidden="true" />
-            {copy("add")}
+            <ChevronLeft aria-hidden="true" />
           </button>
-        </li>
-      </ul>
+          <ul
+            ref={rail}
+            data-testid="multi-photo-rail"
+            onScroll={updateScrollEdges}
+            className="multi-photo-rail"
+            aria-label={copy("title")}
+            onDragOver={(event) => {
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "copy";
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              add(Array.from(event.dataTransfer.files));
+            }}
+          >
+            {photos.map((photo, i) => (
+              <li key={photo.id}>
+                <button
+                  disabled={!!busy}
+                  type="button"
+                  aria-pressed={selected === photo.id}
+                  data-testid="multi-photo-select"
+                  aria-label={String(i + 1) + ". " + photo.file.name}
+                  onClick={() => {
+                    select(photo.id);
+                    setIssue("");
+                  }}
+                >
+                  <img
+                    src={photo.url}
+                    alt=""
+                    draggable={false}
+                    onLoad={(event) => {
+                      const { naturalWidth: width, naturalHeight: height } =
+                        event.currentTarget;
+                      if (
+                        width &&
+                        height &&
+                        (!photo.dimensions ||
+                          photo.dimensions.width !== width ||
+                          photo.dimensions.height !== height)
+                      )
+                        update(photo.id, (current) => ({
+                          ...current,
+                          dimensions: { width, height },
+                        }));
+                    }}
+                    onError={() =>
+                      update(photo.id, (current) => ({
+                        ...current,
+                        issue: t("圖片無法讀取。"),
+                        dimensions: undefined,
+                        confirmed: false,
+                      }))
+                    }
+                  />
+                  <div>
+                    <span className="multi-photo-name" title={photo.file.name}>
+                      {i + 1}. {photo.file.name}
+                    </span>
+                    <span
+                      className={
+                        photo.confirmed
+                          ? "multi-photo-status complete"
+                          : "multi-photo-status"
+                      }
+                    >
+                      {photo.confirmed ? (
+                        <Check size={13} aria-hidden="true" />
+                      ) : null}
+                      {photo.confirmed
+                        ? copy("checked")
+                        : modeCopy(
+                            photo.mask
+                              ? "reviewMask"
+                              : photo.points.length
+                                ? "marked"
+                                : "unmarked",
+                          )}
+                    </span>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  className="multi-photo-delete"
+                  data-testid="multi-photo-delete"
+                  disabled={!!busy}
+                  aria-label={copy("remove") + ": " + photo.file.name}
+                  title={copy("remove")}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    requestRemove(photo);
+                  }}
+                >
+                  <X size={15} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+            <li className="multi-photo-add-card">
+              <button
+                type="button"
+                disabled={!!busy || photos.length >= limits.maxImages}
+                onClick={() => upload.current?.click()}
+                aria-label={copy("add")}
+              >
+                <CirclePlus aria-hidden="true" />
+                {copy("add")}
+              </button>
+            </li>
+          </ul>
+          <button
+            type="button"
+            className="multi-photo-scroll right"
+            data-testid="multi-photo-scroll-right"
+            disabled={!scrollEdges.right || !!busy}
+            aria-label={modeCopy("scrollRight")}
+            title={modeCopy("scrollRight")}
+            onClick={() => scrollPhotos(1)}
+          >
+            <ChevronRight aria-hidden="true" />
+          </button>
+        </div>
+      )}
+      {pendingRemove && photos.some((photo) => photo.id === pendingRemove) && (
+        <div
+          className="media-mode-confirm multi-photo-delete-confirm"
+          role="alert"
+        >
+          <span>{modeCopy("removeMarked")}</span>
+          <div>
+            <button type="button" onClick={() => setPendingRemove(undefined)}>
+              {t("取消")}
+            </button>
+            <button
+              className="primary"
+              type="button"
+              data-testid="multi-photo-delete-confirm"
+              onClick={() => removePhoto(pendingRemove)}
+            >
+              {copy("remove")}
+            </button>
+          </div>
+        </div>
+      )}
       {active && (
         <div
           className="generation-controls multi-photo-order"
@@ -586,7 +704,7 @@ export function MultiImageWorkshop({
             aria-label={copy("earlier")}
             title={copy("earlier")}
           >
-            <ArrowLeft aria-hidden="true" />
+            <ArrowUp aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -595,7 +713,7 @@ export function MultiImageWorkshop({
             aria-label={copy("later")}
             title={copy("later")}
           >
-            <ArrowRight aria-hidden="true" />
+            <ArrowDown aria-hidden="true" />
           </button>
           <strong title={active.file.name}>{active.file.name}</strong>
           <button
@@ -612,15 +730,6 @@ export function MultiImageWorkshop({
             onClick={() => replace.current?.click()}
           >
             {copy("replace")}
-          </button>
-          <button
-            disabled={!!busy}
-            type="button"
-            onClick={removeActive}
-            aria-label={copy("remove")}
-            title={copy("remove")}
-          >
-            <Trash2 aria-hidden="true" />
           </button>
         </div>
       )}
@@ -677,10 +786,29 @@ export function MultiImageWorkshop({
                   />
                 ))}
               </div>
+            ) : active ? (
+              <small>{active.issue ?? t("載入中…")}</small>
             ) : (
-              <small>
-                {active?.issue ?? (active ? t("載入中…") : copy("needTwo"))}
-              </small>
+              <div className="generation-empty">
+                <button
+                  className="media-drop-choose"
+                  type="button"
+                  data-testid="multi-photo-upload-area"
+                  onClick={() => upload.current?.click()}
+                >
+                  <Upload aria-hidden="true" />
+                  {modeCopy("uploadMulti")}
+                </button>
+                <strong>{modeCopy("dropPhotos")}</strong>
+                <p>
+                  .jpg / .jpeg / .png ·{" "}
+                  {copy("bounds", [
+                    limits.maxBytes / 1_000_000,
+                    limits.maxImages,
+                    limits.maxImageBytes / 1_000_000,
+                  ])}
+                </p>
+              </div>
             )}
           </div>
           <p>

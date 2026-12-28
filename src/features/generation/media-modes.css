@@ -2,7 +2,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  margin: 16px 0 20px;
+  margin: 8px 0 20px;
 }
 .generation-page .media-mode-chooser > button {
   display: flex;
@@ -118,4 +118,72 @@
   .media-mode-chooser > button > svg {
     display: none;
   }
+}
+
+.generation-page .media-mode-heading {
+  margin: 18px 0 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: #405772;
+}
+.generation-page .media-mode-chooser > button {
+  position: relative;
+}
+.generation-page .media-mode-chooser > button[data-testid="media-mode-multi"] {
+  padding-inline-end: 62px;
+}
+.generation-page
+  .media-mode-chooser
+  > button[data-testid="media-mode-multi"]
+  > svg {
+  position: absolute;
+  inset-inline-end: 12px;
+  bottom: 12px;
+}
+.media-mode-recommended {
+  position: absolute;
+  inset-inline-end: 9px;
+  top: 6px;
+  font-size: 10px;
+  line-height: 1.25;
+  font-weight: 650;
+  background: #e3f3ea;
+  color: #216446;
+  border-radius: 6px;
+  padding: 3px 6px;
+  max-width: 65%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .generation-page
+    .media-mode-chooser
+    > button[data-testid="media-mode-multi"] {
+    padding: 21px 5px 7px;
+  }
+  .media-mode-recommended {
+    inset-inline-end: 4px;
+    top: 4px;
+    font-size: 9px;
+    padding: 2px 4px;
+    max-width: 94%;
+  }
+}
+.generation-page .generation-empty .media-drop-choose {
+  min-height: 46px;
+  padding: 10px 20px;
+  background: #e5efff;
+  color: #164d8a;
+  border: 1px solid #a6c5ed;
+  font-weight: 650;
+}
+.generation-page .generation-empty .media-drop-choose:hover:not(:disabled) {
+  background: #d3e5ff;
+  color: #123a6a;
+  border-color: #679ee0;
+}
+.generation-page .generation-empty .media-drop-choose svg {
+  height: 20px;
+  width: 20px;
 }
