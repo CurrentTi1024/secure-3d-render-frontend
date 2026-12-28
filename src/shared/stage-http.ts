@@ -44,6 +44,14 @@ export class QueueRequestError extends WorkshopApiError {
     this.name = "QueueRequestError";
   }
 }
+export function isWorkspaceNameConflict(cause: unknown): boolean {
+  return (
+    cause instanceof QueueRequestError &&
+    cause.origin === "business" &&
+    cause.code === 409 &&
+    cause.message === "This model name is already in use in the workspace."
+  );
+}
 /** Only the platform's explicit terminal creation-ledger verdict permits a new
  * request ID. HTTP 503/timeout, generic conflicts and in-progress responses
  * may still commit, so their original request ID must survive manual retries. */
@@ -79,7 +87,11 @@ function notify(
   issue: QueueRequestError,
   inlineIssue = false,
 ): QueueRequestError {
-  if (!inlineIssue && typeof window !== "undefined")
+  if (
+    !inlineIssue &&
+    !isWorkspaceNameConflict(issue) &&
+    typeof window !== "undefined"
+  )
     window.dispatchEvent(
       new CustomEvent("workshop-api-issue", { detail: issue }),
     );

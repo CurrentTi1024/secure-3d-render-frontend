@@ -50,7 +50,10 @@ import {
   ImportModelDialog,
   type ImportKind,
 } from "../catalog/ImportModelDialog";
-import { modelNameSuffix } from "../../shared/model-names";
+import {
+  workspaceNameFromDisplay,
+  workspaceNameProblem,
+} from "../../shared/model-names";
 import { sha256 } from "../generation/media";
 import { isDrag, rotatePart, translate } from "./handles";
 import { JointControl } from "./JointControl";
@@ -1434,12 +1437,7 @@ export function StageAssemblyEditor({
   ) {
     if (mode === "model" || rows.length >= 24 || importRequest.current)
       throw Error(t("操作失敗，請重試。"));
-    const suffix = nameSuffix(
-      modelNameSuffix(
-        displayName,
-        kind === "assembly" ? "ASSEMBLY-" : "SINGLE-",
-      ),
-    );
+    const suffix = nameSuffix(workspaceNameFromDisplay(displayName));
     const signature = JSON.stringify([kind, suffix]);
     if (
       importAttempt.current?.file !== file ||
@@ -1541,7 +1539,13 @@ export function StageAssemblyEditor({
         setNameIssue("");
       } catch {
         setNameIssue(
-          t(mode === "model" ? "請填寫模型名稱。" : "請填寫組裝名稱。"),
+          t(
+            workspaceNameProblem(name) === "invalid"
+              ? "名稱不可包含保留前綴、不支援字元，且最多128個字元。"
+              : mode === "model"
+                ? "請填寫模型名稱。"
+                : "請填寫組裝名稱。",
+          ),
         );
         nameInput.current?.focus();
         return;

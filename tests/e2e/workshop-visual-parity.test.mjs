@@ -443,7 +443,7 @@ try {
       await p.locator("#generation-name-issue").waitFor();
       assert.match(
         await p.locator("#generation-name-issue").innerText(),
-        /already in use/,
+        /此名稱已存在，請輸入其他名稱。/,
       );
       assert(await name.evaluate((e) => e === document.activeElement));
       await capture(p, "actual-image-validation");

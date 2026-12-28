@@ -1,3 +1,4 @@
+import { isWorkspaceNameConflict } from "../../shared/stage-http";
 import { searchHint } from "../../i18n/search-hints";
 import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
@@ -553,6 +554,11 @@ function QueueReview({
   }, [busy, onBusyChange]);
   const [issue, setIssue] = useState<QueueRequestError>();
   const [name, setName] = useState(job.name.replace(/^SINGLE-/u, ""));
+  const [nameIssue, setNameIssue] = useState("");
+  const reviewName = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (nameIssue && !busy) reviewName.current?.focus();
+  }, [nameIssue, busy]);
   const active = useRef<AbortController>();
   const requestKey = useRef<{ key: string; id: string }>();
   const markReady = useCallback(() => setReadyKey(viewKey), [viewKey]);
@@ -567,12 +573,26 @@ function QueueReview({
         : !showActions || !ready)
     )
       return;
+    let named: string | undefined;
+    if (action === "save") {
+      try {
+        named = nameSuffix(name);
+        setNameIssue("");
+      } catch (error) {
+        setNameIssue(
+          error instanceof QueueRequestError
+            ? issueCopy(error)
+            : t("請填寫模型名稱。"),
+        );
+        reviewName.current?.focus();
+        return;
+      }
+    }
     const c = new AbortController();
     active.current = c;
     setBusy(true);
     setIssue(undefined);
     try {
-      const named = action === "save" ? nameSuffix(name) : undefined;
       const key = JSON.stringify([job.jobId, job.attemptNo, action, named]);
       if (requestKey.current?.key !== key)
         requestKey.current = { key, id: randomRequestId() };
@@ -601,7 +621,11 @@ function QueueReview({
       }
       if (!c.signal.aborted) onDecided();
     } catch (error) {
-      if (!c.signal.aborted) setIssue(issueFor(error));
+      if (!c.signal.aborted) {
+        if (action === "save" && isWorkspaceNameConflict(error))
+          setNameIssue(t("此名稱已存在，請輸入其他名稱。"));
+        else setIssue(issueFor(error));
+      }
     } finally {
       if (active.current === c) {
         active.current = undefined;
@@ -661,9 +685,24 @@ function QueueReview({
             prefix="SINGLE-"
             suffixLimit={128}
             value={name}
-            onChange={setName}
+            onChange={(value) => {
+              setName(value);
+              setNameIssue("");
+            }}
+            inputRef={reviewName}
+            aria-invalid={!!nameIssue}
+            aria-describedby={nameIssue ? "queue-review-name-issue" : undefined}
             disabled={busy}
           />
+          {nameIssue && (
+            <p
+              id="queue-review-name-issue"
+              className="model-name-error"
+              role="alert"
+            >
+              {nameIssue}
+            </p>
+          )}
           <div className="generation-controls">
             <button
               type="button"

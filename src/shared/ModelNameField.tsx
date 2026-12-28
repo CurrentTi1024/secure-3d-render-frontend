@@ -24,13 +24,21 @@ export function ModelNameField({
   inputRef,
   fieldClass,
   suffixLimit,
+  required = true,
   ...input
 }: Props) {
   return (
     <label
       className={["model-name-field", fieldClass].filter(Boolean).join(" ")}
     >
-      <span>{label}</span>
+      <span>
+        {label}
+        {required && (
+          <small className="model-name-required" aria-hidden="true">
+            {t("必填")}
+          </small>
+        )}
+      </span>
       <span
         className={
           prefix ? "model-name-control has-name-prefix" : "model-name-control"
@@ -43,11 +51,22 @@ export function ModelNameField({
         )}
         <input
           {...input}
+          required={required}
+          aria-required={required}
           ref={inputRef}
           value={value}
-          maxLength={suffixLimit ?? 64 - (prefix?.length ?? 0)}
+          maxLength={
+            suffixLimit === 128
+              ? 256
+              : (suffixLimit ?? 64 - (prefix?.length ?? 0))
+          }
           onChange={(event) => onChange(event.target.value)}
         />
+        {required && (
+          <small className="model-name-required-inline" aria-hidden="true">
+            {t("必填")}
+          </small>
+        )}
       </span>
     </label>
   );

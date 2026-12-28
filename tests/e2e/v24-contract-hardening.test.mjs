@@ -274,6 +274,14 @@ try {
         /name="selection"[^\r\n]*\r\n(?:[^\r\n]+\r\n)*\r\n(\{[^\r\n]+\})/,
       );
       assert(match, "selection multipart");
+      if (form.includes('name="name"\r\n\r\nExisting\r\n'))
+        return r.fulfill({
+          json: {
+            code: 409,
+            message: "This model name is already in use in the workspace.",
+            data: null,
+          },
+        });
       videoCreate = JSON.parse(match[1]);
       return ok(r, { jobId: "video-1", attemptNo: 1, phase: "queued" });
     }
@@ -552,6 +560,19 @@ try {
   assert.equal(await confirm.isEnabled(), true);
   // The native decoded preview and frozen durable selection do not need a
   // live inference pod or additional provider calls to submit a formal job.
+  await name.fill("");
+  await confirm.click();
+  await page.getByText("請填寫模型名稱。", { exact: true }).waitFor();
+  assert.equal(videoCreate, undefined);
+  assert(await name.evaluate((el) => el === document.activeElement));
+  await name.fill("Existing");
+  await confirm.click();
+  await page
+    .getByText("此名稱已存在，請輸入其他名稱。", { exact: true })
+    .waitFor();
+  assert.equal(videoCreate, undefined);
+  await page.getByTestId("masked-propagation-video").waitFor();
+  await name.fill("VideoFixture");
   expirePreview = true;
   const lastPreviewCalls = previewCalls;
   await confirm.click();

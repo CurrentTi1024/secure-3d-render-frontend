@@ -107,6 +107,7 @@ export function MultiImageWorkshop({
   const rail = useRef<HTMLUListElement>(null);
   const [scrollEdges, setScrollEdges] = useState({ left: false, right: false });
   const [pendingRemove, setPendingRemove] = useState<string>();
+  const [pendingClear, setPendingClear] = useState<string>();
   const updateScrollEdges = useCallback(() => {
     const el = rail.current;
     if (!el) return;
@@ -160,7 +161,6 @@ export function MultiImageWorkshop({
   const [positive, setPositive] = useState(true);
   const [busy, setBusy] = useState<"segment" | "submit">();
   const upload = useRef<HTMLInputElement>(null),
-    replace = useRef<HTMLInputElement>(null),
     nameInput = useRef<HTMLInputElement>(null);
   const currentRequest = useRef<AbortController>();
   const live = useRef(true);
@@ -254,25 +254,6 @@ export function MultiImageWorkshop({
     if (!active) select(additions[0].id);
     setIssue("");
   }
-  function replaceActive(file: File) {
-    if (!active || currentRequest.current) return;
-    const error = multiImageIssue(
-      photos.map((photo) => (photo.id === active.id ? file : photo.file)),
-      limits,
-      true,
-    );
-    if (error) {
-      setIssue(invalidMessage(error));
-      return;
-    }
-    const replacement = register(file);
-    revoke(active);
-    setPhotos((current) =>
-      current.map((photo) => (photo.id === active.id ? replacement : photo)),
-    );
-    select(replacement.id);
-    setIssue("");
-  }
   function removePhoto(id: string) {
     if (currentRequest.current) return;
     const photo = photos.find((p) => p.id === id);
@@ -322,9 +303,10 @@ export function MultiImageWorkshop({
     }));
     setIssue("");
   }
-  function clearMarks() {
-    if (!active || busy) return;
-    update(active.id, (photo) => ({
+  function clearMarks(id: string) {
+    if (busy) return;
+    setPendingClear(undefined);
+    update(id, (photo) => ({
       ...photo,
       points: [],
       version: photo.version + 1,
@@ -357,7 +339,7 @@ export function MultiImageWorkshop({
           error.message ===
             "This model name is already in use in the workspace."
         )
-          setNameIssue(error.message);
+          setNameIssue(t("此名稱已存在，請輸入其他名稱。"));
         else if (
           error instanceof QueueRequestError &&
           error.origin === "http" &&
@@ -437,8 +419,12 @@ export function MultiImageWorkshop({
     let normalized: string;
     try {
       normalized = nameSuffix(name);
-    } catch {
-      setNameIssue(t("請填寫模型名稱。"));
+    } catch (error) {
+      setNameIssue(
+        error instanceof QueueRequestError
+          ? issueCopy(error)
+          : t("請填寫模型名稱。"),
+      );
       nameInput.current?.focus();
       return;
     }
@@ -520,19 +506,6 @@ export function MultiImageWorkshop({
         onChange={(event) => {
           add(Array.from(event.currentTarget.files ?? []));
           event.currentTarget.value = "";
-        }}
-      />
-      <input
-        hidden
-        type="file"
-        accept="image/png,image/jpeg,.png,.jpg,.jpeg"
-        ref={replace}
-        data-testid="multi-photo-replace"
-        aria-label={copy("replace")}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = "";
-          if (file) replaceActive(file);
         }}
       />
       {photos.length > 0 && (
@@ -692,6 +665,30 @@ export function MultiImageWorkshop({
           </div>
         </div>
       )}
+      {pendingClear && photos.some((photo) => photo.id === pendingClear) && (
+        <div
+          className="media-mode-confirm multi-photo-delete-confirm"
+          role="alert"
+        >
+          <span>
+            {t("清空標記")} ·{" "}
+            {photos.find((photo) => photo.id === pendingClear)?.file.name}?
+          </span>
+          <div>
+            <button type="button" onClick={() => setPendingClear(undefined)}>
+              {t("取消")}
+            </button>
+            <button
+              className="primary"
+              type="button"
+              data-testid="multi-photo-clear-confirm"
+              onClick={() => clearMarks(pendingClear)}
+            >
+              {t("清空標記")}
+            </button>
+          </div>
+        </div>
+      )}
       {active && (
         <div
           className="generation-controls multi-photo-order"
@@ -716,21 +713,6 @@ export function MultiImageWorkshop({
             <ArrowDown aria-hidden="true" />
           </button>
           <strong title={active.file.name}>{active.file.name}</strong>
-          <button
-            disabled={!!busy || !active.points.length}
-            type="button"
-            data-testid="multi-photo-remark"
-            onClick={clearMarks}
-          >
-            {modeCopy("remark")}
-          </button>
-          <button
-            disabled={!!busy}
-            type="button"
-            onClick={() => replace.current?.click()}
-          >
-            {copy("replace")}
-          </button>
         </div>
       )}
       <fieldset className="generation-grid generation-media" disabled={!!busy}>
@@ -834,7 +816,11 @@ export function MultiImageWorkshop({
             <button
               type="button"
               disabled={!active?.points.length}
-              onClick={clearMarks}
+              data-testid="multi-photo-clear"
+              onClick={() => {
+                if (active?.confirmed) setPendingClear(active.id);
+                else if (active) clearMarks(active.id);
+              }}
             >
               {t("清空標記")}
             </button>

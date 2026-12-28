@@ -104,6 +104,20 @@
   background: #f7faff;
   text-align: center;
 }
+.generation-page .multi-photo-add-card button > svg {
+  width: 32px;
+  height: 32px;
+  stroke-width: 2;
+}
+.generation-page .multi-photo-add-card button {
+  min-height: 100px;
+  gap: 7px;
+}
+.generation-page .multi-photo-add-card button:hover:not(:disabled) {
+  background: #e7f1ff;
+  color: #153e71;
+  border-color: #547db3;
+}
 .generation-page .multi-photo-order {
   gap: 8px;
   margin-block: 12px 18px;

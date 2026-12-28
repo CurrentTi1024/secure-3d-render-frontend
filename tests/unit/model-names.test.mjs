@@ -6,6 +6,9 @@ import {
   prefixedModelName,
   modelFileIssue,
   NEW_ASSEMBLY_NAME,
+  workspaceNameProblem,
+  workspaceNameFromFile,
+  workspaceNameFromDisplay,
 } from "../../src/shared/model-names.ts";
 import {
   registrationDestination,
@@ -94,4 +97,24 @@ test("registration handoff keeps only one selected assembly and carries its vers
       readRegistrationSelection(new URLSearchParams(invalid)),
       undefined,
     );
+});
+
+test("workspace filename autofill preserves editable suffix and validates NFKC, forbidden chars and Unicode length", () => {
+  assert.equal(workspaceNameFromFile("SINGLE-robot.urdf.zip"), "robot");
+  assert.equal(workspaceNameFromFile("ＡＢＣ.glb"), "ABC");
+  assert.equal(
+    workspaceNameFromFile("😀".repeat(129) + ".glb"),
+    "😀".repeat(128),
+  );
+  assert.equal(
+    workspaceNameFromDisplay("ASSEMBLY-" + "x".repeat(128)),
+    "x".repeat(128),
+  );
+  assert.equal(workspaceNameProblem("  "), "required");
+  assert.equal(workspaceNameProblem("ＳＩＮＧＬＥ－X"), "invalid");
+  assert.equal(workspaceNameProblem("name<>"), "invalid");
+  assert.equal(workspaceNameProblem("name\u0000"), "invalid");
+  assert.equal(workspaceNameProblem("😀".repeat(129)), "invalid");
+  assert.equal(workspaceNameProblem("😀".repeat(128)), undefined);
+  assert.equal(workspaceNameProblem("Robot 2"), undefined);
 });

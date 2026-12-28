@@ -3,10 +3,12 @@ import {
   interactiveBusyMessages,
   videoTrackingMessages,
 } from "../i18n/video-tracking";
-import { QueueRequestError } from "./stage-http";
+import { QueueRequestError, isWorkspaceNameConflict } from "./stage-http";
 
 /** Translate only locally manufactured notices; never rewrite backend business or HTTP errors. */
 export function issueCopy(error: QueueRequestError) {
+  if (isWorkspaceNameConflict(error))
+    return t("此名稱已存在，請輸入其他名稱。");
   if (error.origin !== "client") return error.message;
   switch (error.message) {
     case "IMAGE2CAD_BUSY_EXHAUSTED":
@@ -21,6 +23,8 @@ export function issueCopy(error: QueueRequestError) {
       return videoTrackingMessages[locale][1];
     case "INSUFFICIENT_VIEW_COVERAGE":
       return videoTrackingMessages[locale][2];
+    case "MODEL_NAME_INVALID":
+      return t("名稱不可包含保留前綴、不支援字元，且最多128個字元。");
     case "Invalid model name.":
       return t("請填寫模型名稱。");
     case "Invalid preview response.":

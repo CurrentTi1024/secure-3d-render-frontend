@@ -114,6 +114,14 @@ try {
     }
     if (path.endsWith("asset/import")) {
       const id = body.match(/name="requestId"\r\n\r\n([^\r]+)/)[1];
+      if (body.includes('name="name"\r\n\r\nExisting\r\n'))
+        return route.fulfill({
+          json: {
+            code: 409,
+            message: "This model name is already in use in the workspace.",
+            data: null,
+          },
+        });
       importIds.push(id);
       const err = (code, message, status = 200) =>
         route.fulfill({ status, json: { code, message, data: null } });
@@ -127,6 +135,16 @@ try {
       assert.equal(imported, false);
       imported = true;
       return ok({ id: "00000000-0000-4000-8000-000000000004", revision: 0 });
+    }
+    if (path.endsWith("asset/rename")) {
+      assert.equal(body.name, "Existing");
+      return route.fulfill({
+        json: {
+          code: 409,
+          message: "This model name is already in use in the workspace.",
+          data: null,
+        },
+      });
     }
     if (path.endsWith("asset/delete")) {
       assert.equal(admin, false);
@@ -212,8 +230,26 @@ try {
     mimeType: "model/gltf-binary",
     buffer: Buffer.from("glTFfixture"),
   });
-  await modal.locator(".model-name-control input").fill("Retry fixture");
+  const importName = modal.locator(".model-name-control input");
+  assert.equal(await importName.inputValue(), "sample");
   const submit = modal.locator("button[type=submit]");
+  await importName.fill("");
+  assert(await submit.isEnabled());
+  await submit.click();
+  await modal
+    .getByRole("alert")
+    .filter({ hasText: "請填寫模型名稱。" })
+    .waitFor();
+  assert.equal(importIds.length, 0);
+  assert(await importName.evaluate((el) => el === document.activeElement));
+  await importName.fill("Existing");
+  await submit.click();
+  await modal
+    .getByRole("alert")
+    .filter({ hasText: "此名稱已存在，請輸入其他名稱。" })
+    .waitFor();
+  assert(await importName.evaluate((el) => el === document.activeElement));
+  await importName.fill("Retry fixture");
   for (const message of [
     "Request failed with status code 503",
     "Network Error",
@@ -241,6 +277,26 @@ try {
   assert.equal(importIds.length, 5);
   assert.equal(new Set(importIds.slice(0, 4)).size, 1);
   assert.notEqual(importIds[0], importIds[4]);
+  await item("SINGLE-Other member")
+    .getByRole("button", { name: "重命名", exact: true })
+    .click();
+  const rename = page.locator(".workspace-model-action-modal");
+  const renameName = rename.locator(".model-name-control input");
+  await renameName.fill("");
+  await rename.getByRole("button", { name: "儲存", exact: true }).click();
+  await rename
+    .getByRole("alert")
+    .filter({ hasText: "請填寫模型名稱。" })
+    .waitFor();
+  assert(await renameName.evaluate((el) => el === document.activeElement));
+  await renameName.fill("Existing");
+  await rename.getByRole("button", { name: "儲存", exact: true }).click();
+  await rename
+    .getByRole("alert")
+    .filter({ hasText: "此名稱已存在，請輸入其他名稱。" })
+    .waitFor();
+  assert(await renameName.evaluate((el) => el === document.activeElement));
+  await rename.getByRole("button", { name: "取消", exact: true }).click();
   assert.equal(await item("SINGLE-Deleted").count(), 0);
   assert.equal(await page.getByText("包含已刪除").count(), 0);
   assert.equal(

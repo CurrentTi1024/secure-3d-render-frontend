@@ -226,7 +226,19 @@ try {
       }).catch(() => {});
     }
     if (path.endsWith("job/create")) {
-      jobCalls.push(parts(req));
+      const payload = parts(req);
+      if (
+        payload.find((part) => part.name === "name")?.value.toString() ===
+        "Existing"
+      )
+        return route.fulfill({
+          json: {
+            code: 409,
+            message: "This model name is already in use in the workspace.",
+            data: null,
+          },
+        });
+      jobCalls.push(payload);
       if (jobCalls.length === 1)
         return route.fulfill({ status: 503, body: "Temporary network issue" });
       return ok(route, { jobId: "multi-job", attemptNo: 1, phase: "queued" });
@@ -471,7 +483,8 @@ try {
   assert(await submit.isEnabled());
   // Explicit re-mark clears only the chosen photo and never the other confirmed mask.
   await select.nth(0).click();
-  await page.getByTestId("multi-photo-remark").click();
+  await page.getByTestId("multi-photo-clear").click();
+  await page.getByTestId("multi-photo-clear-confirm").click();
   assert.equal(await annotate.locator("i.keep").count(), 0);
   assert.equal(await segment.isEnabled(), false);
   await shot("06b-remark");
@@ -543,9 +556,12 @@ try {
   await page.getByTestId("multi-photo-delete-confirm").click();
   assert.equal(await select.count(), 2);
   assert.equal(await select.nth(0).getAttribute("aria-pressed"), "true");
-  // Replace second photo, preserving first reviewed view.
+  // Replace second photo by delete + add, preserving first reviewed view.
   await select.nth(1).click();
-  await page.getByTestId("multi-photo-replace").setInputFiles(file(2));
+  await page.getByTestId("multi-photo-delete").nth(1).click();
+  await page.getByTestId("multi-photo-delete-confirm").click();
+  await page.getByTestId("multi-photo-add").setInputFiles(file(2));
+  await select.nth(1).click();
   assert.equal(await submit.isEnabled(), false);
   await markAndConfirm();
   assert(await submit.isEnabled());
@@ -559,6 +575,15 @@ try {
   await panel.locator("#multi-name-issue").waitFor();
   assert.equal(jobCalls.length, 0);
   assert(await name.evaluate((el) => el === document.activeElement));
+  await name.fill("Existing");
+  await submit.click();
+  await panel
+    .getByRole("alert")
+    .filter({ hasText: "此名稱已存在，請輸入其他名稱。" })
+    .waitFor();
+  assert.equal(jobCalls.length, 0);
+  assert(await name.evaluate((el) => el === document.activeElement));
+  assert.equal(await select.getByText("已確認", { exact: true }).count(), 2);
   await name.fill("Multi fixture");
   await shot("07-all-confirmed");
   if (process.env.WORKSHOP_MULTI_CAPTURE_DIR)

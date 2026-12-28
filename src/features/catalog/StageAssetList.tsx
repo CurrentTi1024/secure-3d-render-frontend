@@ -12,6 +12,7 @@ import { schemaCopy } from "../../i18n/workbench-schema";
 import {
   QueueRequestError,
   isTerminalUploadFailure,
+  isWorkspaceNameConflict,
   postWorkshop,
 } from "../../shared/stage-http";
 import { ModelNameField } from "../../shared/ModelNameField";
@@ -23,7 +24,10 @@ import type { PageSize } from "../../shared/types";
 import { ImportModelDialog } from "./ImportModelDialog";
 import { QueueIssue } from "../generation/QueuePreview";
 import { sha256, nameSuffix } from "../generation/media";
-import { modelNameSuffix } from "../../shared/model-names";
+import {
+  workspaceNameFromDisplay,
+  workspaceNameProblem,
+} from "../../shared/model-names";
 import { registrationDestination } from "../../shared/registration";
 import { workshopHref } from "../../shared/workshop-path";
 
@@ -90,6 +94,11 @@ export function StageAssetList({
   const [rename, setRename] = useState<AssetSummary>();
   const [deleting, setDeleting] = useState<AssetSummary>();
   const [name, setName] = useState("");
+  const [renameIssue, setRenameIssue] = useState("");
+  const renameInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (renameIssue && !busy) renameInput.current?.focus();
+  }, [renameIssue, busy]);
   const writing = useRef<AbortController>();
   const importAttempt = useRef<{ file: File; signature: string; id: string }>();
   const mutation = useRef<{ key: string; id: string }>();
@@ -145,12 +154,7 @@ export function StageAssetList({
   useEffect(() => () => writing.current?.abort(), []);
   async function importFile(file: File, displayName: string, target: Kind) {
     if (!canWrite || writing.current) throw Error("Import is unavailable.");
-    const suffix = nameSuffix(
-      modelNameSuffix(
-        displayName,
-        target === "assembly" ? "ASSEMBLY-" : "SINGLE-",
-      ),
-    );
+    const suffix = nameSuffix(workspaceNameFromDisplay(displayName));
     const signature = JSON.stringify([target, suffix]);
     if (
       importAttempt.current?.file !== file ||
@@ -253,6 +257,10 @@ export function StageAssetList({
     } catch (error) {
       if (!c.signal.aborted) {
         const value = issueFor(error);
+        if (action === "rename" && isWorkspaceNameConflict(value)) {
+          setRenameIssue(t("此名稱已存在，請輸入其他名稱。"));
+          return;
+        }
         setIssue(value);
         if (value.code === 409) {
           setRename(undefined);
@@ -494,12 +502,8 @@ export function StageAssetList({
                         onClick={() => {
                           setIssue(undefined);
                           setRename(asset);
-                          setName(
-                            modelNameSuffix(
-                              asset.name,
-                              kind === "assembly" ? "ASSEMBLY-" : "SINGLE-",
-                            ),
-                          );
+                          setRenameIssue("");
+                          setName(workspaceNameFromDisplay(asset.name));
                         }}
                       >
                         {t("重命名")}
@@ -568,19 +572,50 @@ export function StageAssetList({
         >
           <form
             className="workspace-model-action-form"
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
-              if (name.trim()) void change(rename, "rename");
+              const problem = workspaceNameProblem(name);
+              if (problem) {
+                setRenameIssue(
+                  t(
+                    problem === "required"
+                      ? "請填寫模型名稱。"
+                      : "名稱不可包含保留前綴、不支援字元，且最多128個字元。",
+                  ),
+                );
+                renameInput.current?.focus();
+                return;
+              }
+              setRenameIssue("");
+              void change(rename, "rename");
             }}
           >
             <ModelNameField
               prefix={rename.kind === "assembly" ? "ASSEMBLY-" : "SINGLE-"}
               value={name}
-              onChange={setName}
+              onChange={(value) => {
+                setName(value);
+                setRenameIssue("");
+              }}
+              inputRef={renameInput}
+              aria-invalid={!!renameIssue}
+              aria-describedby={
+                renameIssue ? "workspace-rename-name-issue" : undefined
+              }
               disabled={busy}
               required
               suffixLimit={128}
             />
+            {renameIssue && (
+              <p
+                id="workspace-rename-name-issue"
+                role="alert"
+                className="model-name-error"
+              >
+                {renameIssue}
+              </p>
+            )}
             <QueueIssue issue={issue} />
             <footer className="dialog-actions workspace-model-action-footer">
               <button
@@ -590,11 +625,7 @@ export function StageAssetList({
               >
                 {t("取消")}
               </button>
-              <button
-                type="submit"
-                className="primary"
-                disabled={busy || !name.trim()}
-              >
+              <button type="submit" className="primary" disabled={busy}>
                 {t("儲存")}
               </button>
             </footer>

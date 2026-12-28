@@ -1,5 +1,8 @@
 export const editorToolMessages = {
   "en-US": {
+    必填: "Required",
+    "名稱不可包含保留前綴、不支援字元，且最多128個字元。":
+      "Use up to 128 characters without reserved prefixes or unsupported characters.",
     "此名稱已存在，請輸入其他名稱。":
       "This name already exists. Please choose a different name.",
     "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
@@ -15,6 +18,9 @@ export const editorToolMessages = {
     載入更多: "Load more",
   },
   "ja-JP": {
+    必填: "必須",
+    "名稱不可包含保留前綴、不支援字元，且最多128個字元。":
+      "予約済みの接頭辞や使用できない文字を避け、128文字以内で入力してください。",
     "此名稱已存在，請輸入其他名稱。":
       "この名前は既に使用されています。別の名前を入力してください。",
     "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
@@ -31,6 +37,9 @@ export const editorToolMessages = {
     載入更多: "さらに読み込む",
   },
   "ko-KR": {
+    必填: "필수",
+    "名稱不可包含保留前綴、不支援字元，且最多128個字元。":
+      "예약된 접두사나 지원되지 않는 문자 없이 128자 이내로 입력하세요.",
     "此名稱已存在，請輸入其他名稱。":
       "이미 사용 중인 이름입니다. 다른 이름을 입력하세요.",
     "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
@@ -47,6 +56,9 @@ export const editorToolMessages = {
     載入更多: "더 불러오기",
   },
   "vi-VN": {
+    必填: "Bắt buộc",
+    "名稱不可包含保留前綴、不支援字元，且最多128個字元。":
+      "Dùng tối đa 128 ký tự, không chứa tiền tố dành riêng hoặc ký tự không hỗ trợ.",
     "此名稱已存在，請輸入其他名稱。":
       "Tên này đã tồn tại. Vui lòng chọn tên khác.",
     "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
@@ -63,6 +75,9 @@ export const editorToolMessages = {
     載入更多: "Tải thêm",
   },
   "th-TH": {
+    必填: "จำเป็น",
+    "名稱不可包含保留前綴、不支援字元，且最多128個字元。":
+      "ใช้ไม่เกิน 128 อักขระ โดยไม่มีคำนำหน้าที่สงวนไว้หรืออักขระที่ไม่รองรับ",
     "此名稱已存在，請輸入其他名稱。": "ชื่อนี้มีอยู่แล้ว โปรดเลือกชื่ออื่น",
     "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
       "เซิร์ฟเวอร์กำลังยุ่ง การแก้ไขยังอยู่ในหน้านี้ โปรดลองบันทึกอีกครั้งในภายหลัง",
@@ -78,6 +93,9 @@ export const editorToolMessages = {
     載入更多: "โหลดเพิ่ม",
   },
   "id-ID": {
+    必填: "Wajib",
+    "名稱不可包含保留前綴、不支援字元，且最多128個字元。":
+      "Gunakan maksimal 128 karakter tanpa prefiks yang dicadangkan atau karakter tidak didukung.",
     "此名稱已存在，請輸入其他名稱。":
       "Nama ini sudah digunakan. Pilih nama lain.",
     "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
@@ -93,6 +111,9 @@ export const editorToolMessages = {
     載入更多: "Muat lebih banyak",
   },
   "hi-IN": {
+    必填: "आवश्यक",
+    "名稱不可包含保留前綴、不支援字元，且最多128個字元。":
+      "आरक्षित उपसर्ग या असमर्थित वर्णों के बिना अधिकतम 128 वर्ण उपयोग करें।",
     "此名稱已存在，請輸入其他名稱。":
       "यह नाम पहले से मौजूद है। कृपया दूसरा नाम चुनें।",
     "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
@@ -108,6 +129,9 @@ export const editorToolMessages = {
     載入更多: "और लोड करें",
   },
   "ar-SA": {
+    必填: "مطلوب",
+    "名稱不可包含保留前綴、不支援字元，且最多128個字元。":
+      "استخدم 128 حرفًا كحد أقصى دون بادئات محجوزة أو أحرف غير مدعومة.",
     "此名稱已存在，請輸入其他名稱。":
       "هذا الاسم موجود بالفعل. يُرجى اختيار اسم آخر.",
     "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
@@ -123,6 +147,9 @@ export const editorToolMessages = {
     載入更多: "تحميل المزيد",
   },
   "fr-FR": {
+    必填: "Obligatoire",
+    "名稱不可包含保留前綴、不支援字元，且最多128個字元。":
+      "Utilisez 128 caractères maximum sans préfixe réservé ni caractère non pris en charge.",
     "此名稱已存在，請輸入其他名稱。":
       "Ce nom existe déjà. Veuillez en choisir un autre.",
     "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
@@ -139,6 +166,9 @@ export const editorToolMessages = {
     載入更多: "Afficher plus",
   },
   "de-DE": {
+    必填: "Pflichtfeld",
+    "名稱不可包含保留前綴、不支援字元，且最多128個字元。":
+      "Maximal 128 Zeichen ohne reservierte Präfixe oder nicht unterstützte Zeichen.",
     "此名稱已存在，請輸入其他名稱。":
       "Dieser Name existiert bereits. Bitte wählen Sie einen anderen.",
     "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
@@ -155,6 +185,9 @@ export const editorToolMessages = {
     載入更多: "Mehr laden",
   },
   "es-ES": {
+    必填: "Obligatorio",
+    "名稱不可包含保留前綴、不支援字元，且最多128個字元。":
+      "Usa hasta 128 caracteres sin prefijos reservados ni caracteres no admitidos.",
     "此名稱已存在，請輸入其他名稱。":
       "Este nombre ya existe. Elige otro nombre.",
     "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
@@ -170,6 +203,9 @@ export const editorToolMessages = {
     載入更多: "Cargar más",
   },
   "pt-BR": {
+    必填: "Obrigatório",
+    "名稱不可包含保留前綴、不支援字元，且最多128個字元。":
+      "Use até 128 caracteres sem prefixos reservados ou caracteres incompatíveis.",
     "此名稱已存在，請輸入其他名稱。":
       "Esse nome já existe. Escolha outro nome.",
     "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
@@ -185,6 +221,9 @@ export const editorToolMessages = {
     載入更多: "Carregar mais",
   },
   "it-IT": {
+    必填: "Obbligatorio",
+    "名稱不可包含保留前綴、不支援字元，且最多128個字元。":
+      "Usa fino a 128 caratteri senza prefissi riservati o caratteri non supportati.",
     "此名稱已存在，請輸入其他名稱。":
       "Questo nome esiste già. Scegline un altro.",
     "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
@@ -200,6 +239,9 @@ export const editorToolMessages = {
     載入更多: "Carica altro",
   },
   "nl-NL": {
+    必填: "Verplicht",
+    "名稱不可包含保留前綴、不支援字元，且最多128個字元。":
+      "Gebruik maximaal 128 tekens zonder gereserveerde voorvoegsels of ongeldige tekens.",
     "此名稱已存在，請輸入其他名稱。":
       "Deze naam bestaat al. Kies een andere naam.",
     "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
@@ -215,6 +257,9 @@ export const editorToolMessages = {
     載入更多: "Meer laden",
   },
   "pl-PL": {
+    必填: "Wymagane",
+    "名稱不可包含保留前綴、不支援字元，且最多128個字元。":
+      "Użyj maksymalnie 128 znaków, bez zastrzeżonych prefiksów lub niedozwolonych znaków.",
     "此名稱已存在，請輸入其他名稱。":
       "Ta nazwa już istnieje. Wybierz inną nazwę.",
     "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
@@ -231,6 +276,9 @@ export const editorToolMessages = {
     載入更多: "Wczytaj więcej",
   },
   "tr-TR": {
+    必填: "Zorunlu",
+    "名稱不可包含保留前綴、不支援字元，且最多128個字元。":
+      "Ayrılmış ön ekler veya desteklenmeyen karakterler olmadan en fazla 128 karakter kullanın.",
     "此名稱已存在，請輸入其他名稱。": "Bu ad zaten mevcut. Başka bir ad seçin.",
     "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":
       "Sunucu meşgul. Değişiklikleriniz bu sayfada duruyor; biraz sonra yeniden kaydedin.",
@@ -245,6 +293,9 @@ export const editorToolMessages = {
     載入更多: "Daha fazla yükle",
   },
   "ru-RU": {
+    必填: "Обязательно",
+    "名稱不可包含保留前綴、不支援字元，且最多128個字元。":
+      "Используйте до 128 символов без зарезервированных префиксов и недопустимых символов.",
     "此名稱已存在，請輸入其他名稱。":
       "Это имя уже существует. Выберите другое имя.",
     "伺服器暫時忙碌。修改仍保留在此頁，請稍後再按儲存。":

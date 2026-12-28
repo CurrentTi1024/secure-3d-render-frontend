@@ -234,7 +234,7 @@ function MediaWorkshop({
         )
           restartVideoSession();
         if (isDuplicateName(error)) {
-          setNameIssue((error as QueueRequestError).message);
+          setNameIssue(t("此名稱已存在，請輸入其他名稱。"));
           return;
         }
         setIssue(
@@ -639,7 +639,7 @@ function MediaWorkshop({
         placeholder={t("例如：晶圓機臺")}
       />
       {nameIssue && (
-        <p id="generation-name-issue" role="alert">
+        <p id="generation-name-issue" className="model-name-error" role="alert">
           {nameIssue}
         </p>
       )}

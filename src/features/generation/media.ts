@@ -1,3 +1,4 @@
+import { workspaceNameProblem } from "../../shared/model-names";
 import { sha256Blob } from "../../shared/browser-crypto";
 import { postWorkshop, QueueRequestError } from "../../shared/stage-http";
 import { requireJobReceipt } from "./queue-client";
@@ -81,15 +82,14 @@ export function mediaIssue(
 }
 export const sha256 = sha256Blob;
 export function nameSuffix(value: string) {
-  const normalized = value.normalize("NFC").trim();
-  if (
-    !normalized ||
-    [...normalized].length > 128 ||
-    /^(?:single|assembly)-/i.test(normalized) ||
-    /[\\/\u0000-\u001f\u007f]/u.test(normalized)
-  )
-    throw new QueueRequestError("Invalid model name.", "warning", 422);
-  return normalized;
+  const problem = workspaceNameProblem(value);
+  if (problem)
+    throw new QueueRequestError(
+      problem === "required" ? "Invalid model name." : "MODEL_NAME_INVALID",
+      "warning",
+      422,
+    );
+  return value.normalize("NFKC").trim();
 }
 const jsonPart = (value: unknown) =>
   new Blob([JSON.stringify(value)], { type: "application/json" });
