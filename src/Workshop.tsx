@@ -1039,6 +1039,7 @@ export function Workshop({
                 teamId={teamId}
                 expectedTeamId={expectedTeamId}
                 features={workspaceAccess?.features}
+                mediaPolicy={workspaceAccess?.mediaLimits}
                 intent={intent}
                 onBusy={generationGuard}
                 onSubmitted={() => {

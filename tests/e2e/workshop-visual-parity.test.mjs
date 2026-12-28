@@ -199,6 +199,11 @@ async function actualPage(seed = true, locale = "zh-TW", width = 1440) {
     if (r.endsWith("access/context"))
       return ok({
         actorNt: "T01",
+        mediaLimits: {
+          imageMaxBytes: 10000000,
+          videoMaxBytes: 200000000,
+          videoMaxSeconds: 180,
+        },
         isAdmin: true,
         workspaces: [
           {

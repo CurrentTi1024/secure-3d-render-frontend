@@ -2,6 +2,8 @@ import { sha256Blob } from "../../shared/browser-crypto";
 import { postWorkshop, QueueRequestError } from "../../shared/stage-http";
 import { requireJobReceipt } from "./queue-client";
 import {
+  mediaSizeValid,
+  type MediaLimits,
   multiImageIssue,
   multiPixelLimit,
   type MultiImageLimits,
@@ -68,11 +70,14 @@ const mediaTimeout = 180_000;
 const fail = (message: string): never => {
   throw new QueueRequestError(message, "error");
 };
-export function mediaIssue(file: Pick<File, "size" | "type">, video: boolean) {
-  const limit = video ? 200_000_000 : 20 * 1024 * 1024;
-  return file.size > 0 && file.size <= limit
+export function mediaIssue(
+  file: Pick<File, "size" | "type">,
+  video: boolean,
+  policy?: MediaLimits,
+) {
+  return mediaSizeValid(file.size, video, policy)
     ? ""
-    : `Media exceeds the ${video ? "200 MB" : "20 MiB"} limit.`;
+    : "Media size exceeds the configured limit.";
 }
 export const sha256 = sha256Blob;
 export function nameSuffix(value: string) {

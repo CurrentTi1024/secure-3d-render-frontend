@@ -91,7 +91,7 @@ const masks = poses.map((_, i) => png((x, y) => (shape(x, y, i) ? 255 : 0)));
 const cap = {
   multiImageGeneration: true,
   multiImageMaxImages: 3,
-  multiImageMaxBytes: 100 * 1024 * 1024,
+  multiImageMaxBytes: 30_000_000,
 };
 const perms = { canRead: true, canEdit: true, canSubmitRegistration: true };
 const file = (i, name = `angle-${i + 1}.png`) => ({
@@ -120,6 +120,8 @@ function parts(req) {
       };
     });
 }
+let policyImageBytes = 10_000_000;
+let policyAvailable = true;
 let capability = false,
   firstBusy = true,
   forcedBusy = false,
@@ -142,12 +144,26 @@ try {
     if (path.endsWith("access/context"))
       return ok(route, {
         actorNt: "fixture",
+        ...(policyAvailable
+          ? {
+              mediaLimits: {
+                imageMaxBytes: policyImageBytes,
+                videoMaxBytes: 200000000,
+                videoMaxSeconds: 180,
+              },
+            }
+          : {}),
         isAdmin: false,
         libraryAdmin: false,
         activeTeamId: "team",
         workspaces: [{ teamId: "team", teamName: "Team", role: perms }],
         permissions: perms,
-        features: capability ? cap : { multiImageGeneration: false },
+        features: capability
+          ? {
+              ...cap,
+              multiImageMaxBytes: policyImageBytes * cap.multiImageMaxImages,
+            }
+          : { multiImageGeneration: false },
       });
     if (path.endsWith("asset/list")) return ok(route, { items: [], total: 0 });
     if (path.endsWith("job/list"))
@@ -231,13 +247,55 @@ try {
     });
   };
   const initialInput = page.locator(".generation-page input[type=file]");
+  const singleMode = page.getByTestId("media-mode-single");
+  const multiMode = page.getByTestId("media-mode-multi");
+  const videoMode = page.getByTestId("media-mode-video");
   assert.equal(await initialInput.getAttribute("multiple"), null);
+  assert(await multiMode.isDisabled());
   capability = true;
   await page.reload();
   await initialInput.waitFor({ state: "attached" });
-  assert.equal(await initialInput.getAttribute("multiple"), "");
+  assert.equal(await initialInput.getAttribute("multiple"), null);
+  assert.equal(await singleMode.getAttribute("aria-pressed"), "true");
+  assert(await multiMode.isEnabled());
   await shot("01-initial-upload");
-  await initialInput.setInputFiles([
+  const exactLimit = 10_000_000;
+  await initialInput.setInputFiles({
+    name: "oversize.png",
+    mimeType: "image/png",
+    buffer: Buffer.alloc(exactLimit + 1),
+  });
+  await page.getByRole("alert").filter({ hasText: "10 MB" }).waitFor();
+  assert.equal(segmentCalls.length, 0);
+  const padded = Buffer.concat([
+    photos[0],
+    Buffer.alloc(exactLimit - photos[0].length),
+  ]);
+  await initialInput.setInputFiles({
+    name: "boundary.png",
+    mimeType: "image/png",
+    buffer: padded,
+  });
+  await page.locator(".generation-photo").waitFor();
+  policyImageBytes = 9_000_000;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.getByRole("alert").filter({ hasText: "9 MB" }).waitFor();
+  assert.equal(segmentCalls.length, 0);
+  policyImageBytes = 10_000_000;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "9 MB" })
+    .waitFor({ state: "detached" });
+  await videoMode.click();
+  await page.getByRole("button", { name: "切換並清除", exact: true }).click();
+  assert.equal(await videoMode.getAttribute("aria-pressed"), "true");
+  assert.match(await initialInput.getAttribute("accept"), /video\/mp4/);
+  await shot("01b-video-mode");
+  await multiMode.click();
+  const multiInput = page.getByTestId("multi-photo-add");
+  assert.equal(await multiInput.getAttribute("multiple"), "");
+  await multiInput.setInputFiles([
     file(0),
     { name: "bad.webm", mimeType: "video/webm", buffer: Buffer.from("bad") },
   ]);
@@ -245,7 +303,41 @@ try {
     .getByRole("alert")
     .filter({ hasText: "僅接受 JPG 或 PNG 照片。" })
     .waitFor();
-  assert.equal(await page.locator(".multi-image-page").count(), 0);
+  assert.equal(await page.getByTestId("multi-photo-select").count(), 0);
+  await multiInput.setInputFiles({
+    name: "oversize.png",
+    mimeType: "image/png",
+    buffer: Buffer.alloc(exactLimit + 1),
+  });
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "照片數量或檔案大小超過限制。" })
+    .waitFor();
+  assert.equal(await page.getByTestId("multi-photo-select").count(), 0);
+  await multiInput.setInputFiles({
+    name: "boundary.png",
+    mimeType: "image/png",
+    buffer: padded,
+  });
+  await page.getByTestId("multi-photo-select").first().waitFor();
+  assert.equal(
+    await page.locator(".multi-image-page .generation-submit").isEnabled(),
+    false,
+  );
+  await shot("01c-one-photo-draft");
+  await singleMode.click();
+  await page
+    .getByText("切換素材類型會清除目前的素材、標記及預覽。", { exact: true })
+    .waitFor();
+  await page
+    .locator(".media-mode-confirm")
+    .getByRole("button", { name: "取消", exact: true })
+    .click();
+  assert.equal(await page.getByTestId("multi-photo-select").count(), 1);
+  await singleMode.click();
+  await page.getByRole("button", { name: "切換並清除", exact: true }).click();
+  await initialInput.waitFor({ state: "attached" });
+  assert.equal(await singleMode.getAttribute("aria-pressed"), "true");
   await page.locator(".photo-stage").evaluate(
     (el, payload) => {
       const transfer = new DataTransfer();
@@ -304,6 +396,14 @@ try {
     });
     assert(ratio >= 4.5, "button hover contrast " + ratio);
   }
+  await buttonContrast(multiMode);
+  await multiMode.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  assert.notEqual(
+    await multiMode.evaluate((el) => getComputedStyle(el).outlineStyle),
+    "none",
+  );
   await page
     .getByTestId("multi-photo-add")
     .setInputFiles([file(2), file(2, "fourth.png")]);
@@ -346,8 +446,12 @@ try {
   await markAndConfirm();
   await submit.waitFor();
   assert(await submit.isEnabled());
-  // Edit a formerly confirmed photo. Its original independent mask becomes stale.
+  // Explicit re-mark clears only the chosen photo and never the other confirmed mask.
   await select.nth(0).click();
+  await page.getByTestId("multi-photo-remark").click();
+  assert.equal(await annotate.locator("i.keep").count(), 0);
+  assert.equal(await segment.isEnabled(), false);
+  await shot("06b-remark");
   await annotate.click({ position: { x: 20, y: 20 } });
   assert.equal(await submit.isEnabled(), false);
   assert.equal(
@@ -522,6 +626,32 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await panel.waitFor({ state: "detached" });
   assert.equal(await initialInput.getAttribute("multiple"), null);
+  assert(await multiMode.isDisabled());
+  policyAvailable = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-testid="media-mode-single"]')?.disabled ===
+      true,
+  );
+  assert(await videoMode.isDisabled());
+  policyAvailable = true;
+  capability = true;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(url + "?lang=ar-SA");
+  await multiMode.waitFor();
+  assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
+  assert(
+    await page
+      .locator(".media-mode-chooser")
+      .evaluate(
+        (el) =>
+          el.getBoundingClientRect().left >= -1 &&
+          el.getBoundingClientRect().right <= innerWidth + 1 &&
+          document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+  );
+  await shot("09-mobile-rtl");
   assert.deepEqual(errors, []);
   console.log(
     "PASS multi-angle browser: capability, mixed inputs, independent annotation/masks, BUSY/retry, cancel/stale, duplicate bytes, replace/reorder, name and stable ordered multipart retry; no premature job.",

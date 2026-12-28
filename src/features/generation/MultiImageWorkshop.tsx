@@ -30,6 +30,8 @@ import {
   multiPixelLimit,
   type MultiImageLimits,
 } from "./multi-image";
+import { MediaModeChooser, type MediaMode } from "./MediaModeChooser";
+import { mediaModeCopy as modeCopy } from "../../i18n/media-modes";
 import { MaskPreview } from "./MaskPreview";
 import "./multi-image.css";
 
@@ -57,7 +59,7 @@ type Props = {
   teamId?: string;
   expectedTeamId?: string;
   onSubmitted: () => void;
-  onExit: () => void;
+  onModeSelect: (mode: MediaMode) => void;
   onBusy?: (busy: boolean) => void;
 };
 const makePhoto = (file: File, previous?: InitialPhoto): Photo => ({
@@ -95,7 +97,7 @@ export function MultiImageWorkshop({
   teamId,
   expectedTeamId,
   onSubmitted,
-  onExit,
+  onModeSelect,
   onBusy,
 }: Props) {
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -318,6 +320,7 @@ export function MultiImageWorkshop({
   function segment() {
     if (
       !active?.dimensions ||
+      !!multiImageIssue([active.file], limits, true) ||
       !multiPixelLimit([active.dimensions]) ||
       !active.points.some((point) => point.positive)
     )
@@ -412,11 +415,14 @@ export function MultiImageWorkshop({
           <h1>{copy("title")}</h1>
           <p>{copy("description")}</p>
         </div>
-        <button disabled={!!busy} type="button" onClick={onExit}>
-          <ArrowLeft aria-hidden="true" />
-          {t("返回")}
-        </button>
       </div>
+      <MediaModeChooser
+        mode="multi"
+        multiEnabled
+        hasDraft={photos.length > 0 || !!name.trim()}
+        disabled={!!busy}
+        onSelect={onModeSelect}
+      />
       <div className="multi-image-toolbar">
         <div>
           <strong aria-live="polite" data-testid="multi-photo-progress">
@@ -424,8 +430,9 @@ export function MultiImageWorkshop({
           </strong>
           <span>
             {copy("bounds", [
-              Math.floor(limits.maxBytes / 1048576),
+              limits.maxBytes / 1_000_000,
               limits.maxImages,
+              limits.maxImageBytes / 1_000_000,
             ])}
           </span>
         </div>
@@ -436,7 +443,7 @@ export function MultiImageWorkshop({
             onClick={() => upload.current?.click()}
           >
             <ImagePlus aria-hidden="true" />
-            {copy("add")}
+            {photos.length ? copy("add") : modeCopy("uploadMulti")}
           </button>
           {busy === "segment" && (
             <button
@@ -541,7 +548,15 @@ export function MultiImageWorkshop({
                   {photo.confirmed ? (
                     <Check size={13} aria-hidden="true" />
                   ) : null}
-                  {copy(photo.confirmed ? "checked" : "pending")}
+                  {photo.confirmed
+                    ? copy("checked")
+                    : modeCopy(
+                        photo.mask
+                          ? "reviewMask"
+                          : photo.points.length
+                            ? "marked"
+                            : "unmarked",
+                      )}
                 </span>
               </div>
             </button>
@@ -583,6 +598,14 @@ export function MultiImageWorkshop({
             <ArrowRight aria-hidden="true" />
           </button>
           <strong title={active.file.name}>{active.file.name}</strong>
+          <button
+            disabled={!!busy || !active.points.length}
+            type="button"
+            data-testid="multi-photo-remark"
+            onClick={clearMarks}
+          >
+            {modeCopy("remark")}
+          </button>
           <button
             disabled={!!busy}
             type="button"
@@ -692,6 +715,7 @@ export function MultiImageWorkshop({
               className="primary generation-segment"
               disabled={
                 !active?.dimensions ||
+                !!multiImageIssue([active.file], limits, true) ||
                 !active.points.some((point) => point.positive)
               }
               onClick={segment}

@@ -156,9 +156,9 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 - 桌面 1440px / 手機 390px 實際畫面已檢視；這些是瀏覽器合成資料驗收，不代表公司的實際 Image2CAD 生成效果、公司專用 GLB/URDF 或真實 provider multi-Pod 聯調已驗證。
 
 ## 2026-12-29 多角度照片生成
-- 只在 access/context 的 features.multiImageGeneration 為 true 且 multiImageMaxImages (2–8)、multiImageMaxBytes (≤104857600) 均合法時啟用多選／拖曳；缺少或停用 capability 時保留原單張照片及影片流程。
+- 只在 access/context 的 features.multiImageGeneration 為 true 且 multiImageMaxImages (2–8)、multiImageMaxBytes = min(每張上限 × 張數, 100 MiB 安全上限)，均合法時啟用多選／拖曳；缺少或停用 capability 時保留原單張照片及影片流程。
 - 同一物件不同角度的照片分別標註、分割、檢視原圖合成遮罩並逐張確認。可追加、替換、刪除、重排；修改該張會撤銷其舊確認，其他張不受影響。正在分割可取消，過期回應不能套到新圖片。
-- 每張 ≤20 MiB；總大小及數量使用已驗證的服務配置；本地驗證原生尺寸並限制總像素，後端仍負責實際解碼、逐檔 SHA、總像素和名稱/權限的權威驗證。完全相同 SHA 拒絕重複照片。
+- 每張及影片大小均以 access/context.mediaLimits（DB 預設 10 MB / 200 MB / 最長 180 秒，十進位）為準；多照片總大小及數量依服務配置；本地驗證原生尺寸並限制總像素，後端仍負責實際解碼、逐檔 SHA、總像素和名稱/權限的權威驗證。完全相同 SHA 拒絕重複照片。
 - 僅在至少兩張且全部已確認時允許送出單筆 job/create。metadata 的 selection 為 {views:[{mediaSha256,width,height,maskBase64}]}，然後依畫面排序附上重複 file multipart 欄位，無頂層 mediaSha256；保持單張／影片既有協議。同一份邏輯請求重試沿用 requestId。
 
 ### 三輪前端驗收（2026-12-29）
@@ -170,3 +170,9 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 | 3. 功能與契約結果 | 93/93 單元測試、Prettier、TypeScript、Vite build；`v24-contract-hardening` 真實 Chromium 解碼播放測試 H264 MP4（合成 provider），過期與不足結果安全拒絕生成；`workshop-multi-image` 驗證排序後 multipart 精確欄位、原檔 SHA、遮罩對應、網路重試保留 ID、一次邏輯 job 與排隊頁面；`workshop-scene-history` 31 真實瀏覽器 frame requests，無意外 API 異動。 |
 
 重現完整多照片畫面：`WORKSHOP_MULTI_CAPTURE_DIR=/tmp/workshop-multi-evidence node tests/e2e/workshop-multi-image.test.mjs`（需可執行 Chrome/Chromium；可設 `WORKSHOP_CHROMIUM`）。截圖 01 初始選擇、02 多照、03 標註、04 等待動畫、05 遮罩、06 下一張、07 完成、07b 可重試錯誤、08 排隊；另 05b BUSY 耗盡及 390px 搭配驗收。素材為合成工業手臂的不同視圖及逐張有效 PNG mask，真實 Chromium UI 及 multipart 檢查，不是實際公司 AI provider 生成結果。正式多照能力仍須 provider 聯調並由後端開啟。
+
+### 素材入口與動態限制
+
+- 以三個明確模式選擇單張照片、多角度照片、影片；拖曳依實際檔案辨識，多照片可先建立一張草稿再追加；切換已存在的草稿先明示確認，不直接丟棄。每張照片可重新標記、替換、移除、重排，其餘已確認的遮罩保持不變。
+- mediaLimits.imageMaxBytes、videoMaxBytes、videoMaxSeconds 由 access/context 即時提供（DB 的整數 MB 為十進位）。缺漏或越界時禁止素材請求；刷新後限制變小時當前超限素材無法再派送。影片在 HTMLVideoElement 本機 loadedmetadata/durationchange 完成後才允許準備影片；長度非有限正值或超出設定均於前端拒絕，不呼叫 video/upload。
+- 瀏覽器實際測試覆蓋 10,000,000 bytes 及 +1、設定縮小至 9 MB、單張素材草稿、多照片獨立重新標記、影片 1.8 秒在 1 秒上限拒絕且零 provider POST、調整至 2 秒後正常流程，另有政策缺漏、角色禁用及 RTL 情況。

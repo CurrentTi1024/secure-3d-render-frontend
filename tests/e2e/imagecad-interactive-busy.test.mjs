@@ -66,6 +66,11 @@ try {
           message: "Success",
           data: {
             actorNt: "member",
+            mediaLimits: {
+              imageMaxBytes: 10000000,
+              videoMaxBytes: 200000000,
+              videoMaxSeconds: 180,
+            },
             isAdmin: false,
             workspaces: [{ teamId: "team-a", teamName: "Team", role: perms }],
             activeTeamId: "team-a",

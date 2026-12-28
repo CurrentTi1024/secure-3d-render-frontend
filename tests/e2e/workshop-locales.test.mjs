@@ -18,6 +18,11 @@ try {
     const data = path.endsWith("access/context")
       ? {
           actorNt: "test",
+          mediaLimits: {
+            imageMaxBytes: 10000000,
+            videoMaxBytes: 200000000,
+            videoMaxSeconds: 180,
+          },
           isAdmin: false,
           workspaces: [
             {

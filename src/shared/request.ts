@@ -77,6 +77,11 @@ export type AccessContext = {
   activeTeamId?: string | null;
   permissions: WorkspacePermissions;
   libraryAdmin: boolean;
+  mediaLimits?: {
+    imageMaxBytes: number;
+    videoMaxBytes: number;
+    videoMaxSeconds: number;
+  };
   features?: {
     surfaceCut?: boolean;
     multiImageGeneration?: boolean;

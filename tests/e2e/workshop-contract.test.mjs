@@ -64,6 +64,11 @@ try {
     if (path.endsWith("access/context"))
       return ok({
         actorNt: "NT001",
+        mediaLimits: {
+          imageMaxBytes: 10000000,
+          videoMaxBytes: 200000000,
+          videoMaxSeconds: 180,
+        },
         isAdmin: false,
         workspaces: [
           {
