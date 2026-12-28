@@ -543,7 +543,9 @@ export function StageRobotLibrary({
         }}
         footer={
           <>
-            <ManufacturerLineups />
+            <ManufacturerLineups
+              links={data?.resourceLinks ?? facets?.resourceLinks}
+            />
             {adminAllowed && (
               <label className="stage-library-visibility-filter">
                 <input

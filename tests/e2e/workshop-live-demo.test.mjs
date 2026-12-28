@@ -4,7 +4,7 @@ import { chromium } from "playwright-core";
 const origin = (process.argv[2] || "").replace(/\/$/u, "");
 if (!/^http:\/\/127\.0\.0\.1:\d+(?:\/[\w/-]+)?$/u.test(origin))
   throw Error("Supply an isolated loopback frontend preview.");
-const url = origin + "/workshop-live-demo.html?lang=zh-TW";
+const url = origin + "/workshop-live-demo.html?lang=zh-TW&concept=1";
 const browser = await chromium.launch({
   ...(process.env.WORKSHOP_CHROMIUM
     ? { executablePath: process.env.WORKSHOP_CHROMIUM }

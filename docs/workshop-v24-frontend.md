@@ -11,9 +11,9 @@
 
 ## 建模及任務
 
-- Image2CAD 互動分割及遮罩查詢只在 `image/segment`、`video/segment`、`video/propagate`、`video/masks` 收到完整的 HTTP 200 `{"code":429,"message":"Image2CAD busy.","data":null}` 時自動退避重試，首次加最多 3 次（等待 1/2/4 秒，各加 0–250 ms 隨機抖動）；保留同一份完整輸入／requestId。等待期間維持原載入狀態、不中途提示；全部用盡才顯示一次本地化「服務忙碌中，請稍後再試」。取消、切換素材／身分／頁面停止後續重試，其他業務錯誤、HTTP 429/503 與網路錯誤不自動重送，仍顯示既有原始提示。上傳、close、建立或消費正式 job 不適用此規則。
+- Image2CAD 互動分割及遮罩影片預覽只在 `image/segment`、`video/segment`、`video/propagate`、`video/preview` 收到完整的 HTTP 200 `{"code":429,"message":"Image2CAD busy.","data":null}` 時自動退避重試，首次加最多 3 次（等待 1/2/4 秒，各加 0–250 ms 隨機抖動）；保留同一份完整輸入／requestId。等待期間維持原載入狀態、不中途提示；全部用盡才顯示一次本地化「服務忙碌中，請稍後再試」。取消、切換素材／身分／頁面停止後續重試，其他業務錯誤、HTTP 429/503 與網路錯誤不自動重送，仍顯示既有原始提示。上傳、建立或消費正式 job 不適用此規則。
 
-- 影像上傳 PNG/JPEG 或 MP4/WebM；保留原始位元組及 SHA-256。影片使用 `requestVideoFrameCallback` 的實際 mediaTime 相對首個呈現樣本，對映服務端 PTS（不猜 FPS 或以 seek 時間自認成功）。瀏覽器持有完整點選快照（最多 64 個影格、每格 64 個點，至少一個保留點）；切換影格可還原既有標記，清空僅移除當前影格。分割與追蹤都傳依 frameIndex 遞增的完整 prompts，無 provider revision、objectId 或黏性 Pod；分割為純計算不需 requestId，追蹤重送同一請求保留 requestId，回傳不可變 propagationId；批次預覽使用同一 propagationId。任一點選／影格／來源變動即撤銷舊結果並忽略遲到回應。正式送出凍結 propagationId、尺寸、frameCount 與 16 個不同匹配遮罩，仍傳原始影片，不依賴 provider 暫存；換來源／退出／成功送出後 best-effort close，失敗由 provider TTL 回收。
+- 影像上傳 PNG/JPEG 或 MP4/WebM；保留原始位元組及 SHA-256。影片使用 `requestVideoFrameCallback` 的實際 mediaTime 相對首個呈現樣本，對映服務端 PTS（不猜 FPS 或以 seek 時間自認成功）。瀏覽器持有完整點選快照（最多 64 個影格、每格 64 個點，至少一個保留點）；切換影格可還原既有標記，清空僅移除當前影格。分割與追蹤都傳依 frameIndex 遞增的完整 prompts，無 provider revision、objectId 或黏性 Pod；分割為純計算不需 requestId，追蹤重送同一請求保留 requestId，回傳不可變 propagationId；遮罩影片預覽使用同一 propagationId。任一點選／影格／來源變動即撤銷舊結果並忽略遲到回應。正式送出凍結 propagationId、尺寸、frameCount 與 16 個不同匹配遮罩，仍傳原始影片，不依賴 provider 暫存；換來源／退出／成功送出後由前端撤銷 Blob URL、取消請求；provider 以共享儲存 TTL 回收，不依賴 close 或 Pod 本地狀態。
 - Text2CAD 固定產出 URDF ZIP、不提供 GLB/URDF 格式選擇。初始頁保留模型名稱與描述範例；「開始需求確認」後左欄變為 AI 建模引導，右欄固定顯示原始描述／可展開的實際歷史。每輪發 `job/text-create`：`{conversationId,requestId,name,messages:[{role,content}],locale}`；每次邏輯請求新 requestId、同輪網路重試保留完整 payload。`stage=question` 與 `confirm` 均為 passed=false、不建立任務；`feedback` 是單一 Markdown 字串。只有一個連續 A./B./C. 編號的 single/multi fenced block 才轉為選擇按鈕，普通 Markdown、安全 GFM 表格、程式碼及不合規格式按普通內容呈現；禁止執行 HTML 或載入 AI 任意遠端資源。最終規格顯示於左欄，「需要調整（N）」展開輸入框、送 n+換行+補充，「確認生成（Y）」送 y；只在明確送出 y 且伺服器回 `stage=passed,passed=true,feedback=""` 後，使用全新的 requestId 發出同一路徑正式生成 payload `{requestId,name,prompt,options:{format:"urdf"}}`；prompt 是精確確認過的上一輪 assistant feedback。正式生成回應遺失時保留該 UUID 及完整輸入，不重跑 PromptCheck、不重複建立任務；有效 JobResult 才跳轉任務中心。等待使用統一的彩色平台遊戲風格 RobotRunner（奔跑、跳躍、追逐金色立方體）、提醒不刷新、支援 reduced motion，逾時依環境變數；不使用假進度或生成 slot。取消未確認的本機引導只取消瀏覽器等待並忽略遲到結果，最終確認請求執行中不提供誤導性取消。前端僅在目前頁面記憶體保留原始描述、重試精確歷史及 passed 判斷；不持久化對話到 PG 或 localStorage。後端只驗證身分、隊伍、輸入 schema 及正式命令冪等；PromptCheck 是產品引導，不是安全授權。
 - 初始描述去除首尾空白一次，不作 Unicode normalization；多輪歷史最多 129 筆、合計 32,000 Unicode code points（非 UTF-16 長度），超限提示返回精簡描述。保留 Tab、CR、LF，拒絕不支援控制字元與孤立 surrogate。名稱使用固定 SINGLE- 前綴和使用者輸入後綴；同一 payload 的重送沿用 requestId，驗證 receipt，確定 queued/running/pending_review 等合法狀態後才導入任務頁。
 - 任務 8 階段：uploading / upload_failed / queued / running / pending_review / failed / saved / discarded。任務中心支持搜尋、來源與狀態篩選、9/18/36 分頁；工作臺讀取未篩選待檢視總數。可見時每 60 秒依活動狀態更新、返回前景重新更新、背景暫停；不由瀏覽器觸發 Worker。失敗重試保留同一任務並檢查 attempt；接受結果需在 pending_review 且預覽全部解碼後，選「儲存並校正尺寸」或「廢棄結果」。成功儲存才進正式模型編輯，不新增無依據的任務或資產。
@@ -110,7 +110,7 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 
 ## 2026-12-27 AP 命名與部署（歷史，最新 DTO 見下節）
 
-正式 Web 僅 SPA 靜態資源與 runtime-config，所有 /api/ 路徑均 404；公司既有 OAuth2 Proxy 直接分流公開 37 C 與 6 A API，精確 POST allowlist，拒絕 internal callback、system readiness、Text2CAD、Render 及 Image2CAD reconstruction。隔離 local Compose synthetic fixture 才可開啟 Web proxy（development、固定 api:8000 / image-fixture:8080、test-browser）。新 role 三支 API 由後端 local role0 驗權；左下頭像管理選單只顯示實際授權。
+正式 Web 僅 SPA 靜態資源與 runtime-config，所有 /api/ 路徑均 404；公司既有 OAuth2 Proxy 直接分流公開 37 C 與 5 A API，精確 POST allowlist，拒絕 internal callback、system readiness、Text2CAD、Render 及 Image2CAD reconstruction。隔離 local Compose synthetic fixture 才可開啟 Web proxy（development、固定 api:8000 / image-fixture:8080、test-browser）。新 role 三支 API 由後端 local role0 驗權；左下頭像管理選單只顯示實際授權。
 
 管理頁：`/manage/administrators` 僅 role=admin、priority=0（清單、新增普通管理員、帶 raw expectedCreatedAt 移除 priority=1；priority=0 無刪除）；`/manage/teams` role=admin、priority=0/1（服務端分頁搜尋、成員 NT 檢視、唯讀開關；不提供隊伍新增／名單編輯／刪除）。全域管理不帶 workspace scope；寫入確認後重新查詢 access/context；唯讀 CAS 參數為 id、expectedRevision、expectedReadOnly、readOnly，保留官網 roster_revision。衝突重新查詢，無自動寫入重試。
 
@@ -141,3 +141,61 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 ### 2026-12-28 編輯畫布尺寸同步
 
 互動畫布由 layout 定義，ResizeObserver 回報 viewport；比例等比限至 700000 pixels、每軸64..1600，避免放大資源成本。PNG、selected layer 與 background 需與 request 尺寸一致；用 contain 而非 cover/stretch。面板、視窗、全螢幕切換會建立新 render intent，舊 response 不覆蓋新 frame；舊 frame 的點選、拖曳和量測失效，使用實際 raster rect/相機縱向 span 轉換座標。獨立七視角 preview/裁切固定輸出維持原規格。
+
+## 2026-12-29 修正驗收
+- 七視角採 ISO 優先（舊素材若明確未提供 ISO，則保留第一個已授權正視圖）；編輯器左下浮動選單可連續切換，按原按鈕才收合。空白組裝名按下儲存會焦點移至欄位並明示錯誤，不發送 API。
+- 裁切入口顯示於 GLB 單一模型編輯器；可編輯 workspace AI/匯入 GLB 依後端 capability 驗證。組裝不直接變更來源模型，使用既有未儲存防護導航至來源編輯。
+- Robot Library 下載、未公開與刪除僅驗證管理員顯示；廠商選型連結直接使用 asset/list 回傳的 resourceLinks，無硬編清單。
+- Video 步驟依次分割、傳播、檢視真正的遮罩 MP4；video/preview 只接受相同 propagationId 的受保護 HTTP POST 二進位 video/mp4（上限 32 MiB），檢查 ftyp 及瀏覽器可解碼首幀，Blob URL 生命週期與素材一致。canGenerate=false 可檢視但不可送出；可生成且已載入預覽才可點擊確認送出。無 video/close、video/masks，不持有 pod 本地會話或下載原始逐幀遮罩。
+
+**前端本機驗收（Chromium 158，合成 provider／API transport）**：
+- Prettier、TypeScript、89 原有單元測試與新版 18 語系完整性測試均通過，Vite production build 成功。
+- `workshop-editor`：持續展開選單、切換視角、狀態提示不重疊、空名欄位醒目紅色＋焦點、零儲存 POST，ISO-first、忙碌儲存重試、手機與 RTL 驗收。
+- `v24-contract-hardening`、`imagecad-interactive-busy`：原始標記快照、真實原生 MP4 播放、無效 MP4 拒絕、結果不足仍可預覽且不可送出、過期與舊請求隔離、精確 BUSY 最多三次、不重送一般錯誤。
+- `v24-preview-views`、`v24-library-visibility`、`workshop-library-maintenance`、`workshop-pg-schema`、`workshop-contract`、`workshop-surface-cut`：舊六視角相容、七視角 ISO 第一、管理員/一般成員隔離、配置連結與非法 URL 拒絕、下載按鈕間距、GLB 單一模型裁切入口與形狀互動。
+- 桌面 1440px / 手機 390px 實際畫面已檢視；這些是瀏覽器合成資料驗收，不代表公司的實際 Image2CAD 生成效果、公司專用 GLB/URDF 或真實 provider multi-Pod 聯調已驗證。
+
+## 2026-12-29 多角度照片生成
+- 只在 access/context 的 features.multiImageGeneration 為 true 且 multiImageMaxImages (2–8)、multiImageMaxBytes = min(每張上限 × 張數, 100 MiB 安全上限)，均合法時啟用多選／拖曳；缺少或停用 capability 時保留原單張照片及影片流程。
+- 同一物件不同角度的照片分別標註、分割、檢視原圖合成遮罩並逐張確認。可追加、替換、刪除、重排；修改該張會撤銷其舊確認，其他張不受影響。正在分割可取消，過期回應不能套到新圖片。
+- 每張及影片大小均以 access/context.mediaLimits（DB 預設 10 MB / 200 MB / 最長 180 秒，十進位）為準；多照片總大小及數量依服務配置；本地驗證原生尺寸並限制總像素，後端仍負責實際解碼、逐檔 SHA、總像素和名稱/權限的權威驗證。完全相同 SHA 拒絕重複照片。
+- 僅在至少兩張且全部已確認時允許送出單筆 job/create。metadata 的 selection 為 {views:[{mediaSha256,width,height,maskBase64}]}，然後依畫面排序附上重複 file multipart 欄位，無頂層 mediaSha256；保持單張／影片既有協議。同一份邏輯請求重試沿用 requestId。
+
+### 三輪前端驗收（2026-12-29）
+
+| 輪次 | 檢查項目及證據 |
+| --- | --- |
+| 1. 靜態與視覺 | `workshop-visual-parity` 真實 Chromium 15 頁面與桌面/390px 手機彈窗、間距、停用狀態對比、溢位驗收通過；多照片畫面沿用既有色彩、欄位和卡片，逐步截圖檢視。實際 hover 後主操作按鈕對比 ≥4.5:1。 |
+| 2. 操作與異常 | `workshop-editor`、`workshop-scene-history`、`workshop-surface-cut`、`v24-preview-views`、`v24-library-visibility`、`imagecad-interactive-busy`、`workshop-multi-image` 實際 Chromium 驗證視角常駐、鍵盤與焦點、復原重做、肖像/橫向畫布、裁切、角色可見性、多照片標註/遮罩確認/取消/重排以及原生小機器人等待動畫。HTTP503 顯示一次本地化可重試的提醒，BUSY 只做三次退避，耗盡後單一提醒。 |
+| 3. 功能與契約結果 | 93/93 單元測試、Prettier、TypeScript、Vite build；`v24-contract-hardening` 真實 Chromium 解碼播放測試 H264 MP4（合成 provider），過期與不足結果安全拒絕生成；`workshop-multi-image` 驗證排序後 multipart 精確欄位、原檔 SHA、遮罩對應、網路重試保留 ID、一次邏輯 job 與排隊頁面；`workshop-scene-history` 31 真實瀏覽器 frame requests，無意外 API 異動。 |
+
+重現完整多照片畫面：`WORKSHOP_MULTI_CAPTURE_DIR=/tmp/workshop-multi-evidence node tests/e2e/workshop-multi-image.test.mjs`（需可執行 Chrome/Chromium；可設 `WORKSHOP_CHROMIUM`）。截圖 01 初始選擇、02 多照、03 標註、04 等待動畫、05 遮罩、06 下一張、07 完成、07b 可重試錯誤、08 排隊；另 05b BUSY 耗盡及 390px 搭配驗收。素材為合成工業手臂的不同視圖及逐張有效 PNG mask，真實 Chromium UI 及 multipart 檢查，不是實際公司 AI provider 生成結果。正式多照能力仍須 provider 聯調並由後端開啟。
+
+### 素材入口與動態限制
+
+- 以三個明確模式選擇單張照片、多角度照片、影片；拖曳依實際檔案辨識，多照片可先建立一張草稿再追加；切換已存在的草稿先明示確認，不直接丟棄。每張照片可重新標記、替換、移除、重排，其餘已確認的遮罩保持不變。
+- mediaLimits.imageMaxBytes、videoMaxBytes、videoMaxSeconds 由 access/context 即時提供（DB 的整數 MB 為十進位）。缺漏或越界時禁止素材請求；刷新後限制變小時當前超限素材無法再派送。影片在 HTMLVideoElement 本機 loadedmetadata/durationchange 完成後才允許準備影片；長度非有限正值或超出設定均於前端拒絕，不呼叫 video/upload。
+- 瀏覽器實際測試覆蓋 10,000,000 bytes 及 +1、設定縮小至 9 MB、單張素材草稿、多照片獨立重新標記、影片 1.8 秒在 1 秒上限拒絕且零 provider POST、調整至 2 秒後正常流程，另有政策缺漏、角色禁用及 RTL 情況。
+
+### 素材選擇、相片輪播與編輯器視角交互精修
+
+- 三種模式以明確小標題顯示，多角度照片置首並顯示推薦標籤（能力未開放時不可選）；預設單張照片。左側上傳框可點選或拖放，單張照片及影片原生檔案選擇器只允許一檔；多照片可選多檔，下一張由靠近尾端的虛線加號追加。受支援副檔名：照片 .jpg / .jpeg / .png；影片 .mp4 / .webm，並顯示 DB 提供的大小限制及影片秒數。瀏覽器校驗副檔名與有報告時的 MIME，後端再依檔案實際 bytes/decoder 驗證，不信任單純改副檔名。
+- 縮圖列兩側箭頭只捲動輪播、不變更選中照片；點任一縮圖才切換其標記及遮罩。每張右上角可獨立刪除；已有標記／遮罩時清楚提示並確認，取消保持原狀，刪除非目前照片不改變當前選中。重排與捲動獨立；已確認照片點下方「清空標記」須確認，只清空該張，替換由縮圖右上角刪除及尾端大型加號追加，不再重複設置兩個工具按鈕。追加按鈕全卡片可點，32px 加號。
+- 3D 編輯器浮動視角預設收合，圓形 52×52 控制顯示目前視角。展开後 ISO 在首列且預設選中；依序 ISO、正、背、左、右、頂、底，點畫布／切換視角不收合，僅再點控制才收合。簡化顯示提示不遮擋。組裝名稱為空或後端明確回 409 名稱重複時聚焦名稱欄位並本地化提示，保留未儲存草稿；改名建立新 requestId，busy/不確定回應同一邏輯儲存沿用 requestId。
+- 編輯器不得向普通使用者傳送模型本體。StageAssemblyEditor 僅呼叫 editor/open、editor/frame 等受控 API，StudioFrameVisual 使用 CPU 後端回傳的 PNG composite/selected/background layer，DOM/CSS/SVG 做瞬時移動與輪廓；沒有 Three.js/WebGL/GLTF/URDF loader。普通使用者的真實 Chromium transport 回歸驗證沒有 .glb/.gltf/.urdf/.stl/.dae/.obj/.ply request、asset/download、模型 MIME、ZIP、二進位或 XML response。管理員才可在 AdminAssetDownload 明確下載，後端重驗權限；實際服務隔離以 API 的真實 Compose gate 為準。
+- 驗收證據：`workshop-multi-image`（真實 Chromium 模式選擇、filechooser 單／多選、drop、多照片標記/確認/re-mark/替換/重排、輪播捲動、刪除取消/確認、各尺寸/語系、BUSY/HTTP503、精確 payload）；`workshop-editor`（真實 Chromium 本地模擬 API，來源卡片、原生軸/關節控制、量測 hover 及兩點、7視角/縮放/全螢幕/面板/工具按鈕、空白與重複名字、忙碌/回應不確定重試、無模型本體傳輸）；`workshop-scene-history`（拖曳/滑桿釋放才請求、undo/redo、連桿裝配、31 frame requests）；`workshop-editor-capacity`（真實瀏覽器請求序列鎖）；`workshop-surface-cut`（矩形/圓/橢圓/多邊形、深度、源視角、前後預覽、取消/過期/應用）；`v24-preview-views`（ISO first、舊六視角、真正 PNG）。本地合成資料與公司實際模型/生成服務須分開驗收。
+
+
+### 名稱欄與提交驗證
+
+- 匯入單檔自動取原檔名（移除模型副檔名與系統前綴），可改名；生成、組裝、改名、生成結果儲存仍使用明確模型名稱。名稱欄標示「必填」，其他條件成立時不因名稱空白而單獨停用提交；使用者點送出會聚焦名稱欄、紅框和行內訊息，不呼叫無效 API。
+- 工作區名稱 NFKC、去前後空白、1–128 Unicode 字元，不含保留前綴、不支援字元與不可列印字元；前端和後端一致。相同隊伍及完整名稱的重複性由後端以原子資料庫操作確認，不能以列表查詢或 UI 判斷替代。明確名稱衝突須保留未儲存場景、相片/影片遮罩及文字引導確認，提供改名並重試；不確定的 HTTP 錯誤沿用原 requestId，確認改名後才產生新的邏輯 ID。
+- 文字生成最終規格已獲通過但正式建立任務時名稱衝突的情況，僅重新送出原已確認規格，不重啟引導對話。Robot Library 管理員名稱也標示必填；廠商/分類的獨立名稱唯一性規則維持原後端約定。
+
+
+### 目前介面操作示範
+
+- 工作台「播放操作示範」導覽至 `workshop-live-demo.html` 的當前正式 UI 實際 Chromium 擷取畫面，不再用早期單張生成／舊編輯器的畫面代表正式操作。每個步驟可選擇、上一步／下一步、自動播放／暫停及放大畫面；響應式章節導覽及鍵盤操作，提供合成資料聲明。
+- 示範涵蓋隊伍選擇、三種素材模式（多角度能力開放時才顯示該章節）、分割遮罩及影片追蹤播放、文字多輪確認、任務篩選與重新提交、ISO 七視角驗收、匯入與 Robot Library、同畫布編輯、量測、裁切、名稱必填與儲存；管理章節依管理員權限／超級管理員權限顯示。未具資格與唯讀者不進入操作示範。畫面為測試過的繁體中文 UI，說明有繁中及英文；正式頁面仍保持 18 語系。
+- 所有畫面由本機合成資料取得，不含公司模型／人員；示範不會呼叫生成服務、儲存或送出任何工作。歷史概念模擬保留為明確的 `?concept=1` 測試 fixture，而非工作台入口的正式操作指引。
+- `workshop-current-guide.test.mjs` 驗證所有可見步驟圖片可解碼、上下一步、自動播放暫停、放大與手機排版、普通／管理員／超級管理員、能力禁用、唯讀及未具資格入口，且無 API/provider/model 資料傳輸（僅授權檢查）。另全 18 語系×9 路由的實際瀏覽器幾何驗收無溢位；任務中心狀態／關鍵字／來源搜尋、BUSY 重試等真實瀏覽器補測完成。

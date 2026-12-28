@@ -367,7 +367,7 @@ export function WorkshopRouter() {
     if (
       forbidden ||
       readOnlyImport ||
-      (current.kind === "admin" && !context.libraryAdmin)
+      (current.kind === "admin" && !(context.isAdmin && context.libraryAdmin))
     ) {
       const params = new URLSearchParams(location.search);
       params.delete("import");
@@ -511,6 +511,7 @@ export function WorkshopRouter() {
           assetId={current.id}
           mode={current.mode}
           surfaceCutEnabled={context.features?.surfaceCut === true}
+          onOpenModel={(id) => move({ kind: "editor", mode: "model", id })}
           onGuard={editorGuard}
           back={() => move({ kind: "page", tab: "home" })}
           onSaved={() =>
@@ -556,7 +557,9 @@ export function WorkshopRouter() {
               scopeKey,
             ])}
             onBusyChange={setStageBusy}
-            adminUi={context?.libraryAdmin === true}
+            adminUi={
+              context?.isAdmin === true && context?.libraryAdmin === true
+            }
             authority={access!}
             teamId={teamId}
             readOnly={context.readOnly || workspaceRequiresSelection(context)}

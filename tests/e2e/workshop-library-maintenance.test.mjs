@@ -326,19 +326,21 @@ try {
     "Public arm",
   );
   assert.equal(await edit.getByRole("combobox").count(), 2);
+  await edit.getByTestId("library-edit-name").fill("");
+  await edit.getByTestId("library-edit-save").click();
+  await edit.getByText("請填寫模型名稱。", { exact: true }).waitFor();
+  assert(
+    await edit
+      .getByTestId("library-edit-name")
+      .evaluate((el) => el === document.activeElement),
+  );
   await edit.getByTestId("library-edit-name").fill("Duplicate name");
   await edit.getByTestId("library-edit-save").click();
-  await edit
-    .getByText("This model name is already in use in this vendor and category.")
-    .waitFor();
+  await edit.getByText("此名稱已存在，請輸入其他名稱。").waitFor();
   assert.equal(await edit.isVisible(), true);
   await edit.getByTestId("library-edit-name").fill("Updated arm");
   assert.equal(
-    await edit
-      .getByText(
-        "This model name is already in use in this vendor and category.",
-      )
-      .count(),
+    await edit.getByText("此名稱已存在，請輸入其他名稱。").count(),
     0,
   );
   await edit

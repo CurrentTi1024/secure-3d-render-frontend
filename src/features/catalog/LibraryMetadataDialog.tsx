@@ -1,7 +1,8 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { FileBox } from "lucide-react";
 import { locale, t } from "../../i18n/locale";
 import { libraryMaintenanceMessages } from "../../i18n/library-maintenance";
+import { ModelNameField } from "../../shared/ModelNameField";
 import { Modal } from "../../shared/components";
 import type { AssetSummary } from "../../shared/request";
 import type { TaxonomyOption } from "../../shared/library-taxonomy";
@@ -60,6 +61,14 @@ export function LibraryMetadataDialog({
   );
   const [reference, setReference] = useState(model.referenceUrl ?? "");
   const [error, setError] = useState("");
+  const [nameError, setNameError] = useState("");
+  const nameInput = useRef<HTMLInputElement>(null);
+  const duplicateName =
+    issue?.code === 409 &&
+    issue.message.includes("model name is already in use");
+  useEffect(() => {
+    if ((nameError || duplicateName) && !busy) nameInput.current?.focus();
+  }, [nameError, duplicateName, busy]);
   const keys = useRef(new Map<string, string>());
   const vendorSearch = useCallback(
     (query: string, signal: AbortSignal) =>
@@ -91,14 +100,11 @@ export function LibraryMetadataDialog({
     (normalizedReference || null) !== (model.referenceUrl ?? null);
   function fieldChanged() {
     setError("");
+    setNameError("");
     onChange();
   }
   const valid =
-    changed &&
-    normalizedName.length > 0 &&
-    normalizedName.length <= 256 &&
-    !!vendor?.id &&
-    !!category?.id;
+    changed && normalizedName.length <= 256 && !!vendor?.id && !!category?.id;
   return (
     <Modal
       title={copy[0]}
@@ -107,11 +113,16 @@ export function LibraryMetadataDialog({
       className="library-metadata-modal"
     >
       <form
+        noValidate
         className="library-metadata-form"
         data-testid="library-edit-dialog"
         onSubmit={(e) => {
           e.preventDefault();
           if (!valid || busy || !vendor || !category) return;
+          if (!normalizedName) {
+            setNameError(t("請填寫模型名稱。"));
+            return;
+          }
           const url = normalizedReference
             ? safeReferenceUrl(normalizedReference)
             : null;
@@ -136,20 +147,34 @@ export function LibraryMetadataDialog({
           </div>
         </div>
         <div className="library-admin-fields">
-          <label className="library-metadata-full">
-            {t("模型名稱")}
-            <input
-              data-testid="library-edit-name"
-              required
-              disabled={busy}
-              maxLength={256}
+          <div className="library-metadata-full">
+            <ModelNameField
               value={name}
-              onChange={(e) => {
-                setName(e.target.value);
+              disabled={busy}
+              suffixLimit={256}
+              inputRef={nameInput}
+              data-testid="library-edit-name"
+              aria-invalid={!!nameError || duplicateName}
+              aria-describedby={
+                nameError || duplicateName
+                  ? "library-edit-name-error"
+                  : undefined
+              }
+              onChange={(value) => {
+                setName(value);
                 fieldChanged();
               }}
             />
-          </label>
+            {(nameError || duplicateName) && (
+              <p
+                id="library-edit-name-error"
+                role="alert"
+                className="model-name-error"
+              >
+                {nameError || t("此名稱已存在，請輸入其他名稱。")}
+              </p>
+            )}
+          </div>
           <div data-testid="library-edit-vendor">
             <LibraryTaxonomyPicker
               label={vendorLabels().label}
@@ -198,7 +223,7 @@ export function LibraryMetadataDialog({
           </label>
         </div>
         {error && <p role="alert">{error}</p>}
-        <QueueIssue issue={issue} />
+        <QueueIssue issue={duplicateName ? undefined : issue} />
         <div className="library-metadata-actions">
           <button type="button" disabled={busy} onClick={close}>
             {t("取消")}

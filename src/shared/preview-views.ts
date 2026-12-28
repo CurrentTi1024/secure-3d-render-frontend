@@ -1,8 +1,8 @@
 import { orthographicViews } from "./workshop-flow.ts";
 
 export const previewViews = [
-  ...orthographicViews,
   ["iso", "等角視圖"],
+  ...orthographicViews,
 ] as const;
 export type OrthoView = (typeof orthographicViews)[number][0];
 export type PreviewView = (typeof previewViews)[number][0];

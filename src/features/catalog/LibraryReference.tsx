@@ -3,12 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/locale";
 import { WorkshopApiError } from "../../shared/request";
 import type { Asset } from "../../shared/types";
+import type { LibraryResourceLink } from "../../shared/request";
 import type { LibraryAdminAdapter } from "./library-admin-contract";
-import {
-  libraryReferenceLabels,
-  manufacturerLineups,
-  safeReferenceUrl,
-} from "./library-reference";
+import { libraryReferenceLabels, safeReferenceUrl } from "./library-reference";
 
 export function LibraryReference({
   href,
@@ -36,29 +33,35 @@ export function LibraryReference({
     </a>
   ) : null;
 }
-export function ManufacturerLineups() {
+export function ManufacturerLineups({
+  links = [],
+}: {
+  links?: readonly LibraryResourceLink[];
+}) {
   const { directory } = libraryReferenceLabels();
+  const valid = Array.isArray(links)
+    ? links.filter(
+        (link) =>
+          link &&
+          typeof link.id === "string" &&
+          typeof link.label === "string" &&
+          typeof link.url === "string" &&
+          link.label.trim() &&
+          safeReferenceUrl(link.url),
+      )
+    : [];
+  if (!valid.length) return null;
   return (
     <details className="library-reference-directory">
       <summary>{directory}</summary>
       <nav aria-label={directory}>
-        {manufacturerLineups.map(([id, name, href]) => (
-          <LibraryReference key={id} href={href}>
-            {name}
+        {valid.map(({ id, label, url }) => (
+          <LibraryReference key={id} href={url}>
+            {label}
           </LibraryReference>
         ))}
       </nav>
     </details>
-  );
-}
-export function ManufacturerReference({ vendor }: { vendor?: string }) {
-  const lineup = manufacturerLineups.find(([id]) => id === vendor);
-  return (
-    lineup && (
-      <LibraryReference href={lineup[2]}>
-        {lineup[1]} · {libraryReferenceLabels().directory}
-      </LibraryReference>
-    )
   );
 }
 

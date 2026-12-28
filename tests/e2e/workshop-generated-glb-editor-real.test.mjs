@@ -297,9 +297,11 @@ try {
       r.request().postDataJSON().view === "front",
     { timeout },
   );
-  await page.locator(".stage-view-picker select").selectOption("front");
+  await page.getByTestId("view-picker-toggle").click();
+  await page.locator(".stage-view-options [data-view=front]").click();
   const cameraReceipt = (await (await cameraResponse).json()).data;
   await waitFrame(prior);
+  await page.getByTestId("view-picker-toggle").click();
   const pts = await page.evaluate(async () => {
     const object = document.querySelector('[data-frame-bitmap="object"]');
     if (!object) throw Error("Native selected object layer is missing");

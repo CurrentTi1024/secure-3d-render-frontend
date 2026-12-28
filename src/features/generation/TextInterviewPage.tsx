@@ -65,6 +65,7 @@ export function TextInterviewPage({
   const [conversation, setConversation] = useState<Conversation>();
   const conversationRef = useRef<Conversation>();
   const [pending, setPending] = useState<Round>();
+  const [nameRecovery, setNameRecovery] = useState(false);
   const active = useRef<AbortController>();
   // Only in-memory: once a confirmed reply passes, retry the identical create
   // after an uncertain response without rechecking or generating a new UUID.
@@ -93,8 +94,9 @@ export function TextInterviewPage({
     };
   }, [onBusy]);
   useEffect(() => {
-    if (!conversation && nameIssue) nameInput.current?.focus();
-  }, [conversation, nameIssue]);
+    if ((!conversation || nameRecovery) && nameIssue && !busy)
+      nameInput.current?.focus();
+  }, [conversation, nameRecovery, busy, nameIssue]);
   useEffect(() => {
     if (revising) answerInput.current?.focus();
   }, [revising]);
@@ -110,6 +112,7 @@ export function TextInterviewPage({
     // An in-flight final approval can already have created a job. Do not
     // offer a misleading local cancellation once Y was submitted.
     if (
+      !nameRecovery &&
       (active.current || approved.current) &&
       pending?.previousStage === "confirm" &&
       pending.messages.at(-1)?.content === "y"
@@ -118,6 +121,8 @@ export function TextInterviewPage({
     active.current?.abort();
     active.current = undefined;
     approved.current = undefined;
+    setNameRecovery(false);
+    setNameIssue("");
     updateConversation();
     setPending(undefined);
     setBusy(false);
@@ -211,10 +216,10 @@ export function TextInterviewPage({
     } catch (error) {
       if (!stillCurrent()) return;
       if (isDuplicateName(error)) {
-        approved.current = undefined;
-        updateConversation();
-        setPending(undefined);
-        setNameIssue((error as QueueRequestError).message);
+        // Keep the failed round, dialogue, exact final approved prompt and marks.
+        // This is an authoritative duplicate rejection, not an uncertain create.
+        setNameRecovery(true);
+        setNameIssue(t("此名稱已存在，請輸入其他名稱。"));
       } else {
         setIssue(
           error instanceof QueueRequestError
@@ -233,6 +238,35 @@ export function TextInterviewPage({
         }
       }
     }
+  }
+  function retryName() {
+    const current = conversationRef.current;
+    if (!current || !nameRecovery || !pending || active.current) return;
+    let normalized: string;
+    try {
+      normalized = nameSuffix(name);
+    } catch (error) {
+      setNameIssue(
+        error instanceof QueueRequestError
+          ? issueCopy(error)
+          : t("請填寫模型名稱。"),
+      );
+      nameInput.current?.focus();
+      return;
+    }
+    const next = { ...pending, name: normalized, requestId: randomRequestId() };
+    const prior = approved.current;
+    if (prior?.round === pending)
+      approved.current = {
+        round: next,
+        prompt: prior.prompt,
+        requestId: randomRequestId(),
+      };
+    else approved.current = undefined;
+    updateConversation({ ...current, name: normalized });
+    setNameRecovery(false);
+    setNameIssue("");
+    void sendRound(next);
   }
   function start() {
     if (conversationRef.current || active.current) return;
@@ -390,7 +424,11 @@ export function TextInterviewPage({
               placeholder={t("例如：晶圓機臺")}
             />
             {nameIssue && (
-              <p id="generation-name-issue" role="alert">
+              <p
+                id="generation-name-issue"
+                className="model-name-error"
+                role="alert"
+              >
                 {nameIssue}
               </p>
             )}
@@ -411,15 +449,6 @@ export function TextInterviewPage({
               className="generation-link generation-fill"
               onClick={() => {
                 setPrompt(examplePrompt);
-                if (!name.trim())
-                  setName(
-                    intent === "arm"
-                      ? t("六軸機械手臂")
-                      : intent === "tool"
-                        ? t("晶圓邊緣夾爪")
-                        : t("自定義零件"),
-                  );
-                setNameIssue("");
               }}
             >
               {t("填入範例")}
@@ -474,7 +503,8 @@ export function TextInterviewPage({
                 data-testid="prompt-return"
                 onClick={back}
                 disabled={
-                  accepted || (approving && (busy || !!approved.current))
+                  accepted ||
+                  (!nameRecovery && approving && (busy || !!approved.current))
                 }
               >
                 {copy.back}
@@ -485,6 +515,32 @@ export function TextInterviewPage({
                 <PromptQualityStatus
                   status={{ phase: accepted ? "accepted" : "checking" }}
                 />
+              ) : nameRecovery && pending ? (
+                <>
+                  <ModelNameField
+                    prefix="SINGLE-"
+                    suffixLimit={128}
+                    value={name}
+                    inputRef={nameInput}
+                    onChange={(value) => {
+                      setName(value);
+                      setNameIssue("");
+                    }}
+                    aria-invalid={!!nameIssue}
+                    aria-describedby="generation-name-issue"
+                    required
+                  />
+                  {nameIssue && (
+                    <p
+                      id="generation-name-issue"
+                      role="alert"
+                      className="model-name-error"
+                    >
+                      {nameIssue}
+                    </p>
+                  )}
+                  {latest && <PromptFeedback content={latest} />}
+                </>
               ) : pending ? (
                 <>
                   <PromptQualityStatus status={{ phase: "unavailable" }} />
@@ -522,7 +578,9 @@ export function TextInterviewPage({
                   className="primary"
                   type="button"
                   data-testid="prompt-retry"
-                  onClick={() => void sendRound(pending)}
+                  onClick={() =>
+                    nameRecovery ? retryName() : void sendRound(pending)
+                  }
                 >
                   {copy.retry}
                 </button>

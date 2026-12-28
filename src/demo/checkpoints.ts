@@ -33,7 +33,7 @@ export type Checkpoint = {
 export const checkpoints: readonly Checkpoint[] = [
   {
     title: "準備播放",
-    note: "示範使用合成資料，不會儲存到你的專案或送出報名。",
+    note: "歷史概念模擬（非目前正式操作介面）；使用合成資料，不會儲存到你的專案或送出報名。",
     route: page("home"),
   },
   {

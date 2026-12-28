@@ -165,6 +165,20 @@
   position: absolute;
   inset: 0;
 }
+.generation-page .generation-mask canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.generation-page .generation-mask canvas[hidden] {
+  display: none;
+}
+.generation-page .generation-mask {
+  display: grid;
+  place-items: center;
+}
+
 .generation-page .example-stage {
   margin-top: 12px;
   height: 210px;
@@ -353,4 +367,48 @@
   .generation-page .generation-media .generation-review-head {
     min-height: 24px;
   }
+}
+
+.generation-page .generation-propagation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-block-start: 18px;
+  padding-block-start: 15px;
+  border-block-start: 1px solid #dfe6ef;
+}
+.generation-page .generation-propagation-actions h3 {
+  margin: 0;
+}
+
+.generation-page .masked-video-review {
+  display: grid;
+  gap: 10px;
+  margin-block: 12px;
+  align-content: start;
+  min-height: 0;
+  height: auto;
+}
+.generation-page .masked-video-review video {
+  width: 100%;
+  max-height: min(260px, 40vh);
+  object-fit: contain;
+  border-radius: 13px;
+  background: #172331;
+  display: block;
+}
+.generation-page .masked-video-review p {
+  margin: 0;
+}
+.generation-page .generation-preview-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.generation-page .generation-media .mask-stage[data-has-frame="true"] {
+  margin-inline: auto;
 }

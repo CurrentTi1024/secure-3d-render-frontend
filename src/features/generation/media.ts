@@ -1,6 +1,14 @@
+import { workspaceNameProblem } from "../../shared/model-names";
 import { sha256Blob } from "../../shared/browser-crypto";
 import { postWorkshop, QueueRequestError } from "../../shared/stage-http";
 import { requireJobReceipt } from "./queue-client";
+import {
+  mediaSizeValid,
+  type MediaLimits,
+  multiImageIssue,
+  multiPixelLimit,
+  type MultiImageLimits,
+} from "./multi-image";
 
 import {
   validPropagationId,
@@ -53,32 +61,35 @@ export type Propagation = {
     | "TRACKING_LOST"
     | "INSUFFICIENT_VIEW_COVERAGE";
 };
-export type MaskBatch = {
+export type PropagationResult = {
   propagationId: string;
-  items: FrameMask[];
-  nextStart?: number;
+  validFrameCount: number;
+  selection?: VideoSelection;
+  reasonCode?: Propagation["reasonCode"];
 };
 const mediaTimeout = 180_000;
 const fail = (message: string): never => {
   throw new QueueRequestError(message, "error");
 };
-export function mediaIssue(file: Pick<File, "size" | "type">, video: boolean) {
-  const limit = video ? 200_000_000 : 20 * 1024 * 1024;
-  return file.size > 0 && file.size <= limit
+export function mediaIssue(
+  file: Pick<File, "size" | "type">,
+  video: boolean,
+  policy?: MediaLimits,
+) {
+  return mediaSizeValid(file.size, video, policy)
     ? ""
-    : `Media exceeds the ${video ? "200 MB" : "20 MiB"} limit.`;
+    : "Media size exceeds the configured limit.";
 }
 export const sha256 = sha256Blob;
 export function nameSuffix(value: string) {
-  const normalized = value.normalize("NFC").trim();
-  if (
-    !normalized ||
-    [...normalized].length > 128 ||
-    /^(?:single|assembly)-/i.test(normalized) ||
-    /[\\/\u0000-\u001f\u007f]/u.test(normalized)
-  )
-    throw new QueueRequestError("Invalid model name.", "warning", 422);
-  return normalized;
+  const problem = workspaceNameProblem(value);
+  if (problem)
+    throw new QueueRequestError(
+      problem === "required" ? "Invalid model name." : "MODEL_NAME_INVALID",
+      "warning",
+      422,
+    );
+  return value.normalize("NFKC").trim();
 }
 const jsonPart = (value: unknown) =>
   new Blob([JSON.stringify(value)], { type: "application/json" });
@@ -168,6 +179,7 @@ export async function imageSegment(
   points: Point[],
   requestId: string,
   signal?: AbortSignal,
+  inlineIssue = false,
 ): Promise<ImageSelection> {
   const form = new FormData();
   form.append("requestId", requestId);
@@ -176,6 +188,7 @@ export async function imageSegment(
   const result = await postWorkshop<ImageSelection>("image/segment", form, {
     signal,
     timeout: mediaTimeout,
+    inlineIssue,
   });
   if (
     !dimensionsValid(result.width, result.height) ||
@@ -276,7 +289,7 @@ export async function videoPropagate(
   prompts: VideoPrompt[],
   requestId: string,
   signal?: AbortSignal,
-): Promise<VideoSelection> {
+): Promise<PropagationResult> {
   if (!validVideoPrompts(prompts, session.frameCount))
     return fail("Invalid video prompt snapshot.");
   const response = await postWorkshop<Propagation>(
@@ -323,7 +336,11 @@ export async function videoPropagate(
       (reason === "INSUFFICIENT_VALID_FRAMES" && response.validFrameCount >= 16)
     )
       return fail("Invalid tracked frames.");
-    throw new QueueRequestError(reason, "warning");
+    return {
+      propagationId: response.propagationId,
+      validFrameCount: response.validFrameCount,
+      reasonCode: reason,
+    };
   }
   if (
     response.reasonCode !== undefined ||
@@ -338,53 +355,28 @@ export async function videoPropagate(
     return fail("Invalid tracked frames.");
   return {
     propagationId: response.propagationId,
-    width: session.width,
-    height: session.height,
-    frameCount: session.frameCount,
-    masks: response.selected.map((mask) => ({ ...mask })),
+    validFrameCount: response.validFrameCount,
+    selection: {
+      propagationId: response.propagationId,
+      width: session.width,
+      height: session.height,
+      frameCount: session.frameCount,
+      masks: response.selected.map((mask) => ({ ...mask })),
+    },
   };
 }
-export async function videoMasks(
+export async function videoPreview(
   session: VideoSession,
   propagationId: string,
-  start: number,
-  count: number,
   signal?: AbortSignal,
-): Promise<MaskBatch> {
-  const response = await postWorkshop<MaskBatch>(
-    "video/masks",
-    {
-      videoId: session.videoId,
-      propagationId,
-      start,
-      count,
-    },
-    { signal, timeout: mediaTimeout },
-  );
-  if (
-    !response ||
-    !hasShape(response, ["propagationId", "items"], ["nextStart"]) ||
-    response.propagationId !== propagationId ||
-    !Array.isArray(response.items) ||
-    response.items.length > count ||
-    !response.items.every(
-      (mask, i) =>
-        frameMaskValid(mask, session) && mask.frameIndex === start + i,
-    ) ||
-    (start < session.frameCount && response.items.length === 0) ||
-    (start + response.items.length < session.frameCount
-      ? response.nextStart !== start + response.items.length
-      : response.nextStart !== undefined)
-  )
+): Promise<Blob> {
+  if (!validPropagationId(propagationId))
     return fail("Invalid tracked frames.");
-  return response;
-}
-export async function closeVideo(videoId: string) {
-  try {
-    await postWorkshop("video/close", { videoId }, { timeout: 10000 });
-  } catch {
-    /* provider TTL covers failed cleanup */
-  }
+  return postWorkshop<Blob>(
+    "video/preview",
+    { videoId: session.videoId, propagationId },
+    { signal, timeout: mediaTimeout, responseType: "blob" },
+  );
 }
 export async function createMediaJob(
   file: File,
@@ -411,6 +403,62 @@ export async function createMediaJob(
       expectedTeamId,
       signal,
       timeout: 240000,
+    }),
+    undefined,
+    true,
+  );
+}
+
+/** A separate, backward-compatible multi-image variant of the same job/create. */
+export async function createMultiImageJob(
+  photos: readonly { file: File; mask: ImageSelection }[],
+  name: string,
+  requestId: string,
+  limits: MultiImageLimits,
+  teamId?: string,
+  signal?: AbortSignal,
+  expectedTeamId?: string,
+) {
+  if (
+    multiImageIssue(
+      photos.map((photo) => photo.file),
+      limits,
+    ) ||
+    !multiPixelLimit(photos.map((photo) => photo.mask))
+  )
+    return fail("Invalid multi-image media.");
+  const views: Array<ImageSelection & { mediaSha256: string }> = [];
+  const digests = new Set<string>();
+  for (const photo of photos) {
+    signal?.throwIfAborted();
+    if (!maskValid(photo.mask.maskBase64, photo.mask.width, photo.mask.height))
+      return fail("Invalid segmentation response.");
+    const mediaSha256 = await sha256(photo.file);
+    signal?.throwIfAborted();
+    if (digests.has(mediaSha256)) return fail("Duplicate photo content.");
+    digests.add(mediaSha256);
+    views.push({
+      mediaSha256,
+      width: photo.mask.width,
+      height: photo.mask.height,
+      maskBase64: photo.mask.maskBase64,
+    });
+  }
+  const form = new FormData();
+  form.append("requestId", requestId);
+  form.append("name", nameSuffix(name));
+  form.append("sourceType", "image");
+  // Multipart metadata must precede all repeated files; their wire order
+  // corresponds exactly to the views array. No top-level scalar mediaSha256.
+  form.append("selection", jsonPart({ views }));
+  photos.forEach((photo) => form.append("file", photo.file));
+  return requireJobReceipt(
+    await postWorkshop<unknown>("job/create", form, {
+      teamId,
+      expectedTeamId,
+      signal,
+      timeout: 240000,
+      inlineIssue: true,
     }),
     undefined,
     true,

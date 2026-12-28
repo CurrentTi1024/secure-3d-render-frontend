@@ -1,8 +1,19 @@
 import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import { useEffect, useRef, useState } from "react";
-import { Send } from "lucide-react";
+import { Send, Upload } from "lucide-react";
 import { locale, t } from "../../i18n/locale";
+import { mediaModeCopy as modeCopy } from "../../i18n/media-modes";
+import { multiPhotoCopy } from "../../i18n/multi-image";
+import type { AccessContext } from "../../shared/request";
+import {
+  videoDurationValid,
+  mediaLimits,
+  multiImageLimits,
+  multiImageIssue,
+} from "./multi-image";
+import { MediaModeChooser, type MediaMode } from "./MediaModeChooser";
+import { MultiImageWorkshop, type InitialPhoto } from "./MultiImageWorkshop";
 import { videoPromptUi } from "../../i18n/video-tracking";
 import { ModelNameField } from "../../shared/ModelNameField";
 import { workshopPath } from "../../shared/workshop-path";
@@ -14,8 +25,7 @@ import {
   videoUpload,
   videoSegment,
   videoPropagate,
-  videoMasks,
-  closeVideo,
+  videoPreview,
   createMediaJob,
   frameForTime,
   mediaIssue,
@@ -23,10 +33,10 @@ import {
   type Point,
   type ImageSelection,
   type VideoSession,
-  type VideoSelection,
+  type PropagationResult,
   type VideoPrompt,
-  type MaskBatch,
 } from "./media";
+import { MaskPreview } from "./MaskPreview";
 import { MAX_VIDEO_KEYFRAMES, replaceFramePrompt } from "./video-prompts";
 import "./generation.css";
 
@@ -42,9 +52,8 @@ const isDuplicateName = (error: unknown) =>
   error instanceof QueueRequestError &&
   error.code === 409 &&
   error.message === "This model name is already in use in the workspace.";
-const png = (value: string) => `data:image/png;base64,${value}`;
-const accepted =
-  "image/png,image/jpeg,video/mp4,video/webm,.png,.jpg,.jpeg,.mp4,.webm";
+const imageAccept = "image/png,image/jpeg,.png,.jpg,.jpeg";
+const videoAccept = "video/mp4,video/webm,.mp4,.webm";
 type GenerateWorkshopProps = {
   mode: "image" | "text";
   teamId?: string;
@@ -52,6 +61,8 @@ type GenerateWorkshopProps = {
   onSubmitted: () => void;
   intent?: "arm" | "tool";
   onBusy?: (busy: boolean) => void;
+  features?: AccessContext["features"];
+  mediaPolicy?: AccessContext["mediaLimits"];
 };
 export function GenerateWorkshop(props: GenerateWorkshopProps) {
   return props.mode === "text" ? (
@@ -65,13 +76,32 @@ function MediaWorkshop({
   expectedTeamId,
   onSubmitted,
   onBusy,
+  features,
+  mediaPolicy,
 }: GenerateWorkshopProps) {
+  const [mediaMode, setMediaMode] = useState<MediaMode>("single");
   const [name, setName] = useState("");
+  const policy = mediaLimits(mediaPolicy);
+  const multiLimits = multiImageLimits(features, policy);
+  const [multi, setMulti] = useState<{
+    files: File[];
+    previous?: InitialPhoto;
+  }>();
+  const appendImages = useRef(false);
+
   const [nameIssue, setNameIssue] = useState("");
   const nameInput = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File>();
   const [source, setSource] = useState("");
   const [video, setVideo] = useState(false);
+  const [videoMetadata, setVideoMetadata] = useState<{
+    source: string;
+    duration: number;
+  }>();
+  const duration =
+    videoMetadata?.source === source ? videoMetadata.duration : undefined;
+  const validVideo =
+    duration !== undefined && videoDurationValid(duration, policy);
   const [frame, setFrame] = useState("");
   const [aspect, setAspect] = useState(1);
   const [frameIndex, setFrameIndex] = useState<number>();
@@ -81,8 +111,33 @@ function MediaWorkshop({
   const [session, setSession] = useState<VideoSession>();
   const [prompts, setPrompts] = useState<VideoPrompt[]>([]);
   const editGeneration = useRef(0);
-  const [selection, setSelection] = useState<VideoSelection>();
-  const [batch, setBatch] = useState<MaskBatch>();
+  const [propagation, setPropagation] = useState<PropagationResult>();
+  const selection = propagation?.selection;
+  const [segmentationReviewed, setSegmentationReviewed] = useState(false);
+  const [previewBlob, setPreviewBlob] = useState<Blob>();
+  const [previewEntry, setPreviewEntry] = useState<{
+    blob: Blob;
+    url: string;
+  }>();
+  const [previewLoaded, setPreviewLoaded] = useState<Blob>();
+  const [previewIssue, setPreviewIssue] = useState("");
+  useEffect(() => {
+    setPreviewLoaded(undefined);
+    if (!previewBlob) {
+      setPreviewEntry(undefined);
+      return;
+    }
+    const url = URL.createObjectURL(previewBlob);
+    setPreviewEntry({ blob: previewBlob, url });
+    return () => URL.revokeObjectURL(url);
+  }, [previewBlob]);
+  const readyVideoPreview =
+    !!previewBlob && previewLoaded === previewBlob && !previewIssue;
+  function clearVideoPreview() {
+    setPreviewBlob(undefined);
+    setPreviewLoaded(undefined);
+    setPreviewIssue("");
+  }
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!busy && nameIssue) nameInput.current?.focus();
@@ -99,6 +154,12 @@ function MediaWorkshop({
   useEffect(() => () => onBusy?.(false), [onBusy]);
   const imageDimensions = useRef<{ width: number; height: number }>();
   const [issue, setIssue] = useState("");
+  useEffect(() => {
+    if (!multiLimits && multi) {
+      setMulti(undefined);
+      setMediaMode("single");
+    }
+  }, [multiLimits?.maxImages, multiLimits?.maxBytes, multi]);
   const [timelineReady, setTimelineReady] = useState(false);
   const [time, setTime] = useState(0);
   const active = useRef<AbortController>();
@@ -108,7 +169,6 @@ function MediaWorkshop({
   const firstPTS = useRef<number>();
   const lastPTS = useRef<number>();
   const seeking = useRef(false);
-  const sessionRef = useRef<VideoSession>();
   const sourceKey = useRef("");
   const uploadKey = useRequestKey(),
     maskKey = useRequestKey(),
@@ -119,7 +179,6 @@ function MediaWorkshop({
     return () => {
       alive.current = false;
       active.current?.abort();
-      if (sessionRef.current) void closeVideo(sessionRef.current.videoId);
     };
   }, []);
   useEffect(
@@ -175,7 +234,7 @@ function MediaWorkshop({
         )
           restartVideoSession();
         if (isDuplicateName(error)) {
-          setNameIssue((error as QueueRequestError).message);
+          setNameIssue(t("此名稱已存在，請輸入其他名稱。"));
           return;
         }
         setIssue(
@@ -200,13 +259,12 @@ function MediaWorkshop({
     editGeneration.current += 1;
     setPoints(next);
     setMask(undefined);
-    setSelection(undefined);
-    setBatch(undefined);
+    setSegmentationReviewed(false);
+    setPropagation(undefined);
+    clearVideoPreview();
     setIssue("");
   }
   function restartVideoSession() {
-    if (sessionRef.current) void closeVideo(sessionRef.current.videoId);
-    sessionRef.current = undefined;
     sourceKey.current = randomRequestId();
     setSession(undefined);
     setPrompts([]);
@@ -219,27 +277,73 @@ function MediaWorkshop({
     seeking.current = false;
     resetPoints([]);
   }
+  function openPicker(append = false) {
+    appendImages.current = append;
+    if (!input.current) return;
+    input.current.multiple = append;
+    input.current.accept =
+      append || mediaMode !== "video" ? imageAccept : videoAccept;
+    input.current.click();
+  }
+  function selectMedia(files: File[], append = false) {
+    if (!files.length || !policy) return;
+    if (append && file && !video) files = [file, ...files];
+    if (files.length === 1 && !append && mediaMode !== "multi") {
+      choose(files[0]);
+      return;
+    }
+    if (!multiLimits) {
+      setIssue(multiPhotoCopy("limit"));
+      return;
+    }
+    const problem = multiImageIssue(files, multiLimits, true);
+    if (problem) {
+      setIssue(multiPhotoCopy(problem === "type" ? "type" : "limit"));
+      return;
+    }
+    active.current?.abort();
+    const previous =
+      files[0] === file && file && !video
+        ? {
+            file,
+            dimensions: imageDimensions.current,
+            points,
+            mask: segmentationReviewed ? mask : undefined,
+          }
+        : undefined;
+    setMediaMode("multi");
+    setMulti({ files, previous });
+    setFile(undefined);
+    setSource("");
+    setSession(undefined);
+    setPrompts([]);
+    setFrame("");
+    setVideo(false);
+    resetPoints([]);
+  }
   function choose(next: File) {
-    const isVideo =
-      /^video\//.test(next.type) || /\.(mp4|webm)$/i.test(next.name);
-    const error = mediaIssue(next, isVideo);
+    const isVideo = /\.(mp4|webm)$/i.test(next.name);
+    const typeOk =
+      !next.type ||
+      (isVideo
+        ? ["video/mp4", "video/webm"].includes(next.type)
+        : ["image/png", "image/jpeg"].includes(next.type));
+    if (!typeOk || !/\.(png|jpe?g|mp4|webm)$/i.test(next.name)) {
+      setIssue(t("請選擇有效的 PNG、JPEG、MP4 或 WebM 檔案。"));
+      return;
+    }
+    const error = mediaIssue(next, isVideo, policy);
     if (error) {
       setIssue(
         t("請選擇大於 0 且不超過 {0} 的檔案。", [
-          isVideo ? "200 MB" : "20 MiB",
+          ((isVideo ? policy?.videoMaxBytes : policy?.imageMaxBytes) ?? 0) /
+            1_000_000 +
+            " MB",
         ]),
       );
       return;
     }
-    if (!/\.(png|jpe?g|mp4|webm)$/i.test(next.name)) {
-      setIssue(t("請選擇有效的 PNG、JPEG、MP4 或 WebM 檔案。"));
-      return;
-    }
     active.current?.abort();
-    if (sessionRef.current) {
-      void closeVideo(sessionRef.current.videoId);
-      sessionRef.current = undefined;
-    }
     imageDimensions.current = undefined;
     setSession(undefined);
     setPrompts([]);
@@ -251,7 +355,9 @@ function MediaWorkshop({
     lastPTS.current = undefined;
     seeking.current = false;
     sourceKey.current = randomRequestId();
+    setMediaMode(isVideo ? "video" : "single");
     setFile(next);
+    setVideoMetadata(undefined);
     setVideo(isVideo);
     setSource(URL.createObjectURL(next));
     setPositive(true);
@@ -330,24 +436,29 @@ function MediaWorkshop({
     ]);
   }
   async function prepareVideo(signal: AbortSignal) {
-    if (!file || !video) return;
-    const value = await videoUpload(file, uploadKey(sourceKey.current), signal);
-    if (signal.aborted || !alive.current) {
-      void closeVideo(value.videoId);
+    if (!file || !video || !validVideo || mediaIssue(file, true, policy))
       return;
-    }
-    sessionRef.current = value;
+    const value = await videoUpload(file, uploadKey(sourceKey.current), signal);
+    if (signal.aborted || !alive.current) return;
     setSession(value);
   }
   async function segment(signal: AbortSignal) {
-    if (!file || !frame || !points.some((p) => p.positive)) return;
+    if (
+      !file ||
+      !frame ||
+      mediaIssue(file, video, policy) ||
+      (video && !validVideo) ||
+      !points.some((p) => p.positive)
+    )
+      return;
+    setMask(undefined);
+    setSegmentationReviewed(false);
     const generation = editGeneration.current;
     if (video) {
       if (!session || frameIndex === undefined)
         throw new Error(t("選擇影片幀"));
-      setSelection(undefined);
-      setBatch(undefined);
-      setMask(undefined);
+      setPropagation(undefined);
+      clearVideoPreview();
       const next = await videoSegment(session, prompts, frameIndex, signal);
       if (!signal.aborted && generation === editGeneration.current) {
         setMask({
@@ -373,11 +484,54 @@ function MediaWorkshop({
       }
     }
   }
-  async function propagate(signal: AbortSignal) {
-    if (!session || !prompts.length || !mask) return;
+  async function loadVideoPreview(
+    value: PropagationResult,
+    signal: AbortSignal,
+  ) {
+    if (!session) return;
     const generation = editGeneration.current;
-    setSelection(undefined);
-    setBatch(undefined);
+    setPreviewIssue("");
+    clearVideoPreview();
+    try {
+      const blob = await videoPreview(session, value.propagationId, signal);
+      if (
+        !signal.aborted &&
+        alive.current &&
+        generation === editGeneration.current
+      )
+        setPreviewBlob(blob);
+    } catch (error) {
+      if (
+        !signal.aborted &&
+        alive.current &&
+        generation === editGeneration.current
+      ) {
+        if (error instanceof QueueRequestError && error.code === 410) {
+          restartVideoSession();
+          setIssue(issueCopy(error));
+        } else
+          setPreviewIssue(
+            error instanceof QueueRequestError
+              ? issueCopy(error)
+              : t("無法產生預覽"),
+          );
+      }
+    }
+  }
+  async function propagate(signal: AbortSignal) {
+    if (
+      !session ||
+      !prompts.length ||
+      !mask ||
+      !segmentationReviewed ||
+      !file ||
+      !validVideo ||
+      !!mediaIssue(file, true, policy)
+    )
+      return;
+    const generation = editGeneration.current;
+    setPropagation(undefined);
+    clearVideoPreview();
     const value = await videoPropagate(
       session,
       prompts,
@@ -385,8 +539,8 @@ function MediaWorkshop({
       signal,
     );
     if (!signal.aborted && generation === editGeneration.current) {
-      setSelection(value);
-      setBatch(undefined);
+      setPropagation(value);
+      await loadVideoPreview(value, signal);
     }
   }
   function submitWithValidation() {
@@ -407,7 +561,13 @@ function MediaWorkshop({
   async function submit(signal: AbortSignal) {
     const normalized = nameSuffix(name);
     const frozen = video ? selection : mask;
-    if (!file || !frozen)
+    if (
+      !file ||
+      mediaIssue(file, video, policy) ||
+      (video && !validVideo) ||
+      !frozen ||
+      (video ? !readyVideoPreview : !segmentationReviewed)
+    )
       throw new Error(t("請先標記要保留的設備，並核對分割預覽。"));
     const key = JSON.stringify([
       sourceKey.current,
@@ -428,13 +588,39 @@ function MediaWorkshop({
     if (result.phase === "upload_failed" || result.phase === "uploading")
       throw new Error(t("尚未確認上傳，請重試同一筆送出。"));
     if (!signal.aborted) {
-      if (sessionRef.current) {
-        void closeVideo(sessionRef.current.videoId);
-        sessionRef.current = undefined;
-      }
       onSubmitted();
     }
   }
+  function switchMode(next: MediaMode) {
+    if (next === mediaMode || busy) return;
+    if (next === "multi" && !multiLimits) return;
+    active.current?.abort();
+    setMulti(next === "multi" ? { files: [] } : undefined);
+    setFile(undefined);
+    setSource("");
+    setVideo(false);
+    setVideoMetadata(undefined);
+    restartVideoSession();
+    imageDimensions.current = undefined;
+    setName("");
+    setNameIssue("");
+    setPositive(true);
+    setMediaMode(next);
+  }
+  if (multi && multiLimits)
+    return (
+      <MultiImageWorkshop
+        initial={multi.files}
+        previous={multi.previous}
+        initialName={name}
+        limits={multiLimits}
+        teamId={teamId}
+        expectedTeamId={expectedTeamId}
+        onSubmitted={onSubmitted}
+        onBusy={onBusy}
+        onModeSelect={switchMode}
+      />
+    );
   const nameField = (
     <>
       <ModelNameField
@@ -453,7 +639,7 @@ function MediaWorkshop({
         placeholder={t("例如：晶圓機臺")}
       />
       {nameIssue && (
-        <p id="generation-name-issue" role="alert">
+        <p id="generation-name-issue" className="model-name-error" role="alert">
           {nameIssue}
         </p>
       )}
@@ -463,26 +649,81 @@ function MediaWorkshop({
     <div className="generation-page">
       <div className="workshop-page-head">
         <h1>{t("用照片或影片做模型")}</h1>
-        <p>{t("上傳一張圖，或者從影片選一幀。點一下要建模的設備，再送出。")}</p>
+        <p>
+          {multiLimits
+            ? multiPhotoCopy("entry")
+            : t("上傳一張圖，或者從影片選一幀。點一下要建模的設備，再送出。")}
+        </p>
       </div>
-      <fieldset disabled={busy} className="generation-grid generation-media">
+      <MediaModeChooser
+        mode={mediaMode}
+        multiEnabled={!!multiLimits}
+        hasDraft={!!file || !!name.trim()}
+        disabled={busy || !policy}
+        onSelect={switchMode}
+      />
+      {!policy && <p role="alert">{t("操作失敗，請重試。")}</p>}
+      {policy && file && mediaIssue(file, video, policy) && (
+        <p role="alert">
+          {t("請選擇大於 0 且不超過 {0} 的檔案。", [
+            (video ? policy.videoMaxBytes : policy.imageMaxBytes) / 1_000_000 +
+              " MB",
+          ])}
+        </p>
+      )}
+      <fieldset
+        disabled={busy || !policy}
+        className="generation-grid generation-media"
+      >
         <div className="generation-panel">
           <div className="generation-head">
             <h2>{t("1. 上傳素材，選取設備")}</h2>
-            <button type="button" onClick={() => input.current?.click()}>
-              {t("上傳圖片或影片")}
-            </button>
+            <div className="generation-controls">
+              {source && (
+                <button
+                  type="button"
+                  data-testid="media-upload"
+                  onClick={() => openPicker()}
+                >
+                  {modeCopy(
+                    mediaMode === "video" ? "uploadVideo" : "uploadSingle",
+                  )}
+                </button>
+              )}
+              {multiLimits && file && !video && (
+                <button type="button" onClick={() => openPicker(true)}>
+                  {multiPhotoCopy("add")}
+                </button>
+              )}
+            </div>
           </div>
           <input
             hidden
             type="file"
             ref={input}
-            accept={accepted}
+            multiple={false}
+            accept={mediaMode === "video" ? videoAccept : imageAccept}
             aria-label={t("現場照片或影片")}
             onChange={(event) => {
-              const f = event.currentTarget.files?.[0];
+              const files = Array.from(event.currentTarget.files ?? []);
               event.currentTarget.value = "";
-              if (f) choose(f);
+              const append = appendImages.current;
+              appendImages.current = false;
+              event.currentTarget.multiple = false;
+              event.currentTarget.accept =
+                mediaMode === "video" ? videoAccept : imageAccept;
+              if (
+                !append &&
+                files.some(
+                  (f) =>
+                    (mediaMode === "video") !==
+                    (/^video\//.test(f.type) || /\.(mp4|webm)$/i.test(f.name)),
+                )
+              ) {
+                setIssue(t("請選擇有效的 PNG、JPEG、MP4 或 WebM 檔案。"));
+                return;
+              }
+              selectMedia(files, append);
             }}
           />
           {source && !video && !frame && (
@@ -494,33 +735,74 @@ function MediaWorkshop({
               onError={() => setIssue(t("圖片無法讀取。"))}
             />
           )}
-          <div className="generation-stage photo-stage">
+          <div
+            className="generation-stage photo-stage"
+            onDragOver={(event) => {
+              if (!busy && policy) {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "copy";
+              }
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              if (!busy && policy)
+                selectMedia(Array.from(event.dataTransfer.files));
+            }}
+          >
             {!source ? (
               <div className="generation-empty">
-                <strong>{t("還沒選照片或影片")}</strong>
-                <p>{t("先上傳素材，或試一張潔凈室示意圖。")}</p>
                 <button
                   type="button"
-                  onClick={() =>
-                    void run(async (signal) => {
-                      const response = await fetch(
-                        workshopPath("/demo/cleanroom-sample.png"),
-                        { signal },
-                      );
-                      if (!response.ok)
-                        throw new Error(t("操作失敗，請重試。"));
-                      const blob = await response.blob();
-                      if (!signal.aborted)
-                        choose(
-                          new File([blob], "cleanroom-sample.png", {
-                            type: "image/png",
-                          }),
-                        );
-                    })
-                  }
+                  className="media-drop-choose"
+                  data-testid="media-upload"
+                  onClick={() => openPicker()}
                 >
-                  {t("使用範例照片")}
+                  <Upload size={23} aria-hidden="true" />
+                  {modeCopy(
+                    mediaMode === "video" ? "uploadVideo" : "uploadSingle",
+                  )}
                 </button>
+                <strong>{modeCopy("dropOne")}</strong>
+                <p>
+                  {mediaMode === "video"
+                    ? ".mp4 / .webm"
+                    : ".jpg / .jpeg / .png"}{" "}
+                  ·{" "}
+                  {policy
+                    ? (mediaMode === "video"
+                        ? policy.videoMaxBytes
+                        : policy.imageMaxBytes) /
+                        1_000_000 +
+                      " MB"
+                    : "—"}
+                  {mediaMode === "video" &&
+                    policy &&
+                    " · " + modeCopy("durationLimit", [policy.videoMaxSeconds])}
+                </p>
+                {mediaMode !== "video" && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void run(async (signal) => {
+                        const response = await fetch(
+                          workshopPath("/demo/cleanroom-sample.png"),
+                          { signal },
+                        );
+                        if (!response.ok)
+                          throw new Error(t("操作失敗，請重試。"));
+                        const blob = await response.blob();
+                        if (!signal.aborted)
+                          choose(
+                            new File([blob], "cleanroom-sample.png", {
+                              type: "image/png",
+                            }),
+                          );
+                      })
+                    }
+                  >
+                    {t("使用範例照片")}
+                  </button>
+                )}
               </div>
             ) : frame ? (
               <div
@@ -572,17 +854,49 @@ function MediaWorkshop({
                   lastPTS.current = undefined;
                 }}
                 onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-                onError={() => setIssue(t("影片無法讀取。"))}
+                onLoadedMetadata={(e) =>
+                  setVideoMetadata({
+                    source,
+                    duration: e.currentTarget.duration,
+                  })
+                }
+                onDurationChange={(e) =>
+                  setVideoMetadata({
+                    source,
+                    duration: e.currentTarget.duration,
+                  })
+                }
+                onError={() => {
+                  setVideoMetadata({ source, duration: NaN });
+                  setIssue(t("影片無法讀取。"));
+                }}
               />
             ) : (
               <RobotLoading label={t("正在讀取素材…")} />
             )}
           </div>
+          {video && policy && (
+            <p
+              className="generation-video-policy"
+              role={duration !== undefined && !validVideo ? "alert" : "status"}
+            >
+              {duration === undefined
+                ? t("正在讀取素材…")
+                : !Number.isFinite(duration) || duration <= 0
+                  ? modeCopy("durationInvalid")
+                  : !validVideo
+                    ? modeCopy("durationExceeds", [policy.videoMaxSeconds])
+                    : modeCopy("durationLimit", [policy.videoMaxSeconds])}
+            </p>
+          )}
           {video && (
             <div className="generation-controls generation-video-controls">
               {!session ? (
                 <button
                   type="button"
+                  disabled={
+                    !validVideo || !file || !!mediaIssue(file, true, policy)
+                  }
                   onClick={() => void run(prepareVideo, true)}
                 >
                   {t("準備影片")}
@@ -669,7 +983,13 @@ function MediaWorkshop({
             <button
               type="button"
               className="primary generation-segment"
-              disabled={!frame || !points.some((p) => p.positive)}
+              disabled={
+                !frame ||
+                !file ||
+                !!mediaIssue(file, video, policy) ||
+                (video && !validVideo) ||
+                !points.some((p) => p.positive)
+              }
               onClick={() => void run(segment, video)}
             >
               {t("分割預覽")}
@@ -688,13 +1008,11 @@ function MediaWorkshop({
             style={{ "--mask-aspect": aspect } as React.CSSProperties}
           >
             {mask ? (
-              <div className="generation-mask">
-                <img src={frame} alt="" />
-                <img
-                  src={png(mask.maskBase64)}
-                  alt={t("服務端產生的分割預覽")}
-                />
-              </div>
+              <MaskPreview
+                frame={frame}
+                mask={mask}
+                onReady={setSegmentationReviewed}
+              />
             ) : busy ? (
               <RobotLoading label={t("處理中")} />
             ) : (
@@ -706,49 +1024,85 @@ function MediaWorkshop({
               </span>
             )}
           </div>
-          {video && mask && (
+          {video && (
             <>
-              <button type="button" onClick={() => void run(propagate, true)}>
-                {t("追蹤影片")}
-              </button>
-              {selection && <p role="status">{t("{0} 個有效影格", [16])}</p>}
-              {selection && (
+              <div className="generation-propagation-actions">
+                <h3>{t("傳播預覽")}</h3>
                 <button
                   type="button"
-                  disabled={!!batch && batch.nextStart === undefined}
-                  onClick={() =>
-                    void run(async (signal) => {
-                      if (session && selection) {
-                        const generation = editGeneration.current;
-                        const data = await videoMasks(
-                          session,
-                          selection.propagationId,
-                          batch?.nextStart ?? 0,
-                          4,
-                          signal,
-                        );
-                        if (
-                          !signal.aborted &&
-                          generation === editGeneration.current
-                        )
-                          setBatch(data);
-                      }
-                    })
+                  className="primary"
+                  disabled={
+                    !mask ||
+                    !segmentationReviewed ||
+                    !validVideo ||
+                    !file ||
+                    !!mediaIssue(file, true, policy)
                   }
+                  onClick={() => void run(propagate, true)}
                 >
-                  {t("查看追蹤影格")}
+                  {t("追蹤影片")}
                 </button>
+              </div>
+              {!segmentationReviewed && (
+                <p>{t("請先核對分割預覽，再執行影片傳播。")}</p>
               )}
-              {batch && (
-                <div className="generation-controls">
-                  {batch.items.map((m) => (
-                    <img
-                      key={m.frameIndex}
-                      src={png(m.maskBase64)}
-                      alt={t("影格 {0}", [m.frameIndex])}
-                      width={64}
+              {propagation && (
+                <p role="status">
+                  {t("{0} 個有效影格", [propagation.validFrameCount])}
+                </p>
+              )}
+              {propagation?.reasonCode && (
+                <p role="alert">
+                  {issueCopy(
+                    new QueueRequestError(propagation.reasonCode, "warning"),
+                  )}
+                </p>
+              )}
+              {propagation && (
+                <div className="masked-video-review">
+                  {previewEntry && previewEntry.blob === previewBlob ? (
+                    <video
+                      key={previewEntry.url}
+                      src={previewEntry.url}
+                      data-testid="masked-propagation-video"
+                      aria-label={t("核對遮罩追蹤效果")}
+                      playsInline
+                      muted
+                      controls
+                      preload="auto"
+                      onLoadedData={(event) => {
+                        if (
+                          event.currentTarget.videoWidth > 0 &&
+                          event.currentTarget.videoHeight > 0
+                        )
+                          setPreviewLoaded(previewEntry.blob);
+                      }}
+                      onError={() => {
+                        setPreviewLoaded(undefined);
+                        setPreviewIssue(t("影片無法讀取。"));
+                      }}
                     />
-                  ))}
+                  ) : (
+                    busy && <RobotLoading compact label={t("載入中…")} />
+                  )}
+                  {previewIssue && (
+                    <div role="alert" className="generation-preview-error">
+                      {previewIssue}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void run((signal) =>
+                            loadVideoPreview(propagation, signal),
+                          )
+                        }
+                      >
+                        {t("重試")}
+                      </button>
+                    </div>
+                  )}
+                  {readyVideoPreview && (
+                    <p>{t("請先播放或拖曳進度，核對遮罩追蹤效果。")}</p>
+                  )}
                 </div>
               )}
             </>
@@ -762,7 +1116,14 @@ function MediaWorkshop({
           <button
             className="primary generation-submit"
             type="button"
-            disabled={!(video ? selection : mask)}
+            disabled={
+              !file ||
+              !!mediaIssue(file, video, policy) ||
+              (video && !validVideo) ||
+              !(video
+                ? selection && readyVideoPreview
+                : mask && segmentationReviewed)
+            }
             onClick={submitWithValidation}
           >
             <Send />

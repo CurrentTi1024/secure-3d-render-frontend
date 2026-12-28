@@ -65,6 +65,14 @@ try {
         "prompt",
         "requestId",
       ]);
+      if (body.name === "Existing")
+        return route.fulfill({
+          json: {
+            code: 409,
+            message: "This model name is already in use in the workspace.",
+            data: null,
+          },
+        });
       if (createCalls.length === 1)
         return route.fulfill({ status: 503, body: "Lost create receipt" });
       if (createCalls.length === 2) {
@@ -187,6 +195,14 @@ try {
           return;
         }
       }
+      if (round === 13)
+        return ok({
+          stage: "confirm",
+          passed: false,
+          feedback: "## Name conflict approved specification",
+        });
+      if (round === 14)
+        return ok({ stage: "passed", passed: true, feedback: "" });
       throw Error("unexpected round");
     }
     const job = {
@@ -241,6 +257,11 @@ try {
     adjust = page.getByTestId("prompt-adjust");
   const retry = page.getByTestId("prompt-retry");
   await name.waitFor();
+  await prompt.fill("Fixture prompt");
+  await submit.click();
+  await page.getByText("請填寫模型名稱。", { exact: true }).waitFor();
+  assert.equal(submitCalls.length, 0);
+  assert(await name.evaluate((el) => el === document.activeElement));
   await name.fill("晶圓 e\u0301");
   assert.equal(await page.getByRole("radio").count(), 0);
   await prompt.fill("😀".repeat(32001));
@@ -529,6 +550,27 @@ try {
   await page.waitForTimeout(250);
   assert.equal(await page.getByText("STALE QUESTION").count(), 0);
   assert.equal(await page.getByTestId("prompt-interview").count(), 0);
+  await openText();
+  await name.fill("Existing");
+  await prompt.fill("Original name recovery prompt");
+  await submit.click();
+  await confirm.waitFor();
+  await confirm.click();
+  await page
+    .getByText("此名稱已存在，請輸入其他名稱。", { exact: true })
+    .waitFor();
+  await page
+    .locator(".prompt-interview-main")
+    .getByText("Name conflict approved specification", { exact: true })
+    .waitFor();
+  assert.equal(submitCalls.length, 14);
+  assert(await name.evaluate((el) => el === document.activeElement));
+  await name.fill("Recovered");
+  await retry.click();
+  await page.waitForURL(/\/tasks\?teamId=team-1$/);
+  assert.equal(submitCalls.length, 14);
+  assert.equal(createCalls[3].prompt, createCalls[4].prompt);
+  assert.notEqual(createCalls[3].requestId, createCalls[4].requestId);
   console.log(
     "PASS: native history, guided stage contract, single/multi/plain Markdown, unsafe HTML and malformed fences, final review + N/Y, stable retries, HTTP vs business error, Unicode limits, queue polling and protected seven PNG.",
   );

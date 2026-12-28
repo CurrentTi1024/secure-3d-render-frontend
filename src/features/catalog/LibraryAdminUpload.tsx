@@ -1,3 +1,4 @@
+import { ModelNameField } from "../../shared/ModelNameField";
 import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import { ArrowLeft, FileBox, Upload } from "lucide-react";
@@ -52,6 +53,8 @@ export function LibraryAdminUpload({
   const [reference, setReference] = useState("");
   const referenceLabels = libraryReferenceLabels();
   const [name, setName] = useState("");
+  const [nameError, setNameError] = useState("");
+  const nameInput = useRef<HTMLInputElement>(null);
   const automaticName = useRef<string>();
   const [manufacturer, setManufacturer] = useState<TaxonomyOption>();
   const [category, setCategory] = useState<TaxonomyOption>();
@@ -72,11 +75,10 @@ export function LibraryAdminUpload({
     ? category?.id
     : libraryFilterCategory(category?.id);
   const valid =
-    cleanName &&
-    manufacturer?.id &&
-    categoryId &&
-    categoryId !== "unclassified" &&
-    file;
+    manufacturer?.id && categoryId && categoryId !== "unclassified" && file;
+  useEffect(() => {
+    if (nameError && !busy) nameInput.current?.focus();
+  }, [nameError, busy]);
   const connected =
     typeof adapter.upload === "function" &&
     typeof adapter.searchTaxonomy === "function";
@@ -173,6 +175,7 @@ export function LibraryAdminUpload({
         </button>
       </div>
       <form
+        noValidate
         className="workspace-panel library-admin-form"
         aria-labelledby={formTitle}
         aria-busy={busy}
@@ -186,6 +189,10 @@ export function LibraryAdminUpload({
             !manufacturer
           )
             return;
+          if (!cleanName) {
+            setNameError(t("請填寫模型名稱。"));
+            return;
+          }
           const referenceUrl = safeReferenceUrl(reference.trim());
           if (reference.trim() && !referenceUrl) {
             setError(referenceLabels.invalid);
@@ -225,6 +232,14 @@ export function LibraryAdminUpload({
           } catch (e) {
             if (!controller.signal.aborted) {
               if (isTerminalUploadFailure(e)) attempt.current = undefined;
+              if (
+                e instanceof WorkshopApiError &&
+                e.code === 409 &&
+                e.message.includes("model name is already in use")
+              ) {
+                setNameError(t("此名稱已存在，請輸入其他名稱。"));
+                return;
+              }
               setError(
                 e instanceof WorkshopApiError
                   ? e.message.slice(0, 240)
@@ -244,19 +259,32 @@ export function LibraryAdminUpload({
         )}
         <div className="library-admin-details">
           <div className="library-admin-fields">
-            <label>
-              {t("模型名稱")}
-              <input
-                maxLength={adapter.opaqueCategoryIds ? 256 : 64}
-                required
-                disabled={busy}
+            <div>
+              <ModelNameField
                 value={name}
-                onChange={(e) => {
+                disabled={busy}
+                suffixLimit={adapter.opaqueCategoryIds ? 256 : 64}
+                inputRef={nameInput}
+                aria-invalid={!!nameError}
+                aria-describedby={
+                  nameError ? "library-upload-name-error" : undefined
+                }
+                onChange={(value) => {
                   automaticName.current = undefined;
-                  setName(e.currentTarget.value);
+                  setName(value);
+                  setNameError("");
                 }}
               />
-            </label>
+              {nameError && (
+                <p
+                  id="library-upload-name-error"
+                  role="alert"
+                  className="model-name-error"
+                >
+                  {nameError}
+                </p>
+              )}
+            </div>
             <LibraryTaxonomyPicker
               label={vendorLabels().label}
               kind="vendor"

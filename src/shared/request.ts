@@ -37,12 +37,19 @@ export type Facet = {
   displayName: string;
   count?: number;
 };
+export type LibraryResourceLink = {
+  id: string;
+  key: string;
+  label: string;
+  url: string;
+};
 export type AssetList = {
   items: AssetSummary[];
   total: number;
   categories?: Facet[];
   vendors?: Facet[];
   vendorFacets?: Facet[];
+  resourceLinks?: LibraryResourceLink[];
 };
 export type WorkspacePermissions = {
   canRead: boolean;
@@ -70,7 +77,17 @@ export type AccessContext = {
   activeTeamId?: string | null;
   permissions: WorkspacePermissions;
   libraryAdmin: boolean;
-  features?: { surfaceCut?: boolean };
+  mediaLimits?: {
+    imageMaxBytes: number;
+    videoMaxBytes: number;
+    videoMaxSeconds: number;
+  };
+  features?: {
+    surfaceCut?: boolean;
+    multiImageGeneration?: boolean;
+    multiImageMaxImages?: number;
+    multiImageMaxBytes?: number;
+  };
 };
 export const toAsset = (item: AssetSummary): Asset => ({
   id: item.id,

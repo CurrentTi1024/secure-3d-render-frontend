@@ -44,6 +44,14 @@ export class QueueRequestError extends WorkshopApiError {
     this.name = "QueueRequestError";
   }
 }
+export function isWorkspaceNameConflict(cause: unknown): boolean {
+  return (
+    cause instanceof QueueRequestError &&
+    cause.origin === "business" &&
+    cause.code === 409 &&
+    cause.message === "This model name is already in use in the workspace."
+  );
+}
 /** Only the platform's explicit terminal creation-ledger verdict permits a new
  * request ID. HTTP 503/timeout, generic conflicts and in-progress responses
  * may still commit, so their original request ID must survive manual retries. */
@@ -66,6 +74,7 @@ declare global {
     }>;
   }
 }
+const MAX_VIDEO_PREVIEW_BYTES = 32 * 1024 * 1024;
 const client = axios.create({
   baseURL: platformBase,
   timeout: 65_000,
@@ -74,14 +83,21 @@ const client = axios.create({
   validateStatus: (status) => status === 200,
 });
 
-function notify(issue: QueueRequestError): QueueRequestError {
-  if (typeof window !== "undefined")
+function notify(
+  issue: QueueRequestError,
+  inlineIssue = false,
+): QueueRequestError {
+  if (
+    !inlineIssue &&
+    !isWorkspaceNameConflict(issue) &&
+    typeof window !== "undefined"
+  )
     window.dispatchEvent(
       new CustomEvent("workshop-api-issue", { detail: issue }),
     );
   return issue;
 }
-export function envelope(value: unknown) {
+export function envelope(value: unknown, inlineIssue = false) {
   if (
     !value ||
     typeof value !== "object" ||
@@ -95,15 +111,20 @@ export function envelope(value: unknown) {
     !Object.hasOwn(value, "data") ||
     !("data" in value)
   ) {
-    throw notify(new QueueRequestError("Invalid API response.", "error"));
+    throw notify(
+      new QueueRequestError("Invalid API response.", "error"),
+      inlineIssue,
+    );
   }
   const code = value.code as number;
   if (code !== 0)
     throw notify(
       new QueueRequestError(value.message, "warning", code, "business"),
+      inlineIssue,
     );
   return value.data;
 }
+type InlineConfig = AxiosRequestConfig & { workshopInlineIssue?: boolean };
 const responseEpoch = new WeakMap<object, number>();
 client.interceptors.request.use((config) => {
   responseEpoch.set(config, sessionIdentity.getSnapshot().epoch);
@@ -140,6 +161,8 @@ client.interceptors.response.use(
   async (response) => {
     // The response that actually ends the session still owns its error/warning.
     // Only responses issued under an older epoch are cancelled silently.
+    const inlineIssue =
+      (response.config as InlineConfig).workshopInlineIssue === true;
     const requestEpoch = epochFor(response.config);
     if (requestEpoch !== sessionIdentity.getSnapshot().epoch)
       throw new axios.CanceledError(
@@ -150,7 +173,7 @@ client.interceptors.response.use(
       response.config.responseType !== "blob"
     ) {
       sessionIdentity.unauthorized(requestEpoch);
-      envelope(response.data);
+      envelope(response.data, inlineIssue);
     }
     const epoch = responseIdentity(response);
     if (response.config.responseType === "blob") {
@@ -158,8 +181,34 @@ client.interceptors.response.use(
       if (!(item instanceof Blob) || item.size === 0)
         throw notify(
           new QueueRequestError("Invalid preview response.", "error"),
+          inlineIssue,
         );
       const archive = response.config.url === "asset/download";
+      const videoPreview = response.config.url === "video/preview";
+      if (
+        videoPreview &&
+        item.type.split(";")[0] === "video/mp4" &&
+        item.size >= 16 &&
+        item.size <= MAX_VIDEO_PREVIEW_BYTES
+      ) {
+        // Only this route accepts MP4. Validate the top-level ftyp box before
+        // allocating a Blob URL; the browser must then decode an actual frame.
+        const marker = new Uint8Array(await item.slice(0, 8).arrayBuffer());
+        const length = new DataView(marker.buffer).getUint32(0);
+        if (
+          marker
+            .slice(4)
+            .every((byte, index) => byte === [102, 116, 121, 112][index]) &&
+          length >= 16 &&
+          length <= item.size
+        ) {
+          if (epoch !== sessionIdentity.getSnapshot().epoch)
+            throw new axios.CanceledError(
+              "Identity changed; stale response discarded.",
+            );
+          return response;
+        }
+      }
       if (
         archive &&
         item.type.split(";")[0] === "application/zip" &&
@@ -184,6 +233,7 @@ client.interceptors.response.use(
       }
       if (
         !archive &&
+        !videoPreview &&
         item.type.split(";")[0] === "image/png" &&
         item.size <= 8 * 1024 * 1024
       ) {
@@ -208,6 +258,7 @@ client.interceptors.response.use(
         } catch {
           throw notify(
             new QueueRequestError("Invalid preview response.", "error"),
+            inlineIssue,
           );
         }
         if (epoch !== sessionIdentity.getSnapshot().epoch)
@@ -216,9 +267,14 @@ client.interceptors.response.use(
           );
         if ((value as { code?: unknown })?.code === 401)
           sessionIdentity.unauthorized(epoch);
-        envelope(value); // throws the exact English business warning when code != 0
+        if (isInteractiveBusy(response.config.url, response.status, value))
+          throw new InteractiveBusy();
+        envelope(value, inlineIssue); // throws the exact English business warning when code != 0
       }
-      throw notify(new QueueRequestError("Invalid preview response.", "error"));
+      throw notify(
+        new QueueRequestError("Invalid preview response.", "error"),
+        inlineIssue,
+      );
     }
     if (epoch !== sessionIdentity.getSnapshot().epoch)
       throw new axios.CanceledError(
@@ -226,7 +282,7 @@ client.interceptors.response.use(
       );
     if (isInteractiveBusy(response.config.url, response.status, response.data))
       throw new InteractiveBusy();
-    const data = envelope(response.data);
+    const data = envelope(response.data, inlineIssue);
     if (
       response.config.url === "access/context" &&
       !sessionIdentity.verify(
@@ -285,6 +341,9 @@ client.interceptors.response.use(
             )
           : undefined,
       ),
+      axios.isAxiosError(cause) &&
+        (cause.config as InlineConfig | undefined)?.workshopInlineIssue ===
+          true,
     );
   },
 );
@@ -295,6 +354,8 @@ export type RequestOptions = {
   teamId?: string;
   expectedTeamId?: string;
   responseType?: "blob";
+  /** A feature with its own live inline alert opts out of duplicate global toasts. */
+  inlineIssue?: boolean;
 };
 /** Only the documented same-origin routes are accepted; upstream execution is never browser-callable. */
 export async function postWorkshop<T>(
@@ -305,7 +366,8 @@ export async function postWorkshop<T>(
   const isImage = imageRouteSet.has(route);
   if (!isImage && !platformRouteSet.has(route))
     throw notify(new QueueRequestError("Unsupported API route.", "error"));
-  const config: AxiosRequestConfig = {
+  const config: InlineConfig = {
+    workshopInlineIssue: options.inlineIssue,
     baseURL: isImage ? imageBase : platformBase,
     signal: options.signal,
     timeout: options.timeout,
@@ -322,6 +384,22 @@ export async function postWorkshop<T>(
       "X-Workshop-Gateway-Key": undefined,
     },
   };
+  // Bound the in-browser download in addition to the provider's server-side
+  // cap and the final Blob check. An over-limit response is not BUSY.
+  const previewLimit =
+    route === "video/preview" ? new AbortController() : undefined;
+  if (previewLimit) {
+    config.signal = options.signal
+      ? AbortSignal.any([options.signal, previewLimit.signal])
+      : previewLimit.signal;
+    config.onDownloadProgress = ({ loaded, total }) => {
+      if (
+        loaded > MAX_VIDEO_PREVIEW_BYTES ||
+        (total ?? 0) > MAX_VIDEO_PREVIEW_BYTES
+      )
+        previewLimit.abort();
+    };
+  }
   if (isImage) {
     // The A media key is intentionally public and scoped to Image2CAD A routes.
     // Do not attach the private provider key, browser bearer, or workspace scope.
@@ -401,11 +479,16 @@ export async function postWorkshop<T>(
       { signal: options.signal, assertCurrent },
     );
   } catch (error) {
+    if (previewLimit?.signal.aborted && !options.signal?.aborted) {
+      assertCurrent();
+      throw notify(new QueueRequestError("Invalid preview response.", "error"));
+    }
     if (!(error instanceof InteractiveBusy)) throw error;
     options.signal?.throwIfAborted();
     assertCurrent();
     throw notify(
       new QueueRequestError("IMAGE2CAD_BUSY_EXHAUSTED", "warning", 429),
+      options.inlineIssue,
     );
   }
 }

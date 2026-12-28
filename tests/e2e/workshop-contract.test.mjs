@@ -64,6 +64,11 @@ try {
     if (path.endsWith("access/context"))
       return ok({
         actorNt: "NT001",
+        mediaLimits: {
+          imageMaxBytes: 10000000,
+          videoMaxBytes: 200000000,
+          videoMaxSeconds: 180,
+        },
         isAdmin: false,
         workspaces: [
           {
@@ -216,6 +221,14 @@ try {
         });
       }
       assert.equal(data.action, "save");
+      if (data.name === "Existing")
+        return route.fulfill({
+          json: {
+            code: 409,
+            message: "This model name is already in use in the workspace.",
+            data: null,
+          },
+        });
       assert.equal(data.name, "Test");
       decisions.push(data.requestId);
       if (decisions.length === 1)
@@ -235,7 +248,7 @@ try {
     .setInputFiles({ name: "tiny.png", mimeType: "image/png", buffer: png });
   await page.locator(".generation-photo").click();
   await page.locator(".generation-controls button").last().click();
-  await page.locator(".generation-mask img").last().waitFor();
+  await page.locator(".generation-mask canvas").last().waitFor();
   await page.locator(".model-name-control input").fill("Test");
   await page.locator(".generation-panel button.generation-submit").click();
   await page.waitForURL(/\/tasks\?teamId=team-1/);
@@ -252,6 +265,19 @@ try {
     "right",
     "top",
   ]);
+  const reviewName = page.locator(".asset-six-modal .model-name-control input");
+  await reviewName.fill("");
+  await page.locator(".asset-six-modal .generation-controls .primary").click();
+  await page.getByText("請填寫模型名稱。", { exact: true }).waitFor();
+  assert.equal(decisions.length, 0);
+  assert(await reviewName.evaluate((el) => el === document.activeElement));
+  await reviewName.fill("Existing");
+  await page.locator(".asset-six-modal .generation-controls .primary").click();
+  await page
+    .getByText("此名稱已存在，請輸入其他名稱。", { exact: true })
+    .waitFor();
+  assert.equal(decisions.length, 0);
+  await reviewName.fill("Test");
   await page.locator(".asset-six-modal .generation-controls .primary").click();
   await page.locator(".workshop-api-toast.error").waitFor();
   await page.locator(".asset-six-modal .generation-controls .primary").click();

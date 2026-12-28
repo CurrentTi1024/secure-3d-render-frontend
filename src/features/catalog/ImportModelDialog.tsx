@@ -1,16 +1,19 @@
 import { RobotLoading } from "../../shared/RobotRunner";
-import { QueueRequestError } from "../../shared/stage-http";
+import {
+  QueueRequestError,
+  isWorkspaceNameConflict,
+} from "../../shared/stage-http";
 import { t } from "../../i18n/locale";
 import { FileBox, Upload } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Modal } from "../../shared/components";
 import { ModelNameField } from "../../shared/ModelNameField";
 import {
   MODEL_FILE_ACCEPT,
   MODEL_FILE_FORMATS,
-  modelNameSuffix,
+  workspaceNameFromFile,
+  workspaceNameProblem,
   modelFileIssue,
-  prefixedModelName,
 } from "../../shared/model-names";
 import "../../styles/model-import.css";
 
@@ -31,6 +34,9 @@ export function ImportModelDialog({
 }) {
   const [file, selectFile] = useState<File>();
   const [name, setName] = useState("");
+  const automaticName = useRef("");
+  const [nameIssue, setNameIssue] = useState("");
+  const nameIssueId = useId();
   const [kind, setKind] = useState<ImportKind>(initialKind);
   const [error, setError] = useState("");
   const [warning, setWarning] = useState(false);
@@ -42,7 +48,9 @@ export function ImportModelDialog({
   const fileField = useRef<HTMLInputElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
   const prefix = kind === "assembly" ? "ASSEMBLY-" : "SINGLE-";
-  const normalized = prefixedModelName(name, prefix);
+  useEffect(() => {
+    if (nameIssue && !busy) nameField.current?.focus();
+  }, [nameIssue, busy]);
 
   function choose(files: FileList | null) {
     if (!files?.length || locked.current) return;
@@ -55,7 +63,15 @@ export function ImportModelDialog({
     selectFile(issue ? undefined : next);
     setWarning(false);
     setError(issue ? t(issue) : "");
-    if (!issue) nameField.current?.focus();
+    if (!issue) {
+      const candidate = workspaceNameFromFile(next.name);
+      if (!name.trim() || name === automaticName.current) {
+        setName(candidate);
+        automaticName.current = candidate;
+      }
+      setNameIssue("");
+      nameField.current?.focus();
+    }
   }
 
   return (
@@ -70,9 +86,24 @@ export function ImportModelDialog({
       <form
         className="model-import-form"
         aria-busy={busy}
+        noValidate
         onSubmit={async (event) => {
           event.preventDefault();
-          if (locked.current || !file || !normalized) return;
+          if (locked.current || !file) return;
+          const problem = workspaceNameProblem(name);
+          if (problem) {
+            setNameIssue(
+              t(
+                problem === "required"
+                  ? "請填寫模型名稱。"
+                  : "名稱不可包含保留前綴、不支援字元，且最多128個字元。",
+              ),
+            );
+            nameField.current?.focus();
+            return;
+          }
+          const normalized = prefix + name.normalize("NFKC").trim();
+          setNameIssue("");
           locked.current = true;
           setBusy(true);
           setWarning(false);
@@ -81,6 +112,10 @@ export function ImportModelDialog({
             await upload(file, normalized, kind);
             close();
           } catch (err) {
+            if (isWorkspaceNameConflict(err)) {
+              setNameIssue(t("此名稱已存在，請輸入其他名稱。"));
+              return;
+            }
             setWarning(
               err instanceof QueueRequestError && err.severity === "warning",
             );
@@ -174,13 +209,24 @@ export function ImportModelDialog({
           prefix={prefix}
           inputRef={nameField}
           value={name}
-          onChange={setName}
+          onChange={(value) => {
+            setName(value);
+            setNameIssue("");
+          }}
+          aria-invalid={!!nameIssue}
+          aria-describedby={nameIssue ? nameIssueId : undefined}
+          suffixLimit={128}
           required
           disabled={busy}
           placeholder={
-            file ? modelNameSuffix(file.name, prefix) : t("輸入模型名稱")
+            file ? workspaceNameFromFile(file.name) : t("輸入模型名稱")
           }
         />
+        {nameIssue && (
+          <p id={nameIssueId} role="alert" className="model-import-error">
+            {nameIssue}
+          </p>
+        )}
         <details className="model-import-help">
           <summary>{t("URDF 應該怎么打包？")}</summary>
           <p>
@@ -203,11 +249,7 @@ export function ImportModelDialog({
           <button type="button" disabled={busy} onClick={close}>
             {t("取消")}
           </button>
-          <button
-            type="submit"
-            className="primary"
-            disabled={busy || !file || !normalized}
-          >
+          <button type="submit" className="primary" disabled={busy || !file}>
             {busy ? t("正在匯入…") : intoScene ? t("匯入並加入") : t("匯入")}
           </button>
         </footer>

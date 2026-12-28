@@ -132,6 +132,7 @@ try {
   await open();
   await view.last().waitFor();
   assert.equal(await view.count(), 7);
+  assert.match(await view.first().getAttribute("aria-label"), /等角視圖/);
   assert.deepEqual([...new Set(requestViews)].sort(), seven.slice().sort());
   const bounds = await page.locator("dialog.asset-six-modal").boundingBox();
   assert(Math.abs(bounds.width - 1440 * 0.8) < 4);

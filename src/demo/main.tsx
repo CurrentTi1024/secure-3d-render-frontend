@@ -29,7 +29,11 @@ void prepareLanguage()
       (teamId && teamId !== context.activeTeamId)
     )
       throw new Error("Workshop access denied");
-    if (context.readOnly || workspaceRequiresSelection(context)) {
+    if (
+      context.readOnly ||
+      !context.permissions.canEdit ||
+      workspaceRequiresSelection(context)
+    ) {
       const params = new URLSearchParams(location.search);
       params.delete("demo");
       params.delete("from");
@@ -38,8 +42,13 @@ void prepareLanguage()
       );
       return;
     }
-    const { DemoPlayer } = await import("./DemoPlayer");
-    root.render(<DemoPlayer />);
+    if (new URLSearchParams(location.search).get("concept") === "1") {
+      const { DemoPlayer } = await import("./DemoPlayer");
+      root.render(<DemoPlayer />);
+    } else {
+      const { CurrentGuide } = await import("./CurrentGuide");
+      root.render(<CurrentGuide context={context} />);
+    }
   })
   .catch(() =>
     root.render(

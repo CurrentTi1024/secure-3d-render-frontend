@@ -746,6 +746,16 @@ try {
   await zone.getByText("sample.glb").waitFor();
   assert.equal(await upload.getByRole("alert").count(), 0);
   assert.equal(await upload.locator("input").first().inputValue(), "New arm");
+  await upload.locator("input").first().fill("");
+  await upload.locator("button[type=submit]").click();
+  await upload.getByText("請填寫模型名稱。", { exact: true }).waitFor();
+  assert(
+    await upload
+      .locator("input")
+      .first()
+      .evaluate((el) => el === document.activeElement),
+  );
+  await upload.locator("input").first().fill("New arm");
   await upload.locator("button[type=submit]").click();
   await page.locator(".stage-library-draft").waitFor();
   await page.goto(origin + "library?lang=zh-TW");

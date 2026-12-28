@@ -294,9 +294,13 @@ try {
     )
     .waitFor();
   const front = await actionFrame(
-    () => page.locator(".stage-view-picker select").selectOption("front"),
+    async () => {
+      await page.getByTestId("view-picker-toggle").click();
+      await page.locator(".stage-view-options [data-view=front]").click();
+    },
     (p) => p.view === "front",
   );
+  await page.getByTestId("view-picker-toggle").click();
   // Select two reliably interior model pixels (actual VTK alpha silhouette).
   const pts = await surface
     .locator('[data-frame-bitmap="object"]')
@@ -543,14 +547,18 @@ try {
     obs.observe(node, { attributes: true, attributeFilter: ["data-frame"] });
     window.__stopSeq = () => obs.disconnect();
   });
-  await page.locator(".stage-view-picker select").selectOption("right");
+  await page.getByTestId("view-picker-toggle").click();
+  await page.locator(".stage-view-options [data-view=right]").click();
   await oldHeld;
   const newest = actionFrame(
-    () => page.locator(".stage-view-picker select").selectOption("top"),
+    () => page.locator(".stage-view-options [data-view=top]").click(),
     (p) => p.view === "top",
   );
   await page.waitForFunction(
-    () => document.querySelector(".stage-view-picker select")?.value === "top",
+    () =>
+      document
+        .querySelector(".stage-view-options [data-view=top]")
+        ?.getAttribute("aria-pressed") === "true",
   );
   releaseOld();
   const top = await newest;

@@ -15,7 +15,7 @@ test("BUSY discriminator requires a complete exact envelope, HTTP 200, and one o
     "image/segment",
     "video/segment",
     "video/propagate",
-    "video/masks",
+    "video/preview",
   ])
     assert(isInteractiveBusy(route, 200, busy));
   for (const route of [

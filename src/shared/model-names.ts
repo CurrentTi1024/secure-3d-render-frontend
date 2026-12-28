@@ -34,3 +34,27 @@ export function prefixedModelName(name: string, prefix: ModelPrefix) {
   const suffix = modelNameSuffix(name, prefix);
   return suffix ? prefix + suffix : "";
 }
+
+/** Workspace names are normalized and validated identically at API boundaries. */
+export function workspaceNameProblem(
+  value: string,
+): "required" | "invalid" | undefined {
+  const normalized = value.normalize("NFKC").trim();
+  if (!normalized) return "required";
+  if (
+    [...normalized].length > 128 ||
+    /^(?:single|assembly)-/i.test(normalized) ||
+    /[\\/<>:*?"|]/u.test(normalized) ||
+    /[\p{C}\p{Z}]/u.test(normalized.replaceAll(" ", ""))
+  )
+    return "invalid";
+}
+export function workspaceNameFromFile(fileName: string) {
+  let name = modelDisplayName(fileName).normalize("NFKC");
+  while (/^(?:single|assembly)-/i.test(name))
+    name = name.replace(/^(?:single|assembly)-/i, "").trimStart();
+  return Array.from(name).slice(0, 128).join("").trim();
+}
+export function workspaceNameFromDisplay(name: string) {
+  return name.replace(/^(?:single|assembly)-/i, "");
+}
