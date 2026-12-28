@@ -1,3 +1,4 @@
+import { framePngFor } from "./fixtures/render-frame.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
@@ -177,7 +178,7 @@ try {
         approximate: false,
         originalTriangles: 312,
         renderedTriangles: 312,
-        imageBase64: png,
+        imageBase64: framePngFor(body.viewport),
         spanMm: 2200,
         centerMm: [0, 0, 0],
         azimuth: 45,

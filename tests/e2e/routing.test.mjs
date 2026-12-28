@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
-import { framePng } from "./fixtures/render-frame.mjs";
+import { framePngFor } from "./fixtures/render-frame.mjs";
 import { mkdirSync } from "node:fs";
 const searchShots = process.env.WORKSHOP_SEARCH_SCREENSHOTS;
 if (searchShots) mkdirSync(searchShots, { recursive: true });
@@ -85,7 +85,7 @@ try {
       if (path.endsWith("editor/frame"))
         return ok({
           frameSeq: body.frameSeq,
-          imageBase64: framePng,
+          imageBase64: framePngFor(body.viewport),
           view: body.view,
           originalTriangles: 0,
           renderedTriangles: 0,

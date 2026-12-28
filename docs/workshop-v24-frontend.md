@@ -135,3 +135,7 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 | 權限、裁切與其他 | Chromium 合約 fixture 驗證同隊邏輯刪除、報名凍結、跨隊管理權限、已刪除 ZIP 管理員限定、角色撤銷、裁切形狀／深度／逾期及取消、容量忙碌、18 語言、手機與 RTL；其中尚非正式服務的使用者驗收 |
 
 `tests/e2e/workshop-real-platform.test.mjs` 為明確啟用的本機 disposable fixture；`WORKSHOP_NATIVE_LIBRARY_FIXTURE=1` 時需先發佈 `Browser Arm` 與 `Browser Gripper` 兩筆隔離資產。可用 `WORKSHOP_EDITOR_EVIDENCE` 指定區域暫存資料夾保存實際 screenshot，不入庫或混入正式資料。其餘 deterministic browser fixtures 隨 CI 執行。
+
+### 2026-12-28 編輯畫布尺寸同步
+
+互動畫布由 layout 定義，ResizeObserver 回報 viewport；比例等比限至 700000 pixels、每軸64..1600，避免放大資源成本。PNG、selected layer 與 background 需與 request 尺寸一致；用 contain 而非 cover/stretch。面板、視窗、全螢幕切換會建立新 render intent，舊 response 不覆蓋新 frame；舊 frame 的點選、拖曳和量測失效，使用實際 raster rect/相機縱向 span 轉換座標。獨立七視角 preview/裁切固定輸出維持原規格。

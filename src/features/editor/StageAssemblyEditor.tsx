@@ -30,7 +30,13 @@ import {
 } from "lucide-react";
 import { newSceneHistory, sceneHistoryReducer } from "./scene-history";
 import { LatestFrameQueue } from "./latest-frame-queue";
-import { containedRasterRect, normalizedRasterPoint } from "./frame-geometry";
+import {
+  containedRasterRect,
+  normalizedRasterPoint,
+  frameViewport,
+  DEFAULT_FRAME_VIEWPORT,
+  type FrameViewport,
+} from "./frame-geometry";
 import { LengthUnitSelect } from "./LengthUnitSelect";
 import {
   fromMillimetres,
@@ -146,7 +152,7 @@ type DisplayFrame = Frame & {
   canonicalView: StageView;
   intent: object;
   baseIntent: object;
-  ratio?: number;
+  viewport: FrameViewport;
 };
 type PickResult = {
   frameSeq: number;
@@ -364,6 +370,7 @@ export function StageAssemblyEditor({
   const [view, setView] = useState<"iso" | OrthoView>("iso");
   const [camera, setCamera] = useState<Camera>();
   const canvas = useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = useState<FrameViewport>();
   const pickRequest = useRef<AbortController>();
   const pointerStart = useRef<Point>();
   const drag = useRef<Drag>();
@@ -418,9 +425,17 @@ export function StageAssemblyEditor({
     () => ({ schemaVersion: 1, instances: rows }),
     [rows],
   );
+  const actionIntent = useMemo(
+    () => ({ manifest, opened, teamId }),
+    [manifest, opened, teamId],
+  );
+  const activeActionIntent = useRef(actionIntent);
+  useLayoutEffect(() => {
+    activeActionIntent.current = actionIntent;
+  }, [actionIntent]);
   const baseIntent = useMemo(
-    () => ({ manifest, selected, view, camera, opened, teamId }),
-    [manifest, selected, view, camera, opened, teamId],
+    () => ({ manifest, selected, view, camera, opened, teamId, viewport }),
+    [manifest, selected, view, camera, opened, teamId, viewport],
   );
   const exact =
     exactIntent?.manifest === manifest &&
@@ -440,7 +455,8 @@ export function StageAssemblyEditor({
     current.view === view &&
     (visualMove.expected
       ? JSON.stringify(rows) === visualMove.expected.rows &&
-        camera === visualMove.expected.camera
+        camera === visualMove.expected.camera &&
+        current.viewport === viewport
       : current.baseIntent === baseIntent)
       ? visualMove.offset
       : undefined;
@@ -468,6 +484,31 @@ export function StageAssemblyEditor({
       frameQueue.current.dispose();
     };
   }, []);
+  useLayoutEffect(() => {
+    const surface = canvas.current;
+    if (!surface) return;
+    const update = () => {
+      const size = frameViewport(surface.clientWidth, surface.clientHeight);
+      setViewport((previous) =>
+        previous?.[0] === size?.[0] && previous?.[1] === size?.[1]
+          ? previous
+          : size,
+      );
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(surface);
+    update();
+    return () => observer.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    // Cancel any gesture against a changed physical raster, even before its replacement arrives.
+    const active = drag.current;
+    drag.current = undefined;
+    if (active && canvas.current?.hasPointerCapture(active.pointerId))
+      canvas.current.releasePointerCapture(active.pointerId);
+    setVisualMove(undefined);
+    pointerStart.current = undefined;
+  }, [viewport]);
   useLayoutEffect(() => {
     const surface = canvas.current;
     if (!surface || !current) return;
@@ -533,6 +574,7 @@ export function StageAssemblyEditor({
     signal: AbortSignal,
     exactDisplay = false,
     galleryIso = false,
+    raster: FrameViewport = DEFAULT_FRAME_VIEWPORT,
   ): Promise<Frame & Partial<PickResult>> {
     const data = await postWorkshop<
       Frame &
@@ -553,6 +595,7 @@ export function StageAssemblyEditor({
         scene: sceneFor(value),
         view: requestedView,
         frameSeq: seq,
+        viewport: raster,
         selected: selectedId || undefined,
         points: pts,
         interactive: pts.length === 0,
@@ -718,11 +761,18 @@ export function StageAssemblyEditor({
   );
   // Each render intent owns one replacement; native work remains serialized.
   useEffect(() => {
+    // Save and fixed gallery are foreground operations. Viewport-only changes
+    // while they run do not interrupt them or start competing native renders.
+    if (saving) return;
+    if (shown.current?.intent === intent) {
+      setWaiting(false);
+      return;
+    }
     const ctrl = new AbortController();
     const signal = ctrl.signal;
     const live = () =>
       mounted.current && !signal.aborted && latest.current === intent;
-    if (!rows.length) {
+    if (!rows.length || !viewport) {
       setVisualMove(undefined);
       setStaged(undefined);
       display(undefined);
@@ -745,6 +795,8 @@ export function StageAssemblyEditor({
               exact?.camera ?? camera,
               requestSignal,
               Boolean(exact),
+              false,
+              viewport,
             );
           let data: Frame;
           try {
@@ -816,6 +868,7 @@ export function StageAssemblyEditor({
             localRight: unitAxis(data.localRight) ? data.localRight : undefined,
             localUp: unitAxis(data.localUp) ? data.localUp : undefined,
             camera: receipt,
+            viewport,
           };
           if (
             (data.layer !== undefined || data.background !== undefined) &&
@@ -833,14 +886,16 @@ export function StageAssemblyEditor({
                 const img = new Image();
                 img.src = png(value);
                 await img.decode();
-                if (img.naturalWidth !== 1000 || img.naturalHeight !== 700)
+                if (
+                  img.naturalWidth !== viewport[0] ||
+                  img.naturalHeight !== viewport[1]
+                )
                   throw new QueueRequestError(
                     "Invalid preview response.",
                     "error",
                   );
               }),
           );
-          frame.ratio = 1000 / 700;
           if (!live()) return;
           // Pre-decode the exact keyed DOM layer which will become visible.
           // The old layer and local drag offset remain until this succeeds.
@@ -886,7 +941,7 @@ export function StageAssemblyEditor({
       );
       frameQueue.current.clearPending();
     };
-  }, [intent]);
+  }, [intent, saving]);
   useEffect(() => {
     const surface = canvas.current;
     const receipt = current?.camera;
@@ -1167,6 +1222,9 @@ export function StageAssemblyEditor({
             pts,
             frame.camera,
             requestSignal,
+            false,
+            false,
+            frame.viewport,
           );
         let data: Frame & Partial<PickResult>;
         try {
@@ -1469,7 +1527,11 @@ export function StageAssemblyEditor({
       // editor frame and optional cut capability. Aborting an HTTP fetch
       // cannot stop native work already running on Render.
       await frameQueue.current.whenIdle();
-      if (ctrl.signal.aborted || !mounted.current || latest.current !== intent)
+      if (
+        ctrl.signal.aborted ||
+        !mounted.current ||
+        activeActionIntent.current !== actionIntent
+      )
         return;
       if (kind === "preview") {
         const views = {} as Record<PreviewView, string>;
@@ -1478,7 +1540,7 @@ export function StageAssemblyEditor({
           if (
             ctrl.signal.aborted ||
             !mounted.current ||
-            latest.current !== intent
+            activeActionIntent.current !== actionIntent
           )
             return;
           const frameSeq = ++sequence.current;
@@ -1512,7 +1574,7 @@ export function StageAssemblyEditor({
         if (
           !ctrl.signal.aborted &&
           mounted.current &&
-          latest.current === intent
+          activeActionIntent.current === actionIntent
         ) {
           setPicturesApproximate(approximate);
           setPictures(views);
@@ -2179,9 +2241,6 @@ export function StageAssemblyEditor({
               className="stage-assembly-canvas"
               aria-busy={waiting}
               data-frame={current?.frameSeq}
-              style={
-                current?.ratio ? { aspectRatio: current.ratio } : undefined
-              }
               onContextMenu={(event) => event.preventDefault()}
               onPointerDown={startPointer}
               onPointerMove={movePointer}

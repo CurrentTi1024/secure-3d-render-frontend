@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
-import { framePng } from "./fixtures/render-frame.mjs";
+import { framePng, framePngFor } from "./fixtures/render-frame.mjs";
 
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
@@ -163,7 +163,7 @@ try {
             approximate: false,
             originalTriangles: 312,
             renderedTriangles: 312,
-            imageBase64: framePng,
+            imageBase64: framePngFor(body.viewport),
             spanMm: 500,
             centerMm: [0, 0, 0],
             azimuth: 45,

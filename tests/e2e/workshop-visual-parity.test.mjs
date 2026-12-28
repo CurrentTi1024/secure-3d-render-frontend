@@ -24,30 +24,32 @@ const arm = fs.readFileSync("public/demo/text-arm.png"),
   tool = fs.readFileSync("public/demo/text-tool.png");
 // Resample the existing demo arm rather than substituting an unrelated raster.
 const fixturePage = await browser.newPage();
-const framePng = await fixturePage.evaluate(async (source) => {
-  const image = new Image();
-  image.src = "data:image/png;base64," + source;
-  await image.decode();
-  const canvas = document.createElement("canvas");
-  canvas.width = 1000;
-  canvas.height = 700;
-  const context = canvas.getContext("2d");
-  const scale = Math.min(
-    canvas.width / image.width,
-    canvas.height / image.height,
+const framePngFor = async (viewport = [1000, 700]) =>
+  fixturePage.evaluate(
+    async ({ source, viewport }) => {
+      const image = new Image();
+      image.src = "data:image/png;base64," + source;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      [canvas.width, canvas.height] = viewport;
+      const context = canvas.getContext("2d");
+      const scale = Math.min(
+        canvas.width / image.width,
+        canvas.height / image.height,
+      );
+      const w = image.width * scale,
+        h = image.height * scale;
+      context.drawImage(
+        image,
+        (canvas.width - w) / 2,
+        (canvas.height - h) / 2,
+        w,
+        h,
+      );
+      return canvas.toDataURL("image/png").split(",")[1];
+    },
+    { source: arm.toString("base64"), viewport },
   );
-  const w = image.width * scale,
-    h = image.height * scale;
-  context.drawImage(
-    image,
-    (canvas.width - w) / 2,
-    (canvas.height - h) / 2,
-    w,
-    h,
-  );
-  return canvas.toDataURL("image/png").split(",")[1];
-}, arm.toString("base64"));
-await fixturePage.close();
 const now = "2026-12-23T00:00:00Z";
 const facets = {
   vendors: [
@@ -283,7 +285,8 @@ async function actualPage(seed = true, locale = "zh-TW", width = 1440) {
       return ok(jobs.find((j) => j.jobId === body().jobId));
     if (r.endsWith("job/preview"))
       return route.fulfill({ contentType: "image/png", body: tool });
-    if (r.endsWith("editor/frame"))
+    if (r.endsWith("editor/frame")) {
+      const framePng = await framePngFor(body().viewport);
       return ok({
         frameSeq: body().frameSeq,
         imageBase64: framePng,
@@ -298,6 +301,7 @@ async function actualPage(seed = true, locale = "zh-TW", width = 1440) {
         azimuth: 45,
         elevation: 30,
       });
+    }
     if (r.endsWith("editor/open"))
       return ok({
         asset: assembly[0],

@@ -1,4 +1,4 @@
-import { framePng } from "./fixtures/render-frame.mjs";
+import { framePngFor } from "./fixtures/render-frame.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
@@ -125,7 +125,7 @@ try {
           ? { frameSeq: body.frameSeq, distanceMm: 25.5, calibrated: true }
           : {
               frameSeq: body.frameSeq,
-              imageBase64: framePng,
+              imageBase64: framePngFor(body.viewport),
               view: body.view,
               originalTriangles: body.scene.instances.some(
                 (row) => row.joints?.hinge > 1,
@@ -415,6 +415,51 @@ try {
     calls.filter((c) => c.path.endsWith("editor/frame")).at(-1).body.view,
     "top",
   );
+  // The real browser viewport controls the native raster contract; resizing
+  // must produce a new frame, not stretch the previous 1000×700 bitmap.
+  const canvasElement = page.locator(".stage-assembly-canvas");
+  async function verifyRaster() {
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector(".stage-assembly-canvas");
+      const image = canvas?.querySelector(
+        '[data-frame-layer="current"] [data-frame-bitmap="composite"]',
+      );
+      if (!canvas || !image || canvas.getAttribute("aria-busy") !== "false")
+        return false;
+      return (
+        Math.abs(
+          image.naturalWidth / image.naturalHeight -
+            canvas.clientWidth / canvas.clientHeight,
+        ) < 0.01
+      );
+    });
+    const dims = await canvasElement.evaluate((el) => ({
+      viewport: [el.clientWidth, el.clientHeight],
+      raster: [
+        ...el.querySelectorAll(
+          '[data-frame-layer="current"] [data-frame-bitmap="composite"]',
+        ),
+      ].map((img) => [img.naturalWidth, img.naturalHeight])[0],
+      seq: Number(el.dataset.frame),
+    }));
+    const request = calls.find(
+      (c) =>
+        c.path.endsWith("editor/frame") &&
+        c.body.frameSeq === dims.seq &&
+        c.body.points.length === 0,
+    );
+    assert.deepEqual(request.body.viewport, dims.raster);
+    assert(dims.raster[0] * dims.raster[1] <= 700000);
+    return dims;
+  }
+  const desktop = await verifyRaster();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const portrait = await verifyRaster();
+  assert.notEqual(portrait.seq, desktop.seq);
+  assert.notDeepEqual(portrait.raster, desktop.raster);
+  await shot("04-mobile-resized");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await verifyRaster();
   const beforeGallery = calls.length;
   await page.locator(".stage-editor-footer .stage-preview-action").click();
   await page.locator("dialog.asset-six-modal").waitFor();
@@ -435,7 +480,12 @@ try {
   );
   const gallery = calls
     .slice(beforeGallery)
-    .filter((c) => c.path.endsWith("editor/frame"));
+    .filter(
+      (c) =>
+        c.path.endsWith("editor/frame") &&
+        c.body.viewport?.[0] === 1000 &&
+        c.body.viewport?.[1] === 700,
+    );
   assert.equal(gallery.length, 7);
   assert.deepEqual(
     gallery.map((c) => c.body.view),
