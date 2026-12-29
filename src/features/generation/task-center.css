@@ -588,3 +588,22 @@
   color: #fff;
   background: #862236;
 }
+
+/* Center both loading art and empty copy; the shared runner is block-level. */
+.task-center-empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+}
+.task-center-empty p {
+  margin: 0;
+}
+/* The save/discard row shares the model-name input baseline and height. */
+.workshop .stage-review-decision .generation-controls {
+  align-items: flex-end;
+  gap: 8px;
+}
+.workshop .stage-review-decision .generation-controls > button {
+  min-height: 44px;
+}

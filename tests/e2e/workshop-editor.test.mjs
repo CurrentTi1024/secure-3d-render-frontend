@@ -286,6 +286,22 @@ try {
   assert.equal(await initialViewPicker.getAttribute("aria-expanded"), "false");
   assert.match(await initialViewPicker.innerText(), /ISO/);
   await shot("03a-view-picker-collapsed");
+  const dimensionHeading = await page
+    .locator(".stage-dimension-panel .axis-heading")
+    .evaluate((el) => {
+      const title = el.querySelector("h4").getBoundingClientRect();
+      const unit = el.querySelector("select").getBoundingClientRect();
+      return {
+        centerDelta: Math.abs(
+          title.top + title.height / 2 - unit.top - unit.height / 2,
+        ),
+        gap: unit.left - title.right,
+      };
+    });
+  assert(
+    dimensionHeading.centerDelta <= 1 && dimensionHeading.gap >= 8,
+    "dimension unit selector and title share one aligned row",
+  );
   await initialViewPicker.click();
   assert.equal(
     await page

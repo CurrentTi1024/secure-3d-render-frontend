@@ -42,11 +42,13 @@
 .multi-photo-rail li {
   flex: 0 0 138px;
   min-width: 0;
+  display: grid;
 }
 .generation-page .multi-photo-rail li button {
   display: grid;
   width: 100%;
   min-height: 122px;
+  height: 100%;
   gap: 6px;
   padding: 5px;
   text-align: start;
@@ -110,7 +112,7 @@
   stroke-width: 2;
 }
 .generation-page .multi-photo-add-card button {
-  min-height: 100px;
+  min-height: 122px;
   gap: 7px;
 }
 .generation-page .multi-photo-add-card button:hover:not(:disabled) {

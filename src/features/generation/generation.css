@@ -525,3 +525,18 @@
     min-height: 24px;
   }
 }
+
+/* Marking tools and the segment action sit on the same control track.
+   The primary color still identifies the next action. */
+.generation-page .generation-controls > button {
+  min-height: 38px;
+}
+.generation-page .generation-comparison .generation-stage + p {
+  margin-block: 12px;
+}
+.generation-page
+  .generation-comparison
+  .generation-panel
+  > .generation-controls {
+  gap: 8px;
+}

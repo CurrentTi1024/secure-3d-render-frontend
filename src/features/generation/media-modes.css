@@ -187,3 +187,24 @@
   height: 20px;
   width: 20px;
 }
+
+/* A recommended badge must not shift only one icon/label off the shared row.
+   Reserve the badge strip for every card when the feature is enabled. */
+@media (max-width: 700px) {
+  .generation-page .media-mode-chooser > button,
+  .generation-page
+    .media-mode-chooser
+    > button[data-testid="media-mode-multi"] {
+    padding: 9px 5px;
+    grid-template-rows: 30px auto;
+    align-content: start;
+    align-items: start;
+  }
+  .generation-page .media-mode-chooser:has(.media-mode-recommended) > button,
+  .generation-page
+    .media-mode-chooser:has(.media-mode-recommended)
+    > button[data-testid="media-mode-multi"] {
+    padding-block-start: 23px;
+    min-height: 105px;
+  }
+}

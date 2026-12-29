@@ -385,6 +385,27 @@ try {
           document.documentElement.scrollWidth <= innerWidth + 1,
       ),
   );
+  const cardMetrics = await page.locator(".multi-photo-rail").evaluate((el) => {
+    const photos = [
+      ...el.querySelectorAll('[data-testid="multi-photo-select"]'),
+    ].map((node) => node.getBoundingClientRect().height);
+    const add = el
+      .querySelector(".multi-photo-add-card button")
+      .getBoundingClientRect().height;
+    return { min: Math.min(...photos), max: Math.max(...photos), add };
+  });
+  assert(
+    cardMetrics.max - cardMetrics.min <= 1 &&
+      Math.abs(cardMetrics.add - cardMetrics.max) <= 1,
+    "Add photo card must match its siblings",
+  );
+  const mobileModeIconTops = await page
+    .locator(".media-mode-icon")
+    .evaluateAll((items) => items.map((el) => el.getBoundingClientRect().top));
+  assert(
+    Math.max(...mobileModeIconTops) - Math.min(...mobileModeIconTops) <= 1,
+    "recommendation badge cannot offset a single card",
+  );
   await shot("00-16-view-mobile");
   await page.setViewportSize({ width: 1440, height: 900 });
 

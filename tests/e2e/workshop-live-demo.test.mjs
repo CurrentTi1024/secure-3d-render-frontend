@@ -87,6 +87,28 @@ try {
     window.setTimeout = (fn, ms, ...args) =>
       timer(fn, Math.max(5, Number(ms) / 3), ...args);
     window.demoClicks = [];
+    window.demoPageDwells = [];
+    let previousStep = -1,
+      settledAt = null;
+    const trackDwell = () => {
+      const player = document.querySelector(".demo-player");
+      if (!player) return;
+      const step = Number(player.dataset.demoStep);
+      if (step !== previousStep) {
+        if (previousStep > 0 && step === previousStep + 1 && settledAt !== null)
+          window.demoPageDwells.push(performance.now() - settledAt);
+        previousStep = step;
+        settledAt = null;
+      }
+      if (player.dataset.demoSettled === "true" && settledAt === null)
+        settledAt = performance.now();
+    };
+    new MutationObserver(trackDwell).observe(document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["data-demo-step", "data-demo-settled"],
+    });
     window.demoPauseSelector = "";
     window.demoMaybePause = () => {
       const selector = window.demoPauseSelector;
@@ -119,6 +141,8 @@ try {
           ),
           label: target.getAttribute("aria-label") || target.textContent.trim(),
           testid: target.getAttribute("data-testid"),
+          at: performance.now(),
+          operation: !event.isTrusted && !target.closest(".demo-player-bar"),
         };
         if (record.testid === "multi-confirm-mask")
           record.file = document.querySelector(
@@ -218,6 +242,24 @@ try {
   const count = (step, label) =>
     clicks.filter((click) => click.step === step && click.label === label)
       .length;
+  // The test accelerates timers to one third; 1.5s and 0.5s therefore
+  // require approximately 500ms and 167ms in real Chromium wall time.
+  const dwells = await page.evaluate(() => window.demoPageDwells);
+  assert.equal(dwells.length, 17);
+  assert(
+    dwells.every((ms) => ms >= 450),
+    "every completed page needs its readable dwell",
+  );
+  const operations = clicks.filter((click) => click.operation);
+  const sameStepGaps = operations
+    .slice(1)
+    .flatMap((event, i) =>
+      event.step === operations[i].step ? [event.at - operations[i].at] : [],
+    );
+  assert(
+    sameStepGaps.length >= 10 && sameStepGaps.every((ms) => ms >= 145),
+    "individual scripted operations must not click through too quickly",
+  );
   assert.equal(count(2, "分割預覽"), 3);
   assert.equal(
     clicks.filter((c) => c.step === 2 && c.testid === "multi-confirm-mask")

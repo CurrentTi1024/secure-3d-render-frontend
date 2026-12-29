@@ -267,6 +267,18 @@ try {
   );
   await shot(page, "administrator-management");
   await page.getByRole("button", { name: "新增管理員" }).click();
+  const formAlignment = await page.locator(".management-add").evaluate((el) => {
+    const input = el.querySelector("input").getBoundingClientRect();
+    const buttons = [...el.querySelectorAll("button")].map((b) =>
+      b.getBoundingClientRect(),
+    );
+    return buttons.every(
+      (r) =>
+        Math.abs(r.bottom - input.bottom) <= 1 &&
+        Math.abs(r.height - input.height) <= 1,
+    );
+  });
+  assert(formAlignment, "administrator add controls share height and baseline");
   await page.getByLabel("NT", { exact: true }).fill("NEW-DEMO");
   await page.getByRole("button", { name: "儲存", exact: true }).click();
   await page.getByText("NEW-DEMO", { exact: true }).waitFor();

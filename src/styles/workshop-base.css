@@ -1006,3 +1006,12 @@ dialog::backdrop {
   min-block-size: 34px;
   padding: 3px 6px;
 }
+
+/* Modeled page-size picker and both navigation buttons share one track. */
+.paging-controls button,
+.workshop .paging-size select {
+  min-height: 38px;
+}
+.paging-controls {
+  gap: 8px;
+}

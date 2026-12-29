@@ -354,3 +354,18 @@
     font-size: 16px;
   }
 }
+
+/* Longer localized title/action text can wrap as a group, not overlap. */
+.prompt-interview-head {
+  flex-wrap: wrap;
+  row-gap: 12px;
+}
+.prompt-interview-head > div {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.generation-page .prompt-interview-head button {
+  margin-inline-start: auto;
+  max-width: 100%;
+}

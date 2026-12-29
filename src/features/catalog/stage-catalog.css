@@ -702,3 +702,82 @@
   white-space: nowrap;
   flex: none;
 }
+
+/* A thumbnail's outer card already supplies the spacing. Its shared
+   placeholder margin otherwise creates an asymmetric empty strip. */
+.workshop .stage-catalog .stage-card-media .protected-thumbnail {
+  margin: 0;
+}
+.workshop .stage-catalog .stage-card-heading {
+  align-items: center;
+  min-height: 32px;
+}
+.workshop .stage-catalog .stage-card-delete {
+  min-width: 32px;
+  min-height: 32px;
+}
+.workshop .stage-catalog .library-result-list .generation-controls {
+  align-items: flex-start;
+  padding-block-start: 10px;
+}
+/* The standalone library download needs section spacing; within My Models
+   it is a sibling action and must not carry a top margin. */
+.workshop
+  .stage-catalog
+  .library-result-list
+  .generation-controls
+  > .stage-admin-download {
+  margin-block-start: 0;
+  align-self: flex-start;
+}
+.workshop .stage-catalog .library-result-list .generation-controls button,
+.workshop .stage-catalog .stage-card-actions button,
+.workshop .stage-catalog .stage-admin-download button {
+  min-height: 38px;
+}
+.stage-library-maintenance {
+  flex-wrap: wrap;
+}
+.stage-library-maintenance > button:first-child {
+  min-width: 0;
+  max-width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.stage-library-maintenance button.stage-library-delete {
+  flex: none;
+}
+
+/* The card action's specific base rule otherwise wins over the shared
+   generic hover rule. Explicit state pairs preserve the existing blue tone. */
+.workshop
+  .stage-catalog
+  .library-result-list
+  .generation-controls
+  button:not(.assembly-pick, :disabled):is(:hover, :focus-visible),
+.workshop
+  .stage-catalog
+  .stage-card-actions
+  button:not(:disabled):is(:hover, :focus-visible),
+.workshop
+  .stage-catalog
+  .stage-catalog-search
+  button:not(.library-browse-submit, :disabled):is(:hover, :focus-visible) {
+  background: #edf5ff;
+  color: #174575;
+  border-color: #aac3e6;
+}
+.workshop
+  .stage-catalog
+  .library-result-list
+  .generation-controls
+  button:not(.assembly-pick, :disabled):active,
+.workshop .stage-catalog .stage-card-actions button:not(:disabled):active,
+.workshop
+  .stage-catalog
+  .stage-catalog-search
+  button:not(.library-browse-submit, :disabled):active {
+  background: #dcecff;
+  color: #174575;
+  border-color: #8db7ea;
+}

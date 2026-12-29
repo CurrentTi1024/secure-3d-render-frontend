@@ -22,6 +22,9 @@ type Status =
   | "manual"
   | "error";
 type Transport = ReturnType<typeof createCompetitionTransport>;
+// Deliberate reading time for the isolated demonstration, not live requests.
+const OPERATION_HOLD_MS = 500;
+const CHECKPOINT_HOLD_MS = 1500;
 const delay = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 const label = (element: Element) =>
@@ -219,7 +222,7 @@ export function DemoPlayer({
       setCursor({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
       await wait(250);
       if (action && el.isConnected) action();
-      await wait(240);
+      await wait(OPERATION_HOLD_MS);
     }
     const click = async (el: HTMLElement) => cue(el, () => el.click());
     const button = (name: string, scope = "") =>
@@ -613,7 +616,7 @@ export function DemoPlayer({
         setSettled(false);
         await runStep(step);
         setSettled(true);
-        await wait(checkpoints[step].hold ?? 900);
+        await wait(Math.max(CHECKPOINT_HOLD_MS, checkpoints[step].hold ?? 0));
         clearCue();
       }
       transportStatus(continuous ? "complete" : "manual");
