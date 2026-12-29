@@ -158,6 +158,27 @@ try {
     true,
   );
   assert.equal(await submit.isEnabled(), false);
+  // A provider processing timeout is not pre-admission BUSY. The current
+  // marked source remains available for a deliberate manual retry.
+  const timedOut = {
+    code: 504,
+    message: "Image2CAD processing timed out.",
+    data: null,
+  };
+  await reset([{ json: timedOut }, { json: good }]);
+  await preview.click();
+  await idle();
+  assert.equal(calls.length, 1);
+  assert.equal(await submit.isEnabled(), false);
+  assert.equal(await preview.isEnabled(), true);
+  assert.deepEqual(await issueEvents(), [
+    { message: timedOut.message, severity: "warning", origin: "business" },
+  ]);
+  await preview.click();
+  await idle();
+  assert.equal(calls.length, 2);
+  assert.equal(await submit.isEnabled(), true);
+  await photo.click({ position: { x: 12, y: 12 } });
   // Different source arrives while the browser is waiting on BUSY. Simulate
   // a late native picker event; the visible controls remain disabled while busy.
   await reset([{ json: busy }, { json: good }]);
@@ -235,6 +256,17 @@ try {
     assert.equal(calls.length, 2);
     assert.equal(calls[0].body, calls[1].body);
     assert.equal((await issueEvents()).length, 0);
+  }
+  for (const route of ["video/segment", "video/propagate"]) {
+    await reset([{ json: timedOut }], route);
+    assert.deepEqual(await direct(route, {}), {
+      code: 504,
+      message: timedOut.message,
+    });
+    assert.equal(calls.length, 1);
+    assert.deepEqual(await issueEvents(), [
+      { message: timedOut.message, severity: "warning", origin: "business" },
+    ]);
   }
   await reset([{ json: busy }, { json: busy }], "video/propagate");
   await direct("video/propagate", {}, "abort");

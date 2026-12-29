@@ -68,6 +68,8 @@ declare global {
     workshopDeployment?: Readonly<{
       fixtureMode: boolean;
       promptCheckTimeoutSeconds?: number;
+      imageCadSegmentProcessingSeconds?: number;
+      imageCadPropagateProcessingSeconds?: number;
       imageCadBrowserApiKey?: string;
       development?: boolean;
       identityHeaders?: IdentityHeaderMap;

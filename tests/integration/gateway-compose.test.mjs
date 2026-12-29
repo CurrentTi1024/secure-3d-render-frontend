@@ -147,7 +147,9 @@ try {
   assert(
     config.includes("fixtureMode: false") &&
       config.includes(publicKey) &&
-      config.includes("promptCheckTimeoutSeconds: 390"),
+      config.includes("promptCheckTimeoutSeconds: 390") &&
+      config.includes("imageCadSegmentProcessingSeconds: 120") &&
+      config.includes("imageCadPropagateProcessingSeconds: 120"),
   );
   assert(
     (await request(base + "editor/new", 200, {}, "GET")).headers
@@ -203,6 +205,8 @@ try {
     WORKSHOP_IMAGE_ORIGIN: "http://image-fixture:8080",
     WORKSHOP_PUBLIC_ORIGIN: origin,
     WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS: "420",
+    IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS: "180",
+    IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS: "240",
   });
   for (const suffix of imageRoutes) {
     const r = await (
@@ -262,7 +266,13 @@ try {
   ).text();
   assert(
     fixture.includes("fixtureMode: true") &&
-      fixture.includes("promptCheckTimeoutSeconds: 510"),
+      fixture.includes("promptCheckTimeoutSeconds: 510") &&
+      fixture.includes("imageCadSegmentProcessingSeconds: 180") &&
+      fixture.includes("imageCadPropagateProcessingSeconds: 240"),
+  );
+  assert.match(
+    docker(["exec", web, "cat", "/tmp/workshop.conf"]).stdout,
+    /location ~ \^\/api\/image2cad\/v1\/[\s\S]*?proxy_read_timeout 275s;/u,
   );
   stop(web);
   for (const values of [
@@ -276,6 +286,8 @@ try {
     },
     { IMAGE_CAD_BROWSER_API_KEY: "test-browser" },
     { WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS: "100" },
+    { IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS: "0" },
+    { IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS: "901" },
   ]) {
     assert.notEqual(
       docker(
