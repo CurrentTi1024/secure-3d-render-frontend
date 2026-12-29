@@ -412,3 +412,40 @@
 .generation-page .generation-media .mask-stage[data-has-frame="true"] {
   margin-inline: auto;
 }
+
+.generation-page .video-draft-expiry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-block: 12px;
+  padding: 10px 12px;
+  border: 1px solid #c8def3;
+  border-radius: 10px;
+  background: #edf5fd;
+  color: #254c74;
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+.generation-page .video-draft-expiry [role="status"] {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.generation-page .video-draft-expiry svg {
+  flex: none;
+  margin-top: 2px;
+}
+.generation-page .video-draft-expiry[data-state="warning"],
+.generation-page .video-draft-expiry[data-state="expired"] {
+  background: #fff5e3;
+  border-color: #ebc48a;
+  color: #754109;
+}
+.generation-page .video-draft-expiry[data-state="ready"] {
+  background: #e9f7ef;
+  border-color: #badccb;
+  color: #205e40;
+}

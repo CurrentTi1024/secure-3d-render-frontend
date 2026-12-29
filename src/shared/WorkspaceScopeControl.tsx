@@ -478,12 +478,16 @@ export function WorkspaceRailIdentity({
       window.removeEventListener("scroll", position, true);
     };
   }, [open]);
+  // The portal is committed before this layout effect. Focus synchronously
+  // so a delayed animation frame cannot steal focus from an option while
+  // the user is already navigating or pressing Enter.
+  useLayoutEffect(() => {
+    if (!open) return;
+    if (canSearch) searchRef.current?.focus();
+    else items.current[Math.max(0, selected)]?.focus();
+  }, [open, canSearch, selected]);
   useEffect(() => {
     if (!open) return;
-    const frame = requestAnimationFrame(() => {
-      if (canSearch) searchRef.current?.focus();
-      else items.current[Math.max(0, selected)]?.focus();
-    });
     function outside(event: PointerEvent) {
       if (!(event.target instanceof Node)) return;
       if (
@@ -503,11 +507,10 @@ export function WorkspaceRailIdentity({
     document.addEventListener("pointerdown", outside);
     document.addEventListener("focusin", focusOutside);
     return () => {
-      cancelAnimationFrame(frame);
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("focusin", focusOutside);
     };
-  }, [open, canSearch]);
+  }, [open]);
   useEffect(() => {
     if (disabled || !canSelect) setOpen(false);
   }, [disabled, canSelect]);

@@ -478,7 +478,7 @@ export function MultiImageWorkshop({
           </strong>
           <span>
             {copy("bounds", [
-              limits.maxBytes / 1_000_000,
+              Math.floor(limits.maxBytes / 100_000) / 10,
               limits.maxImages,
               limits.maxImageBytes / 1_000_000,
             ])}
@@ -785,7 +785,7 @@ export function MultiImageWorkshop({
                 <p>
                   .jpg / .jpeg / .png ·{" "}
                   {copy("bounds", [
-                    limits.maxBytes / 1_000_000,
+                    Math.floor(limits.maxBytes / 100_000) / 10,
                     limits.maxImages,
                     limits.maxImageBytes / 1_000_000,
                   ])}

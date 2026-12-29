@@ -1,13 +1,21 @@
 import assert from "node:assert/strict";
 import { deflateSync } from "node:zlib";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, mkdirSync } from "node:fs";
 const maskedMp4 = readFileSync(
   new URL("./fixtures/masked-preview.mp4", import.meta.url),
 );
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
-const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
+const server = await createServer({
+  server: {
+    host: "127.0.0.1",
+    port: 0,
+    hmr: false,
+    watch: { ignored: ["**/.local/**"] },
+  },
+});
 await server.listen();
 const browser = await chromium.launch(
   process.env.WORKSHOP_CHROMIUM
@@ -26,6 +34,8 @@ let videos = [];
 let segmentCalls = 0;
 let propagationCalls = 0;
 let videoCreate;
+let malformedPropagation;
+let videoFiles;
 let releaseSubmit;
 let waitSubmit = new Promise((resolve) => (releaseSubmit = resolve));
 let uploadId = 0;
@@ -97,12 +107,58 @@ const mask = Buffer.concat([
   chunk("IEND", Buffer.alloc(0)),
 ]).toString("base64");
 const frame = (i) => ({ frameIndex: i, ptsUs: times[i], maskBase64: mask });
+const framePng = (
+  i,
+  width = 64,
+  height = 64,
+  grayscale = false,
+  gray = 255,
+) => {
+  const hdr = Buffer.alloc(13);
+  hdr.writeUInt32BE(width, 0);
+  hdr.writeUInt32BE(height, 4);
+  hdr[8] = 8;
+  hdr[9] = grayscale ? 0 : 2;
+  const stride = 1 + width * (grayscale ? 1 : 3),
+    raw = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    if (grayscale) raw.fill(gray, y * stride + 1, (y + 1) * stride);
+    else
+      for (let x = 0; x < width; x++) {
+        raw[y * stride + 1 + x * 3] = i * 11;
+        raw[y * stride + 2 + x * 3] = y;
+        raw[y * stride + 3 + x * 3] = x;
+      }
+  }
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", hdr),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+};
+const frameBytes = Array.from({ length: 16 }, (_, i) => framePng(i));
+// Native 64×64 RGB baseline JPEG, generated from a solid-color fixture.
+frameBytes[0] = Buffer.from(
+  "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCABAAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDn6KKK+XPzoKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA//Z",
+  "base64",
+);
+const trackedFrame = (i) => ({
+  ...frame(i),
+  imageContentType: i === 0 ? "image/jpeg" : "image/png",
+  imageBase64: frameBytes[i].toString("base64"),
+});
+const trackedFrames = () =>
+  Array.from({ length: 16 }, (_, i) => trackedFrame(i));
+const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
 const ok = (r, data) =>
   r.fulfill({ json: { code: 0, message: "Success", data } });
 const err = (r, code, message) =>
   r.fulfill({ json: { code, message, data: null } });
 const origin = server.resolvedUrls.local[0];
 const perms = { canRead: true, canEdit: true, canSubmitRegistration: true };
+let lastExpiresAt;
 try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
@@ -137,6 +193,7 @@ try {
       assert.equal(headers["x-expected-team-id"], undefined);
       if (route.endsWith("upload")) {
         uploadId++;
+        lastExpiresAt = new Date(Date.now() + 60 * 60_000).toISOString();
         videos.push(q.postDataBuffer().toString("latin1"));
         return ok(r, {
           videoId: "synthetic-session-" + String(uploadId).padStart(8, "0"),
@@ -145,7 +202,7 @@ try {
           frameCount,
           framePtsUs: times,
           durationUs: 1800000,
-          expiresAt: "2027-01-01T00:00:00Z",
+          expiresAt: lastExpiresAt,
           frameRateMode: "constant",
           averageFps: 10,
         });
@@ -205,14 +262,44 @@ try {
             frameCount,
             validFrameCount: 16,
             canGenerate: true,
-            selected: Array.from({ length: 16 }, (_, i) => frame(15 - i)),
+            selected: Array.from({ length: 16 }, (_, i) =>
+              trackedFrame(15 - i),
+            ),
           });
+        const selected = trackedFrames();
+        const invalid = malformedPropagation;
+        malformedPropagation = undefined;
+        if (invalid === "missing") delete selected[0].imageBase64;
+        if (invalid === "oversize")
+          selected[0].imageBase64 = Buffer.alloc(2 * 1024 * 1024 + 1).toString(
+            "base64",
+          );
+        if (invalid === "dimension")
+          selected[1].imageBase64 = framePng(0, 63, 64).toString("base64");
+        if (invalid === "duplicate-index") selected[1] = { ...selected[0] };
+        if (invalid === "stale-pts") selected[1].ptsUs++;
+        if (invalid === "mime") selected[0].imageContentType = "image/png";
+        if (invalid === "non-rgb")
+          selected[1].imageBase64 = framePng(0, 64, 64, true).toString(
+            "base64",
+          );
+        if (invalid === "mask-gray")
+          selected[0].maskBase64 = framePng(0, 64, 64, true, 128).toString(
+            "base64",
+          );
+        if (invalid === "mask-empty")
+          selected[0].maskBase64 = framePng(0, 64, 64, true, 0).toString(
+            "base64",
+          );
+        // Identical pictures at distinct PTS are valid for video (a static
+        // view may recur); unlike multi-photo mode, do not dedupe by content.
+        selected[15].imageBase64 = selected[14].imageBase64;
         return ok(r, {
           propagationId: lastPropagationId,
           frameCount,
           validFrameCount: 16,
           canGenerate: true,
-          selected: Array.from({ length: 16 }, (_, i) => frame(i)),
+          selected,
         });
       }
       if (route.endsWith("preview")) {
@@ -283,6 +370,24 @@ try {
           },
         });
       videoCreate = JSON.parse(match[1]);
+      assert.match(form, /name="sourceType"\r\n\r\nvideo\r\n/);
+      assert(!form.includes('name="mediaSha256"'));
+      const boundary = headers["content-type"].split("boundary=")[1];
+      videoFiles = form
+        .split("--" + boundary)
+        .filter((part) => part.includes('name="file"'))
+        .map((part, index) => {
+          const split = part.indexOf("\r\n\r\n");
+          const meta = part.slice(0, split);
+          assert.match(
+            meta,
+            index === 0
+              ? /Content-Type: image\/jpeg/i
+              : /Content-Type: image\/png/i,
+          );
+          assert(!meta.includes(".mp4"));
+          return Buffer.from(part.slice(split + 4, -2), "latin1");
+        });
       return ok(r, { jobId: "video-1", attemptNo: 1, phase: "queued" });
     }
     if (route.endsWith("job/list"))
@@ -362,6 +467,60 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await prepare().click({ trial: true, timeout: 15000 });
   await prepare().click();
+  const expiry = page.getByTestId("video-draft-expiry");
+  const expiryShot = async (state) => {
+    const visual = await expiry.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const lum = (css) => {
+        const rgb = css
+          .match(/[\d.]+/g)
+          .slice(0, 3)
+          .map((v) => Number(v) / 255)
+          .map((v) =>
+            v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4,
+          );
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+      };
+      const fg = lum(style.color),
+        bg = lum(style.backgroundColor);
+      const rect = el.getBoundingClientRect();
+      return {
+        contrast: (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05),
+        right: rect.right,
+        width: innerWidth,
+        scroll: el.scrollWidth,
+        client: el.clientWidth,
+      };
+    });
+    assert(
+      visual.contrast >= 4.5,
+      `Video expiry ${state} contrast ${visual.contrast}`,
+    );
+    assert(
+      visual.right <= visual.width + 1 && visual.scroll <= visual.client + 1,
+      `Video expiry ${state} overflow`,
+    );
+    const dir = process.env.WORKSHOP_VIDEO_CAPTURE_DIR;
+    if (!dir) return;
+    mkdirSync(dir, { recursive: true });
+    await expiry.screenshot({ path: `${dir}/video-expiry-${state}.png` });
+  };
+  await page
+    .locator('[data-testid="video-draft-expiry"][data-state="active"]')
+    .waitFor();
+  assert.match(await expiry.innerText(), /暫存剩餘 60 分鐘/);
+  await expiryShot("active");
+  await page.clock.setFixedTime(
+    new Date(Date.parse(lastExpiresAt) - 4 * 60_000),
+  );
+  await page
+    .locator('[data-testid="video-draft-expiry"][data-state="warning"]')
+    .waitFor();
+  await expiryShot("warning");
+  await page.clock.setFixedTime(new Date());
+  await page
+    .locator('[data-testid="video-draft-expiry"][data-state="active"]')
+    .waitFor();
   await page.locator("video").evaluate(async (v) => {
     await v.play();
     await new Promise((r) => setTimeout(r, 150));
@@ -550,6 +709,28 @@ try {
   assert.equal(await confirm.isEnabled(), false);
   await track.click(); // malformed descending selected
   await waitForRejectedTracking();
+  for (const problem of [
+    "missing",
+    "oversize",
+    "dimension",
+    "duplicate-index",
+    "stale-pts",
+    "mime",
+    "non-rgb",
+    "mask-gray",
+    "mask-empty",
+  ]) {
+    const previewsBefore = previewCalls;
+    malformedPropagation = problem;
+    await track.click();
+    await waitForRejectedTracking();
+    assert.equal(
+      previewCalls,
+      previewsBefore,
+      `must not preview invalid frame set: ${problem}`,
+    );
+    assert.equal(videoCreate, undefined);
+  }
   await page.getByRole("button", { name: "清空標記", exact: true }).click();
   await page.locator(".generation-photo").click({ position: { x: 20, y: 20 } });
   await segment.click();
@@ -574,6 +755,13 @@ try {
   await page.getByTestId("masked-propagation-video").waitFor();
   await name.fill("VideoFixture");
   expirePreview = true;
+  await page.clock.setFixedTime(new Date(Date.parse(lastExpiresAt) + 1000));
+  await page
+    .locator('[data-testid="video-draft-expiry"][data-state="ready"]')
+    .waitFor();
+  assert.match(await expiry.innerText(), /已取得完整結果/);
+  await expiryShot("ready");
+  assert(await confirm.isEnabled());
   const lastPreviewCalls = previewCalls;
   await confirm.click();
   await page.waitForURL(/\/tasks$/);
@@ -582,15 +770,16 @@ try {
   assert.deepEqual(Object.keys(videoCreate).sort(), [
     "frameCount",
     "height",
-    "masks",
     "propagationId",
+    "views",
     "width",
   ]);
   assert.equal(propagationBodies[2].prompts.length, 2);
-  assert.equal(propagationBodies[4].prompts.length, 2);
+  assert.equal(propagationBodies.at(-1).prompts.length, 2);
   assert.equal(
-    propagationBodies[4].prompts.find((item) => item.frameIndex !== firstFrame)
-      .points.length,
+    propagationBodies
+      .at(-1)
+      .prompts.find((item) => item.frameIndex !== firstFrame).points.length,
     1,
   );
   assert.notEqual(
@@ -603,10 +792,24 @@ try {
   );
   assert.notEqual(
     propagationBodies[3].requestId,
-    propagationBodies[4].requestId,
+    propagationBodies.at(-1).requestId,
   );
-  assert.equal(videoCreate.masks.length, 16);
+  assert.equal(videoCreate.views.length, 16);
+  assert.equal(videoFiles.length, 16);
+  const expectedBytes = [...frameBytes.slice(0, 15), frameBytes[14]];
+  for (let i = 0; i < 16; i++) {
+    const view = videoCreate.views[i];
+    assert.deepEqual(Object.keys(view).sort(), [
+      "frameIndex",
+      "maskBase64",
+      "mediaSha256",
+      "ptsUs",
+    ]);
+    assert.deepEqual(view, { ...frame(i), mediaSha256: sha(expectedBytes[i]) });
+    assert.deepEqual(videoFiles[i], expectedBytes[i]);
+  }
   assert.equal(segmentCalls, 4);
+  await page.clock.setFixedTime(new Date());
   // An expired provider session must leave the original local video available
   // for a fresh upload instead of trapping the user in a pending mask state.
   await page.goto(origin + "generate/image");
@@ -635,6 +838,25 @@ try {
     body.match(/name="requestId"\r\n\r\n([^\r\n]+)/)?.[1];
   assert(uploadKey(videos[1]) && uploadKey(videos[2]));
   assert.notEqual(uploadKey(videos[1]), uploadKey(videos[2]));
+  await page.clock.setFixedTime(new Date(Date.parse(lastExpiresAt) + 1000));
+  await page
+    .locator('[data-testid="video-draft-expiry"][data-state="expired"]')
+    .waitFor();
+  assert.equal(await confirm.isEnabled(), false);
+  await expiryShot("expired");
+  await page
+    .getByRole("button", { name: "重新載入原影片", exact: true })
+    .click();
+  await page.clock.setFixedTime(new Date());
+  await prepare().click({ trial: true });
+  assert.equal(await expiry.count(), 0);
+  assert.equal(videos.length, 3);
+  await prepare().click();
+  await page
+    .locator('[data-testid="video-draft-expiry"][data-state="active"]')
+    .waitFor();
+  assert.equal(videos.length, 4);
+  assert.notEqual(uploadKey(videos[2]), uploadKey(videos[3]));
   console.log(
     "PASS: implicit workspace assertion/refresh, malformed receipt, in-flight navigation, same requestId retry; real Chromium video immutable prompt snapshots, same-request retry, stale selection invalidation, reason feedback, ordering, cursor validation, correct saved selection.",
   );

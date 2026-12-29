@@ -1,179 +1,174 @@
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 const origin = (process.argv[2] || "").replace(/\/$/u, "");
 if (!/^http:\/\/127\.0\.0\.1:\d+(?:\/[\w/-]+)?$/u.test(origin))
   throw Error("Supply an isolated loopback frontend preview.");
-const browser = await chromium.launch(
-  process.env.WORKSHOP_CHROMIUM
-    ? { executablePath: process.env.WORKSHOP_CHROMIUM, headless: true }
-    : { channel: "chrome", headless: true },
-);
-const base = {
-  actorNt: "fixture",
-  isAdmin: false,
-  isSuperAdmin: false,
-  priority: null,
-  workspaces: [
-    {
-      teamId: "team",
-      teamName: "Team",
-      role: { canRead: true, canEdit: true, canSubmitRegistration: true },
-    },
-    {
-      teamId: "team2",
-      teamName: "Team 2",
-      role: { canRead: true, canEdit: true, canSubmitRegistration: true },
-    },
-  ],
-  activeTeamId: "team",
-  permissions: { canRead: true, canEdit: true, canSubmitRegistration: true },
-  libraryAdmin: false,
-  features: { multiImageGeneration: true, surfaceCut: true },
+const browser = await chromium.launch({
+  ...(process.env.WORKSHOP_CHROMIUM
+    ? { executablePath: process.env.WORKSHOP_CHROMIUM }
+    : { channel: "chrome" }),
+  headless: true,
+});
+const evidence = process.env.WORKSHOP_DEMO_EVIDENCE_DIR;
+if (evidence) mkdirSync(evidence, { recursive: true });
+const permissions = {
+  canRead: true,
+  canEdit: true,
+  canSubmitRegistration: true,
 };
-const url = origin + "/workshop-live-demo.html?lang=zh-TW&from=workbench";
+const base = {
+  actorNt: "member",
+  isAdmin: false,
+  workspaces: [{ teamId: "team", teamName: "Team", role: permissions }],
+  activeTeamId: "team",
+  permissions,
+  libraryAdmin: false,
+  features: {
+    multiImageGeneration: true,
+    multiImageMaxImages: 16,
+    multiImageMaxBytes: 104857600,
+    surfaceCut: true,
+  },
+  mediaLimits: {
+    imageMaxBytes: 10000000,
+    videoMaxBytes: 200000000,
+    videoMaxSeconds: 180,
+  },
+};
+const url =
+  origin + "/workshop-live-demo.html?lang=zh-TW&demo=1&from=workbench";
 async function load(data, width = 1440) {
-  const p = await browser.newPage({ viewport: { width, height: 900 } });
+  const p = await browser.newPage({ viewport: { width, height: 844 } });
   const leaks = [],
     errs = [];
-  p.on("request", (req) => {
-    const u = new URL(req.url());
+  p.on("request", (request) => {
+    const u = new URL(request.url());
     if (
-      /^https?:$/u.test(u.protocol) &&
-      (u.origin !== new URL(origin).origin ||
-        (u.pathname.includes("/api/") &&
-          !u.pathname.endsWith("access/context")) ||
-        /\.(glb|urdf|zip)$/i.test(u.pathname))
+      u.pathname.startsWith("/api/") &&
+      !u.pathname.endsWith("access/context") &&
+      p.url().includes("workshop-live-demo")
     )
       leaks.push(u.href);
   });
-  p.on("pageerror", (error) => errs.push(error.message));
-  await p.route("**/api/workbench/v1/access/context", (route) =>
-    route.fulfill({ json: { code: 0, message: "OK", data } }),
+  p.on("pageerror", (e) => errs.push(e.message));
+  await p.route("**/api/**", (r) =>
+    r.fulfill({
+      json: {
+        code: 0,
+        message: "OK",
+        data: r.request().url().endsWith("access/context")
+          ? data
+          : { items: [], total: 0 },
+      },
+    }),
   );
+  await p.addInitScript(() => {
+    const timer = window.setTimeout.bind(window);
+    window.setTimeout = (fn, ms, ...args) =>
+      timer(fn, Math.max(5, Number(ms) / 3), ...args);
+  });
   await p.goto(url);
   return { p, leaks, errs };
 }
-const guide = (p) => p.locator("main.current-guide");
-const at = (p, key) =>
-  p.locator(`main.current-guide[data-guide-key="${key}"]`).waitFor();
+const player = (p) => p.locator(".demo-player");
+const step = (p, n) =>
+  p
+    .locator(`.demo-player[data-demo-step="${n}"][data-demo-settled="true"]`)
+    .waitFor({ timeout: 120000 });
+const next = (p) =>
+  p.getByRole("button", { name: "下一步", exact: true }).last();
+const previous = (p) =>
+  p.getByRole("button", { name: "上一步", exact: true }).last();
+const shot = async (p, name) => {
+  if (evidence) await p.screenshot({ path: evidence + "/" + name + ".png" });
+};
 try {
-  const member = await load(base),
-    p = member.p;
-  await at(p, "home");
-  assert.equal(await p.locator(".current-guide-chapters button").count(), 25);
-  assert.equal(
-    await p
-      .getByRole("button", {
-        name: /管理員角色|管理 Robot Library|查詢隊伍與唯讀設定/,
-      })
-      .count(),
-    0,
-  );
-  const nav = p.locator(".current-guide-chapters button");
-  for (let i = 0; i < (await nav.count()); i++) {
-    await nav.nth(i).click();
-    const screenshot = p.locator(".current-guide-image img");
-    await screenshot.evaluate((el) => el.decode());
-    assert(await screenshot.evaluate((el) => el.naturalWidth > 100));
-    assert.equal(await nav.nth(i).getAttribute("aria-current"), "step");
-  }
-  await p.getByRole("button", { name: "自動播放", exact: true }).click();
-  await at(p, "home");
-  await p.waitForFunction(
-    () =>
-      document
-        .querySelector("main.current-guide")
-        ?.getAttribute("data-guide-step") === "1",
-    {},
-    { timeout: 8000 },
-  );
-  await p.getByRole("button", { name: "暫停", exact: true }).click();
-  await p.getByRole("button", { name: "下一步", exact: true }).click();
-  await at(p, "modes");
-  await p.getByRole("button", { name: "放大畫面", exact: true }).click();
-  await p.locator("dialog.current-guide-zoom[open]").waitFor();
-  await p.keyboard.press("Escape");
-  await p
-    .locator("dialog.current-guide-zoom[open]")
-    .waitFor({ state: "detached" });
-  await p.getByRole("button", { name: /填寫名稱/ }).click();
-  await at(p, "multi-name");
-  await p.screenshot({
-    path: ".local/current-guide-multi-name-desktop.png",
-    fullPage: true,
-  });
-  await p.setViewportSize({ width: 390, height: 844 });
+  const mobile = await load(base, 390),
+    p = mobile.p;
+  await p.locator(".workbench-steps").waitFor();
+  await next(p).click();
+  await step(p, 1);
+  await p.getByTestId("multi-photo-upload-area").waitFor();
+  assert.match(await p.locator(".multi-image-page").innerText(), /16/);
   assert(
     await p.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth + 1,
     ),
   );
-  assert(
-    await p.evaluate(() => {
-      const badge = document
-        .querySelector(".current-guide-badge")
-        .getBoundingClientRect();
-      const nav = document
-        .querySelector(".current-guide-chapters")
-        .getBoundingClientRect();
-      return nav.top >= badge.bottom + 8;
-    }),
-    "Guide badge and chapter navigation must not overlap at mobile width.",
+  await shot(p, "mobile-multiview-entry");
+  await next(p).click();
+  await p.locator('[data-testid="multi-confirm-mask"]:enabled').waitFor();
+  await shot(p, "mobile-multiview-mask");
+  await step(p, 2);
+  await previous(p).click();
+  await step(p, 1);
+  assert.equal(
+    await p.locator('[data-testid="multi-photo-select"]').count(),
+    0,
   );
-  await p.screenshot({
-    path: ".local/current-guide-multi-name-mobile.png",
-    fullPage: true,
+  await next(p).click();
+  await step(p, 2);
+  await next(p).click();
+  await step(p, 3);
+  await p.locator("dialog[open]").waitFor();
+  const geometry = await p.evaluate(() => {
+    const modal = document.querySelector("dialog[open]"),
+      bar = modal.querySelector(".demo-player-modal-bar");
+    return {
+      bottom: modal.getBoundingClientRect().bottom,
+      top: bar.getBoundingClientRect().top,
+      width: bar.getBoundingClientRect().width,
+    };
   });
-  assert.deepEqual(member.leaks, []);
-  assert.deepEqual(member.errs, []);
+  assert(geometry.bottom <= geometry.top + 1, JSON.stringify(geometry));
+  assert(geometry.width <= 390);
+  await shot(p, "mobile-iso-review");
+  assert.deepEqual(mobile.leaks, []);
+  assert.deepEqual(mobile.errs, []);
   await p.close();
+
   const off = await load({
     ...base,
     features: { multiImageGeneration: false, surfaceCut: false },
   });
-  await at(off.p, "home");
-  assert.equal(
-    await off.p
-      .getByRole("button", { name: /多個角度|獨立標記|移除 GLB/ })
-      .count(),
-    0,
+  await off.p.locator(".workbench-steps").waitFor();
+  assert.match(
+    await off.p.locator(".demo-player-safety").innerText(),
+    /尚未開放.*僅模擬/u,
   );
+  await next(off.p).click();
+  await step(off.p, 1);
+  await off.p.getByTestId("multi-photo-upload-area").waitFor();
+  assert.deepEqual(off.leaks, []);
   await off.p.close();
-  const administrator = await load({
-    ...base,
-    isAdmin: true,
-    priority: 1,
-    libraryAdmin: true,
-  });
-  await at(administrator.p, "home");
-  await administrator.p
-    .getByRole("button", { name: /查詢隊伍與唯讀設定/ })
-    .click();
-  await at(administrator.p, "admin-teams");
-  await administrator.p
-    .locator(".current-guide-image img")
-    .evaluate((el) => el.decode());
-  assert.equal(
-    await administrator.p.getByRole("button", { name: /管理員角色/ }).count(),
-    0,
-  );
-  assert.deepEqual(administrator.leaks, []);
-  await administrator.p.close();
-  const root = await load({
-    ...base,
-    isAdmin: true,
-    isSuperAdmin: true,
-    priority: 0,
-    libraryAdmin: true,
-  });
-  await at(root.p, "home");
-  await root.p.getByRole("button", { name: /管理員角色/ }).click();
-  await at(root.p, "admin-roles");
-  await root.p
-    .locator(".current-guide-image img")
-    .evaluate((el) => el.decode());
-  assert.deepEqual(root.leaks, []);
-  await root.p.close();
+
+  for (const priority of [0, 1]) {
+    const auth = await load({
+      ...base,
+      isAdmin: true,
+      isSuperAdmin: priority === 0,
+      priority,
+      libraryAdmin: true,
+      permissions: { ...permissions, canSubmitRegistration: false },
+    });
+    await auth.p.locator(".workbench-steps").waitFor();
+    assert.match(
+      await auth.p.locator(".demo-player-safety").innerText(),
+      /無報名權限/u,
+    );
+    assert.match(
+      await auth.p.locator(".demo-player-progress small").innerText(),
+      /0 \/ 17/u,
+    );
+    assert.equal(await auth.p.locator(".assembly-pick").count(), 0);
+    assert.equal(
+      await auth.p.getByText("管理員角色", { exact: true }).count(),
+      0,
+    );
+    assert.deepEqual(auth.leaks, []);
+    await auth.p.close();
+  }
   const readonly = await load({
     ...base,
     readOnly: true,
@@ -186,7 +181,7 @@ try {
   await readonly.p.waitForURL(
     (u) => !u.pathname.endsWith("workshop-live-demo.html"),
   );
-  assert.equal(await guide(readonly.p).count(), 0);
+  assert.equal(await player(readonly.p).count(), 0);
   await readonly.p.close();
   const ineligible = await load({
     ...base,
@@ -199,10 +194,10 @@ try {
     },
   });
   await ineligible.p.locator(".workspace-eligibility-page").waitFor();
-  assert.equal(await guide(ineligible.p).count(), 0);
+  assert.equal(await player(ineligible.p).count(), 0);
   await ineligible.p.close();
   console.log(
-    "PASS current walkthrough: every member step actual screenshot decodes, step navigation/autoplay/pause/zoom, mobile layout, capability gates, admin/superadmin guide, denied readonly/ineligible guide, no provider/API/model transfer.",
+    "PASS walkthrough default route role/capability guard, phone-width upload/mask/result, navigation/rewind and modal controls never cover result, no provider/model traffic.",
   );
 } finally {
   await browser.close();

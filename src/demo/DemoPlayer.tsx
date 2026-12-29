@@ -1,55 +1,77 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { MousePointer2 } from "lucide-react";
-import { Workshop } from "../Workshop";
-import { RegistrationPreview } from "../features/workbench/RegistrationPreview";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
+import { WorkshopRouter } from "../WorkshopRouter";
 import { t } from "../i18n/locale";
-import { WorkshopMediaProvider } from "../shared/workshop-media";
-import { routeFor, type WorkshopRoute } from "../shared/workshop-route";
-import { checkpoints, registrationQuery } from "./checkpoints";
-import { fabExampleArtwork, fabExampleNames } from "./fab-example-art.mjs";
-import { createDemoTransport } from "./fixture-transport";
+import type { AccessContext } from "../shared/request";
+import { routeFor, routePath } from "../shared/workshop-route";
+import { checkpoints } from "./checkpoints";
+import { fabExampleNames } from "./fab-example-art.mjs";
+import {
+  createCompetitionTransport,
+  sampleFiles,
+} from "./competition-transport";
 import "./demo-player.css";
 
-type Status = "waiting" | "playing" | "paused" | "complete" | "manual";
-const last = checkpoints.length - 1;
+type Status =
+  | "waiting"
+  | "playing"
+  | "paused"
+  | "complete"
+  | "manual"
+  | "error";
+type Transport = ReturnType<typeof createCompetitionTransport>;
 const delay = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
-const label = (element: HTMLElement) =>
+const label = (element: Element) =>
   element.getAttribute("aria-label") || element.textContent?.trim() || "";
-
-function visible(element: HTMLElement) {
-  const rect = element.getBoundingClientRect();
+function visible(element: Element) {
+  const b = element.getBoundingClientRect();
   return (
-    rect.width > 0 &&
-    rect.height > 0 &&
+    b.width > 0 &&
+    b.height > 0 &&
     getComputedStyle(element).visibility !== "hidden" &&
-    !(element instanceof HTMLButtonElement && element.disabled)
+    !element.matches(":disabled")
   );
 }
+const makeRouter = (path: string) =>
+  createMemoryRouter([{ path: "*", element: <WorkshopRouter /> }], {
+    initialEntries: [path],
+  });
 
-export function DemoPlayer() {
-  const [transport] = useState(createDemoTransport);
+export function DemoPlayer({
+  context,
+  transport,
+}: {
+  context: AccessContext;
+  transport: Transport;
+}) {
+  const last = context.permissions.canSubmitRegistration
+    ? checkpoints.length - 1
+    : 17;
+  const [router, setRouter] = useState(() => makeRouter("/"));
+  const activeRouter = useRef(router);
+  const [mountVersion, bumpMount] = useState(0);
   const [index, setIndex] = useState(0);
+  const at = useRef(0);
   const [settled, setSettled] = useState(true);
-  const [route, setRoute] = useState<WorkshopRoute>(checkpoints[0].route);
-  const [version, remount] = useState(0);
-  const mountSequence = useRef(0);
-  const [selection, choose] = useState(registrationQuery);
   const [status, setStatus] = useState<Status>("waiting");
+  const moving = useRef<Status>("waiting");
   const [dialog, setDialog] = useState<HTMLDialogElement>();
   const [cursor, setCursor] = useState<{ x: number; y: number }>();
-  const moving = useRef<Status>("waiting");
+  const [issue, setIssue] = useState("");
   const workspace = useRef<HTMLDivElement>(null);
-  const progress = useRef<HTMLDivElement>(null);
-  const focusAfterNavigation = useRef(false);
   const controller = useRef<AbortController>();
-  const marked = useRef<HTMLElement>();
-  const currentEntry = checkpoints[index];
-
-  function transportStatus(next: Status) {
-    moving.current = next;
-    setStatus(next);
+  const marked = useRef<Element>();
+  const progress = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const modalBarRef = useRef<HTMLDivElement>(null);
+  const assemblyReady = useRef(false);
+  const stage = checkpoints[index];
+  function transportStatus(s: Status) {
+    moving.current = s;
+    setStatus(s);
   }
   function clearCue() {
     marked.current?.classList.remove("demo-player-target");
@@ -61,17 +83,13 @@ export function DemoPlayer() {
     transportStatus(next);
     clearCue();
   }
-
   useEffect(() => {
-    const root = workspace.current;
-    if (!root) return;
-    const watch = () => {
+    const observer = new MutationObserver(() =>
       setDialog(
-        root.querySelector<HTMLDialogElement>("dialog[open]") ?? undefined,
-      );
-    };
-    const observer = new MutationObserver(watch);
-    observer.observe(root, {
+        document.querySelector<HTMLDialogElement>("dialog[open]") ?? undefined,
+      ),
+    );
+    observer.observe(document.body, {
       childList: true,
       subtree: true,
       attributes: true,
@@ -80,378 +98,580 @@ export function DemoPlayer() {
     return () => {
       observer.disconnect();
       controller.current?.abort();
+      activeRouter.current.dispose();
     };
   }, []);
+  useEffect(() => () => router.dispose(), [router]);
   useEffect(() => {
-    if (focusAfterNavigation.current) {
-      progress.current?.focus();
-      focusAfterNavigation.current = false;
-    }
-  }, [index, version]);
-
-  useEffect(() => {
-    if (status !== "manual" || (index !== 2 && index !== 6)) return;
-    const root = workspace.current;
-    if (!root) return;
-    let done = false;
-    const prime = () => {
-      if (done) return;
-      const first = Array.from(
-        root.querySelectorAll<HTMLElement>(".generation-page button"),
-      ).find(
-        (el) =>
-          visible(el) &&
-          label(el) === t(index === 2 ? "使用範例照片" : "填入範例"),
+    const area = workspace.current;
+    const root = rootRef.current;
+    if (!area || !root) return;
+    const measure = () =>
+      root.style.setProperty(
+        "--demo-workspace-height",
+        area.clientHeight + "px",
       );
-      if (first) {
-        done = true;
-        first.click();
-      }
-    };
-    const observer = new MutationObserver(prime);
-    observer.observe(root, { childList: true, subtree: true });
-    prime();
+    const observer = new ResizeObserver(measure);
+    observer.observe(area);
+    measure();
     return () => observer.disconnect();
-  }, [index, status, version]);
-
-  function snapshot(
-    step: number,
-    from = step,
-    target = checkpoints[step].route,
-  ) {
-    transport.restore(from);
-    clearCue();
-    choose(registrationQuery);
-    setRoute(target);
+  }, []);
+  useEffect(() => {
+    const bar = modalBarRef.current;
+    if (!dialog || !bar) return;
+    const measure = () =>
+      dialog.style.setProperty(
+        "--demo-modal-bar-height",
+        bar.clientHeight + "px",
+      );
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    measure();
+    return () => {
+      observer.disconnect();
+      dialog.style.removeProperty("--demo-modal-bar-height");
+    };
+  }, [dialog]);
+  function selectStep(step: number) {
+    at.current = step;
     setIndex(step);
-    setSettled(moving.current !== "playing");
-    const mounted = ++mountSequence.current;
-    remount(mounted);
-    return mounted;
   }
-  function seek(step: number) {
-    if (step < 0 || step > last) return;
-    stop("manual");
-    focusAfterNavigation.current = true;
-    snapshot(step);
-  }
-
-  function onLink(event: MouseEvent<HTMLDivElement>) {
-    const target = event.target as HTMLElement;
-    const anchor = target.closest<HTMLAnchorElement>("a[href]");
+  const demoMultiLive = context.features?.multiImageGeneration === true;
+  function onLink(e: MouseEvent<HTMLDivElement>) {
+    const anchor = (e.target as HTMLElement).closest<HTMLAnchorElement>(
+      "a[href]",
+    );
     if (!anchor) return;
-    event.preventDefault();
+    e.preventDefault();
     const url = new URL(anchor.href, window.location.href);
     if (url.origin !== window.location.origin) return;
-    const base = import.meta.env.BASE_URL;
     const path =
-      base !== "/" && url.pathname.startsWith(base)
-        ? "/" + url.pathname.slice(base.length)
+      import.meta.env.BASE_URL !== "/" &&
+      url.pathname.startsWith(import.meta.env.BASE_URL)
+        ? "/" + url.pathname.slice(import.meta.env.BASE_URL.length)
         : url.pathname;
-    const next = routeFor(path, url.searchParams);
-    if (next.kind === "registration") choose(url.searchParams);
-    if (
-      next.kind !== "legacy" &&
-      next.kind !== "not-found" &&
-      next.kind !== "admin"
+    // workshopHref reads the real page query; the memory router must never
+    // carry that team's identifier into the isolated synthetic workspace.
+    url.searchParams.delete("teamId");
+    const target = routeFor(path, url.searchParams);
+    if (url.pathname.endsWith("/workshop-live-demo.html")) return;
+    if (target.kind === "registration") {
+      if (!context.permissions.canSubmitRegistration) return;
+      // Always preview locally, even if the host installation configures a real contest URL.
+      void activeRouter.current.navigate("/registration?" + url.searchParams);
+    } else if (
+      target.kind === "page" ||
+      target.kind === "task" ||
+      target.kind === "editor"
     )
-      setRoute(next);
+      void activeRouter.current.navigate(path + url.search);
+    else if (
+      url.searchParams.has("assemblyId") &&
+      context.permissions.canSubmitRegistration
+    )
+      void activeRouter.current.navigate("/registration?" + url.searchParams);
   }
-
-  async function play() {
-    if (moving.current === "playing") return;
-    if (moving.current === "paused") {
-      transportStatus("playing");
-      return;
-    }
+  async function execute(target: number, continuous: boolean, rewind = false) {
     controller.current?.abort();
     const token = new AbortController();
     controller.current = token;
     transportStatus("playing");
-    const start = index === last ? 1 : index + 1;
-    const check = () => {
-      if (token.signal.aborted) throw token.signal.reason;
-    };
+    setIssue("");
+    setSettled(false);
+    const check = () => token.signal.throwIfAborted();
     async function wait(ms: number) {
-      for (let remaining = ms; remaining > 0; ) {
+      for (let n = ms; n > 0; ) {
         check();
-        const slice = Math.min(remaining, 45);
+        const slice = Math.min(n, 45);
         await delay(slice);
-        if (moving.current === "playing") remaining -= slice;
+        if (moving.current === "playing") n -= slice;
       }
       check();
     }
-    async function mount(step: number, from?: number, target?: WorkshopRoute) {
-      const expected = String(snapshot(step, from, target));
-      while (workspace.current?.dataset.demoMount !== expected) await wait(25);
-    }
-    async function find(selector: string, byLabel?: string) {
-      for (let i = 0; i < 50; i++) {
+    async function find<T extends Element = HTMLElement>(
+      selector: string,
+      match?: (el: T) => boolean,
+      timeout = 8000,
+    ) {
+      let remaining = timeout;
+      while (remaining > 0) {
         check();
-        const matches =
-          workspace.current?.querySelectorAll<HTMLElement>(selector);
-        const element = [...(matches || [])].find(
-          (el) =>
-            visible(el) && (byLabel === undefined || label(el) === byLabel),
-        );
-        if (element) return element;
+        const found = [
+          ...document.querySelectorAll<T>(".demo-player-workspace " + selector),
+        ].find((el) => visible(el) && (!match || match(el)));
+        // A native dialog may be portaled outside the workspace.
+        const portal = [
+          ...document.querySelectorAll<T>("dialog[open] " + selector),
+        ].find((el) => visible(el) && (!match || match(el)));
+        if (found || portal) return (found || portal)!;
         await wait(50);
+        remaining -= 50;
       }
-      return undefined;
+      throw Error("示範找不到操作項目：" + selector);
     }
-    async function cue(element: HTMLElement | undefined, click = false) {
-      if (!element) return false;
+    async function cue(el: Element, action?: () => void) {
       check();
-      element.scrollIntoView({ block: "nearest", inline: "nearest" });
+      el.scrollIntoView({ block: "nearest", inline: "nearest" });
       clearCue();
-      marked.current = element;
-      element.classList.add("demo-player-target");
-      const rect = element.getBoundingClientRect();
-      setCursor({
-        x: rect.left + rect.width / 2,
-        y: rect.top + rect.height / 2,
+      marked.current = el;
+      el.classList.add("demo-player-target");
+      const r = el.getBoundingClientRect();
+      setCursor({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+      await wait(250);
+      if (action && el.isConnected) action();
+      await wait(240);
+    }
+    const click = async (el: HTMLElement) => cue(el, () => el.click());
+    const button = (name: string, scope = "") =>
+      find<HTMLButtonElement>(
+        (scope ? scope + " " : "") + "button",
+        (el) => label(el) === t(name),
+      );
+    const testButton = (id: string) =>
+      find<HTMLButtonElement>('[data-testid="' + id + '"]');
+    async function fill(
+      el: HTMLInputElement | HTMLTextAreaElement,
+      value: string,
+    ) {
+      await cue(el, () => {
+        el.focus();
+        const proto =
+          el instanceof HTMLInputElement
+            ? HTMLInputElement.prototype
+            : HTMLTextAreaElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(el, value);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.blur();
       });
-      await wait(280);
-      if (click && element.isConnected) {
-        if (element.classList.contains("generation-photo")) {
-          element.dispatchEvent(
+    }
+    async function choose(el: HTMLSelectElement, value: string) {
+      await cue(el, () => {
+        el.value = value;
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    }
+    async function mount(step: number, route = checkpoints[step].route) {
+      check();
+      clearCue();
+      transport.restore(step);
+      const next = makeRouter(routePath(route));
+      activeRouter.current = next;
+      setRouter(next);
+      bumpMount((n) => n + 1);
+      await wait(160);
+      await find<HTMLElement>("h1, .stage-editor-header", undefined, 8000);
+    }
+    async function submitPhotos() {
+      await click(await testButton("media-mode-multi"));
+      await testButton("multi-photo-upload-area");
+      const drop = await find<HTMLElement>(".photo-stage");
+      const files = await sampleFiles(Math.min(3, transport.max));
+      await cue(drop, () => {
+        const dt = new DataTransfer();
+        files.forEach((file) => dt.items.add(file));
+        drop.dispatchEvent(
+          new DragEvent("drop", {
+            bubbles: true,
+            cancelable: true,
+            dataTransfer: dt,
+          }),
+        );
+      });
+      await fill(
+        await find<HTMLInputElement>(
+          ".multi-image-page .model-name-control input",
+        ),
+        fabExampleNames.machine,
+      );
+      for (const _file of files) {
+        const annotate = await find<HTMLElement>(
+          '[data-testid="multi-photo-annotate"]',
+        );
+        await cue(annotate, () => {
+          const r = annotate.getBoundingClientRect();
+          annotate.dispatchEvent(
             new MouseEvent("click", {
               bubbles: true,
-              clientX: rect.left + rect.width * 0.52,
-              clientY: rect.top + rect.height * 0.53,
+              clientX: r.x + r.width * 0.5,
+              clientY: r.y + r.height * 0.5,
             }),
           );
-        } else element.click();
+        });
+        await click(await button("分割預覽", ".multi-image-page"));
+        const confirm = await testButton("multi-confirm-mask");
+        await wait(900);
+        await click(confirm);
       }
-      await wait(220);
-      return true;
+      await click(
+        await find<HTMLButtonElement>(".multi-image-page .generation-submit"),
+      );
+      await find<HTMLButtonElement>(".task-center-review");
     }
-    const button = (name: string, scope = "") =>
-      find(scope + " button", t(name));
     async function review() {
-      const front = await find(
-        ".task-preview .six-tile, .task-preview button",
-        t("放大{0}", [t("正面")]),
+      await find<HTMLElement>(".six-gallery-view");
+      const iso = await find<HTMLButtonElement>(".six-gallery-view", (el) =>
+        label(el).includes(t("等角視圖")),
       );
-      if (await cue(front, true)) {
-        await cue(
-          await find("dialog[open] button", t("檢視{0}", [t("左側")])),
-          true,
+      await click(iso);
+      // Gallery buttons change the actual current view; stay in the review page.
+      const side = await find<HTMLButtonElement>(".six-gallery-view", (el) =>
+        label(el).includes(t("左側")),
+      );
+      await click(side);
+      await click(iso);
+    }
+    async function openDrawer(which: "left" | "right") {
+      const drawer = await find<HTMLElement>(".stage-editor-header");
+      const aside = workspace.current?.querySelector<HTMLElement>(
+        ".stage-" + which + ".stage-editor-drawer",
+      );
+      if (aside?.hidden) {
+        const trigger = [
+          ...drawer.querySelectorAll<HTMLButtonElement>(
+            ".stage-editor-header-drawers button",
+          ),
+        ][which === "left" ? 0 : 1];
+        if (trigger) await click(trigger);
+      }
+    }
+    async function saveCalibrate(mm: number) {
+      await click(await button("儲存並校正"));
+      await openDrawer("right");
+      await fill(
+        await find<HTMLInputElement>(
+          ".stage-dimension-panel input[type=number]",
+        ),
+        String(mm),
+      );
+      await wait(1200);
+      // Preview the new dimension before the next stage.
+      await click(await button("儲存", ".stage-editor-footer"));
+      await find<HTMLElement>(
+        ".stage-asset-list, .workshop-stage-shell h1, .content h1",
+      );
+    }
+    async function cut() {
+      await openDrawer("right");
+      if (!transport.context.features?.surfaceCut) {
+        await cue(await find(".stage-dimension-panel"));
+        return;
+      }
+      await click(await button("移除表面"));
+      await find('[data-testid="surface-cut-source-image"]');
+      const picker = await find<SVGElement>(
+        '[data-testid="surface-cut-region"]',
+      );
+      await cue(picker);
+      (picker as unknown as HTMLElement).focus();
+      for (const key of [
+        "Enter",
+        ...Array(10).fill("ArrowRight"),
+        ...Array(8).fill("ArrowDown"),
+        "Enter",
+      ]) {
+        picker.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key,
+            shiftKey: key.startsWith("Arrow"),
+            bubbles: true,
+            cancelable: true,
+          }),
         );
-        await cue(await find("dialog[open] button", t("關閉預覽")), true);
+        await wait(40);
       }
+      await click(await testButton("cut-review-front"));
+      await click(await testButton("cut-preview"));
+      await testButton("cut-after");
+      // Keep the real before/after modal visible until the next checkpoint.
+      await wait(1000);
     }
-    async function fillNumber(
-      element: HTMLElement | null | undefined,
-      value: string,
-    ) {
-      if (!(element instanceof HTMLInputElement) || !(await cue(element)))
-        return;
-      element.focus();
-      Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value",
-      )?.set?.call(element, value);
-      element.dispatchEvent(new Event("input", { bubbles: true }));
-      element.blur();
-      await wait(210);
-    }
-    async function pickModel(name: string) {
-      const item = await find(".studio-catalog-item", name);
-      return (
-        (await cue(item, true)) &&
-        (await cue(await find(".studio-catalog-add"), true))
+    async function textPrompt() {
+      await fill(
+        await find<HTMLInputElement>(".model-name-control input"),
+        fabExampleNames.gripper,
       );
-    }
-    async function selectOption(
-      element: HTMLElement | undefined,
-      value: string,
-    ) {
-      if (!(element instanceof HTMLSelectElement) || !(await cue(element)))
-        return false;
-      element.value = value;
-      element.dispatchEvent(new Event("change", { bubbles: true }));
-      await wait(175);
-      return true;
-    }
-    async function fillJoint(name: string, value: number) {
-      const element = await find(".properties input[type=range]", name);
-      if (!(element instanceof HTMLInputElement) || !(await cue(element)))
-        return;
-      Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value",
-      )?.set?.call(element, String(value));
-      element.dispatchEvent(new Event("input", { bubbles: true }));
-      await wait(110);
-      element.dispatchEvent(
-        new KeyboardEvent("keyup", { bubbles: true, key: "ArrowRight" }),
+      await click(await find<HTMLButtonElement>(".generation-fill"));
+      await click(await find<HTMLButtonElement>(".generation-submit"));
+      await click(await find<HTMLButtonElement>(".prompt-option.single"));
+      await click(await testButton("prompt-send"));
+      await fill(
+        await find<HTMLTextAreaElement>('[data-testid="prompt-answer"]'),
+        "雙指邊緣夾持，包絡寬度 325 mm，法蘭孔距 40 mm。",
       );
-      await wait(125);
+      await click(await testButton("prompt-send"));
+      await click(await testButton("prompt-confirm"));
+      await find<HTMLButtonElement>(".task-center-review");
     }
-    const sceneButton = (name: string) => find(".studio-scene-item", name);
-    async function runStep(step: number) {
-      if (step === 2) {
-        await mount(step, 1);
-        if (await cue(await button("使用範例照片"), true)) {
-          await cue(await find(".generation-photo"), true);
-          if (await find(".generation-mask img[alt]:not([alt=''])"))
-            await cue(await button("確認目標並送出"), true);
-        }
-        return;
-      }
-      if (step === 5 || step === 9) {
-        await mount(step, step - 1, checkpoints[step - 1].route);
-        await cue(await button("儲存並校正", ".result-decision"), true);
-        const field = await find(".properties .axes input[type='number']");
-        await fillNumber(field, step === 5 ? "1200" : "325");
-        if (!field) await mount(step);
-        return;
-      }
-      if (step === 6) {
-        await mount(step, 5, { kind: "page", tab: "library", intent: "arm" });
-        const standardArm = await find(
-          "article.card button",
-          t("檢視") + " " + fabExampleNames.arm + " " + t("規格"),
-        );
-        if (await cue(standardArm, true)) {
-          await cue(await find("dialog[open] button", t("關閉預覽")), true);
-        }
-        setRoute(checkpoints[step].route);
-        await cue(await button("填入範例"), true);
-        await cue(await find(".generation-panel button.primary"), true);
-        return;
-      }
-      if (step === 18) {
-        await mount(step, step, { kind: "page", tab: "assembly" });
-        await cue(await find("button.assembly-pick", t("挑選參賽")), true);
-        const link = await find(".entry-selection-actions a");
-        if (!(await cue(link, true))) await mount(step);
+    const sceneButton = (name: string) =>
+      find<HTMLButtonElement>(".stage-scene-instance > button", (el) =>
+        label(el).includes(name),
+      );
+    async function add(name: string) {
+      await openDrawer("left");
+      await click(
+        await find<HTMLButtonElement>(".stage-source-list button", (el) =>
+          label(el).includes(name),
+        ),
+      );
+      await click(await button("加入到場景"));
+      await sceneButton(name);
+    }
+    async function runAssembly(step: number) {
+      if (step === 10) {
+        await mount(10);
+        await find(".stage-assembly-layout");
+        assemblyReady.current = true;
         return;
       }
       if (step === 11) {
-        await mount(step, 10, { kind: "editor", mode: "new" });
-        await cue(await button("選擇模型", ".studio-empty"), true);
-        const machine = await pickModel(fabExampleNames.machine);
-        const category = await find(
-          ".studio-library-category[data-category='arm']:not([open]) > summary",
+        await add(fabExampleNames.machine);
+        await add(fabExampleNames.arm);
+        await openDrawer("right");
+        await fill(
+          await find<HTMLInputElement>(".stage-axis-fieldset input"),
+          "940",
         );
-        await cue(category, true);
-        const vendor = await find(
-          ".studio-library-vendor[data-vendor='demo-robotics']:not([open]) > summary",
-        );
-        await cue(vendor, true);
-        const arm = await pickModel(fabExampleNames.arm);
-        if (!machine || !arm) await mount(step);
         return;
       }
       if (step === 12) {
-        await mount(step, 11);
-        if (!(await pickModel(fabExampleNames.gripper))) await mount(step);
+        await add(fabExampleNames.gripper);
+        await openDrawer("right");
+        await fill(
+          await find<HTMLInputElement>(".stage-axis-fieldset input"),
+          "650",
+        );
+        const fields = [
+          ...document.querySelectorAll<HTMLInputElement>(
+            ".stage-axis-fieldset input",
+          ),
+        ];
+        await fill(fields[2], "650");
         return;
       }
       if (step === 13) {
-        await mount(step, 12);
-        if (await cue(await sceneButton(fabExampleNames.arm), true)) {
-          const field = (heading: string, axis: string) => {
-            const pane = workspace.current?.querySelector(".properties");
-            return Array.from(pane?.querySelectorAll("h4") ?? [])
-              .find((el) => el.textContent === t(heading))
-              ?.parentElement?.querySelector<HTMLElement>(
-                ".axes label:nth-child(" + axis + ") input",
-              );
-          };
-          await fillNumber(field("位置 · mm", "1"), "380");
-          await fillNumber(field("位置 · mm", "3"), "190");
-          await fillNumber(field("旋轉 · °", "3"), "30");
-        } else await mount(step);
+        await openDrawer("left");
+        await click(await sceneButton(fabExampleNames.arm));
+        await openDrawer("right");
+        const fields = () => [
+          ...document.querySelectorAll<HTMLInputElement>(
+            ".stage-axis-fieldset input",
+          ),
+        ];
+        await find(".stage-axis-fieldset input");
+        await fill(fields()[0], "1150");
+        await fill(fields()[2], "260");
+        await fill(fields()[4], "30");
         return;
       }
       if (step === 14) {
-        await mount(step, 13);
-        await cue(await sceneButton(fabExampleNames.gripper), true);
-        if (await cue(await button("安裝到模型", ".properties"), true)) {
-          const target = await find(
-            ".studio-mount-form label:nth-of-type(1) select",
-          );
-          const link = await find(
-            ".studio-mount-form label:nth-of-type(2) select",
-          );
-          await selectOption(target, "arm");
-          await selectOption(link, "flange");
-          if (
-            !(await cue(await button("確認安裝", ".studio-mount-form"), true))
-          )
-            await mount(step);
-        } else await mount(step);
+        await openDrawer("left");
+        await click(await sceneButton(fabExampleNames.gripper));
+        await openDrawer("right");
+        const parent = await find<HTMLSelectElement>(
+          ".stage-right select",
+          (el) => label(el) === t("選擇模型"),
+        );
+        const option = [...parent.options].find((v) =>
+          v.textContent?.includes(fabExampleNames.arm),
+        );
+        if (!option) throw Error("找不到手臂");
+        await choose(parent, option.value);
+        await choose(
+          await find<HTMLSelectElement>(
+            ".stage-right select",
+            (el) => label(el) === t("選擇連桿"),
+          ),
+          "flange",
+        );
         return;
       }
       if (step === 15) {
-        await mount(step, 14);
-        await cue(await sceneButton(fabExampleNames.arm), true);
-        await fillJoint("J1", 0.436332);
-        await fillJoint("J2", -0.523599);
-        return;
-      }
-      if (step === 17) {
-        await mount(step, 16);
-        const item = await sceneButton(fabExampleNames.arm);
-        if (await cue(item, true)) {
-          const first = await find(".properties h4 + .axes input");
-          if (first instanceof HTMLInputElement) {
-            const value = first.valueAsNumber;
-            if (Number.isFinite(value))
-              await fillNumber(first, String(value + 1));
-          }
-          await cue(await button("儲存", ".studio"), true);
+        await openDrawer("left");
+        await click(await sceneButton(fabExampleNames.arm));
+        await openDrawer("right");
+        for (const [name, n] of [
+          ["J1", 0.436332],
+          ["J2", -0.523599],
+        ] as const) {
+          const field = await find<HTMLInputElement>(
+            'input[type="range"]',
+            (el) => label(el) === name,
+          );
+          await cue(field, () => {
+            Object.getOwnPropertyDescriptor(
+              HTMLInputElement.prototype,
+              "value",
+            )?.set?.call(field, String(n));
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+            field.dispatchEvent(
+              new KeyboardEvent("keyup", { key: "ArrowRight", bubbles: true }),
+            );
+          });
         }
         return;
       }
-      await mount(step);
-      if (step === 3 || step === 7) await review();
       if (step === 16) {
-        await cue(await button("預覽", ".studio"), true);
-        await cue(await button("退出預覽", ".studio"), true);
+        await click(await testButton("view-picker-toggle"));
+        await click(
+          await find<HTMLButtonElement>(
+            '.stage-view-options [data-view="front"]',
+          ),
+        );
+        await click(
+          await find<HTMLButtonElement>(
+            '.stage-view-options [data-view="iso"]',
+          ),
+        );
+        await click(await testButton("view-picker-toggle"));
+        await click(await button("預覽", ".stage-editor-footer"));
+        await find(".six-gallery-view");
+        return;
       }
-      if (checkpoints[step].focus)
-        await cue(await find(checkpoints[step].focus!));
+      if (step === 17) {
+        const close = [
+          ...document.querySelectorAll<HTMLElement>("dialog[open] button"),
+        ].find(
+          (el) => visible(el) && [t("關閉預覽"), t("關閉")].includes(label(el)),
+        );
+        if (close) await click(close);
+        await fill(
+          await find<HTMLInputElement>(
+            ".stage-editor-footer .model-name-control input",
+          ),
+          fabExampleNames.assembly,
+        );
+        await click(await button("儲存", ".stage-editor-footer"));
+        await find<HTMLElement>(
+          ".stage-asset-list, .entry-selection-bar, .assembly-pick, .content h1",
+        );
+        return;
+      }
+      if (step === 18) {
+        await click(await button("挑選參賽"));
+        const link = await find<HTMLAnchorElement>(
+          ".entry-selection-actions a",
+        );
+        await cue(link, () => link.click());
+        await find(".registration-preview");
+        await find(".selection-summary img");
+      }
+    }
+    async function runStep(step: number) {
+      selectStep(step);
+      if (step >= 10) {
+        if (step === 10 || !assemblyReady.current) {
+          await runAssembly(10);
+          for (let n = 11; n < step; n++) await runAssembly(n);
+        }
+        if (step !== 10) await runAssembly(step);
+        return;
+      }
+      assemblyReady.current = false;
+      if (step === 0) {
+        await mount(0);
+        return;
+      }
+      if (step === 1) {
+        await mount(1);
+        await click(await testButton("media-mode-multi"));
+        return;
+      }
+      if (step === 2) {
+        await mount(1);
+        await submitPhotos();
+        return;
+      }
+      if (step === 3 || step === 8) {
+        await mount(step);
+        await review();
+        return;
+      }
+      if (step === 4) {
+        await mount(4);
+        await cue(await find(".stage-review-decision"));
+        return;
+      }
+      if (step === 5 || step === 9) {
+        await mount(step - 1, checkpoints[step].route);
+        await saveCalibrate(step === 5 ? 1200 : 325);
+        return;
+      }
+      if (step === 6) {
+        await mount(6);
+        await cut();
+        return;
+      }
+      if (step === 7) {
+        await mount(6, checkpoints[7].route);
+        await textPrompt();
+      }
     }
     try {
-      for (let step = start; step <= last; step++) {
+      if (rewind || target === 0) assemblyReady.current = false;
+      for (let step = target; step <= (continuous ? last : target); step++) {
         check();
+        setSettled(false);
         await runStep(step);
         setSettled(true);
-        await wait(checkpoints[step].hold ?? (step <= 3 ? 900 : 1350));
+        await wait(checkpoints[step].hold ?? 900);
         clearCue();
       }
-      transportStatus("complete");
+      transportStatus(continuous ? "complete" : "manual");
     } catch (error) {
       if (!token.signal.aborted) {
-        console.error("Workshop demo could not continue", error);
-        stop();
+        console.error("Competition demo stopped", error);
+        setIssue(error instanceof Error ? error.message : "示範未能繼續");
+        transportStatus("error");
+        setSettled(true);
+        clearCue();
       }
     }
   }
-
+  function seek(next: number) {
+    if (next < 0 || next > last) return;
+    const rewind =
+      next <= at.current ||
+      moving.current === "playing" ||
+      moving.current === "paused";
+    void execute(next, false, rewind);
+  }
+  function play() {
+    if (moving.current === "paused") {
+      transportStatus("playing");
+      return;
+    }
+    if (moving.current === "playing") return;
+    void execute(
+      at.current >= last ? 1 : Math.max(1, at.current + 1),
+      true,
+      at.current >= last,
+    );
+  }
   function pause() {
-    if (moving.current !== "playing") return;
-    transportStatus("paused");
-    clearCue();
+    if (moving.current === "playing") {
+      transportStatus("paused");
+      clearCue();
+    }
   }
   function manual() {
-    if (moving.current === "playing" || moving.current === "paused") stop();
+    if (at.current >= 10) assemblyReady.current = false;
+    if (moving.current === "playing" || moving.current === "paused") {
+      stop();
+      setSettled(true);
+      assemblyReady.current = false;
+    }
   }
-
   const controls = (portal = false) => (
     <div
       className={"demo-player-bar" + (portal ? " demo-player-modal-bar" : "")}
+      ref={portal ? modalBarRef : undefined}
       role="region"
       aria-label="完整流程示範"
-      onKeyDown={(event) => {
-        if (event.altKey || event.ctrlKey || event.metaKey) return;
-        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-          event.preventDefault();
-          seek(index + (event.key === "ArrowLeft" ? -1 : 1));
+      onKeyDown={(e) => {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          e.preventDefault();
+          seek(index + (e.key === "ArrowLeft" ? -1 : 1));
         }
       }}
     >
@@ -460,20 +680,39 @@ export function DemoPlayer() {
         ref={portal ? undefined : progress}
         tabIndex={-1}
       >
-        <small>
-          操作示範 · {index} / {last}
+        <small className="demo-stage-meta">
+          <span className={"demo-stage-chip stage-" + stage.stage}>
+            <span aria-hidden="true">
+              {["🎬", "📷", "💬", "🛠️", "🏁"][stage.stage]}
+            </span>
+            {stage.stage
+              ? "Step " +
+                stage.stage +
+                " / 4 · " +
+                ["", "設備生成", "工具生成", "工作站組裝", "參賽預覽"][
+                  stage.stage
+                ]
+              : "操作示範"}
+          </span>
+          <span className="demo-step-counter">
+            {index} / {last}
+          </span>
         </small>
-        <p aria-live="polite">
-          <strong>{currentEntry.title}</strong>
-          {" · "}
-          {currentEntry.note}
+        <h2 className="demo-stage-title" aria-live="polite">
+          {stage.title}
+        </h2>
+        <p className="demo-stage-note">{stage.note}</p>
+        <p className="demo-player-safety">
+          <span aria-hidden="true">🔒 </span>合成資料・不會送出真實任務或報名
+          {!demoMultiLive ? " · 多視角功能此環境尚未開放，本段僅模擬" : ""}
+          {!context.permissions.canSubmitRegistration
+            ? " · 此帳戶無報名權限，結束於組裝儲存"
+            : ""}
         </p>
+        {issue && <p role="alert">{issue}</p>}
       </div>
       <div className="demo-player-buttons">
-        <button
-          type="button"
-          onClick={status === "playing" ? pause : () => void play()}
-        >
+        <button type="button" onClick={status === "playing" ? pause : play}>
           {status === "playing"
             ? "暫停"
             : status === "paused"
@@ -503,7 +742,11 @@ export function DemoPlayer() {
           type="button"
           onClick={() => {
             stop();
-            window.location.assign(import.meta.env.BASE_URL);
+            const params = new URLSearchParams(location.search);
+            for (const key of ["demo", "from", "concept"]) params.delete(key);
+            window.location.assign(
+              import.meta.env.BASE_URL + (params.size ? "?" + params : ""),
+            );
           }}
         >
           結束示範
@@ -518,10 +761,10 @@ export function DemoPlayer() {
       style={{ transform: `translate(${cursor.x}px,${cursor.y}px)` }}
     />
   );
-
   return (
     <div
       className="demo-player"
+      ref={rootRef}
       data-demo-step={index}
       data-demo-status={status}
       data-demo-settled={settled}
@@ -530,46 +773,30 @@ export function DemoPlayer() {
       <div
         className="demo-player-workspace"
         ref={workspace}
-        data-demo-mount={version}
         onClickCapture={onLink}
-        onPointerDownCapture={(event) => {
+        onAuxClickCapture={(e) => {
+          if ((e.target as Element).closest("a[href]")) e.preventDefault();
+        }}
+        onContextMenuCapture={(e) => {
+          if ((e.target as Element).closest("a[href]")) e.preventDefault();
+        }}
+        onPointerDownCapture={(e) => {
           if (
-            event.isTrusted &&
-            !(event.target as HTMLElement).closest(".demo-player-bar")
+            e.isTrusted &&
+            !(e.target as HTMLElement).closest(".demo-player-bar")
           )
             manual();
         }}
-        onKeyDownCapture={(event) => {
+        onKeyDownCapture={(e) => {
           if (
-            event.isTrusted &&
-            !["Tab", "Shift", "Control", "Alt", "Meta"].includes(event.key) &&
-            !(event.target as HTMLElement).closest(".demo-player-bar")
+            e.isTrusted &&
+            !["Tab", "Shift", "Control", "Alt", "Meta"].includes(e.key) &&
+            !(e.target as HTMLElement).closest(".demo-player-bar")
           )
             manual();
         }}
       >
-        <WorkshopMediaProvider resolve={transport.media}>
-          {route.kind === "registration" ? (
-            <RegistrationPreview
-              request={transport.request}
-              query={selection}
-              key={version}
-            />
-          ) : (
-            <Workshop
-              key={version}
-              request={transport.request}
-              showSaveOnly={false}
-              generationArtwork={fabExampleArtwork}
-              registrationHref={import.meta.env.BASE_URL + "registration"}
-              routing={{
-                current: route,
-                move: setRoute,
-                editorGuard: () => {},
-              }}
-            />
-          )}
-        </WorkshopMediaProvider>
+        <RouterProvider key={mountVersion} router={router} />
       </div>
       {dialog
         ? createPortal(

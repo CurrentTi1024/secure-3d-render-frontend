@@ -32,7 +32,7 @@ test("Multi-image capability fails closed without exact backend grant and valid 
     {},
     { multiImageGeneration: true },
     { ...enabled, multiImageGeneration: false },
-    { ...enabled, multiImageMaxImages: 9 },
+    { ...enabled, multiImageMaxImages: 17 },
     { ...enabled, multiImageMaxImages: 1 },
     { ...enabled, multiImageMaxBytes: MAX_MULTI_IMAGE_BYTES + 1 },
     { ...enabled, multiImageMaxBytes: 0 },
@@ -40,7 +40,7 @@ test("Multi-image capability fails closed without exact backend grant and valid 
   ])
     assert.equal(multiImageLimits(input, policy), undefined);
 });
-test("Media limits enforce 2–8 JPG/PNG, per-image 10 MB and negotiated aggregate bytes", () => {
+test("Media limits enforce negotiated JPG/PNG, per-image 10 MB and negotiated aggregate bytes", () => {
   const limits = multiImageLimits(enabled, policy),
     file = { name: "p.JPG", type: "image/jpeg", size: policy.imageMaxBytes };
   assert.equal(multiImageIssue([file], limits), "count");
@@ -145,4 +145,59 @@ test("DB-configured decimal MB policy fails closed and independently governs pho
     { maxImages: 3, maxBytes: 9_000_000, maxImageBytes: 3_000_000 },
   );
   assert.equal(multiImageLimits(enabled, smaller), undefined);
+});
+
+test("Sixteen-view policy accepts the count boundary, rejects 17, and preserves aggregate and pixel safety", () => {
+  const limits = multiImageLimits(
+    {
+      multiImageGeneration: true,
+      multiImageMaxImages: 16,
+      multiImageMaxBytes: MAX_MULTI_IMAGE_BYTES,
+    },
+    policy,
+  );
+  assert.deepEqual(limits, {
+    maxImages: 16,
+    maxBytes: MAX_MULTI_IMAGE_BYTES,
+    maxImageBytes: 10_000_000,
+  });
+  const file = { name: "angle.png", type: "image/png", size: 1_000_000 };
+  assert.equal(
+    multiImageIssue(
+      Array.from({ length: 16 }, () => file),
+      limits,
+    ),
+    undefined,
+  );
+  assert.equal(
+    multiImageIssue(
+      Array.from({ length: 17 }, () => file),
+      limits,
+    ),
+    "count",
+  );
+  assert.equal(
+    multiImageIssue(
+      Array.from({ length: 16 }, () => ({ ...file, size: 10_000_000 })),
+      limits,
+    ),
+    "size",
+  );
+  assert.equal(
+    multiImageLimits(
+      { ...enabled, multiImageMaxImages: 16, multiImageMaxBytes: 160_000_000 },
+      policy,
+    ),
+    undefined,
+  );
+  assert(
+    multiPixelLimit(
+      Array.from({ length: 16 }, () => ({ width: 2048, height: 2048 })),
+    ),
+  );
+  assert(
+    !multiPixelLimit(
+      Array.from({ length: 16 }, () => ({ width: 2049, height: 2049 })),
+    ),
+  );
 });

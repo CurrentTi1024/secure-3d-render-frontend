@@ -88,6 +88,9 @@ const photos = poses.map((_, i) =>
   }),
 );
 const masks = poses.map((_, i) => png((x, y) => (shape(x, y, i) ? 255 : 0)));
+const sixteenPhotos = Array.from({ length: 16 }, (_, i) =>
+  png((x, y) => shape(x, y, i % poses.length) || 190 + i),
+);
 const cap = {
   multiImageGeneration: true,
   multiImageMaxImages: 3,
@@ -121,6 +124,7 @@ function parts(req) {
     });
 }
 let policyImageBytes = 10_000_000;
+let policyImageCount = cap.multiImageMaxImages;
 let policyAvailable = true;
 let capability = false,
   firstBusy = true,
@@ -161,7 +165,11 @@ try {
         features: capability
           ? {
               ...cap,
-              multiImageMaxBytes: policyImageBytes * cap.multiImageMaxImages,
+              multiImageMaxImages: policyImageCount,
+              multiImageMaxBytes: Math.min(
+                100 * 1024 * 1024,
+                policyImageBytes * policyImageCount,
+              ),
             }
           : { multiImageGeneration: false },
       });
@@ -219,10 +227,18 @@ try {
       return ok(route, {
         width: 256,
         height: 256,
-        maskBase64:
-          masks[
-            photos.findIndex((photo) => hash(photo) === hash(byName.file.value))
-          ].toString("base64"),
+        maskBase64: (() => {
+          const digest = hash(byName.file.value);
+          const normalIndex = photos.findIndex(
+            (photo) => hash(photo) === digest,
+          );
+          if (normalIndex !== -1) return masks[normalIndex].toString("base64");
+          const extendedIndex = sixteenPhotos.findIndex(
+            (photo) => hash(photo) === digest,
+          );
+          assert(extendedIndex !== -1, "unknown segmentation fixture image");
+          return masks[extendedIndex % poses.length].toString("base64");
+        })(),
       }).catch(() => {});
     }
     if (path.endsWith("job/create")) {
@@ -279,6 +295,69 @@ try {
   );
   assert(await multiMode.getByText("推薦", { exact: true }).isVisible());
   await page.getByRole("heading", { name: "支援三種生成模式" }).waitFor();
+  // Exercise the new default through the real input; retain existing photo
+  // selection when a user attempts to exceed the negotiated count.
+  policyImageCount = 16;
+  await page.reload();
+  await multiMode.click();
+  const boundaryInput = page.getByTestId("multi-photo-add");
+  const boundarySelect = page.getByTestId("multi-photo-select");
+  const boundaryFiles = Array.from({ length: 16 }, (_, i) =>
+    file(i % photos.length, `boundary-${i + 1}.png`),
+  );
+  await boundaryInput.setInputFiles([
+    ...boundaryFiles,
+    file(0, "seventeenth.png"),
+  ]);
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "照片數量或檔案大小超過限制。" })
+    .waitFor();
+  assert.equal(await boundarySelect.count(), 0);
+  await boundaryInput.setInputFiles(boundaryFiles);
+  await boundarySelect.nth(15).waitFor();
+  assert.equal(await boundarySelect.count(), 16);
+  assert(await page.locator(".multi-photo-add-card button").isDisabled());
+  assert.match(
+    await page.locator(".multi-image-toolbar").innerText(),
+    /104\.8 MB/,
+  );
+  await boundarySelect.nth(15).click();
+  assert.equal(
+    await boundarySelect.nth(15).getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.equal(segmentCalls.length, 0);
+  assert.equal(jobCalls.length, 0);
+  await shot("00-16-view-rail");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileCollapse = page.getByRole("button", {
+    name: "收起選單",
+    exact: true,
+  });
+  if (await mobileCollapse.isVisible()) await mobileCollapse.click();
+  await boundarySelect.nth(0).click();
+  assert.equal(
+    await boundarySelect.nth(0).getAttribute("aria-pressed"),
+    "true",
+  );
+  assert(
+    await page
+      .locator(".multi-image-page")
+      .evaluate(
+        (el) =>
+          el.getBoundingClientRect().right <= innerWidth + 1 &&
+          document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+  );
+  await shot("00-16-view-mobile");
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  policyImageCount = cap.multiImageMaxImages;
+  await page.reload();
+  await initialInput.waitFor({ state: "attached" });
+  assert(await singleMode.isEnabled());
+
   const singleChooser = page.waitForEvent("filechooser");
   await page.getByTestId("media-upload").click();
   assert.equal((await singleChooser).isMultiple(), false);
@@ -733,9 +812,50 @@ try {
       ),
   );
   await shot("09-mobile-rtl");
+  // Verify all sixteen independently reviewed views become one ordered job.
+  // Small synthetic images keep the browser and CI budget realistic.
+  policyImageCount = 16;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(url + "?lang=zh-TW");
+  await multiMode.click();
+  await multiInput.setInputFiles(
+    sixteenPhotos.map((buffer, i) => ({
+      name: `verified-angle-${i + 1}.png`,
+      mimeType: "image/png",
+      buffer,
+    })),
+  );
+  await select.nth(15).waitFor();
+  const beforeSixteen = segmentCalls.length;
+  for (let i = 0; i < 16; i++) {
+    await select.nth(i).click();
+    await markAndConfirm();
+    assert.match(await select.nth(i).innerText(), /已確認/);
+  }
+  assert.equal(segmentCalls.length - beforeSixteen, 16);
+  assert(await submit.isEnabled());
+  await name.fill("Sixteen views");
+  await shot("10-16-confirmed");
+  const priorJobs = jobCalls.length;
+  await submit.click();
+  await page.waitForURL(/\/tasks(?:\?.*)?$/);
+  assert.equal(jobCalls.length - priorJobs, 1);
+  const data = jobCalls.at(-1);
+  const sixteenSelection = JSON.parse(
+    data.find((part) => part.name === "selection").value,
+  );
+  assert.deepEqual(
+    sixteenSelection.views.map((view) => view.mediaSha256),
+    sixteenPhotos.map(hash),
+  );
+  assert.deepEqual(
+    data.filter((part) => part.name === "file").map((part) => hash(part.value)),
+    sixteenPhotos.map(hash),
+  );
+
   assert.deepEqual(errors, []);
   console.log(
-    "PASS multi-angle browser: capability, mixed inputs, independent annotation/masks, BUSY/retry, cancel/stale, duplicate bytes, replace/reorder, name and stable ordered multipart retry; no premature job.",
+    "PASS multi-angle browser: 16-view complete submission and 17 rejection, capability, mixed inputs, independent annotation/masks, BUSY/retry, cancel/stale, duplicate bytes, replace/reorder, name and stable ordered multipart retry; no premature job.",
   );
 } finally {
   await browser.close();

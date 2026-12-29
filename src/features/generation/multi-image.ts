@@ -1,5 +1,6 @@
 export const MAX_IMAGE_BYTES = 20_000_000;
 export const MAX_VIDEO_BYTES = 200_000_000;
+export const MAX_MULTI_IMAGE_COUNT = 16;
 export const MAX_MULTI_IMAGE_BYTES = 100 * 1024 * 1024;
 export const MAX_MULTI_IMAGE_PIXELS = 64 * 1024 * 1024;
 
@@ -71,7 +72,7 @@ export function multiImageLimits(
     features?.multiImageGeneration !== true ||
     !Number.isSafeInteger(features.multiImageMaxImages) ||
     features.multiImageMaxImages! < 2 ||
-    features.multiImageMaxImages! > 8 ||
+    features.multiImageMaxImages! > MAX_MULTI_IMAGE_COUNT ||
     !Number.isSafeInteger(features.multiImageMaxBytes) ||
     features.multiImageMaxBytes! <= 0 ||
     features.multiImageMaxBytes! !==

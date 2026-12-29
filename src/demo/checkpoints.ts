@@ -1,144 +1,140 @@
 import type { WorkshopRoute } from "../shared/workshop-route";
-
-const page = (tab: "home" | "image" | "text" | "assembly"): WorkshopRoute =>
-  tab === "text"
-    ? { kind: "page", tab, intent: "tool" }
-    : { kind: "page", tab };
+import { demoIds } from "./competition-transport";
+const page = (tab: "home" | "image" | "text" | "assembly"): WorkshopRoute => ({
+  kind: "page",
+  tab,
+  ...(tab === "text" ? { intent: "tool" as const } : {}),
+});
 const task = (id: "demo-image" | "demo-text"): WorkshopRoute => ({
   kind: "task",
   id,
 });
-const model = (id: "demo-machine" | "demo-gripper"): WorkshopRoute => ({
+const model = (id: string): WorkshopRoute => ({
   kind: "editor",
   mode: "model",
   id,
 });
-const assembly = (): WorkshopRoute => ({
-  kind: "editor",
-  mode: "assembly",
-  id: "demo-assembly",
-});
-export const registrationQuery = new URLSearchParams({
-  assemblyId: "demo-assembly",
-  assemblyVersion: "1",
-});
-
+const openAssembly: WorkshopRoute = { kind: "editor", mode: "new" };
 export type Checkpoint = {
+  stage: 0 | 1 | 2 | 3 | 4;
   title: string;
   note: string;
   route: WorkshopRoute;
-  focus?: string;
   hold?: number;
 };
 export const checkpoints: readonly Checkpoint[] = [
   {
+    stage: 0,
     title: "準備播放",
-    note: "歷史概念模擬（非目前正式操作介面）；使用合成資料，不會儲存到你的專案或送出報名。",
+    note: "以 12 吋晶圓自動上料工作站為例，從設備、夾爪到組裝及報名預覽。",
     route: page("home"),
   },
   {
-    title: "先開啟 Image/Video to CAD",
-    note: "上傳前，素材區保持空白。",
-    route: page("image"),
-    focus: ".photo-stage",
-  },
-  {
-    title: "上傳照片、圈選機臺並送出",
-    note: "載入潔淨室範例照片，標註設備，看完分割預覽再送出。",
+    stage: 1,
+    title: "開啟多視角圖片生成",
+    note: "同一台設備，不同角度。依上限上傳不同照片，本例取三張。",
     route: page("image"),
   },
   {
-    title: "機臺多視角：放大正面，切換左側",
-    note: "放大一張、切換一次，再關閉大圖。",
+    stage: 1,
+    title: "上傳多張照片，逐張打點和確認 Mask",
+    note: "每張照片獨立標註，確認所有遮罩後命名並送出一次生成任務。",
+    route: page("image"),
+  },
+  {
+    stage: 1,
+    title: "ISO 優先，核對設備七個視角",
+    note: "查閱同一設備各角度的生成結果。",
     route: task("demo-image"),
-    focus: ".task-preview",
   },
   {
-    title: "判斷機臺要儲存還是廢棄",
-    note: "符合需求就儲存並校正尺寸；不符合就廢棄結果。",
+    stage: 1,
+    title: "驗收設備",
+    note: "結果不符可廢棄；本例驗收合格，選擇儲存並校正。",
     route: task("demo-image"),
-    focus: ".result-decision .dialog-actions",
-    hold: 2450,
   },
   {
-    title: "驗收合格後儲存，校正機臺為 1200 mm",
-    note: "本例驗收合格，直接到真實尺寸校正頁。",
-    route: model("demo-machine"),
-    focus: ".properties",
+    stage: 1,
+    title: "校正設備尺寸至 1200 mm",
+    note: "將生成設備的尺寸校正並儲存至我的模型。",
+    route: task("demo-image"),
   },
   {
-    title: "用文字定義 300 mm 晶圓邊緣夾爪",
-    note: "填入夾爪範例，送出一次產生任務。",
+    stage: 1,
+    title: "設備表面預覽與清理",
+    note: "可裁切時示範圈選、深度和前後比較；本例只預覽、不改動設備。",
+    route: model(demoIds.machine),
+  },
+  {
+    stage: 2,
+    title: "用文字定義晶圓邊緣夾爪",
+    note: "模型名稱、需求描述、兩輪 PromptCheck、最後確認才提交生成 URDF。",
     route: page("text"),
   },
   {
-    title: "夾爪多視角：查看夾指與安裝面",
-    note: "放大一張、切換一次，再回到總覽。",
+    stage: 2,
+    title: "核對夾爪七個視角",
+    note: "ISO 優先，核對夾指和安裝面。",
     route: task("demo-text"),
-    focus: ".task-preview",
   },
   {
-    title: "判斷夾爪要儲存還是廢棄",
-    note: "符合需求就儲存並校正尺寸；不符合就廢棄結果。",
+    stage: 2,
+    title: "儲存夾爪並校正尺寸",
+    note: "確認合格後校正至 325 mm，保持 URDF 關節比例。",
     route: task("demo-text"),
-    focus: ".result-decision .dialog-actions",
-    hold: 2450,
   },
   {
-    title: "驗收合格後儲存，校正夾爪為 325 mm",
-    note: "本例合格，進入尺寸校正並保持等比。",
-    route: model("demo-gripper"),
-    focus: ".properties",
-  },
-  {
+    stage: 3,
     title: "進入空白組裝畫布",
-    note: "先從空場景開始，再挑選模型；預覽不會直接加入。",
-    route: { kind: "editor", mode: "new" },
-    focus: ".studio-empty",
+    note: "開始組裝全新的參賽作品。",
+    route: openAssembly,
   },
   {
-    title: "選預覽再加入：機臺與標準機械手臂",
-    note: "在模型庫分別挑選機臺與手臂，核對預覽後加入。",
-    route: assembly(),
-    focus: "#studio-tree",
+    stage: 3,
+    title: "加入設備與標準機械手臂",
+    note: "分別在模型庫檢視 ISO／可用視角，確認後加入場景。",
+    route: openAssembly,
   },
   {
+    stage: 3,
     title: "加入已驗收的晶圓夾爪",
-    note: "第三件物件加入畫布。選中手臂後可調整位置。",
-    route: assembly(),
-    focus: "#studio-tree",
+    note: "同一場景中同時組裝 GLB 與 URDF 模型。",
+    route: openAssembly,
   },
   {
-    title: "移動並調整機械手臂朝向",
-    note: "在同一個 3D 編輯器調整手臂的位置與角度。",
-    route: assembly(),
-    focus: ".viewport",
+    stage: 3,
+    title: "移動機械手臂並調整朝向",
+    note: "以 XYZ 位置及旋轉調整工作站。",
+    route: openAssembly,
   },
   {
-    title: "安裝夾爪到末端法蘭",
-    note: "夾爪的安裝關係指向手臂末端。",
-    route: assembly(),
-    focus: ".viewport",
+    stage: 3,
+    title: "安裝夾爪至手臂末端法蘭",
+    note: "指定父模型與連桿，不使用互不關聯的直接拼貼。",
+    route: openAssembly,
   },
   {
-    title: "調整關節，驗證夾爪跟隨",
-    note: "手臂關節改變姿勢，夾爪保持連接。",
-    route: assembly(),
-    focus: ".viewport",
+    stage: 3,
+    title: "調整關節，確認夾爪跟隨",
+    note: "調整 J1、J2，查看整合後的姿態。",
+    route: openAssembly,
   },
   {
-    title: "預覽整站並返回編輯",
-    note: "收起兩側面板檢查構圖，再回到編輯。",
-    route: assembly(),
+    stage: 3,
+    title: "ISO 視角切換與整站預覽",
+    note: "七視角保持展開；核對整站各角度。",
+    route: openAssembly,
   },
   {
-    title: "儲存為組裝草稿",
-    note: "將機臺、手臂、夾爪儲存在同一份組裝作品。",
-    route: assembly(),
+    stage: 3,
+    title: "命名並儲存參賽組裝",
+    note: "保存目前設備、手臂與夾爪的完整組裝。",
+    route: openAssembly,
   },
   {
-    title: "挑選參賽作品並檢視報名頁",
-    note: "帶入所選組裝版本。這只是檢視，不會送出報名。",
-    route: { kind: "registration" },
+    stage: 4,
+    title: "挑選作品並檢視參賽提交",
+    note: "帶入剛儲存的組裝與版本；這只預覽，不會提交報名。",
+    route: page("assembly"),
   },
 ];

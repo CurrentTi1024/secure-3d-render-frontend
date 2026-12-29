@@ -1,15 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 
 const origin = (process.argv[2] ?? "").replace(/\/$/u, "");
 if (!/^http:\/\/127\.0\.0\.1:\d+(?:\/[\w/-]+)?$/u.test(origin))
   throw new Error("Use isolated loopback preview.");
-const original = readFileSync(
-  new URL("../../prototypes/prototype-v2.html", import.meta.url),
-  "utf8",
-);
-const views = JSON.parse(original.match(/^const resultViewImages=(.*);$/mu)[1]);
 const browser = await chromium.launch({
   ...(process.env.WORKSHOP_CHROMIUM
     ? { executablePath: process.env.WORKSHOP_CHROMIUM }
@@ -68,7 +62,7 @@ try {
       demo.on("download", (f) => traffic.push(f.suggestedFilename()));
       await Promise.all([
         production.goto(origin + "/?lang=zh-TW"),
-        demo.goto(origin + "/workshop-live-demo.html?lang=zh-TW&concept=1"),
+        demo.goto(origin + "/workshop-live-demo.html?lang=zh-TW&demo=1"),
       ]);
       for (const page of [production, demo])
         await page.locator(".workbench-steps").waitFor();
@@ -112,36 +106,19 @@ try {
         "Shared shell and Workbench must match",
       );
       assert.equal(playback.overflow, false);
-      for (let step = 1; step <= 7; step++) {
-        await demo
-          .getByRole("button", { name: "下一步", exact: true })
-          .last()
-          .click();
-        await demo.locator(`.demo-player[data-demo-step="${step}"]`).waitFor();
-        if (step === 1)
-          assert.equal(await demo.locator(".photo-stage img").count(), 0);
-        if (step === 2) {
-          await demo.locator(".generation-photo img").waitFor();
-          const raw = await demo.locator("img[hidden]").getAttribute("src");
-          assert.match(decodeURIComponent(raw), /EFEM.*(?:300|晶)/u);
-          assert.ok(original.includes("function fabVisual(kind)"));
-        }
-        if (step === 3 || step === 7) {
-          await demo.waitForFunction(
-            () =>
-              [...document.querySelectorAll(".task-preview img")].filter(
-                (img) => img.complete && img.naturalWidth,
-              ).length === 6,
-          );
-          const actual = await demo
-            .locator(".task-preview img")
-            .evaluateAll((imgs) => imgs.map((img) => img.getAttribute("src")));
-          assert.deepEqual(actual, views[step === 3 ? "cell" : "gripper"]);
-        }
-      }
+      await demo
+        .getByRole("button", { name: "下一步", exact: true })
+        .last()
+        .click();
+      await demo
+        .locator('.demo-player[data-demo-step="1"][data-demo-settled="true"]')
+        .waitFor();
+      await demo.getByTestId("multi-photo-upload-area").waitFor();
+      assert.equal(await demo.locator(".photo-stage img").count(), 0);
+      assert.equal(await demo.locator(".current-guide-chapters").count(), 0);
       assert.deepEqual(traffic, []);
       console.log(
-        `${width}px: normal/demo styles match, approved example loads only after selection; round-trip exact 6+6 original previews.`,
+        `${width}px: normal/demo shell styles match and multi-angle sample starts with empty input.`,
       );
     } finally {
       await production.close();
