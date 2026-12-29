@@ -1565,3 +1565,37 @@
   min-height: 0;
   overflow: hidden;
 }
+
+/* Joint names/ranges are a readable pair, with deliberate spacing before
+   the slider instead of crowding the range annotation against its track. */
+.stage-editor-drawer .stage-joint-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.stage-editor-drawer .stage-joint-control + .stage-joint-control {
+  margin-block-start: 12px;
+}
+.stage-joint-control small {
+  display: block;
+  color: #5e6b7a;
+}
+.stage-editor-drawer .stage-joint-control input[type="range"] {
+  display: block;
+  width: 100%;
+  min-height: 20px;
+  margin: 0;
+  padding: 0;
+  accent-color: #1259ba;
+}
+.stage-editor-drawer .stage-joint-control input[type="range"]:focus-visible {
+  outline: 2px solid #1259ba;
+  outline-offset: 2px;
+  border-radius: 5px;
+}
+.stage-assembly-editor .stage-library-heading button {
+  min-height: 32px;
+  gap: 6px;
+}

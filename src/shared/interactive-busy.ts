@@ -62,6 +62,30 @@ export function waitForBusyRetry(
   });
 }
 
+// Separate browser interaction policy, never read the Worker job policy.
+// A single base controls three increasing waits; the retry count remains capped.
+export function resolveInteractiveRetryBaseSeconds(value: unknown): number {
+  if (value === undefined || value === null || value === "") return 10;
+  if (
+    typeof value !== "number" &&
+    (typeof value !== "string" || !/^[1-9][0-9]?$/u.test(value))
+  )
+    throw new Error("Invalid Image2CAD interactive retry base");
+  const seconds = Number(value);
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > 30)
+    throw new Error("Invalid Image2CAD interactive retry base");
+  return seconds;
+}
+
+export function interactiveRetryBaseSeconds(): number {
+  return resolveInteractiveRetryBaseSeconds(
+    (typeof window === "undefined"
+      ? undefined
+      : window.workshopDeployment?.imageCadInteractiveRetryBaseSeconds) ??
+      import.meta.env?.VITE_IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS,
+  );
+}
+
 export async function retryInteractiveBusy<T>(
   attempt: () => Promise<T>,
   {
@@ -69,13 +93,16 @@ export async function retryInteractiveBusy<T>(
     assertCurrent = () => {},
     wait = waitForBusyRetry,
     random = Math.random,
+    baseSeconds = interactiveRetryBaseSeconds(),
   }: {
     signal?: AbortSignal;
     assertCurrent?: () => void;
     wait?: (ms: number, signal?: AbortSignal) => Promise<void>;
     random?: () => number;
+    baseSeconds?: number;
   } = {},
 ): Promise<T> {
+  const base = resolveInteractiveRetryBaseSeconds(baseSeconds);
   for (let index = 0; ; index++) {
     signal?.throwIfAborted();
     assertCurrent();
@@ -89,7 +116,10 @@ export async function retryInteractiveBusy<T>(
       signal?.throwIfAborted();
       assertCurrent();
       if (index === 3) throw error;
-      await wait(1_000 * 2 ** index + Math.floor(random() * 251), signal);
+      await wait(
+        1_000 * base * (index + 1) + Math.floor(random() * 251),
+        signal,
+      );
     }
   }
 }

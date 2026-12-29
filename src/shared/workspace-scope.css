@@ -740,3 +740,56 @@
 .workspace-management-menu button {
   justify-content: flex-start;
 }
+
+/* Stable two-row mobile header: route and language share row one on every
+   page; the workspace indicator never interrupts the breadcrumb sequence. */
+@media (max-width: 780px) {
+  .workshop .workspace-crumb {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1.15fr) 16px minmax(0, 0.85fr) auto;
+    grid-auto-rows: auto;
+    align-items: center;
+    gap: 6px;
+    height: auto;
+    min-height: 60px;
+    padding: 8px 12px;
+  }
+  .workshop .workspace-crumb > strong,
+  .workshop .workspace-crumb > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .workshop .workspace-crumb > .workshop-locale {
+    grid-row: 1;
+    grid-column: 5;
+    justify-self: end;
+    margin: 0;
+  }
+  .workshop .workspace-crumb > .workspace-current-badge {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    order: 0;
+    justify-self: start;
+    max-width: 100%;
+    min-width: 0;
+    margin: 0;
+    white-space: normal;
+  }
+  .workshop .workspace-current-badge > span {
+    flex: none;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .workshop .workspace-current-badge > strong {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 125px;
+  }
+  .workshop .workspace-current-badge .workspace-readonly-badge {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}

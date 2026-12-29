@@ -156,6 +156,9 @@
   max-height: min(290px, 52vh);
   aspect-ratio: var(--mask-aspect);
 }
+.generation-page .generation-media .mask-stage[data-has-frame="true"] {
+  margin-inline: auto;
+}
 .generation-page .generation-mask {
   width: 100%;
   height: 100%;
@@ -409,10 +412,6 @@
   gap: 10px;
 }
 
-.generation-page .generation-media .mask-stage[data-has-frame="true"] {
-  margin-inline: auto;
-}
-
 .generation-page .video-draft-expiry {
   display: flex;
   flex-wrap: wrap;
@@ -448,4 +447,96 @@
   background: #e9f7ef;
   border-color: #badccb;
   color: #205e40;
+}
+
+/* Source and segmentation are a true before/after comparison: equal viewports
+   even on portrait media and very wide images. Grid items are constrained in
+   both axes before canvas intrinsic dimensions can influence track sizing. */
+.generation-page .generation-comparison {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  --comparison-height: 325px;
+}
+.generation-page .generation-comparison .generation-name-bar {
+  grid-column: 1 / -1;
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  padding: 16px 26px;
+  background: white;
+  border: 1px solid #e9ebef;
+  border-radius: 16px;
+}
+.generation-page .generation-name-bar .generation-field {
+  margin: 0;
+  max-width: 580px;
+}
+.generation-page .generation-name-bar .model-name-error {
+  margin: 0;
+  color: #8e2430;
+}
+.generation-page .generation-comparison .generation-head {
+  min-height: 48px;
+  margin-bottom: 12px;
+}
+.generation-page .generation-comparison .generation-head .generation-controls {
+  flex-shrink: 0;
+}
+.generation-page .generation-comparison .photo-stage,
+.generation-page .generation-comparison .mask-stage,
+.generation-page .generation-comparison .mask-stage[data-has-frame="true"] {
+  width: 100%;
+  height: var(--comparison-height);
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: auto;
+  margin: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  container-type: size;
+}
+.generation-page .generation-comparison .generation-mask {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.generation-page .generation-comparison .generation-mask canvas {
+  width: min(100cqw, calc(100cqh * var(--frame-aspect)));
+  height: auto;
+  aspect-ratio: var(--frame-aspect);
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+@media (max-width: 900px) {
+  .generation-page .generation-comparison {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 620px) {
+  .generation-page .generation-comparison {
+    --comparison-height: clamp(180px, 65vw, 250px);
+  }
+  .generation-page .generation-comparison .generation-name-bar {
+    padding: 14px 18px;
+  }
+  .generation-page .generation-comparison .generation-head {
+    min-height: 24px;
+  }
+}
+
+/* Marking tools and the segment action sit on the same control track.
+   The primary color still identifies the next action. */
+.generation-page .generation-controls > button {
+  min-height: 38px;
+}
+.generation-page .generation-comparison .generation-stage + p {
+  margin-block: 12px;
+}
+.generation-page
+  .generation-comparison
+  .generation-panel
+  > .generation-controls {
+  gap: 8px;
 }

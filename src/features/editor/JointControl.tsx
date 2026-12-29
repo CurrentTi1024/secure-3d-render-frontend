@@ -20,9 +20,9 @@ export function JointControl({
     if (current !== value) commit(current);
   }
   return (
-    <label>
+    <label className="stage-joint-control">
       {control.name} · {format(current)} {unit}
-      <small style={{ display: "block", color: "#5e6b7a" }}>
+      <small>
         {control.type === "continuous" ? t("連續旋轉 · 單圈") : t("范圍")}{" "}
         {format(control.lower)}
         {t("至")}

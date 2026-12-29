@@ -30,6 +30,11 @@ export function issueCopy(error: QueueRequestError) {
       return t("請填寫模型名稱。");
     case "Invalid preview response.":
       return t("無法產生預覽");
+    case "VIDEO_SEGMENT_RESPONSE_SCHEMA":
+    case "VIDEO_SEGMENT_RESPONSE_DIMENSIONS":
+    case "VIDEO_SEGMENT_RESPONSE_FRAME":
+    case "VIDEO_SEGMENT_RESPONSE_MASK":
+      return t("無法產生預覽") + " (" + error.message + ")";
     case "Video display timeline cannot be matched. Please transcode the video.":
       return t("影片方向或尺寸不符，請轉檔後重試。");
     case "Invalid tracked frames.":

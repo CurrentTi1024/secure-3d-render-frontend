@@ -1,3 +1,4 @@
+import { imageCadInteractiveTimeoutMs } from "../../shared/image-cad-timeout";
 import { workspaceNameProblem } from "../../shared/model-names";
 import { sha256Blob } from "../../shared/browser-crypto";
 import { postWorkshop, QueueRequestError } from "../../shared/stage-http";
@@ -383,7 +384,7 @@ export async function imageSegment(
   form.append("file", file);
   const result = await postWorkshop<ImageSelection>("image/segment", form, {
     signal,
-    timeout: mediaTimeout,
+    timeout: imageCadInteractiveTimeoutMs("segment"),
     inlineIssue,
   });
   if (
@@ -467,17 +468,23 @@ export async function videoSegment(
   const result = await postWorkshop<VideoHit>(
     "video/segment",
     { videoId: session.videoId, frameIndex, prompts },
-    { signal, timeout: mediaTimeout },
+    { signal, timeout: imageCadInteractiveTimeoutMs("segment") },
   );
   if (
     !result ||
     !hasShape(result, ["width", "height", "mask"]) ||
-    result.width !== session.width ||
-    result.height !== session.height ||
-    result.mask?.frameIndex !== frameIndex ||
-    !frameMaskValid(result.mask, session)
+    !hasShape(result.mask, ["frameIndex", "ptsUs", "maskBase64"])
   )
-    return fail("Invalid preview mask or frame.");
+    return fail("VIDEO_SEGMENT_RESPONSE_SCHEMA");
+  if (result.width !== session.width || result.height !== session.height)
+    return fail("VIDEO_SEGMENT_RESPONSE_DIMENSIONS");
+  if (
+    result.mask.frameIndex !== frameIndex ||
+    result.mask.ptsUs !== session.framePtsUs[frameIndex]
+  )
+    return fail("VIDEO_SEGMENT_RESPONSE_FRAME");
+  if (!frameMaskValid(result.mask, session))
+    return fail("VIDEO_SEGMENT_RESPONSE_MASK");
   return result;
 }
 export async function videoPropagate(
@@ -495,7 +502,7 @@ export async function videoPropagate(
       videoId: session.videoId,
       prompts,
     },
-    { signal, timeout: mediaTimeout },
+    { signal, timeout: imageCadInteractiveTimeoutMs("propagate") },
   );
   if (
     !response ||

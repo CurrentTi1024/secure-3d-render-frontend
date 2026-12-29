@@ -63,6 +63,11 @@ export function MaskPreview({
     void Promise.all([image(frame), overlay(mask.maskBase64, width, height)])
       .then(([base, color]) => {
         if (disposed) return;
+        if (
+          base.naturalWidth !== mask.width ||
+          base.naturalHeight !== mask.height
+        )
+          throw Error("Source and mask dimensions differ.");
         const ctx = host.current?.getContext("2d");
         if (!ctx) throw Error("Canvas unavailable");
         ctx.clearRect(0, 0, width, height);
@@ -82,7 +87,14 @@ export function MaskPreview({
     };
   }, [frame, mask, width, height, onReady]);
   return (
-    <div className="generation-mask">
+    <div
+      className="generation-mask"
+      style={
+        {
+          "--frame-aspect": String(mask.width / mask.height),
+        } as React.CSSProperties
+      }
+    >
       <canvas
         ref={host}
         hidden={!ready}

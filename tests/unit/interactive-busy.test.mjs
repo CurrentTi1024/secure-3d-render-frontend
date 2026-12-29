@@ -4,6 +4,7 @@ import {
   InteractiveBusy,
   isInteractiveBusy,
   retryInteractiveBusy,
+  resolveInteractiveRetryBaseSeconds,
   snapshotInteractiveBody,
   waitForBusyRetry,
 } from "../../src/shared/interactive-busy.ts";
@@ -58,7 +59,7 @@ test("exactly three backoffs with bounded jitter and no fourth retry", async () 
     InteractiveBusy,
   );
   assert.equal(attempts, 4);
-  assert.deepEqual(delays, [1250, 2250, 4250]);
+  assert.deepEqual(delays, [10250, 20250, 30250]);
 });
 test("success after two BUSY responses stops retries and returns the original result", async () => {
   const delays = [];
@@ -80,7 +81,7 @@ test("success after two BUSY responses stops retries and returns the original re
     { result: 1 },
   );
   assert.equal(attempts, 3);
-  assert.deepEqual(delays, [1000, 2000]);
+  assert.deepEqual(delays, [10000, 20000]);
 });
 test("an ordinary error on the fourth attempt is propagated rather than converted to busy", async () => {
   let attempts = 0;
@@ -166,4 +167,23 @@ test("request body snapshot retains JSON and exact multipart content across edit
   assert.equal(multipart.get("file").name, "source.png");
   assert.equal(await multipart.get("file").text(), "bytes");
   assert.equal(Object.keys(interactiveBusyMessages).length, 18);
+});
+
+test("interactive base is configurable and invalid values fail closed", async () => {
+  assert.equal(resolveInteractiveRetryBaseSeconds(undefined), 10);
+  assert.equal(resolveInteractiveRetryBaseSeconds("15"), 15);
+  assert.equal(resolveInteractiveRetryBaseSeconds(30), 30);
+  for (const invalid of [0, 31, "00", "1.5", true, NaN])
+    assert.throws(() => resolveInteractiveRetryBaseSeconds(invalid));
+  const waits = [];
+  await assert.rejects(
+    retryInteractiveBusy(
+      async () => {
+        throw new InteractiveBusy();
+      },
+      { baseSeconds: 2, random: () => 0, wait: async (ms) => waits.push(ms) },
+    ),
+    InteractiveBusy,
+  );
+  assert.deepEqual(waits, [2000, 4000, 6000]);
 });

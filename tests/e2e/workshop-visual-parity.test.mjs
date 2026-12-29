@@ -433,6 +433,7 @@ try {
         exact: true,
       });
       const name = p.locator(".model-name-control input");
+      await p.locator(".generation-submit:enabled").waitFor();
       assert(await submit.isEnabled());
       await submit.click();
       assert.equal(submissions(), 0);
@@ -486,6 +487,23 @@ try {
                 e.previousElementSibling.getBoundingClientRect().bottom >=
               12,
           ),
+      );
+      const decisionAlignment = await p
+        .locator(".stage-review-decision")
+        .evaluate((el) => {
+          const input = el
+            .querySelector(".model-name-control")
+            .getBoundingClientRect();
+          return [
+            ...el.querySelectorAll(".generation-controls > button"),
+          ].every((button) => {
+            const r = button.getBoundingClientRect();
+            return r.height >= 44 && Math.abs(r.bottom - input.bottom) <= 1;
+          });
+        });
+      assert(
+        decisionAlignment,
+        "review actions must share field baseline and minimum height",
       );
       await capture(p, "actual-task-decision-spacing");
       await p.goto(url("generate/text"));
@@ -646,6 +664,41 @@ try {
         );
         record.editorChrome = metrics;
       }
+      if (name === "tasks-empty") {
+        const metrics = await p.locator(".task-center-empty").evaluate((el) => {
+          const center = (node) => {
+            const r = node.getBoundingClientRect();
+            return r.x + r.width / 2;
+          };
+          const art = el.querySelector(".task-robot");
+          const copy = el.querySelector("p");
+          return {
+            art: center(art),
+            copy: center(copy),
+            container: center(el),
+            gap:
+              copy.getBoundingClientRect().top -
+              art.getBoundingClientRect().bottom,
+          };
+        });
+        assert(
+          Math.abs(metrics.art - metrics.container) <= 1 &&
+            Math.abs(metrics.copy - metrics.art) <= 1 &&
+            metrics.gap >= 8,
+          "empty queue art/copy must be centered and separated",
+        );
+      }
+      if (name === "editor") {
+        const joint = await p
+          .locator(".stage-joint-control")
+          .first()
+          .evaluate((el) => {
+            const note = el.querySelector("small").getBoundingClientRect();
+            const slider = el.querySelector("input").getBoundingClientRect();
+            return slider.top - note.bottom;
+          });
+        assert(joint >= 4, "joint slider must not crowd its range annotation");
+      }
       record.actual = await capture(p, "actual-" + name);
       record.errors = mistakes;
     } catch (e) {
@@ -733,6 +786,27 @@ try {
         if (await collapse.isVisible()) await collapse.click();
       }
       await p.waitForTimeout(120);
+      if (width === 390) {
+        const metrics = await p.locator(".workspace-crumb").evaluate((el) => {
+          const rect = (selector) =>
+            el.querySelector(selector).getBoundingClientRect();
+          const language = rect(":scope > .workshop-locale");
+          const route = rect(":scope > span");
+          const badge = rect(":scope > .workspace-current-badge");
+          return {
+            centerDelta: Math.abs(
+              language.y + language.height / 2 - route.y - route.height / 2,
+            ),
+            gap: badge.top - language.bottom,
+            contained: badge.right <= el.getBoundingClientRect().right + 1,
+          };
+        });
+        assert(
+          metrics.centerDelta <= 1 && metrics.gap >= 5 && metrics.contained,
+          "consistent mobile breadcrumb/language/team tracks: " +
+            JSON.stringify(metrics),
+        );
+      }
       assert(
         await p.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth + 1,
@@ -774,6 +848,79 @@ try {
           .filter((b) => b.opacity < 0.99 || b.contrast < 4.5);
       });
       assert.deepEqual(failures, [], "disabled labels need readable contrast");
+    }
+    // Real pointer/keyboard states on representative controls, not class-name checks.
+    async function interactionState(control) {
+      await control.scrollIntoViewIfNeeded();
+      const sample = () =>
+        control.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          const channels = (value) => value.match(/[\d.]+/g).map(Number);
+          const lum = (values) =>
+            values
+              .slice(0, 3)
+              .map((x) => {
+                x /= 255;
+                return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+              })
+              .reduce(
+                (sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i],
+                0,
+              );
+          const style = getComputedStyle(el);
+          let background = [255, 255, 255];
+          const layers = [];
+          for (let node = el; node; node = node.parentElement) {
+            const color = channels(getComputedStyle(node).backgroundColor);
+            layers.push(color);
+            if ((color[3] ?? 1) === 1) break;
+          }
+          for (const color of layers.reverse()) {
+            const alpha = color[3] ?? 1;
+            background = background.map(
+              (v, i) => color[i] * alpha + v * (1 - alpha),
+            );
+          }
+          const vals = [lum(channels(style.color)), lum(background)].sort(
+            (a, b) => a - b,
+          );
+          return {
+            width: rect.width,
+            height: rect.height,
+            ratio: (vals[1] + 0.05) / (vals[0] + 0.05),
+            focus: el.matches(":focus-visible"),
+          };
+        });
+      const before = await sample();
+      assert(before.ratio >= 4.5, "default interaction contrast");
+      await control.hover();
+      await p.waitForTimeout(220);
+      const hovered = await sample();
+      assert(hovered.ratio >= 4.5, "hover interaction contrast");
+      assert(
+        Math.abs(before.width - hovered.width) <= 1 &&
+          Math.abs(before.height - hovered.height) <= 1,
+        "hover cannot resize the action",
+      );
+      // Press without firing a business action: release outside this button.
+      await p.mouse.down();
+      const active = await sample();
+      assert(
+        active.ratio >= 4.5 && Math.abs(active.height - before.height) <= 1,
+        "pressed action remains legible and stable",
+      );
+      await p.mouse.move(width - 3, 3);
+      await p.mouse.up();
+      await p.keyboard.press("Tab");
+      await control.focus();
+      const focused = await sample();
+      assert(
+        focused.focus &&
+          focused.ratio >= 4.5 &&
+          Math.abs(focused.height - before.height) <= 1,
+        "keyboard focus remains visible and stable",
+      );
+      await control.evaluate((el) => el.blur());
     }
     async function modal(name) {
       const d = p.locator("dialog[open]").last();
@@ -834,6 +981,67 @@ try {
       ]) {
         await load(route);
         await disabledContrast(p.locator(".workspace-pane"));
+        const stateSelector = {
+          "": ".workbench-steps .step-actions button:enabled",
+          "generate/image": '[data-testid="media-mode-single"]',
+          "generate/text": ".generation-fill",
+          tasks: ".task-center-review",
+          library: ".library-card-view",
+          "library/upload": ".library-admin-file-zone",
+          models: ".stage-admin-download button",
+          "models/assemblies": ".stage-admin-download button",
+        }[route];
+        if (stateSelector && width === 1440) {
+          const control = p.locator(stateSelector).first();
+          await control.waitFor();
+          await interactionState(control);
+        }
+        if (route === "generate/image" && width === 390) {
+          const tops = await p
+            .locator(".media-mode-icon")
+            .evaluateAll((nodes) =>
+              nodes.map((node) => node.getBoundingClientRect().top),
+            );
+          assert(
+            Math.max(...tops) - Math.min(...tops) <= 1,
+            "media mode glyphs must align, even if multi-image disabled",
+          );
+        }
+        if (route === "models") {
+          const controls = await p
+            .locator(".library-result-list > li")
+            .first()
+            .locator(".generation-controls")
+            .evaluate((el) => {
+              const download = el.querySelector(".stage-admin-download");
+              const first = el
+                .querySelector(":scope > button")
+                .getBoundingClientRect();
+              const button = download
+                .querySelector("button")
+                .getBoundingClientRect();
+              const thumb = el
+                .closest("li")
+                .querySelector(".stage-card-media .protected-thumbnail");
+              return {
+                margin: getComputedStyle(download).marginBlockStart,
+                thumbnailMargin: getComputedStyle(thumb).marginBlockEnd,
+                equalHeight: Math.abs(first.height - button.height) <= 1,
+                sameRow: Math.abs(first.top - button.top) <= 1,
+              };
+            });
+          assert.equal(controls.margin, "0px");
+          assert.equal(controls.thumbnailMargin, "0px");
+          assert(
+            controls.equalHeight,
+            "download and sibling model actions need equal height",
+          );
+          if (width === 1440)
+            assert(
+              controls.sameRow,
+              "download and view action must be in the same row",
+            );
+        }
         await capture(
           p,
           "audit-page-" + (route.replaceAll("/", "-") || "home") + "-" + width,

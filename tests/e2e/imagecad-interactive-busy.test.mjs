@@ -8,6 +8,8 @@ import { createServer } from "vite";
 
 // Real Chromium + mounted Workbench. Provider responses are synthetic and do
 // not establish an actual distributed Image2CAD deployment or GPU capacity.
+// Accelerated browser fixture; production default is independently asserted in unit tests.
+process.env.VITE_IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS = "1";
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
 const browser = await chromium.launch(
@@ -144,7 +146,7 @@ try {
   await preview.click();
   await idle();
   assert.equal(calls.length, 4);
-  assert(calls[3].at - calls[2].at >= 3900 && calls[3].at - calls[2].at < 4600);
+  assert(calls[3].at - calls[2].at >= 2900 && calls[3].at - calls[2].at < 3600);
   assert(calls.every((item) => item.body === calls[0].body));
   assert.deepEqual(await issueEvents(), [
     {
@@ -158,6 +160,27 @@ try {
     true,
   );
   assert.equal(await submit.isEnabled(), false);
+  // A provider processing timeout is not pre-admission BUSY. The current
+  // marked source remains available for a deliberate manual retry.
+  const timedOut = {
+    code: 504,
+    message: "Image2CAD processing timed out.",
+    data: null,
+  };
+  await reset([{ json: timedOut }, { json: good }]);
+  await preview.click();
+  await idle();
+  assert.equal(calls.length, 1);
+  assert.equal(await submit.isEnabled(), false);
+  assert.equal(await preview.isEnabled(), true);
+  assert.deepEqual(await issueEvents(), [
+    { message: timedOut.message, severity: "warning", origin: "business" },
+  ]);
+  await preview.click();
+  await idle();
+  assert.equal(calls.length, 2);
+  assert.equal(await submit.isEnabled(), true);
+  await photo.click({ position: { x: 12, y: 12 } });
   // Different source arrives while the browser is waiting on BUSY. Simulate
   // a late native picker event; the visible controls remain disabled while busy.
   await reset([{ json: busy }, { json: good }]);
@@ -235,6 +258,17 @@ try {
     assert.equal(calls.length, 2);
     assert.equal(calls[0].body, calls[1].body);
     assert.equal((await issueEvents()).length, 0);
+  }
+  for (const route of ["video/segment", "video/propagate"]) {
+    await reset([{ json: timedOut }], route);
+    assert.deepEqual(await direct(route, {}), {
+      code: 504,
+      message: timedOut.message,
+    });
+    assert.equal(calls.length, 1);
+    assert.deepEqual(await issueEvents(), [
+      { message: timedOut.message, severity: "warning", origin: "business" },
+    ]);
   }
   await reset([{ json: busy }, { json: busy }], "video/propagate");
   await direct("video/propagate", {}, "abort");

@@ -550,3 +550,24 @@
     margin-inline-start: auto;
   }
 }
+
+/* Admin search and creation controls form one consistent row. Table values
+   are vertically centered with their role badge/action, including wrapped NTs. */
+.management-add input,
+.management-add > button,
+.management-search input,
+.management-search > button {
+  min-height: 40px;
+}
+.management-scroll td {
+  vertical-align: middle;
+}
+.management-confirm {
+  gap: 8px;
+}
+@media (max-width: 560px) {
+  .management-add label {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+}
