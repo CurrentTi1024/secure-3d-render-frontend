@@ -13,7 +13,7 @@
 
 - Image2CAD 互動分割及遮罩影片預覽只在 `image/segment`、`video/segment`、`video/propagate`、`video/preview` 收到完整的 HTTP 200 `{"code":429,"message":"Image2CAD busy.","data":null}` 時自動退避重試，首次加最多 3 次（等待 1/2/4 秒，各加 0–250 ms 隨機抖動）；保留同一份完整輸入／requestId。等待期間維持原載入狀態、不中途提示；全部用盡才顯示一次本地化「服務忙碌中，請稍後再試」。取消、切換素材／身分／頁面停止後續重試，其他業務錯誤、HTTP 429/503 與網路錯誤不自動重送，仍顯示既有原始提示。上傳、建立或消費正式 job 不適用此規則。
 
-- 影像上傳 PNG/JPEG 或 MP4/WebM；保留原始位元組及 SHA-256。影片使用 `requestVideoFrameCallback` 的實際 mediaTime 相對首個呈現樣本，對映服務端 PTS（不猜 FPS 或以 seek 時間自認成功）。瀏覽器持有完整點選快照（最多 64 個影格、每格 64 個點，至少一個保留點）；切換影格可還原既有標記，清空僅移除當前影格。分割與追蹤都傳依 frameIndex 遞增的完整 prompts，無 provider revision、objectId 或黏性 Pod；分割為純計算不需 requestId，追蹤重送同一請求保留 requestId，回傳不可變 propagationId；遮罩影片預覽使用同一 propagationId。任一點選／影格／來源變動即撤銷舊結果並忽略遲到回應。正式送出凍結 propagationId、尺寸、frameCount 與 16 個不同匹配遮罩，仍傳原始影片，不依賴 provider 暫存；換來源／退出／成功送出後由前端撤銷 Blob URL、取消請求；provider 以共享儲存 TTL 回收，不依賴 close 或 Pod 本地狀態。
+- 影像上傳 PNG/JPEG 或 MP4/WebM；保留原始位元組及 SHA-256。影片使用 `requestVideoFrameCallback` 的實際 mediaTime 相對首個呈現樣本，對映服務端 PTS（不猜 FPS 或以 seek 時間自認成功）。瀏覽器持有完整點選快照（最多 64 個影格、每格 64 個點，至少一個保留點）；切換影格可還原既有標記，清空僅移除當前影格。分割與追蹤都傳依 frameIndex 遞增的完整 prompts，無 provider revision、objectId 或黏性 Pod；分割為純計算不需 requestId，追蹤重送同一請求保留 requestId，回傳不可變 propagationId；遮罩影片預覽使用同一 propagationId。任一點選／影格／來源變動即撤銷舊結果並忽略遲到回應。正式送出凍結 propagationId、尺寸、frameCount 與 16 組實際解碼的 RGB 影格和對應遮罩；僅傳 16 張原始影格（不含影片），不依賴 provider 暫存；換來源／退出／成功送出後由前端撤銷 Blob URL、取消請求；provider 以共享儲存 TTL 回收，不依賴 close 或 Pod 本地狀態。
 - Text2CAD 固定產出 URDF ZIP、不提供 GLB/URDF 格式選擇。初始頁保留模型名稱與描述範例；「開始需求確認」後左欄變為 AI 建模引導，右欄固定顯示原始描述／可展開的實際歷史。每輪發 `job/text-create`：`{conversationId,requestId,name,messages:[{role,content}],locale}`；每次邏輯請求新 requestId、同輪網路重試保留完整 payload。`stage=question` 與 `confirm` 均為 passed=false、不建立任務；`feedback` 是單一 Markdown 字串。只有一個連續 A./B./C. 編號的 single/multi fenced block 才轉為選擇按鈕，普通 Markdown、安全 GFM 表格、程式碼及不合規格式按普通內容呈現；禁止執行 HTML 或載入 AI 任意遠端資源。最終規格顯示於左欄，「需要調整（N）」展開輸入框、送 n+換行+補充，「確認生成（Y）」送 y；只在明確送出 y 且伺服器回 `stage=passed,passed=true,feedback=""` 後，使用全新的 requestId 發出同一路徑正式生成 payload `{requestId,name,prompt,options:{format:"urdf"}}`；prompt 是精確確認過的上一輪 assistant feedback。正式生成回應遺失時保留該 UUID 及完整輸入，不重跑 PromptCheck、不重複建立任務；有效 JobResult 才跳轉任務中心。等待使用統一的彩色平台遊戲風格 RobotRunner（奔跑、跳躍、追逐金色立方體）、提醒不刷新、支援 reduced motion，逾時依環境變數；不使用假進度或生成 slot。取消未確認的本機引導只取消瀏覽器等待並忽略遲到結果，最終確認請求執行中不提供誤導性取消。前端僅在目前頁面記憶體保留原始描述、重試精確歷史及 passed 判斷；不持久化對話到 PG 或 localStorage。後端只驗證身分、隊伍、輸入 schema 及正式命令冪等；PromptCheck 是產品引導，不是安全授權。
 - 初始描述去除首尾空白一次，不作 Unicode normalization；多輪歷史最多 129 筆、合計 32,000 Unicode code points（非 UTF-16 長度），超限提示返回精簡描述。保留 Tab、CR、LF，拒絕不支援控制字元與孤立 surrogate。名稱使用固定 SINGLE- 前綴和使用者輸入後綴；同一 payload 的重送沿用 requestId，驗證 receipt，確定 queued/running/pending_review 等合法狀態後才導入任務頁。
 - 任務 8 階段：uploading / upload_failed / queued / running / pending_review / failed / saved / discarded。任務中心支持搜尋、來源與狀態篩選、9/18/36 分頁；工作臺讀取未篩選待檢視總數。可見時每 60 秒依活動狀態更新、返回前景重新更新、背景暫停；不由瀏覽器觸發 Worker。失敗重試保留同一任務並檢查 attempt；接受結果需在 pending_review 且預覽全部解碼後，選「儲存並校正尺寸」或「廢棄結果」。成功儲存才進正式模型編輯，不新增無依據的任務或資產。
@@ -41,7 +41,7 @@
 
 預設臺灣繁體 zh-TW，18 語系、ar-SA RTL。使用 i18n/locale t() 與語系表，保留 placeholder、原始檔名／識別碼與後端英文錯誤。支援桌面／窄畫面、鍵盤、讀屏和減少動態效果；避免裁切長文及需要 hover 才見關鍵資訊。
 
-Live-demo 是目前教學入口、18 步實際 React DOM 操作與獨立 fixture transport，使用示範機臺／夾爪插圖，僅示範資料；其舊型手臂已有六向而非虛構 iso。播放前靜止、上下步和暫停有真實狀態；不聯網或下載模型。歷史凍結的 V2 HTML 只作視覺對照及離線 regression fixture，v1 已移除；不是第二套業務設計。[UI 驗收清單](ui-acceptance.md) 和 [對照測量](visual-parity/README.md) 分開保存可重現證據。
+Live-demo 是目前教學入口，依競賽四階段、18 步實際 React DOM 操作與獨立 fixture transport，使用同一示範設備的三個合成角度／夾爪插圖；本教學合成機台、機械手臂和夾爪均使用原 V2 工業模型及七個實際光柵視角，ISO 優先。播放前靜止、上下步和暫停有真實狀態；不聯網或下載模型。歷史凍結的 V2 HTML 只作視覺對照及離線 regression fixture，v1 已移除；不是第二套業務設計。[UI 驗收清單](ui-acceptance.md) 和 [對照測量](visual-parity/README.md) 分開保存可重現證據。
 
 ## 驗收證據與重跑
 
@@ -146,7 +146,7 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 - 七視角採 ISO 優先（舊素材若明確未提供 ISO，則保留第一個已授權正視圖）；編輯器左下浮動選單可連續切換，按原按鈕才收合。空白組裝名按下儲存會焦點移至欄位並明示錯誤，不發送 API。
 - 裁切入口顯示於 GLB 單一模型編輯器；可編輯 workspace AI/匯入 GLB 依後端 capability 驗證。組裝不直接變更來源模型，使用既有未儲存防護導航至來源編輯。
 - Robot Library 下載、未公開與刪除僅驗證管理員顯示；廠商選型連結直接使用 asset/list 回傳的 resourceLinks，無硬編清單。
-- Video 步驟依次分割、傳播、檢視真正的遮罩 MP4；video/preview 只接受相同 propagationId 的受保護 HTTP POST 二進位 video/mp4（上限 32 MiB），檢查 ftyp 及瀏覽器可解碼首幀，Blob URL 生命週期與素材一致。canGenerate=false 可檢視但不可送出；可生成且已載入預覽才可點擊確認送出。無 video/close、video/masks，不持有 pod 本地會話或下載原始逐幀遮罩。
+- Video 步驟依次分割、傳播、檢視真正的遮罩 MP4；video/preview 只接受相同 propagationId 的受保護 HTTP POST 二進位 video/mp4（上限 32 MiB），檢查 ftyp 及瀏覽器可解碼首幀，Blob URL 生命週期與素材一致。canGenerate=false 可檢視但不可送出；可生成、已驗證完整 16 組實際影格/Mask 且已載入預覽才可確認送出。無 video/close、video/masks，不持有 Pod 本地會話，也不下載整段影片的所有逐幀遮罩。
 
 **前端本機驗收（Chromium 158，合成 provider／API transport）**：
 - Prettier、TypeScript、89 原有單元測試與新版 18 語系完整性測試均通過，Vite production build 成功。
@@ -156,10 +156,10 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 - 桌面 1440px / 手機 390px 實際畫面已檢視；這些是瀏覽器合成資料驗收，不代表公司的實際 Image2CAD 生成效果、公司專用 GLB/URDF 或真實 provider multi-Pod 聯調已驗證。
 
 ## 2026-12-29 多角度照片生成
-- 只在 access/context 的 features.multiImageGeneration 為 true 且 multiImageMaxImages (2–8)、multiImageMaxBytes = min(每張上限 × 張數, 100 MiB 安全上限)，均合法時啟用多選／拖曳；缺少或停用 capability 時保留原單張照片及影片流程。
+- 只在 access/context 的 features.multiImageGeneration 為 true 且 multiImageMaxImages (2–16，預設 16)、multiImageMaxBytes = min(每張上限 × 張數, 100 MiB 安全上限)，均合法時啟用多選／拖曳；缺少或停用 capability 時保留原單張照片及影片流程。
 - 同一物件不同角度的照片分別標註、分割、檢視原圖合成遮罩並逐張確認。可追加、替換、刪除、重排；修改該張會撤銷其舊確認，其他張不受影響。正在分割可取消，過期回應不能套到新圖片。
 - 每張及影片大小均以 access/context.mediaLimits（DB 預設 10 MB / 200 MB / 最長 180 秒，十進位）為準；多照片總大小及數量依服務配置；本地驗證原生尺寸並限制總像素，後端仍負責實際解碼、逐檔 SHA、總像素和名稱/權限的權威驗證。完全相同 SHA 拒絕重複照片。
-- 僅在至少兩張且全部已確認時允許送出單筆 job/create。metadata 的 selection 為 {views:[{mediaSha256,width,height,maskBase64}]}，然後依畫面排序附上重複 file multipart 欄位，無頂層 mediaSha256；保持單張／影片既有協議。同一份邏輯請求重試沿用 requestId。
+- 僅在至少兩張且全部已確認時允許送出單筆 job/create。metadata 的 selection 為 {views:[{mediaSha256,width,height,maskBase64}]}，然後依畫面排序附上重複 file multipart 欄位，無頂層 mediaSha256；保留單張照片協議；影片正式生成依下文新 16 組影格／Mask 契約。同一份邏輯請求重試沿用 requestId。
 
 ### 三輪前端驗收（2026-12-29）
 
@@ -175,6 +175,9 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 
 - 以三個明確模式選擇單張照片、多角度照片、影片；拖曳依實際檔案辨識，多照片可先建立一張草稿再追加；切換已存在的草稿先明示確認，不直接丟棄。每張照片可重新標記、替換、移除、重排，其餘已確認的遮罩保持不變。
 - mediaLimits.imageMaxBytes、videoMaxBytes、videoMaxSeconds 由 access/context 即時提供（DB 的整數 MB 為十進位）。缺漏或越界時禁止素材請求；刷新後限制變小時當前超限素材無法再派送。影片在 HTMLVideoElement 本機 loadedmetadata/durationchange 完成後才允許準備影片；長度非有限正值或超出設定均於前端拒絕，不呼叫 video/upload。
+- 影片暫存 UI 使用 Provider 回傳的固定 expiresAt，顯示剩餘分鐘並在 5 分鐘內告警（瀏覽器時鐘只供提示，服務端 410 才是權威）。上傳、分割、傳播未返回、遮罩影片預覽未載入、影格不足時皆未完成，倒數不重設；正在執行的請求不因本機倒數中斷。只有取得並驗證完整 16 組原始影格與對應 Mask 且實際載入可播放預覽才停止提示，之後同頁可提交正式生成而不依賴 Provider 暫存。未完成到期可明確重新載入原影片，清除舊點選和遮罩後再準備，不啟動背景生成。新 UI 18 語系；無新 API 或 PG 欄位。
+- 影片正式生成與照片生成共用有序圖片檔案輸入策略，但 sourceType 仍為 video，固定 16 組且不受多圖 feature flag 或照片張數 DB 設定限制。Provider video/propagate 的 selected[] 逐項包含 frameIndex、ptsUs、maskBase64、imageBase64、imageContentType（JPEG/PNG），影格與 Mask 原尺寸匹配；每張 RGB 影格及 Mask 各 ≤2 MiB、RGB 合計 ≤32 MiB，分批逐張解碼驗證，不接受錯亂順序、缺幀、尺寸不符或過期回應；相同 bytes 的不同合法 PTS 可接受。HTTP JSON 回應以 96 MiB 為獨立安全上限，preview 仍為 ≤32 MiB MP4 Blob。正式 job/create 送 16 個重複 file 欄位（只送影格）及 selection={propagationId,width,height,frameCount,views:[{frameIndex,ptsUs,mediaSha256,maskBase64}]}，沒有 MP4、沒有 Provider 臨時 key。後端驗證與存入 source.zip + selection.json；同一份邏輯請求重送不遺失已驗證輸入，Worker 只收到 MinIO 位置。
+- 使用者在提交前確認模式切換會清掉素材、標記及預覽；取消則保留。未提交的圖片、影格與 Mask 只存在當前瀏覽器記憶體中，不新增 PG/Workbench MinIO 草稿。前置原影片及追蹤預覽僅 Provider 私有暫存，固定 60 分鐘並按契約安全回收。正式成功資產源資料由後端原子保存最終 Image/Video 圖片＋配對 Mask 或最終 Text Prompt；不保留對話、原影片及中間預覽。邏輯刪除或修改模型不清除既有來源；廢棄生成結果走既有清理。
 - 瀏覽器實際測試覆蓋 10,000,000 bytes 及 +1、設定縮小至 9 MB、單張素材草稿、多照片獨立重新標記、影片 1.8 秒在 1 秒上限拒絕且零 provider POST、調整至 2 秒後正常流程，另有政策缺漏、角色禁用及 RTL 情況。
 
 ### 素材選擇、相片輪播與編輯器視角交互精修
@@ -195,7 +198,7 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 
 ### 目前介面操作示範
 
-- 工作台「播放操作示範」導覽至 `workshop-live-demo.html` 的當前正式 UI 實際 Chromium 擷取畫面，不再用早期單張生成／舊編輯器的畫面代表正式操作。每個步驟可選擇、上一步／下一步、自動播放／暫停及放大畫面；響應式章節導覽及鍵盤操作，提供合成資料聲明。
-- 示範涵蓋隊伍選擇、三種素材模式（多角度能力開放時才顯示該章節）、分割遮罩及影片追蹤播放、文字多輪確認、任務篩選與重新提交、ISO 七視角驗收、匯入與 Robot Library、同畫布編輯、量測、裁切、名稱必填與儲存；管理章節依管理員權限／超級管理員權限顯示。未具資格與唯讀者不進入操作示範。畫面為測試過的繁體中文 UI，說明有繁中及英文；正式頁面仍保持 18 語系。
-- 所有畫面由本機合成資料取得，不含公司模型／人員；示範不會呼叫生成服務、儲存或送出任何工作。歷史概念模擬保留為明確的 `?concept=1` 測試 fixture，而非工作台入口的正式操作指引。
-- `workshop-current-guide.test.mjs` 驗證所有可見步驟圖片可解碼、上下一步、自動播放暫停、放大與手機排版、普通／管理員／超級管理員、能力禁用、唯讀及未具資格入口，且無 API/provider/model 資料傳輸（僅授權檢查）。另全 18 語系×9 路由的實際瀏覽器幾何驗收無溢位；任務中心狀態／關鍵字／來源搜尋、BUSY 重試等真實瀏覽器補測完成。
+- 唯一現行教學入口 `workshop-live-demo.html` 依比賽四階段串成 EFEM 晶圓上料案例：同一設備多視角照片（合成三張、逐張標記／Mask 確認）→ ISO 七視角驗收並儲存校正 → 文字兩輪需求引導及最終 URDF 確認 → GLB/URDF 同畫布組裝、位置、關節、法蘭安裝與整站七視角 → 命名儲存、選取參賽版本並本機報名預覽。
+- 頂部播放／暫停、上一步／下一步及重播使用實際 React 操作與游標提示，不再使用截圖式章節側欄。裁切能力開放時展示選區／深度／前後預覽，不實際套用。多視角功能未啟用時明確標示僅模擬；實際環境限額由共用設定與 access/context 回傳決定。無資格及唯讀身份不進入；無報名權限者結束於組裝儲存，不顯示管理或報名權限。這是參賽者案例而非管理功能操作手冊。
+- 入口只執行真實授權檢查，之後實際 WorkshopRouter 元件運行於隔離的 MemoryRouter，該文件的業務 API 與預覽全部由本機合成 fixture 提供，未知路由失敗，不回退正式 API。沒有正式生成、資料儲存、原始模型下載或參賽提交；遮罩及編輯畫面為合成示意，不代表模型品質。舊截圖式引導與概念實作不再隨產品提供；凍結 V2 prototype 仍為歷史視覺 regression fixture。
+- `workshop-live-demo.test.mjs` 檢查四階段實際 DOM 點擊、三張不同圖片遮罩、多輪提示確認、同畫布組裝、儲存和報名預覽；`workshop-current-guide.test.mjs` 檢查手機畫面、按步回放、能力未啟用提示、普通／管理員／超級管理員、唯讀及未具資格入口。兩者同時監控業務 API/provider/model 資料傳輸不得離開 fixture。

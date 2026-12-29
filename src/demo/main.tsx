@@ -5,7 +5,10 @@ import {
   workspaceRequiresSelection,
 } from "../shared/WorkspaceScopeControl";
 import { type AccessContext } from "../shared/request";
-import { postWorkshop } from "../shared/stage-http";
+import {
+  postWorkshop,
+  installWorkshopDemoTransport,
+} from "../shared/stage-http";
 import { configureDocumentLanguage, prepareLanguage } from "../i18n/locale";
 
 const root = createRoot(document.getElementById("root")!);
@@ -42,13 +45,13 @@ void prepareLanguage()
       );
       return;
     }
-    if (new URLSearchParams(location.search).get("concept") === "1") {
-      const { DemoPlayer } = await import("./DemoPlayer");
-      root.render(<DemoPlayer />);
-    } else {
-      const { CurrentGuide } = await import("./CurrentGuide");
-      root.render(<CurrentGuide context={context} />);
-    }
+    const [{ DemoPlayer }, { createCompetitionTransport }] = await Promise.all([
+      import("./DemoPlayer"),
+      import("./competition-transport"),
+    ]);
+    const transport = createCompetitionTransport(context);
+    installWorkshopDemoTransport(transport.request);
+    root.render(<DemoPlayer context={context} transport={transport} />);
   })
   .catch(() =>
     root.render(

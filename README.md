@@ -28,7 +28,7 @@ npm run build
 | `/editor/new`、`/editor/models/{id}`、`/editor/assemblies/{id}` | 3D 編輯 |
 | `/manage/administrators`、`/manage/teams` | 由左下頭像開啟的全域管理（後端角色授權；不依賴選隊） |
 | `/registration` | 報名導向預覽，不代送報名 |
-| `/workshop-live-demo.html?demo=1` | 正式教學入口：同一 React UI 元件與隔離合成資料，18 步操作 |
+| `/workshop-live-demo.html?demo=1` | 正式教學入口：現行 React UI 與隔離合成資料，競賽四階段 18 步動態操作 |
 
 佈署在官網子路徑時，建置設定 `WORKSHOP_BASE_PATH=/robotic-workshop/`，靜態主機回傳對應 SPA 深連結的入口 HTML；遺失靜態資源及 API 錯誤不得被改寫成 HTML。可在 React 17 官網使用同源 iframe 嵌入獨立 React 18 前端或以入口連結導入。官網 OAuth2 Proxy 是唯一登入入口，由同源登入 Cookie 經代理驗證後注入 Bearer；Web 不自行取得、輸入或保存 Token。另需設定同源報名路徑；具體整合見前述指南及前端契約。
 
@@ -36,7 +36,7 @@ npm run build
 
 `.github/workflows/frontend.yml` 是目前完整的瀏覽器回歸清單，所有新分支與 pull request 都執行檢查、建置及 canonical Chromium 測試。以本機 Chrome/Chromium 或設定 `WORKSHOP_CHROMIUM` 指定可執行檔重現；正式上游服務與真實官網仍需要各自驗收。
 
-`prototypes/prototype-v2.html` 是已核准的凍結 UI 視覺基準，也是 `/workshop-demo.html` 獨立離線 fixture 的來源；僅用於視覺對照、教學回歸。**不是另一版有效設計或正式 API 實作**。使用者進入的主要教學為 live-demo，不依賴本機或公司後端。[視覺對照測量](docs/visual-parity/README.md) 屬於具明確日期／提交的驗收證據。
+`prototypes/prototype-v2.html` 是已核准的凍結 UI 視覺基準，也是 `/workshop-demo.html` 獨立離線 fixture 的來源；僅用於視覺對照、教學回歸。**不是另一版有效設計或正式 API 實作**。使用者進入的主要教學為 live-demo，僅進行正式授權檢查，之後不呼叫任何真實業務服務。[視覺對照測量](docs/visual-parity/README.md) 屬於具明確日期／提交的驗收證據。
 
 ## 版本管理
 

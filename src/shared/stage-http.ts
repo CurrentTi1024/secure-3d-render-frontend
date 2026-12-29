@@ -74,6 +74,7 @@ declare global {
     }>;
   }
 }
+const MAX_VIDEO_PROPAGATE_BYTES = 96 * 1024 * 1024;
 const MAX_VIDEO_PREVIEW_BYTES = 32 * 1024 * 1024;
 const client = axios.create({
   baseURL: platformBase,
@@ -183,6 +184,42 @@ client.interceptors.response.use(
           new QueueRequestError("Invalid preview response.", "error"),
           inlineIssue,
         );
+      // Propagation JSON can contain 16 encoded native frame images and masks.
+      // Keep it binary until checking the exact (decompressed) Blob size, so
+      // Axios cannot eagerly materialize an unbounded JSON response.
+      if (response.config.url === "video/propagate") {
+        let value: unknown;
+        if (
+          item.type.split(";")[0] !== "application/json" ||
+          item.size > MAX_VIDEO_PROPAGATE_BYTES
+        )
+          throw notify(
+            new QueueRequestError("Invalid tracked frames.", "error"),
+            inlineIssue,
+          );
+        try {
+          value = JSON.parse(await item.text());
+        } catch {
+          throw notify(
+            new QueueRequestError("Invalid tracked frames.", "error"),
+            inlineIssue,
+          );
+        }
+        if (epoch !== sessionIdentity.getSnapshot().epoch)
+          throw new axios.CanceledError(
+            "Identity changed; stale response discarded.",
+          );
+        if ((value as { code?: unknown })?.code === 401)
+          sessionIdentity.unauthorized(epoch);
+        if (isInteractiveBusy(response.config.url, response.status, value))
+          throw new InteractiveBusy();
+        const data = envelope(value, inlineIssue);
+        if (epoch !== sessionIdentity.getSnapshot().epoch)
+          throw new axios.CanceledError(
+            "Identity changed; stale response discarded.",
+          );
+        return { ...response, data };
+      }
       const archive = response.config.url === "asset/download";
       const videoPreview = response.config.url === "video/preview";
       if (
@@ -357,6 +394,24 @@ export type RequestOptions = {
   /** A feature with its own live inline alert opts out of duplicate global toasts. */
   inlineIssue?: boolean;
 };
+// The separate, authenticated demo document may install an in-memory transport.
+// The production document can never activate it, and unsupported demo calls must
+// fail closed instead of falling through to a real generation or storage API.
+type DemoTransport = (
+  route: string,
+  data: unknown,
+  options: RequestOptions,
+) => Promise<unknown>;
+let demoTransport: DemoTransport | undefined;
+const isDemoDocument = () =>
+  typeof window !== "undefined" &&
+  window.location?.pathname ===
+    import.meta.env?.BASE_URL + "workshop-live-demo.html";
+export function installWorkshopDemoTransport(transport: DemoTransport) {
+  if (!isDemoDocument() || demoTransport)
+    throw Error("Demo transport unavailable.");
+  demoTransport = transport;
+}
 /** Only the documented same-origin routes are accepted; upstream execution is never browser-callable. */
 export async function postWorkshop<T>(
   route: string,
@@ -366,12 +421,17 @@ export async function postWorkshop<T>(
   const isImage = imageRouteSet.has(route);
   if (!isImage && !platformRouteSet.has(route))
     throw notify(new QueueRequestError("Unsupported API route.", "error"));
+  if (isDemoDocument()) {
+    options.signal?.throwIfAborted();
+    if (demoTransport) return (await demoTransport(route, data, options)) as T;
+    if (route !== "access/context") throw Error("Demo transport unavailable.");
+  }
   const config: InlineConfig = {
     workshopInlineIssue: options.inlineIssue,
     baseURL: isImage ? imageBase : platformBase,
     signal: options.signal,
     timeout: options.timeout,
-    responseType: options.responseType,
+    responseType: route === "video/propagate" ? "blob" : options.responseType,
     headers: {
       Authorization: undefined,
       "X-Team-Id": undefined,
@@ -386,17 +446,19 @@ export async function postWorkshop<T>(
   };
   // Bound the in-browser download in addition to the provider's server-side
   // cap and the final Blob check. An over-limit response is not BUSY.
-  const previewLimit =
-    route === "video/preview" ? new AbortController() : undefined;
-  if (previewLimit) {
+  const responseByteLimit =
+    route === "video/preview"
+      ? MAX_VIDEO_PREVIEW_BYTES
+      : route === "video/propagate"
+        ? MAX_VIDEO_PROPAGATE_BYTES
+        : undefined;
+  const previewLimit = responseByteLimit ? new AbortController() : undefined;
+  if (previewLimit && responseByteLimit) {
     config.signal = options.signal
       ? AbortSignal.any([options.signal, previewLimit.signal])
       : previewLimit.signal;
     config.onDownloadProgress = ({ loaded, total }) => {
-      if (
-        loaded > MAX_VIDEO_PREVIEW_BYTES ||
-        (total ?? 0) > MAX_VIDEO_PREVIEW_BYTES
-      )
+      if (loaded > responseByteLimit || (total ?? 0) > responseByteLimit)
         previewLimit.abort();
     };
   }
@@ -481,7 +543,14 @@ export async function postWorkshop<T>(
   } catch (error) {
     if (previewLimit?.signal.aborted && !options.signal?.aborted) {
       assertCurrent();
-      throw notify(new QueueRequestError("Invalid preview response.", "error"));
+      throw notify(
+        new QueueRequestError(
+          route === "video/propagate"
+            ? "Invalid tracked frames."
+            : "Invalid preview response.",
+          "error",
+        ),
+      );
     }
     if (!(error instanceof InteractiveBusy)) throw error;
     options.signal?.throwIfAborted();

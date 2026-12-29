@@ -192,3 +192,154 @@ export const interactiveBusyMessages = {
   "tr-TR": "Hizmet meşgul. Lütfen daha sonra tekrar deneyin.",
   "ru-RU": "Сервис занят. Повторите попытку позже.",
 } satisfies Record<Locale, string>;
+
+// Temporary provider source, not a generation job. Remaining time is
+// advisory (client clock); the provider remains authoritative about expiry.
+export const videoDraftMessages = {
+  "zh-TW": [
+    "暫存剩餘 {0} 分鐘，請於到期前完成分割、傳播及預覽。",
+    "影片暫存可能已到期，尚未完成的分割或傳播需重新準備。",
+    "已取得完整結果，可直接提交生成；請勿離開或重新整理頁面。",
+    "重新載入原影片",
+  ],
+  "en-US": [
+    "{0} minutes of temporary storage left. Complete segmentation, tracking and preview before expiry.",
+    "Temporary video storage may have expired. Prepare the video again if segmentation or tracking is incomplete.",
+    "Full result received. You can submit directly; do not leave or refresh this page.",
+    "Reload original video",
+  ],
+  "ja-JP": [
+    "一時保存の残り時間は {0} 分です。期限内に分割・追跡・プレビューを完了してください。",
+    "動画の一時保存期限が切れた可能性があります。未完了の場合は動画を再準備してください。",
+    "結果を取得しました。このまま生成できます。ページを離れたり再読み込みしたりしないでください。",
+    "元の動画を再読み込み",
+  ],
+  "ko-KR": [
+    "임시 저장 시간이 {0}분 남았습니다. 만료 전에 분할, 추적, 미리보기를 완료하세요.",
+    "영상 임시 저장이 만료되었을 수 있습니다. 완료하지 못했다면 영상을 다시 준비하세요.",
+    "전체 결과를 받았습니다. 바로 생성할 수 있습니다. 페이지를 떠나거나 새로 고치지 마세요.",
+    "원본 영상 다시 로드",
+  ],
+  "vi-VN": [
+    "Còn {0} phút lưu tạm. Hãy hoàn tất phân đoạn, theo dõi và xem trước trước khi hết hạn.",
+    "Bộ nhớ tạm video có thể đã hết hạn. Hãy chuẩn bị lại nếu chưa hoàn tất.",
+    "Đã nhận đủ kết quả. Có thể gửi tạo mô hình; không rời hoặc tải lại trang.",
+    "Tải lại video gốc",
+  ],
+  "th-TH": [
+    "เหลือเวลาจัดเก็บชั่วคราว {0} นาที โปรดแบ่งส่วน ติดตาม และดูตัวอย่างให้เสร็จก่อนหมดเวลา",
+    "วิดีโอชั่วคราวอาจหมดอายุแล้ว โปรดเตรียมใหม่หากยังทำไม่เสร็จ",
+    "ได้รับผลครบแล้ว สามารถส่งสร้างได้ โปรดอย่าออกหรือรีเฟรชหน้า",
+    "โหลดวิดีโอต้นฉบับใหม่",
+  ],
+  "id-ID": [
+    "Sisa penyimpanan sementara {0} menit. Selesaikan segmentasi, pelacakan, dan pratinjau sebelum kedaluwarsa.",
+    "Penyimpanan video sementara mungkin kedaluwarsa. Siapkan kembali jika belum selesai.",
+    "Hasil lengkap diterima. Anda dapat mengirim langsung; jangan tinggalkan atau muat ulang halaman.",
+    "Muat ulang video asli",
+  ],
+  "hi-IN": [
+    "अस्थायी संग्रहण के {0} मिनट शेष हैं। समाप्ति से पहले विभाजन, ट्रैकिंग और पूर्वावलोकन पूरा करें।",
+    "अस्थायी वीडियो की अवधि समाप्त हो सकती है। अधूरा है तो वीडियो फिर तैयार करें।",
+    "पूरा परिणाम मिल गया है। सीधे सबमिट करें; पेज न छोड़ें या रीफ़्रेश करें।",
+    "मूल वीडियो फिर लोड करें",
+  ],
+  "ar-SA": [
+    "تبقّت {0} دقيقة من التخزين المؤقت. أكمل التجزئة والتتبع والمعاينة قبل انتهاء الصلاحية.",
+    "ربما انتهت صلاحية التخزين المؤقت للفيديو. أعد تحضيره إن لم تكتمل العملية.",
+    "تم استلام النتيجة كاملة. يمكنك الإرسال مباشرة؛ لا تغادر الصفحة أو تحدّثها.",
+    "إعادة تحميل الفيديو الأصلي",
+  ],
+  "fr-FR": [
+    "Il reste {0} min de stockage temporaire. Terminez la segmentation, le suivi et l’aperçu avant l’expiration.",
+    "Le stockage temporaire a peut-être expiré. Préparez à nouveau la vidéo si nécessaire.",
+    "Résultat complet reçu. Vous pouvez lancer la génération sans quitter ni actualiser la page.",
+    "Recharger la vidéo originale",
+  ],
+  "de-DE": [
+    "Noch {0} Min. temporärer Speicher. Schließen Sie Segmentierung, Verfolgung und Vorschau vor Ablauf ab.",
+    "Der temporäre Videospeicher ist möglicherweise abgelaufen. Bereiten Sie das Video bei Bedarf erneut vor.",
+    "Vollständiges Ergebnis erhalten. Sie können direkt generieren; verlassen oder aktualisieren Sie die Seite nicht.",
+    "Originalvideo neu laden",
+  ],
+  "es-ES": [
+    "Quedan {0} min de almacenamiento temporal. Completa la segmentación, el seguimiento y la vista previa antes del vencimiento.",
+    "El almacenamiento temporal podría haber caducado. Prepara de nuevo el vídeo si no has terminado.",
+    "Resultado completo recibido. Puedes generar directamente; no salgas ni recargues la página.",
+    "Recargar vídeo original",
+  ],
+  "pt-BR": [
+    "Restam {0} min de armazenamento temporário. Conclua a segmentação, o rastreamento e a prévia antes do vencimento.",
+    "O armazenamento temporário pode ter expirado. Prepare novamente o vídeo se não terminou.",
+    "Resultado completo recebido. Você pode gerar diretamente; não saia nem atualize a página.",
+    "Recarregar vídeo original",
+  ],
+  "it-IT": [
+    "Restano {0} min di archiviazione temporanea. Completa segmentazione, tracciamento e anteprima prima della scadenza.",
+    "L’archiviazione temporanea potrebbe essere scaduta. Prepara nuovamente il video se necessario.",
+    "Risultato completo ricevuto. Puoi generare direttamente; non uscire né aggiornare la pagina.",
+    "Ricarica video originale",
+  ],
+  "nl-NL": [
+    "Nog {0} min tijdelijke opslag. Voltooi segmentatie, tracking en voorbeeld vóór de vervaldatum.",
+    "De tijdelijke video-opslag is mogelijk verlopen. Bereid de video opnieuw voor indien nodig.",
+    "Volledig resultaat ontvangen. U kunt direct genereren; verlaat of vernieuw de pagina niet.",
+    "Originele video opnieuw laden",
+  ],
+  "pl-PL": [
+    "Pozostało {0} min przechowywania tymczasowego. Ukończ segmentację, śledzenie i podgląd przed upływem czasu.",
+    "Tymczasowe przechowywanie mogło wygasnąć. Przygotuj wideo ponownie, jeśli nie ukończono pracy.",
+    "Otrzymano pełny wynik. Możesz rozpocząć generowanie; nie opuszczaj ani nie odświeżaj strony.",
+    "Wczytaj ponownie oryginalne wideo",
+  ],
+  "tr-TR": [
+    "Geçici depolamada {0} dk kaldı. Süre dolmadan segmentasyonu, takibi ve önizlemeyi tamamlayın.",
+    "Geçici video depolama süresi dolmuş olabilir. Tamamlanmadıysa videoyu yeniden hazırlayın.",
+    "Sonuç tamamen alındı. Doğrudan oluşturabilirsiniz; sayfadan ayrılmayın veya yenilemeyin.",
+    "Orijinal videoyu yeniden yükle",
+  ],
+  "ru-RU": [
+    "Осталось {0} мин временного хранения. До истечения срока завершите сегментацию, отслеживание и предпросмотр.",
+    "Срок временного хранения мог истечь. Если работа не завершена, подготовьте видео заново.",
+    "Получен полный результат. Можно запустить генерацию; не закрывайте и не обновляйте страницу.",
+    "Перезагрузить исходное видео",
+  ],
+} satisfies Record<Locale, readonly [string, string, string, string]>;
+
+// A propagation response lacking valid image/mask pairs is distinct from
+// a segmentation error; a retry must repeat tracking, not redo every mark.
+export const videoInvalidFramesMessages = {
+  "zh-TW": "傳播結果不完整或影格資料有誤，請重新追蹤影片。",
+  "en-US":
+    "Tracking returned incomplete or invalid frames. Track the video again.",
+  "ja-JP":
+    "追跡結果のフレームが不完全または無効です。動画を再追跡してください。",
+  "ko-KR":
+    "추적 결과 프레임이 불완전하거나 잘못되었습니다. 영상을 다시 추적하세요.",
+  "vi-VN":
+    "Kết quả theo dõi có khung hình thiếu hoặc không hợp lệ. Hãy theo dõi video lại.",
+  "th-TH": "ผลการติดตามมีเฟรมไม่ครบหรือไม่ถูกต้อง โปรดติดตามวิดีโอใหม่",
+  "id-ID":
+    "Hasil pelacakan berisi bingkai yang tidak lengkap atau tidak valid. Lacak video lagi.",
+  "hi-IN": "ट्रैकिंग में अधूरे या अमान्य फ़्रेम मिले। वीडियो फिर ट्रैक करें।",
+  "ar-SA":
+    "نتيجة التتبع تحتوي على إطارات ناقصة أو غير صالحة. أعد تتبع الفيديو.",
+  "fr-FR":
+    "Les images suivies sont incomplètes ou non valides. Relancez le suivi de la vidéo.",
+  "de-DE":
+    "Die Verfolgung lieferte unvollständige oder ungültige Bilder. Wiederholen Sie die Videoverfolgung.",
+  "es-ES":
+    "El seguimiento devolvió fotogramas incompletos o no válidos. Vuelve a seguir el vídeo.",
+  "pt-BR":
+    "O rastreamento retornou quadros incompletos ou inválidos. Rastreie o vídeo novamente.",
+  "it-IT":
+    "Il tracciamento ha restituito fotogrammi incompleti o non validi. Ripeti il tracciamento del video.",
+  "nl-NL":
+    "Tracking leverde onvolledige of ongeldige frames op. Volg de video opnieuw.",
+  "pl-PL":
+    "Śledzenie zwróciło niekompletne lub nieprawidłowe klatki. Ponów śledzenie filmu.",
+  "tr-TR":
+    "Takip eksik veya geçersiz kareler döndürdü. Videoyu yeniden takip edin.",
+  "ru-RU":
+    "Отслеживание вернуло неполные или недопустимые кадры. Повторите отслеживание видео.",
+} satisfies Record<Locale, string>;

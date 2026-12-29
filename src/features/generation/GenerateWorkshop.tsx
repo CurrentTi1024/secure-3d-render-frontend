@@ -27,6 +27,7 @@ import {
   videoPropagate,
   videoPreview,
   createMediaJob,
+  createVideoJob,
   frameForTime,
   mediaIssue,
   nameSuffix,
@@ -37,6 +38,7 @@ import {
   type VideoPrompt,
 } from "./media";
 import { MaskPreview } from "./MaskPreview";
+import { VideoDraftExpiry } from "./VideoDraftExpiry";
 import { MAX_VIDEO_KEYFRAMES, replaceFramePrompt } from "./video-prompts";
 import "./generation.css";
 
@@ -560,31 +562,55 @@ function MediaWorkshop({
   }
   async function submit(signal: AbortSignal) {
     const normalized = nameSuffix(name);
-    const frozen = video ? selection : mask;
-    if (
-      !file ||
-      mediaIssue(file, video, policy) ||
-      (video && !validVideo) ||
-      !frozen ||
-      (video ? !readyVideoPreview : !segmentationReviewed)
-    )
+    if (!file || mediaIssue(file, video, policy) || (video && !validVideo))
       throw new Error(t("請先標記要保留的設備，並核對分割預覽。"));
-    const key = JSON.stringify([
-      sourceKey.current,
-      normalized,
-      video ? "video" : "image",
-      frozen,
-    ]);
-    const result = await createMediaJob(
-      file,
-      video ? "video" : "image",
-      normalized,
-      frozen,
-      createKey(key),
-      teamId,
-      signal,
-      expectedTeamId,
-    );
+    let result;
+    if (video && selection && readyVideoPreview) {
+      // Hashes capture the exact immutable frame/mask pairs in the request
+      // identity without stringifying 64 MiB of image/mask data on every click.
+      const key = JSON.stringify([
+        sourceKey.current,
+        normalized,
+        "video",
+        selection.propagationId,
+        selection.width,
+        selection.height,
+        selection.frameCount,
+        selection.views.map(
+          ({ frameIndex, ptsUs, mediaSha256, maskSha256 }) => [
+            frameIndex,
+            ptsUs,
+            mediaSha256,
+            maskSha256,
+          ],
+        ),
+      ]);
+      result = await createVideoJob(
+        selection,
+        normalized,
+        createKey(key),
+        teamId,
+        signal,
+        expectedTeamId,
+      );
+    } else if (!video && mask && segmentationReviewed) {
+      const key = JSON.stringify([
+        sourceKey.current,
+        normalized,
+        "image",
+        mask,
+      ]);
+      result = await createMediaJob(
+        file,
+        "image",
+        normalized,
+        mask,
+        createKey(key),
+        teamId,
+        signal,
+        expectedTeamId,
+      );
+    } else throw new Error(t("請先標記要保留的設備，並核對分割預覽。"));
     if (result.phase === "upload_failed" || result.phase === "uploading")
       throw new Error(t("尚未確認上傳，請重試同一筆送出。"));
     if (!signal.aborted) {
@@ -888,6 +914,16 @@ function MediaWorkshop({
                     ? modeCopy("durationExceeds", [policy.videoMaxSeconds])
                     : modeCopy("durationLimit", [policy.videoMaxSeconds])}
             </p>
+          )}
+          {video && session && (
+            <VideoDraftExpiry
+              expiresAt={session.expiresAt}
+              ready={!!selection && readyVideoPreview}
+              disabled={busy || !policy}
+              onRestart={() => {
+                if (file && !busy) choose(file);
+              }}
+            />
           )}
           {video && (
             <div className="generation-controls generation-video-controls">

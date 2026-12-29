@@ -103,3 +103,210 @@
 .demo-player-buttons button {
   flex: 0 1 auto;
 }
+
+/* The tutorial controls consume a row; the real app uses the remaining viewport. */
+.demo-player {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+}
+.demo-player-workspace {
+  min-height: 0;
+  overflow: auto;
+}
+.demo-player-workspace .workshop,
+.demo-player-workspace .workshop-editor {
+  min-height: var(--demo-workspace-height, 85dvh);
+}
+.demo-player-workspace .workshop > .rail,
+.demo-player-workspace .stage-editor-rail {
+  height: var(--demo-workspace-height, 85dvh);
+}
+@media (min-width: 851px) {
+  .demo-player-workspace .workshop-editor .stage-assembly-editor {
+    height: var(--demo-workspace-height, 85dvh);
+    min-height: var(--demo-workspace-height, 85dvh);
+  }
+}
+.demo-player-buttons button:not(:disabled):hover {
+  background: #e4effc;
+  color: #173658;
+}
+.demo-player-buttons button:first-child:not(:disabled):hover {
+  background: #10447f;
+  color: #fff;
+}
+.demo-player-buttons button:disabled {
+  opacity: 1;
+  color: #60738a;
+  background: #eaf0f8;
+  border-color: #c6d4e5;
+}
+.demo-player-safety {
+  color: #345779;
+}
+.demo-player-workspace dialog:has(.demo-player-modal-bar) {
+  max-height: calc(
+    100dvh - var(--demo-modal-bar-height, 88px) - 30px
+  ) !important;
+  margin: 12px auto auto !important;
+}
+.demo-player-modal-bar {
+  max-inline-size: min(95vw, 78rem);
+}
+.demo-player-workspace
+  .registration-preview
+  .selection-summary
+  .protected-thumbnail
+  img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+@media (max-width: 700px) {
+  .demo-player-bar {
+    gap: 0.4rem;
+    padding: 0.45rem 0.65rem;
+  }
+  .demo-player-buttons {
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+  .demo-player-buttons button {
+    min-height: 2.35rem;
+  }
+  .demo-player-modal-bar .demo-player-progress p:not([role="alert"]) {
+    display: none;
+  }
+  .demo-player-modal-bar {
+    inset: auto 6px 6px;
+    max-inline-size: none;
+  }
+}
+
+/* The competition header is deliberately typographically hierarchical, not
+ * one long sentence. Keep the same chrome on all actual demo workspaces. */
+.demo-player-bar {
+  background: #f9fbfe;
+  border-block-end-color: #d4dfed;
+  gap: 12px 24px;
+  padding-block: 12px;
+}
+.demo-player-progress {
+  display: grid;
+  gap: 5px;
+  align-content: center;
+  flex-basis: 340px;
+}
+.demo-player-progress .demo-stage-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  line-height: 1.2;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.demo-stage-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  color: #164875;
+  background: #e5effc;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.demo-stage-chip.stage-2 {
+  background: #e5f4ef;
+  color: #225b4c;
+}
+.demo-stage-chip.stage-3 {
+  background: #eae9fb;
+  color: #484480;
+}
+.demo-stage-chip.stage-4 {
+  background: #fbefda;
+  color: #7b4e17;
+}
+.demo-step-counter {
+  color: #58708a;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.demo-player-progress .demo-stage-title {
+  margin: 1px 0 0;
+  color: #142e4b;
+  font-size: clamp(15px, 1.25vw, 19px);
+  font-weight: 750;
+  line-height: 1.35;
+}
+.demo-player-progress .demo-stage-note {
+  margin: 0;
+  color: #3e5b75;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.demo-player-progress .demo-player-safety {
+  margin: 1px 0 0;
+  font-size: 11.5px;
+  color: #506b83;
+}
+.demo-player-buttons {
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+}
+.demo-player-buttons button {
+  padding-inline: 12px;
+  min-height: 36px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.demo-player-buttons button:first-child {
+  min-width: 82px;
+}
+.demo-player-modal-bar {
+  padding: 10px 16px;
+}
+@media (max-width: 700px) {
+  .demo-player-bar {
+    padding: 8px 10px;
+    gap: 9px;
+  }
+  .demo-player-progress {
+    gap: 4px;
+  }
+  .demo-player-progress .demo-stage-title {
+    font-size: 16px;
+  }
+  .demo-player-progress .demo-stage-note {
+    font-size: 12px;
+  }
+  .demo-player-progress .demo-player-safety {
+    font-size: 11px;
+  }
+  .demo-player-buttons {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 5px;
+  }
+  .demo-player-buttons button {
+    padding: 6px 8px;
+    min-height: 36px;
+    font-size: 12px;
+  }
+  .demo-player-buttons button:first-child {
+    min-width: 66px;
+  }
+  .demo-player-modal-bar .demo-stage-title {
+    font-size: 14px;
+  }
+  .demo-player-modal-bar .demo-stage-note,
+  .demo-player-modal-bar .demo-player-safety {
+    display: none;
+  }
+}
