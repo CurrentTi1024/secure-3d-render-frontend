@@ -5,6 +5,8 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
+// Accelerated browser fixture; production default is independently asserted in unit tests.
+process.env.VITE_IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS = "1";
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
 const browser = await chromium.launch(

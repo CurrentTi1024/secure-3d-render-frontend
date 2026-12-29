@@ -37,6 +37,8 @@ IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS="${IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS:-120}"
 IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS="${IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS:-120}"
 validate_seconds "$IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS" IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS 900
 validate_seconds "$IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS" IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS 900
+IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS="${IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS:-10}"
+validate_seconds "$IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS" IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS 30
 WORKSHOP_IMAGE_GATEWAY_TIMEOUT_SECONDS=180
 for seconds in "$IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS" "$IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS"; do
     candidate=$((seconds + 35))
@@ -98,7 +100,7 @@ for header in "$WORKSHOP_USER_NT_HEADER" "$WORKSHOP_USER_NAME_HEADER" "$WORKSHOP
     if printf '%s' "$header" | grep -Eqi 'authorization|token|secret|password|cookie|api-key'; then fail "Sensitive Workshop user header mapping prohibited"; fi
 done
 # The browser media key is intentionally public, never a private key or user bearer.
-printf 'window.workshopDeployment = Object.freeze({ fixtureMode: %s, promptCheckTimeoutSeconds: %s, imageCadSegmentProcessingSeconds: %s, imageCadPropagateProcessingSeconds: %s, imageCadBrowserApiKey: "%s", development: %s, identityHeaders: { nt: "%s", name: "%s", id: "%s", department: "%s" } });\n' "$fixture" "$WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS" "$IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS" "$IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS" "$browser_key" "$([ "$WORKSHOP_ENV" = development ] && printf true || printf false)" "$WORKSHOP_USER_NT_HEADER" "$WORKSHOP_USER_NAME_HEADER" "$WORKSHOP_USER_ID_HEADER" "$WORKSHOP_USER_DEPARTMENT_HEADER" > /tmp/workshop-runtime.js
+printf 'window.workshopDeployment = Object.freeze({ fixtureMode: %s, promptCheckTimeoutSeconds: %s, imageCadSegmentProcessingSeconds: %s, imageCadPropagateProcessingSeconds: %s, imageCadInteractiveRetryBaseSeconds: %s, imageCadBrowserApiKey: "%s", development: %s, identityHeaders: { nt: "%s", name: "%s", id: "%s", department: "%s" } });\n' "$fixture" "$WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS" "$IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS" "$IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS" "$IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS" "$browser_key" "$([ "$WORKSHOP_ENV" = development ] && printf true || printf false)" "$WORKSHOP_USER_NT_HEADER" "$WORKSHOP_USER_NAME_HEADER" "$WORKSHOP_USER_ID_HEADER" "$WORKSHOP_USER_DEPARTMENT_HEADER" > /tmp/workshop-runtime.js
 unset browser_key
 envsubst '${WORKSHOP_API_ORIGIN} ${WORKSHOP_IMAGE_ORIGIN} ${WORKSHOP_PUBLIC_ORIGIN} ${WORKSHOP_IMAGE_CA_FILE} ${WORKSHOP_BASE_PATH} ${WORKSHOP_OUTSIDE_LOCATION} ${WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS} ${WORKSHOP_IMAGE_GATEWAY_TIMEOUT_SECONDS}' < "$template" > /tmp/workshop.conf
 nginx -t

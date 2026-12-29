@@ -8,6 +8,8 @@ import { createServer } from "vite";
 
 // Real Chromium + mounted Workbench. Provider responses are synthetic and do
 // not establish an actual distributed Image2CAD deployment or GPU capacity.
+// Accelerated browser fixture; production default is independently asserted in unit tests.
+process.env.VITE_IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS = "1";
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
 const browser = await chromium.launch(
@@ -144,7 +146,7 @@ try {
   await preview.click();
   await idle();
   assert.equal(calls.length, 4);
-  assert(calls[3].at - calls[2].at >= 3900 && calls[3].at - calls[2].at < 4600);
+  assert(calls[3].at - calls[2].at >= 2900 && calls[3].at - calls[2].at < 3600);
   assert(calls.every((item) => item.body === calls[0].body));
   assert.deepEqual(await issueEvents(), [
     {

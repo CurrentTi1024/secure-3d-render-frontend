@@ -149,7 +149,8 @@ try {
       config.includes(publicKey) &&
       config.includes("promptCheckTimeoutSeconds: 390") &&
       config.includes("imageCadSegmentProcessingSeconds: 120") &&
-      config.includes("imageCadPropagateProcessingSeconds: 120"),
+      config.includes("imageCadPropagateProcessingSeconds: 120") &&
+      config.includes("imageCadInteractiveRetryBaseSeconds: 10"),
   );
   assert(
     (await request(base + "editor/new", 200, {}, "GET")).headers
@@ -207,6 +208,7 @@ try {
     WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS: "420",
     IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS: "180",
     IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS: "240",
+    IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS: "15",
   });
   for (const suffix of imageRoutes) {
     const r = await (
@@ -268,7 +270,8 @@ try {
     fixture.includes("fixtureMode: true") &&
       fixture.includes("promptCheckTimeoutSeconds: 510") &&
       fixture.includes("imageCadSegmentProcessingSeconds: 180") &&
-      fixture.includes("imageCadPropagateProcessingSeconds: 240"),
+      fixture.includes("imageCadPropagateProcessingSeconds: 240") &&
+      fixture.includes("imageCadInteractiveRetryBaseSeconds: 15"),
   );
   assert.match(
     docker(["exec", web, "cat", "/tmp/workshop.conf"]).stdout,
@@ -288,6 +291,7 @@ try {
     { WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS: "100" },
     { IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS: "0" },
     { IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS: "901" },
+    { IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS: "31" },
   ]) {
     assert.notEqual(
       docker(

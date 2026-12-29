@@ -11,7 +11,7 @@
 
 ## 建模及任務
 
-- Image2CAD 互動分割及遮罩影片預覽只在 `image/segment`、`video/segment`、`video/propagate`、`video/preview` 收到完整的 HTTP 200 `{"code":429,"message":"Image2CAD busy.","data":null}` 時自動退避重試，首次加最多 3 次（等待 1/2/4 秒，各加 0–250 ms 隨機抖動）；保留同一份完整輸入／requestId。等待期間維持原載入狀態、不中途提示；全部用盡才顯示一次本地化「服務忙碌中，請稍後再試」。取消、切換素材／身分／頁面停止後續重試，其他業務錯誤、HTTP 429/503 與網路錯誤不自動重送，仍顯示既有原始提示。上傳、建立或消費正式 job 不適用此規則。
+- Image2CAD 互動分割及遮罩影片預覽只在 `image/segment`、`video/segment`、`video/propagate`、`video/preview` 收到完整的 HTTP 200 `{"code":429,"message":"Image2CAD busy.","data":null}` 時自動退避重試，首次加最多 3 次（預設等待 10/20/30 秒，各加 0–250 ms 隨機抖動；IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS 可配置 1–30 秒，三次按 1/2/3 倍計算）；保留同一份完整輸入／requestId。等待期間維持原載入狀態、不中途提示；全部用盡才顯示一次本地化「服務忙碌中，請稍後再試」。取消、切換素材／身分／頁面停止後續重試，其他業務錯誤、HTTP 429/503 與網路錯誤不自動重送，仍顯示既有原始提示。上傳、建立或消費正式 job 不適用此規則。
 
 - 單圖、多圖及影片擷取影格：模型名稱共同置於原始素材/分割預覽兩欄上方。兩欄等寬、等高且桌面同列；手機改為上下同尺寸面板。原始畫面與彩色 mask canvas 採同一原始寬高比、完整 contain 顯示及中心對齊，明確約束 grid/canvas 尺寸，禁止裁切物體或拉伸以填滿容器。分割影格回應若不符合原尺寸/同一 frameIndex 與相對 PTS/灰度 PNG base64/契約欄位，分別顯示工程診斷碼 VIDEO_SEGMENT_RESPONSE_DIMENSIONS / FRAME / MASK / SCHEMA；不忽略錯誤、不放寬契約、不派送 job。傳播前需有效分割預覽，傳播後取得真正可解碼及播放的帶遮罩 MP4 與已驗證的全部 16 個影格／mask 才允許送出。
 - 影像上傳 PNG/JPEG 或 MP4/WebM；保留原始位元組及 SHA-256。影片使用 `requestVideoFrameCallback` 的實際 mediaTime 相對首個呈現樣本，對映服務端 PTS（不猜 FPS 或以 seek 時間自認成功）。瀏覽器持有完整點選快照（最多 64 個影格、每格 64 個點，至少一個保留點）；切換影格可還原既有標記，清空僅移除當前影格。分割與追蹤都傳依 frameIndex 遞增的完整 prompts，無 provider revision、objectId 或黏性 Pod；分割為純計算不需 requestId，追蹤重送同一請求保留 requestId，回傳不可變 propagationId；遮罩影片預覽使用同一 propagationId。任一點選／影格／來源變動即撤銷舊結果並忽略遲到回應。正式送出凍結 propagationId、尺寸、frameCount 與 16 組實際解碼的 RGB 影格和對應遮罩；僅傳 16 張原始影格（不含影片），不依賴 provider 暫存；換來源／退出／成功送出後由前端撤銷 Blob URL、取消請求；provider 以共享儲存 TTL 回收，不依賴 close 或 Pod 本地狀態。

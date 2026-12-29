@@ -70,6 +70,7 @@ declare global {
       promptCheckTimeoutSeconds?: number;
       imageCadSegmentProcessingSeconds?: number;
       imageCadPropagateProcessingSeconds?: number;
+      imageCadInteractiveRetryBaseSeconds?: number;
       imageCadBrowserApiKey?: string;
       development?: boolean;
       identityHeaders?: IdentityHeaderMap;
