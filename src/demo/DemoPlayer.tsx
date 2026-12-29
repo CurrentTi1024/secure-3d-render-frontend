@@ -382,6 +382,9 @@ export function DemoPlayer({
         );
         await wait(40);
       }
+      // Arrow presses represent one continuous drawing gesture; allow the
+      // finished region to be read before the next click, like other actions.
+      await wait(OPERATION_HOLD_MS);
       await click(await testButton("cut-review-front"));
       await click(await testButton("cut-preview"));
       await testButton("cut-after");
