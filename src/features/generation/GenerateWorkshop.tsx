@@ -699,8 +699,9 @@ function MediaWorkshop({
       )}
       <fieldset
         disabled={busy || !policy}
-        className="generation-grid generation-media"
+        className="generation-grid generation-media generation-comparison"
       >
+        <div className="generation-name-bar">{nameField}</div>
         <div className="generation-panel">
           <div className="generation-head">
             <h2>{t("1. 上傳素材，選取設備")}</h2>
@@ -1036,13 +1037,7 @@ function MediaWorkshop({
           <div className="generation-head generation-review-head">
             <h2>{t("2. 核對醒目標示區域")}</h2>
           </div>
-          {nameField}
-          <h3 className="generation-mask-label">{t("分割預覽")}</h3>
-          <div
-            className="generation-stage mask-stage"
-            data-has-frame={!!frame}
-            style={{ "--mask-aspect": aspect } as React.CSSProperties}
-          >
+          <div className="generation-stage mask-stage" data-has-frame={!!frame}>
             {mask ? (
               <MaskPreview
                 frame={frame}

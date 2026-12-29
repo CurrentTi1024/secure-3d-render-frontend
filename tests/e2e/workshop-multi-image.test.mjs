@@ -28,10 +28,8 @@ const chunk = (type, data) => {
   trailer.writeUInt32BE(crc32(Buffer.concat([name, data])));
   return Buffer.concat([header, name, data, trailer]);
 };
-function png(pixel) {
-  const width = 256,
-    height = 256,
-    header = Buffer.alloc(13),
+function png(pixel, width = 256, height = 256) {
+  const header = Buffer.alloc(13),
     data = Buffer.alloc((width + 1) * height);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
@@ -91,6 +89,32 @@ const masks = poses.map((_, i) => png((x, y) => (shape(x, y, i) ? 255 : 0)));
 const sixteenPhotos = Array.from({ length: 16 }, (_, i) =>
   png((x, y) => shape(x, y, i % poses.length) || 190 + i),
 );
+// Native landscape, portrait and panoramic media with an edge-to-edge
+// synthetic workcell pattern. A full-frame comparison must not crop it.
+const aspectFixtures = [
+  [1000, 300],
+  [300, 1000],
+  [1200, 400],
+].map(([width, height], i) => ({
+  width,
+  height,
+  image: png(
+    (x, y) =>
+      x < width * 0.1 || x > width * 0.9 || y < height * 0.1 || y > height * 0.9
+        ? 40
+        : 175 + i,
+    width,
+    height,
+  ),
+  mask: png(
+    (x, y) =>
+      x < width * 0.1 || x > width * 0.9 || y < height * 0.1 || y > height * 0.9
+        ? 255
+        : 0,
+    width,
+    height,
+  ),
+}));
 const cap = {
   multiImageGeneration: true,
   multiImageMaxImages: 3,
@@ -224,6 +248,15 @@ try {
         holdSegment = false;
         await new Promise((resolve) => (releaseSegment = resolve));
       }
+      const aspectFixture = aspectFixtures.find(
+        (item) => hash(item.image) === hash(byName.file.value),
+      );
+      if (aspectFixture)
+        return ok(route, {
+          width: aspectFixture.width,
+          height: aspectFixture.height,
+          maskBase64: aspectFixture.mask.toString("base64"),
+        });
       return ok(route, {
         width: 256,
         height: 256,
@@ -853,6 +886,111 @@ try {
     sixteenPhotos.map(hash),
   );
 
+  async function comparison(width, imageWidth, imageHeight) {
+    await page.setViewportSize({ width, height: 900 });
+    if (width === 390) {
+      const collapse = page.getByRole("button", {
+        name: "收起選單",
+        exact: true,
+      });
+      if (await collapse.isVisible()) await collapse.click();
+    }
+    const metrics = await page.evaluate(() => {
+      const rect = (selector) => {
+        const r = document.querySelector(selector).getBoundingClientRect();
+        return {
+          left: r.left,
+          top: r.top,
+          right: r.right,
+          bottom: r.bottom,
+          width: r.width,
+          height: r.height,
+        };
+      };
+      return {
+        source: rect(".photo-stage"),
+        result: rect(".mask-stage"),
+        image: rect(".generation-photo img"),
+        canvas: rect(".generation-mask canvas"),
+        name: rect(".generation-name-bar"),
+        pageOverflow: document.documentElement.scrollWidth > innerWidth + 1,
+      };
+    });
+    const close = (a, b) => Math.abs(a - b) <= 1;
+    const within = (item, stage) =>
+      item.left >= stage.left - 1 &&
+      item.right <= stage.right + 1 &&
+      item.top >= stage.top - 1 &&
+      item.bottom <= stage.bottom + 1;
+    assert(
+      close(metrics.source.width, metrics.result.width) &&
+        close(metrics.source.height, metrics.result.height),
+      JSON.stringify(metrics),
+    );
+    if (width > 900)
+      assert(
+        close(metrics.source.top, metrics.result.top),
+        "comparison must align at desktop",
+      );
+    assert(
+      close(metrics.image.width, metrics.canvas.width) &&
+        close(metrics.image.height, metrics.canvas.height),
+      JSON.stringify(metrics),
+    );
+    assert(
+      Math.abs(
+        metrics.canvas.width / metrics.canvas.height - imageWidth / imageHeight,
+      ) < 0.03,
+      "source ratio must be preserved",
+    );
+    assert(
+      within(metrics.image, metrics.source) &&
+        within(metrics.canvas, metrics.result),
+      "no crop",
+    );
+    assert(
+      metrics.name.bottom < metrics.source.top && !metrics.pageOverflow,
+      "name above pair, no overflow",
+    );
+  }
+  for (const [i, fixture] of aspectFixtures.entries()) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(url + "?lang=zh-TW");
+    await initialInput.setInputFiles({
+      name: "compare-" + i + ".png",
+      mimeType: "image/png",
+      buffer: fixture.image,
+    });
+    await page.locator(".generation-photo").click();
+    await page.getByRole("button", { name: "分割預覽", exact: true }).click();
+    await page.locator(".generation-mask canvas:not([hidden])").waitFor();
+    for (const width of [1440, 390]) {
+      await comparison(width, fixture.width, fixture.height);
+      await shot("11-single-comparison-" + i + "-" + width);
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(url + "?lang=zh-TW");
+  await multiMode.click();
+  await multiInput.setInputFiles(
+    aspectFixtures.slice(0, 2).map((f, i) => ({
+      name: "compare-" + i + ".png",
+      mimeType: "image/png",
+      buffer: f.image,
+    })),
+  );
+  await select.nth(1).waitFor();
+  for (const [i, f] of aspectFixtures.slice(0, 2).entries()) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await select.nth(i).click();
+    await annotate.click();
+    await segment.click();
+    await page.locator(".generation-mask canvas:not([hidden])").waitFor();
+    for (const width of [1440, 390]) {
+      await comparison(width, f.width, f.height);
+      await shot("12-multi-comparison-" + i + "-" + width);
+    }
+  }
   assert.deepEqual(errors, []);
   console.log(
     "PASS multi-angle browser: 16-view complete submission and 17 rejection, capability, mixed inputs, independent annotation/masks, BUSY/retry, cancel/stale, duplicate bytes, replace/reorder, name and stable ordered multipart retry; no premature job.",

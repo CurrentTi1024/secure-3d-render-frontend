@@ -72,6 +72,7 @@ function checkPrompts(prompts) {
   );
 }
 let expireNext = false;
+let malformedSegment;
 // A deliberately slow provider exposes UI races even on a fast workstation.
 // Every assertion below waits for the relevant response to be committed by React.
 const providerLatencyMs = 250;
@@ -98,8 +99,8 @@ header.writeUInt32BE(64, 0);
 header.writeUInt32BE(64, 4);
 header[8] = 8;
 header[9] = 0;
-const pixels = Buffer.alloc(65 * 64, 255);
-for (let y = 0; y < 64; y++) pixels[65 * y] = 0;
+const pixels = Buffer.alloc(65 * 64);
+for (let y = 8; y < 40; y++) pixels.fill(255, 65 * y + 9, 65 * y + 41);
 const mask = Buffer.concat([
   Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
   chunk("IHDR", header),
@@ -225,11 +226,18 @@ try {
           expireNext = false;
           return err(r, 410, "Video session expired.");
         }
-        return ok(r, {
+        const hit = {
           width: 64,
           height: 64,
           mask: frame(body.frameIndex),
-        });
+        };
+        const invalid = malformedSegment;
+        malformedSegment = undefined;
+        if (invalid === "SCHEMA") hit.mask = { maskBase64: mask };
+        if (invalid === "DIMENSIONS") hit.width = 63;
+        if (invalid === "FRAME") hit.mask.ptsUs++;
+        if (invalid === "MASK") hit.mask.maskBase64 = "not-a-png";
+        return ok(r, hit);
       }
       if (route.endsWith("propagate")) {
         propagationCalls++;
@@ -549,6 +557,43 @@ try {
   }
   await segment.click();
   await waitIdle();
+  await page.locator(".generation-mask canvas:not([hidden])").waitFor();
+  const videoComparison = await page.evaluate(() => {
+    const source = document
+      .querySelector(".photo-stage")
+      .getBoundingClientRect();
+    const result = document
+      .querySelector(".mask-stage")
+      .getBoundingClientRect();
+    const image = document
+      .querySelector(".generation-photo img")
+      .getBoundingClientRect();
+    const canvas = document
+      .querySelector(".generation-mask canvas")
+      .getBoundingClientRect();
+    return {
+      matches:
+        Math.abs(source.width - result.width) <= 1 &&
+        Math.abs(source.height - result.height) <= 1 &&
+        Math.abs(source.top - result.top) <= 1 &&
+        Math.abs(image.width - canvas.width) <= 1 &&
+        Math.abs(image.height - canvas.height) <= 1,
+      visibleMask:
+        document
+          .querySelector(".generation-mask canvas")
+          .getContext("2d")
+          .getImageData(20, 20, 1, 1).data[1] > 160,
+    };
+  });
+  assert(videoComparison.matches && videoComparison.visibleMask);
+  if (process.env.WORKSHOP_VIDEO_CAPTURE_DIR)
+    await page.screenshot({
+      path:
+        process.env.WORKSHOP_VIDEO_CAPTURE_DIR +
+        "/video-segment-comparison.png",
+      animations: "disabled",
+      fullPage: true,
+    });
   assert.equal(await confirm.isEnabled(), false);
   failPropagationOnce = true;
   await track.click();
@@ -857,6 +902,29 @@ try {
     .waitFor();
   assert.equal(videos.length, 4);
   assert.notEqual(uploadKey(videos[2]), uploadKey(videos[3]));
+  await page.locator("video").evaluate(async (v) => {
+    await v.play();
+    await new Promise((r) => setTimeout(r, 150));
+    v.pause();
+  });
+  await page.getByRole("button", { name: "截取當前幀", exact: true }).click();
+  await page.locator(".generation-photo").click();
+  for (const mode of ["SCHEMA", "DIMENSIONS", "FRAME", "MASK"]) {
+    malformedSegment = mode;
+    const previous = segmentCalls;
+    await segment.click();
+    await generationAlert
+      .filter({ hasText: "VIDEO_SEGMENT_RESPONSE_" + mode })
+      .waitFor();
+    await waitIdle();
+    assert.equal(segmentCalls, previous + 1);
+    assert(await track.isDisabled());
+    assert(await confirm.isDisabled());
+  }
+  await segment.click();
+  await page.locator(".generation-mask canvas:not([hidden])").waitFor();
+  await waitIdle();
+  assert(await track.isEnabled());
   console.log(
     "PASS: implicit workspace assertion/refresh, malformed receipt, in-flight navigation, same requestId retry; real Chromium video immutable prompt snapshots, same-request retry, stale selection invalidation, reason feedback, ordering, cursor validation, correct saved selection.",
   );

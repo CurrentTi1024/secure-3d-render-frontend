@@ -715,7 +715,31 @@ export function MultiImageWorkshop({
           <strong title={active.file.name}>{active.file.name}</strong>
         </div>
       )}
-      <fieldset className="generation-grid generation-media" disabled={!!busy}>
+      <fieldset
+        className="generation-grid generation-media generation-comparison"
+        disabled={!!busy}
+      >
+        <div className="generation-name-bar">
+          <ModelNameField
+            fieldClass="generation-field"
+            prefix="SINGLE-"
+            suffixLimit={128}
+            value={name}
+            onChange={(value) => {
+              setName(value);
+              setNameIssue("");
+            }}
+            inputRef={nameInput}
+            aria-invalid={!!nameIssue}
+            aria-describedby={nameIssue ? "multi-name-issue" : undefined}
+            placeholder={t("例如：晶圓機臺")}
+          />
+          {nameIssue && (
+            <p role="alert" id="multi-name-issue">
+              {nameIssue}
+            </p>
+          )}
+        </div>
         <div className="generation-panel">
           <div className="generation-head">
             <h2>{t("1. 上傳素材，選取設備")}</h2>
@@ -842,36 +866,9 @@ export function MultiImageWorkshop({
           <div className="generation-head generation-review-head">
             <h2>{t("2. 核對醒目標示區域")}</h2>
           </div>
-          <ModelNameField
-            fieldClass="generation-field"
-            prefix="SINGLE-"
-            suffixLimit={128}
-            value={name}
-            onChange={(value) => {
-              setName(value);
-              setNameIssue("");
-            }}
-            inputRef={nameInput}
-            aria-invalid={!!nameIssue}
-            aria-describedby={nameIssue ? "multi-name-issue" : undefined}
-            placeholder={t("例如：晶圓機臺")}
-          />
-          {nameIssue && (
-            <p role="alert" id="multi-name-issue">
-              {nameIssue}
-            </p>
-          )}
-          <h3>{t("分割預覽")}</h3>
           <div
             className="generation-stage mask-stage"
             data-has-frame={!!active?.dimensions}
-            style={
-              {
-                "--mask-aspect": active?.dimensions
-                  ? active.dimensions.width / active.dimensions.height
-                  : 1,
-              } as React.CSSProperties
-            }
           >
             {active?.mask ? (
               <MaskPreview

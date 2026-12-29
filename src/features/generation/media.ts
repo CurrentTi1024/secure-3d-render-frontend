@@ -473,12 +473,18 @@ export async function videoSegment(
   if (
     !result ||
     !hasShape(result, ["width", "height", "mask"]) ||
-    result.width !== session.width ||
-    result.height !== session.height ||
-    result.mask?.frameIndex !== frameIndex ||
-    !frameMaskValid(result.mask, session)
+    !hasShape(result.mask, ["frameIndex", "ptsUs", "maskBase64"])
   )
-    return fail("Invalid preview mask or frame.");
+    return fail("VIDEO_SEGMENT_RESPONSE_SCHEMA");
+  if (result.width !== session.width || result.height !== session.height)
+    return fail("VIDEO_SEGMENT_RESPONSE_DIMENSIONS");
+  if (
+    result.mask.frameIndex !== frameIndex ||
+    result.mask.ptsUs !== session.framePtsUs[frameIndex]
+  )
+    return fail("VIDEO_SEGMENT_RESPONSE_FRAME");
+  if (!frameMaskValid(result.mask, session))
+    return fail("VIDEO_SEGMENT_RESPONSE_MASK");
   return result;
 }
 export async function videoPropagate(
