@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, MessageCircle, Send } from "lucide-react";
-import { locale, t } from "../../i18n/locale";
+import { locale, localeChangeEvent, t } from "../../i18n/locale";
 import { interviewMessages } from "../../i18n/prompt-interview";
 import { ModelNameField } from "../../shared/ModelNameField";
 import { workshopPath } from "../../shared/workshop-path";
@@ -106,8 +106,9 @@ export function TextInterviewPage({
   const answerInput = useRef<HTMLTextAreaElement>(null);
   const feedbackHeading = useRef<HTMLDivElement>(null);
   const textPrompt = validateTextPrompt(prompt);
-  // Locale changes reload the localized bundle. Protect the in-memory draft
-  // the same way as image/video drafts; no storage or business state changes.
+  // Language changes reload the localized bundle. Confirm just that deliberate
+  // action if it would lose a draft. Ordinary page leave semantics stay unchanged;
+  // PromptQualityStatus alone protects an actively checking request.
   const hasDraft = !!(
     name ||
     prompt ||
@@ -117,12 +118,11 @@ export function TextInterviewPage({
   );
   useEffect(() => {
     if (!hasDraft) return;
-    const guard = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
+    const guard = (event: Event) => {
+      if (!window.confirm(t("放棄未儲存的修改？"))) event.preventDefault();
     };
-    window.addEventListener("beforeunload", guard);
-    return () => window.removeEventListener("beforeunload", guard);
+    window.addEventListener(localeChangeEvent, guard);
+    return () => window.removeEventListener(localeChangeEvent, guard);
   }, [hasDraft]);
   useEffect(() => {
     alive.current = true;

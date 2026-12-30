@@ -55,7 +55,7 @@ function bootLocale(): Locale {
   const url = new URLSearchParams(window.location.search).get("lang");
   if (supported(url)) {
     // Persist only once the new page actually loads: a cancelled
-    // beforeunload must leave the current language preference intact.
+    // language change must leave the current language preference intact.
     try {
       window.localStorage.setItem(storageKey, url);
     } catch {
@@ -115,8 +115,13 @@ export function configureDocumentLanguage() {
   document.documentElement.dir = locale === "ar-SA" ? "rtl" : "ltr";
 }
 
+/** Only a deliberate language switch can discard an unsaved localized draft.
+ * This event is separate from beforeunload and ordinary route navigation. */
+export const localeChangeEvent = "workshop:locale-change";
 export function changeLanguage(code: string) {
   if (!supported(code) || code === locale) return;
+  if (!window.dispatchEvent(new Event(localeChangeEvent, { cancelable: true })))
+    return;
   const url = new URL(window.location.href);
   url.searchParams.set("lang", code);
   window.location.assign(url);

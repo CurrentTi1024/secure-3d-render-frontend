@@ -1192,11 +1192,12 @@ try {
       await draft.click();
       await draft.fill("Unsaved model requirements");
       const stay = p.waitForEvent("dialog").then(async (dialog) => {
-        assert.equal(dialog.type(), "beforeunload");
+        assert.equal(dialog.type(), "confirm");
         await dialog.dismiss();
       });
       await language.selectOption("de-DE");
       await stay;
+      assert.equal(await language.inputValue(), "zh-TW");
       assert.equal(await draft.inputValue(), "Unsaved model requirements");
       assert.equal(
         await p.evaluate(() => localStorage.getItem("workshop.locale.v1")),
