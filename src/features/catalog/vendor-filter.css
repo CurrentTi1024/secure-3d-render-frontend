@@ -103,32 +103,32 @@
   font-size: 0.8125rem;
 }
 
+/* Configured external directories are content, not filters. Present a
+   dedicated full-width panel independent of result counts and permissions. */
 .workshop .library-reference-directory {
-  color: #52657c;
-  font-size: 0.8125rem;
-  margin: 0;
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
   max-inline-size: 100%;
-}
-
-.workshop .library-toolbar-secondary > .library-reference-directory[open] {
-  grid-column: 1 / -1;
-  padding-block-start: 8px;
-  border-block-start: 1px solid #edf1f5;
-}
-
-.workshop .library-reference-directory summary {
-  cursor: pointer;
-  inline-size: fit-content;
-  max-inline-size: 100%;
-  padding: 6px 2px;
+  margin: 0 0 18px;
+  border: 1px solid #e0e6ef;
+  border-radius: 15px;
+  background: #fff;
+  padding: 13px 18px;
   color: #3d536d;
-  overflow-wrap: anywhere;
+  font-size: 13px;
 }
-
-.workshop .library-reference-directory summary:hover {
-  color: #124584;
+.workshop .library-reference-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-block-end: 9px;
+  font-weight: 600;
 }
-
+.workshop .library-reference-title svg {
+  flex: none;
+  color: #245b9b;
+}
 @container (max-width: 760px) {
   .workshop .library-toolbar-primary .workspace-search {
     flex-basis: 100%;
@@ -144,8 +144,8 @@
 .workshop .library-reference-directory nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
-  padding-block: 8px;
+  gap: 8px;
+  padding: 0;
 }
 
 .workshop .library-reference-link {
@@ -214,4 +214,27 @@
 }
 .workshop .library-facet-counts > button {
   flex: 0 0 auto;
+}
+
+.workshop .library-reference-directory nav > a {
+  max-width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border: 1px solid #dce5f0;
+  border-radius: 8px;
+  background: #f5f8fc;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.workshop .library-reference-directory nav > a svg {
+  flex: none;
+}
+.workshop .library-reference-directory nav > a:is(:hover, :focus-visible) {
+  background: #eaf2ff;
+  color: #154777;
+  border-color: #aac3e6;
+  text-decoration: underline;
 }

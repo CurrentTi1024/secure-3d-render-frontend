@@ -390,11 +390,21 @@ try {
       .count(),
     0,
   );
+  assert.equal(await page.getByTestId("prompt-reference").count(), 1);
+  assert.equal(
+    await page.locator(".prompt-history, .prompt-original").count(),
+    0,
+  );
+  assert.equal(
+    await page.getByTestId("prompt-reference").locator("img").count(),
+    1,
+  );
   assert.equal(
     await page
-      .locator(".prompt-interview-summary .prompt-original p")
-      .innerText(),
-    unicode,
+      .getByTestId("prompt-reference")
+      .locator(".prompt-markdown, .prompt-option")
+      .count(),
+    0,
   );
   await page.locator(".prompt-option.single").first().click();
   await page.locator(".prompt-option.single").nth(1).click();
@@ -436,24 +446,33 @@ try {
       .count(),
     1,
   );
+  assert.equal(await page.getByTestId("prompt-reference").count(), 1);
   assert.equal(
-    await page
-      .locator(".prompt-interview-summary .prompt-original p")
-      .innerText(),
-    unicode,
-  );
-  assert.equal(
-    await page.locator(".prompt-history").evaluate((el) => el.open),
-    false,
-  );
-  await page.locator(".prompt-history summary").click();
-  await page.locator(".prompt-history-list").waitFor();
-  assert.equal(
-    await page.locator(".prompt-history-list .prompt-option").count(),
+    await page.locator(".prompt-history, .prompt-original").count(),
     0,
   );
-  await page.locator(".prompt-history summary").click();
+  assert.equal(
+    await page.getByTestId("prompt-reference").locator("img").count(),
+    1,
+  );
+  assert.equal(
+    await page
+      .getByTestId("prompt-reference")
+      .locator(".prompt-markdown, .prompt-option")
+      .count(),
+    0,
+  );
   await page.evaluate(() => document.querySelector(".content").scrollTo(0, 0));
+  assert(
+    await page.getByTestId("prompt-reference").evaluate((ref) => {
+      const main = ref.parentElement;
+      const grid = getComputedStyle(main)
+        .gridTemplateColumns.split(" ")
+        .map(parseFloat);
+      return Math.abs(ref.getBoundingClientRect().width - grid[1]) <= 2;
+    }),
+    "reference panel fills its grid track",
+  );
   await page.screenshot({ path: ".local/prompt-interview-confirm.png" });
   await adjust.click();
   await answer.fill("增加防滑墊");

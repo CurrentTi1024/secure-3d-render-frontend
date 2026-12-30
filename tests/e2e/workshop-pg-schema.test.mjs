@@ -335,13 +335,9 @@ try {
       .count(),
     0,
   );
-  const artifact = page.waitForEvent("download");
-  await item("SINGLE-Deleted")
-    .getByRole("button", { name: "下載", exact: true })
-    .click();
   assert.equal(
-    (await artifact).suggestedFilename(),
-    "asset-" + deleted + ".zip",
+    await page.getByRole("button", { name: "下載", exact: true }).count(),
+    0,
   );
   mkdirSync(".local", { recursive: true });
   await page.screenshot({ path: ".local/pg-schema-admin-deleted.png" });

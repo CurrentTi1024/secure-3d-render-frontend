@@ -127,15 +127,12 @@
 .multi-photo-order strong {
   min-width: 0;
   flex: 1 1 110px;
-  max-width: 210px;
+  max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   color: #263e56;
   padding-inline: 4px;
-}
-.generation-page .multi-photo-order button {
-  min-height: 36px;
 }
 .generation-page .multi-confirm-mask {
   margin-top: 14px;
@@ -172,8 +169,7 @@
   }
 }
 
-.generation-page .multi-image-toolbar .generation-controls button,
-.generation-page .multi-photo-order button {
+.generation-page .multi-image-toolbar .generation-controls button {
   border: 1px solid #cad8e7;
   background: #fff;
   color: #294963;
@@ -181,8 +177,7 @@
 .generation-page
   .multi-image-toolbar
   .generation-controls
-  button:hover:not(:disabled),
-.generation-page .multi-photo-order button:hover:not(:disabled) {
+  button:hover:not(:disabled) {
   background: #e0edfb;
   color: #193f6d;
   border-color: #8db2e5;

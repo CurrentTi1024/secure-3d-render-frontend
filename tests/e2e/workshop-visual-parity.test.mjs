@@ -988,13 +988,40 @@ try {
           tasks: ".task-center-review",
           library: ".library-card-view",
           "library/upload": ".library-admin-file-zone",
-          models: ".stage-admin-download button",
-          "models/assemblies": ".stage-admin-download button",
+          models: ".library-result-list .generation-controls > button",
+          "models/assemblies":
+            ".library-result-list .generation-controls > button",
         }[route];
         if (stateSelector && width === 1440) {
           const control = p.locator(stateSelector).first();
           await control.waitFor();
           await interactionState(control);
+        }
+        if (route === "generate/image") {
+          const aligned = await p
+            .locator(".generation-name-bar")
+            .evaluate((bar) => {
+              const group = bar.querySelector(".model-name-field");
+              const outer = bar.getBoundingClientRect();
+              const inner = group.getBoundingClientRect();
+              const style = getComputedStyle(bar);
+              return (
+                Math.abs(
+                  outer.right -
+                    inner.right -
+                    parseFloat(style.paddingRight) -
+                    parseFloat(style.borderRightWidth),
+                ) <= 2
+              );
+            });
+          assert(aligned, "model name must fill the name bar");
+        }
+        if (["models", "models/assemblies", "library"].includes(route)) {
+          assert.equal(await p.locator(".stage-admin-download").count(), 0);
+          assert.equal(
+            await p.getByRole("button", { name: "下載", exact: true }).count(),
+            0,
+          );
         }
         if (route === "generate/image" && width === 390) {
           const tops = await p
@@ -1013,33 +1040,52 @@ try {
             .first()
             .locator(".generation-controls")
             .evaluate((el) => {
-              const download = el.querySelector(".stage-admin-download");
-              const first = el
-                .querySelector(":scope > button")
-                .getBoundingClientRect();
-              const button = download
-                .querySelector("button")
-                .getBoundingClientRect();
+              const buttons = [
+                ...el.querySelectorAll(":scope > button.asset-card-secondary"),
+              ].map((b) => b.getBoundingClientRect());
+              const [first, ...siblings] = buttons;
               const thumb = el
                 .closest("li")
                 .querySelector(".stage-card-media .protected-thumbnail");
+              const primary = el
+                .querySelector(".asset-card-primary")
+                ?.getBoundingClientRect();
+              const group = el.getBoundingClientRect();
               return {
-                margin: getComputedStyle(download).marginBlockStart,
+                primaryFull: primary
+                  ? Math.abs(primary.width - group.width) <= 2 &&
+                    primary.top >=
+                      Math.max(first.bottom, ...siblings.map((b) => b.bottom)) +
+                        7
+                  : true,
                 thumbnailMargin: getComputedStyle(thumb).marginBlockEnd,
-                equalHeight: Math.abs(first.height - button.height) <= 1,
-                sameRow: Math.abs(first.top - button.top) <= 1,
+                equalHeight: siblings.every(
+                  (b) => Math.abs(first.height - b.height) <= 1,
+                ),
+                sameRow: siblings
+                  .slice(0, 2)
+                  .every((b) => Math.abs(first.top - b.top) <= 1),
               };
             });
-          assert.equal(controls.margin, "0px");
           assert.equal(controls.thumbnailMargin, "0px");
           assert(
+            controls.primaryFull,
+            "primary CTA must occupy a separate full-width row",
+          );
+          const cta = p.locator(".asset-card-primary").first();
+          assert.equal(
+            await cta.evaluate((el) => getComputedStyle(el).backgroundColor),
+            "rgb(18, 89, 186)",
+          );
+          if (width === 1440) await interactionState(cta);
+          assert(
             controls.equalHeight,
-            "download and sibling model actions need equal height",
+            "sibling model actions need equal height",
           );
           if (width === 1440)
             assert(
               controls.sameRow,
-              "download and view action must be in the same row",
+              "primary model actions must be in the same row",
             );
         }
         await capture(

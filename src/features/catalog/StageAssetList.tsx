@@ -2,12 +2,21 @@ import { searchHint } from "../../i18n/search-hints";
 import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Trash2, Search, Upload, Plus } from "lucide-react";
+import {
+  Trash2,
+  Search,
+  Upload,
+  Plus,
+  Eye,
+  Pencil,
+  Type,
+  Boxes,
+  ArrowUpRight,
+} from "lucide-react";
 import { SegmentedControl } from "../../shared/SegmentedControl";
 import "./stage-catalog.css";
 import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
 import { locale, t } from "../../i18n/locale";
-import { AdminAssetDownload } from "./AdminAssetDownload";
 import { schemaCopy } from "../../i18n/workbench-schema";
 import {
   QueueRequestError,
@@ -475,29 +484,32 @@ export function StageAssetList({
                 {asset.approximate === true && (
                   <small>{t("已簡化互動顯示（原始模型未變更）")}</small>
                 )}
-                <div className="generation-controls">
-                  <button type="button" onClick={() => setPreview(asset)}>
-                    {t("檢視")}
+                <div
+                  className="generation-controls asset-card-actions"
+                  data-mutable={mutable(asset)}
+                >
+                  <button
+                    type="button"
+                    className="asset-card-secondary"
+                    onClick={() => setPreview(asset)}
+                  >
+                    <Eye size={16} aria-hidden="true" />
+                    <span>{t("檢視")}</span>
                   </button>
-                  {canAdmin && (
-                    <AdminAssetDownload
-                      asset={asset}
-                      source="workspace"
-                      teamId={teamId}
-                      expectedTeamId={expectedTeamId}
-                    />
-                  )}
                   {mutable(asset) && (
                     <>
                       <button
                         type="button"
+                        className="asset-card-secondary"
                         disabled={busy}
                         onClick={() => onEdit?.(asset.id, kind)}
                       >
-                        {t("編輯")}
+                        <Pencil size={16} aria-hidden="true" />
+                        <span>{t("編輯")}</span>
                       </button>
                       <button
                         type="button"
+                        className="asset-card-secondary"
                         disabled={busy}
                         onClick={() => {
                           setIssue(undefined);
@@ -506,25 +518,30 @@ export function StageAssetList({
                           setName(workspaceNameFromDisplay(asset.name));
                         }}
                       >
-                        {t("重命名")}
+                        <Type size={16} aria-hidden="true" />
+                        <span>{t("重命名")}</span>
                       </button>
                       {kind === "single" && onStartAssembly && (
                         <button
                           type="button"
+                          className="asset-card-primary"
                           disabled={busy}
                           onClick={() => onStartAssembly(asset.id)}
                         >
-                          {t("開始組裝")}
+                          <Boxes size={17} aria-hidden="true" />
+                          <span>{t("開始組裝")}</span>
+                          <ArrowUpRight size={15} aria-hidden="true" />
                         </button>
                       )}
                       {kind === "assembly" && canSubmitRegistration && (
                         <button
                           type="button"
-                          className="assembly-pick"
+                          className="assembly-pick asset-card-primary"
                           aria-expanded={selectedEntry?.id === asset.id}
                           onClick={() => setSelectedEntry(asset)}
                         >
-                          {t("挑選參賽")}
+                          <span>{t("挑選參賽")}</span>
+                          <ArrowUpRight size={15} aria-hidden="true" />
                         </button>
                       )}
                     </>

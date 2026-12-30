@@ -116,12 +116,17 @@ try {
     const modal = document.querySelector("dialog[open]"),
       bar = modal.querySelector(".demo-player-modal-bar");
     return {
-      bottom: modal.getBoundingClientRect().bottom,
-      top: bar.getBoundingClientRect().top,
+      dialogTop: modal.getBoundingClientRect().top,
+      barTop: bar.getBoundingClientRect().top,
+      barBottom: bar.getBoundingClientRect().bottom,
       width: bar.getBoundingClientRect().width,
     };
   });
-  assert(geometry.bottom <= geometry.top + 1, JSON.stringify(geometry));
+  assert(
+    Math.abs(geometry.barTop) <= 1 &&
+      geometry.dialogTop >= geometry.barBottom + 1,
+    JSON.stringify(geometry),
+  );
   assert(geometry.width <= 390);
   await shot(p, "mobile-iso-review");
   assert.deepEqual(mobile.leaks, []);

@@ -1,4 +1,3 @@
-import { AdminAssetDownload } from "./AdminAssetDownload";
 import { schemaCopy } from "../../i18n/workbench-schema";
 import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
@@ -543,9 +542,6 @@ export function StageRobotLibrary({
         }}
         footer={
           <>
-            <ManufacturerLineups
-              links={data?.resourceLinks ?? facets?.resourceLinks}
-            />
             {adminAllowed && (
               <label className="stage-library-visibility-filter">
                 <input
@@ -574,6 +570,9 @@ export function StageRobotLibrary({
             )}
           </>
         }
+      />
+      <ManufacturerLineups
+        links={data?.resourceLinks ?? facets?.resourceLinks}
       />
       <QueueIssue issue={issue} />
       {!data && !issue && <RobotLoading label={t("載入中…")} />}
@@ -681,9 +680,6 @@ export function StageRobotLibrary({
               </span>
             </div>
 
-            {adminAllowed && (
-              <AdminAssetDownload asset={model} source="library" />
-            )}
             {privateList && !model.isDeleted && knownVisibility(model) && (
               <button
                 className="stage-library-visibility-action"

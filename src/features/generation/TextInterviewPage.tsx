@@ -28,7 +28,6 @@ type Props = {
 type Conversation = {
   id: string;
   name: string;
-  original: string;
   messages: readonly PromptMessage[];
   stage?: PromptStage;
 };
@@ -51,6 +50,29 @@ function contentSize(messages: readonly PromptMessage[]) {
     0,
   );
 }
+function PromptReference({ intent }: { intent?: Props["intent"] }) {
+  return (
+    <aside
+      className="generation-panel prompt-reference"
+      data-testid="prompt-reference"
+    >
+      <h2>{t("描述範例")}</h2>
+      <div className="generation-stage example-stage">
+        <img
+          src={workshopPath("/demo/text-" + (intent ?? "generic") + ".png")}
+          alt={t("設計示意")}
+        />
+      </div>
+      <p>
+        {t(
+          "建議先寫主體，再寫尺寸和相對位置。產生後核對尺寸，確認無誤再儲存。",
+        )}
+      </p>
+      <small className="generation-tag">{t("範例 · 非產生結果")}</small>
+    </aside>
+  );
+}
+
 export function TextInterviewPage({
   teamId,
   expectedTeamId,
@@ -287,7 +309,6 @@ export function TextInterviewPage({
     const next: Conversation = {
       id: randomRequestId(),
       name: normalized,
-      original: validated.value,
       messages: [],
     };
     setNameIssue("");
@@ -387,9 +408,6 @@ export function TextInterviewPage({
     </div>
   );
   const latest = conversation?.messages.at(-1)?.content ?? "";
-  const history = pending
-    ? pending.messages.slice(1)
-    : (conversation?.messages.slice(1, -1) ?? []);
   const confirming = conversation?.stage === "confirm";
   const approving =
     pending?.previousStage === "confirm" &&
@@ -463,23 +481,7 @@ export function TextInterviewPage({
               {copy.start}
             </button>
           </div>
-          <div className="generation-panel">
-            <h2>{t("描述範例")}</h2>
-            <div className="generation-stage example-stage">
-              <img
-                src={workshopPath(
-                  "/demo/text-" + (intent ?? "generic") + ".png",
-                )}
-                alt={t("設計示意")}
-              />
-            </div>
-            <p>
-              {t(
-                "建議先寫主體，再寫尺寸和相對位置。產生後核對尺寸，確認無誤再儲存。",
-              )}
-            </p>
-            <small className="generation-tag">{t("範例 · 非產生結果")}</small>
-          </div>
+          <PromptReference intent={intent} />
         </fieldset>
       ) : (
         <div
@@ -660,39 +662,7 @@ export function TextInterviewPage({
               ) : null}
             </footer>
           </section>
-          <aside className="generation-panel prompt-interview-summary">
-            <div className="prompt-summary-head">
-              <h2>{copy.requirements}</h2>
-              <span className="generation-tag">URDF</span>
-            </div>
-            <div className="prompt-summary-name">
-              <span>{t("模型名稱")}</span>
-              <strong>SINGLE-{conversation.name}</strong>
-            </div>
-            <div className="prompt-original">
-              <h3>{copy.original}</h3>
-              <p>{conversation.original}</p>
-            </div>
-            {history.length > 0 && (
-              <details className="prompt-history">
-                <summary>{copy.history}</summary>
-                <div className="prompt-history-list">
-                  {history.map((message, index) => (
-                    <div className="prompt-history-entry" key={index}>
-                      <strong>
-                        {message.role === "user" ? copy.user : copy.assistant}
-                      </strong>
-                      {message.role === "assistant" ? (
-                        <PromptFeedback content={message.content} />
-                      ) : (
-                        <p>{message.content}</p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </details>
-            )}
-          </aside>
+          <PromptReference intent={intent} />
         </div>
       )}
     </div>
