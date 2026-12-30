@@ -7,6 +7,7 @@ const maskedMp4 = readFileSync(
 );
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { assertNoNativeDrag } from "./fixtures/no-native-drag.mjs";
 
 const server = await createServer({
   server: {
@@ -566,6 +567,18 @@ try {
   await page.getByTestId("video-play-pause").click();
   await page.locator('[data-markable="true"]').waitFor();
   const markerStage = page.locator(".generation-video-photo");
+  assert.equal(
+    await page.getByTestId("source-video").getAttribute("draggable"),
+    "false",
+  );
+  await assertNoNativeDrag(page, markerStage);
+  for (let i = 0; i < 5; i++)
+    await markerStage.click({ position: { x: 20 + i * 3, y: 20 + i * 3 } });
+  assert(
+    (await markerStage.locator("i").count()) >= 5,
+    "paused-video rapid markers must land",
+  );
+  await page.getByRole("button", { name: "清空標記", exact: true }).click();
   await markerStage.click({ position: { x: 20, y: 20 } });
   await page.getByTestId("point-undo").click();
   assert.equal(await markerStage.locator("i").count(), 0);
@@ -626,6 +639,10 @@ try {
     };
   });
   assert(videoComparison.matches && videoComparison.visibleMask);
+  await assertNoNativeDrag(
+    page,
+    page.locator(".generation-mask canvas:not([hidden])"),
+  );
   if (process.env.WORKSHOP_VIDEO_CAPTURE_DIR)
     await page.screenshot({
       path:
@@ -651,6 +668,7 @@ try {
     .click();
   await waitConfirm(); // only enabled after a real MP4 is decoded by the browser
   const maskedVideo = page.getByTestId("masked-propagation-video");
+  assert.equal(await maskedVideo.getAttribute("draggable"), "false");
   assert.equal(await maskedVideo.evaluate((el) => el.videoWidth), 64);
   await maskedVideo.evaluate(async (video) => {
     await video.play();
@@ -912,6 +930,11 @@ try {
   await prepare().waitFor();
   await waitIdle();
   await prepare().click();
+  // Upload deliberately runs in the background without disabling the
+  // fieldset. Its observable readiness is the new provider draft, not idle UI.
+  await page
+    .locator('[data-testid="video-draft-expiry"][data-state="active"]')
+    .waitFor();
   await waitIdle();
   assert.equal(videos.length, 3);
   const uploadKey = (body) =>

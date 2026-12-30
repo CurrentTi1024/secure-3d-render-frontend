@@ -59,6 +59,7 @@ function PromptReference({ intent }: { intent?: Props["intent"] }) {
       <h2>{t("描述範例")}</h2>
       <div className="generation-stage example-stage">
         <img
+          draggable={false}
           src={workshopPath("/demo/text-" + (intent ?? "generic") + ".png")}
           alt={t("設計示意")}
         />

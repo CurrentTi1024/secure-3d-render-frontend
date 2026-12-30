@@ -568,11 +568,15 @@ export function MultiImageWorkshop({
             aria-label={copy("title")}
             onDragOver={(event) => {
               event.preventDefault();
-              event.dataTransfer.dropEffect = "copy";
+              event.dataTransfer.dropEffect =
+                !busy && !adding && event.dataTransfer.types.includes("Files")
+                  ? "copy"
+                  : "none";
             }}
             onDrop={(event) => {
               event.preventDefault();
-              void add(Array.from(event.dataTransfer.files));
+              if (event.dataTransfer.files.length)
+                void add(Array.from(event.dataTransfer.files));
             }}
           >
             {photos.map((photo, i) => (
@@ -767,15 +771,23 @@ export function MultiImageWorkshop({
           </div>
           <div
             className="generation-stage photo-stage"
-            onDragOver={(event) => event.preventDefault()}
+            onDragOver={(event) => {
+              event.preventDefault();
+              event.dataTransfer.dropEffect =
+                !busy && !adding && event.dataTransfer.types.includes("Files")
+                  ? "copy"
+                  : "none";
+            }}
             onDrop={(event) => {
               event.preventDefault();
-              void add(Array.from(event.dataTransfer.files));
+              if (event.dataTransfer.files.length)
+                void add(Array.from(event.dataTransfer.files));
             }}
           >
             {active?.dimensions ? (
               <div
                 className="generation-photo"
+                onDragStart={(event) => event.preventDefault()}
                 data-tool={tool}
                 data-testid="multi-photo-annotate"
                 role="button"
@@ -805,7 +817,11 @@ export function MultiImageWorkshop({
                   }
                 }}
               >
-                <img src={active.url} alt={t("待建模的取景畫面")} />
+                <img
+                  draggable={false}
+                  src={active.url}
+                  alt={t("待建模的取景畫面")}
+                />
                 {active.points.map((point, i) => (
                   <i
                     key={i}

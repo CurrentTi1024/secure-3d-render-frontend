@@ -210,3 +210,14 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 - Image/Video to CAD 三種模式的名稱欄填滿雙欄容器內寬、保留與下方左右卡片一致的內距。
 - Text to CAD 問答與最終確認集中左欄，右欄保留既有範例圖及提示；完整歷史僅用於請求，不顯示歷史列表。
 - 我的模型、組裝件、Robot Library 不再顯示下載入口（包括管理員）。後端既有下載授權契約維持；廠商外部連結仍從 resourceLinks 讀取，獨立整行呈現、有效連結直接可見，不擠占篩選器；無有效配置時隱藏。我的模型卡片的三個次要操作採等寬圖示按鈕，開始組裝／挑選參賽使用獨立整行主按鈕。
+
+### 預覽與標記交互回歸
+
+- 一般圖片、模型縮略圖、七視角預覽及影片標記面明確停用 HTML 原生 media drag；標記及分割畫布禁止文字選取，不全域攔截 pointer、drag/drop 或鍵盤事件。真正的作業系統 File 拖曳仍可進入單圖、多圖或影片上傳區，非 File 拖曳不觸發上傳；編輯器自有 Canvas2D 交互與影片播放／時間軸控制保持獨立。
+- 七視角／六視角總覽選擇一張後，主圖右上角顯示全屏按鈕；點選後以原圖相同比例 contain 顯示至可用視窗，重用已授權預覽圖片，不請求 GLB／URDF 原件。關閉、Escape、點擊外部遮罩可退出全屏並保留原預覽對話框、所選視角和焦點。桌面與手機直／橫版均驗證。
+- 影片暫存重新上傳在背景進行，測試等待新的 active draft 與實際 request ID，而非等待未被禁用的 fieldset（後者不能代表服務回應）。
+
+### 編輯器相機與選中模型連續操作（2026-12-30）
+- 單體檢視／無選中物件：左拖調整鏡頭 orbit（azimuth -= dx × 0.45°/CSS px、elevation += dy × 0.45°/CSS px，沿用既有角度範圍）；右拖以 renderer right/up 及實際 raster 高度、縱向 span 換算世界位移，移動的是相機中心的**反方向**。組裝選中物件：保持相機固定，物件以 right/up（附掛物件採 localRight/localUp）進行正向平移與旋轉，原生 Euler XYZ 及保存資料不變。
+- 拖曳開始鎖定已顯示、已解碼的 frameSeq／scene／camera／viewport／selection；pointermove 透過 requestAnimationFrame 合併最新指標位置，由 Canvas2D 繪製暫時 PNG 變換。平移的 raster 位移與正交投影一致；旋轉用可見點陣的有界仿射近似提供同向即時回饋，不重建被遮擋的面、不宣稱真實3D。選中物件不移動 background；鏡頭移動使用 composite。普通拖曳期間不發 Render API；放開只發一次最新姿態的權威 frame 請求（現有精確 BUSY retry 不變）。暫時圖保留到對應 PNG 真正解碼可用，之後原子換幀；視窗、來源、取消、切換選取、晚回 response 不覆蓋新意圖。全流程不向瀏覽器傳送模型本體。
+- 回歸：`node tests/e2e/workshop-editor-motion.test.mjs` 用 Chromium 逐步拖曳檢查畫布變化、右左上下、pan/orbit/選中組裝位移、取消與延遲 resize 過時 frame fence。無 native URL 時只驗證 UI 與 transport payload；正式本機 native fixture 方式見 Render 倉庫 tests/editor_motion_browser_bridge.py，設定 WORKSHOP_MOTION_RENDER_FIXTURE=http://127.0.0.1:18731 可用同一測試驗證真實 VTK GLB／URDF 圖像像素的移動方向。公司 SSO、PG、MinIO/provider 真實聯調另計，不把 fixture 當公司上線驗收。

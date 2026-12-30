@@ -101,7 +101,7 @@ export function ProtectedThumbnail({
   return (
     <span ref={host} className="protected-thumbnail">
       {entry?.key === key ? (
-        <img src={entry.url} alt={name} decoding="async" />
+        <img draggable={false} src={entry.url} alt={name} decoding="async" />
       ) : (
         <small>—</small>
       )}

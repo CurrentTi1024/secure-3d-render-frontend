@@ -6,6 +6,7 @@ import { pageSizes, type Asset, type Task, type PageSize } from "./types";
 import { pageSizeLabel } from "./pager-labels";
 import { assetPath } from "./workshop-flow";
 import { SixViewGallery } from "./SixViewGallery";
+import { GuidedButton } from "./GuidedButton";
 export function Pager({
   page,
   total,
@@ -82,6 +83,7 @@ export function Modal({
   children,
   className,
   closeDisabled = false,
+  closeDisabledReason,
   initialFocus,
 }: {
   title: string;
@@ -89,6 +91,7 @@ export function Modal({
   children: React.ReactNode;
   className?: string;
   closeDisabled?: boolean;
+  closeDisabledReason?: string;
   initialFocus?: "cancel";
 }) {
   const element = useRef<HTMLDialogElement>(null);
@@ -122,10 +125,11 @@ export function Modal({
       <div className="detail">
         <div className="line modal-heading">
           <h2>{title}</h2>
-          <button
+          <GuidedButton
             type="button"
             className="modal-close"
             disabled={closeDisabled}
+            reason={closeDisabledReason}
             ref={closeButton}
             aria-label={t(
               className?.includes("asset-six-modal") ? "關閉預覽" : "關閉",
@@ -133,7 +137,7 @@ export function Modal({
             onClick={close}
           >
             <X />
-          </button>
+          </GuidedButton>
         </div>
         {children}
       </div>

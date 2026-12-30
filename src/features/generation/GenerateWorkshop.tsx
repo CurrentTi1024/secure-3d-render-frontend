@@ -950,6 +950,7 @@ function MediaWorkshop({
           />
           {source && !video && !frame && (
             <img
+              draggable={false}
               hidden
               src={source}
               alt=""
@@ -960,14 +961,15 @@ function MediaWorkshop({
           <div
             className="generation-stage photo-stage"
             onDragOver={(event) => {
-              if (!busy && policy) {
-                event.preventDefault();
-                event.dataTransfer.dropEffect = "copy";
-              }
+              event.preventDefault();
+              event.dataTransfer.dropEffect =
+                !busy && policy && event.dataTransfer.types.includes("Files")
+                  ? "copy"
+                  : "none";
             }}
             onDrop={(event) => {
               event.preventDefault();
-              if (!busy && policy)
+              if (!busy && policy && event.dataTransfer.files.length)
                 void selectMedia(Array.from(event.dataTransfer.files));
             }}
           >
@@ -1029,6 +1031,7 @@ function MediaWorkshop({
             ) : !video && frame ? (
               <div
                 className="generation-photo"
+                onDragStart={(event) => event.preventDefault()}
                 data-tool={tool}
                 style={
                   {
@@ -1055,7 +1058,11 @@ function MediaWorkshop({
                   }
                 }}
               >
-                <img src={frame} alt={t("待建模的取景畫面")} />
+                <img
+                  draggable={false}
+                  src={frame}
+                  alt={t("待建模的取景畫面")}
+                />
                 {points.map((point, index) => (
                   <i
                     key={index}
@@ -1070,6 +1077,7 @@ function MediaWorkshop({
             ) : video ? (
               <div
                 className="generation-photo generation-video-photo"
+                onDragStart={(event) => event.preventDefault()}
                 data-tool={tool}
                 data-markable={!playing && frameIndex !== undefined}
                 style={
@@ -1100,6 +1108,7 @@ function MediaWorkshop({
                 }}
               >
                 <video
+                  draggable={false}
                   key={source}
                   ref={player}
                   src={source}
@@ -1416,6 +1425,7 @@ function MediaWorkshop({
                 <div className="masked-video-review">
                   {previewEntry && previewEntry.blob === previewBlob ? (
                     <video
+                      draggable={false}
                       key={previewEntry.url}
                       src={previewEntry.url}
                       data-testid="masked-propagation-video"

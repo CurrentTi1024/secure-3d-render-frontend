@@ -134,6 +134,7 @@ function AssetThumb({ asset }: { asset: Asset }) {
     <span className="thumb-missing">{t("暫無預覽")}</span>
   ) : (
     <img
+      draggable={false}
       loading="lazy"
       alt={asset.name}
       src={media("/api/thumb/" + assetPath(asset.id) + "?v=" + asset.version)}

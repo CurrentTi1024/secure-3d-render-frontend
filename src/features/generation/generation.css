@@ -590,3 +590,12 @@
 .generation-page .generation-video-upload-status {
   margin-block-start: 8px;
 }
+
+/* Marking is a click/keyboard action, not native image/text dragging. Keep
+   upload drag/drop and the ordinary video seek controls outside these rules. */
+.generation-page .generation-photo,
+.generation-page .generation-photo *,
+.generation-page .generation-mask canvas {
+  -webkit-user-select: none;
+  user-select: none;
+}

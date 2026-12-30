@@ -341,6 +341,7 @@ export function GeneratePage({
               />
               {source && !source.video && (
                 <img
+                  draggable={false}
                   key={source.url}
                   hidden
                   src={source.url}
@@ -373,6 +374,7 @@ export function GeneratePage({
                 ) : frame ? (
                   <div
                     className="generation-photo"
+                    onDragStart={(event) => event.preventDefault()}
                     data-tool={tool}
                     style={
                       {
@@ -399,7 +401,11 @@ export function GeneratePage({
                       }
                     }}
                   >
-                    <img src={frame} alt={t("待建模的取景畫面")} />
+                    <img
+                      draggable={false}
+                      src={frame}
+                      alt={t("待建模的取景畫面")}
+                    />
                     {points.map((point, index) => (
                       <i
                         key={index}
@@ -414,6 +420,7 @@ export function GeneratePage({
                   </div>
                 ) : source.video ? (
                   <video
+                    draggable={false}
                     key={source.url}
                     src={source.url}
                     ref={player}
@@ -529,8 +536,9 @@ export function GeneratePage({
                   <RobotLoading label={t("正在計算分割預覽…")} />
                 ) : mask ? (
                   <div className="generation-mask">
-                    <img src={frame} alt="" />
+                    <img draggable={false} src={frame} alt="" />
                     <img
+                      draggable={false}
                       src={"data:image/png;base64," + mask.preview}
                       alt={t("服務端產生的分割預覽")}
                     />
@@ -632,6 +640,7 @@ export function GeneratePage({
               <h2>{t("描述範例")}</h2>
               <div className="generation-stage example-stage">
                 <img
+                  draggable={false}
                   src={
                     intent === "tool" && artwork
                       ? artwork.textTool

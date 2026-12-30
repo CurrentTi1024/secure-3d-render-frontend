@@ -221,7 +221,10 @@ try {
   const apply = dialog.getByRole("button", { name: "確認並儲存" });
   await apply.waitFor();
   await page.waitForFunction(
-    () => !document.querySelector(".surface-cut-modal .primary")?.disabled,
+    () =>
+      document
+        .querySelector(".surface-cut-modal .primary")
+        ?.matches(':not(:disabled, [aria-disabled="true"])') === true,
     undefined,
     { timeout: 120000 },
   );

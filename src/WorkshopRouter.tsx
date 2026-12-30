@@ -512,6 +512,7 @@ export function WorkshopRouter() {
           mode={current.mode}
           surfaceCutEnabled={context.features?.surfaceCut === true}
           onOpenModel={(id) => move({ kind: "editor", mode: "model", id })}
+          onStartAssembly={(id) => move({ kind: "editor", mode: "new", id })}
           onGuard={editorGuard}
           back={() => move({ kind: "page", tab: "home" })}
           onSaved={() =>

@@ -18,6 +18,8 @@ import {
 } from "./surface-cut";
 import { validSelection, type CutSelection } from "./surface-cut-selection";
 import { CutRegionPicker } from "./CutRegionPicker";
+import { GuidedButton } from "../../shared/GuidedButton";
+import { editorGuidance as guidance } from "../../i18n/editor-guidance";
 import "./surface-cut.css";
 
 const displayMm = (n: number) => String(Number(n.toFixed(2)));
@@ -365,17 +367,48 @@ export function SurfaceCutDialog({
     close();
   }
 
+  const blockedReason = uncertain
+    ? t("儲存結果未能確認，請重新開啟模型。")
+    : status === "apply"
+      ? t("儲存") + " · " + t("載入中…")
+      : status === "preview"
+        ? t("預覽") + " · " + t("載入中…")
+        : undefined;
+  const previewReason =
+    blockedReason ||
+    (editing
+      ? guidance("cutEdit")
+      : !payload
+        ? t("設定範圍後，即可預覽裁切結果。")
+        : receipt && !expired && !issue
+          ? guidance("cutReview")
+          : undefined);
+  const applyReason =
+    blockedReason ||
+    (editing
+      ? guidance("cutEdit")
+      : expired
+        ? t("預覽已過期，請重新預覽。")
+        : !receipt || !imageReady || showBefore
+          ? guidance("cutReview")
+          : undefined);
   return (
     <Modal
       className="surface-cut-modal"
       title={t("移除表面")}
       close={requestClose}
       closeDisabled={status === "apply"}
+      closeDisabledReason={blockedReason}
     >
       <p className="surface-cut-subtitle">{name}</p>
       <p className="surface-cut-summary">
         {t("僅移除裁切範圍內的表面，不會填補切口或挖空實體。")}
       </p>
+      {blockedReason && (
+        <p className="surface-cut-summary" role="status">
+          {blockedReason}
+        </p>
+      )}
       <QueueIssue issue={issue ?? sourceIssue} />
       <div className="surface-cut-grid">
         <div className="surface-cut-fields">
@@ -383,7 +416,11 @@ export function SurfaceCutDialog({
             <span className="surface-cut-step">1</span>
             {t("選取裁切區域")}
           </h3>
-          <fieldset disabled={busy || uncertain} className="surface-cut-views">
+          <fieldset
+            disabled={busy || uncertain}
+            title={blockedReason}
+            className="surface-cut-views"
+          >
             <legend>{t("裁切方向")}</legend>
             <div>
               {orthographicViews.map(([id, label]) => (
@@ -406,25 +443,34 @@ export function SurfaceCutDialog({
                 source={activeSource}
                 selected={selection}
                 disabled={busy || uncertain}
+                disabledReason={blockedReason}
                 choose={choose}
                 onEditing={edit}
               />
               <fieldset
                 disabled={busy || uncertain}
                 className="surface-cut-depth"
+                title={blockedReason}
               >
                 <legend>{t("裁切深度")}</legend>
                 <div className="surface-cut-depth-top">
                   <output dir="ltr">{displayMm(depth)} mm</output>
-                  <button
+                  <GuidedButton
                     type="button"
                     data-testid="cut-through"
                     aria-pressed={through}
                     disabled={activeSource.depthMaxMm <= 0.1}
+                    reason={
+                      t("裁切深度") +
+                      " = " +
+                      displayMm(activeSource.depthMaxMm) +
+                      " mm · " +
+                      t("貫穿")
+                    }
                     onClick={toggleThrough}
                   >
                     {t("貫穿")}
-                  </button>
+                  </GuidedButton>
                 </div>
                 <div className="surface-cut-depth-row">
                   <small>{t("淺")}</small>
@@ -517,13 +563,14 @@ export function SurfaceCutDialog({
                 <>
                   <BoxSelect size={29} />
                   <p>{t("無法載入模型影像。")}</p>
-                  <button
+                  <GuidedButton
                     type="button"
                     disabled={busy || uncertain}
+                    reason={blockedReason}
                     onClick={() => setReload((n) => n + 1)}
                   >
                     {t("重新載入影像")}
-                  </button>
+                  </GuidedButton>
                 </>
               )}
             </div>
@@ -539,7 +586,7 @@ export function SurfaceCutDialog({
               <span className="surface-cut-step">2</span>
               {t("確認裁切結果")}
             </h3>
-            <button
+            <GuidedButton
               type="button"
               data-testid="cut-preview"
               className="surface-cut-preview-button"
@@ -550,6 +597,7 @@ export function SurfaceCutDialog({
                 uncertain ||
                 (!!receipt && !expired && !issue)
               }
+              reason={previewReason}
               onClick={() => void preview()}
             >
               {status === "preview" ? (
@@ -558,11 +606,12 @@ export function SurfaceCutDialog({
                 <Eye size={17} />
               )}
               {t("預覽")}
-            </button>
+            </GuidedButton>
           </div>
           <fieldset
             className="surface-cut-views surface-cut-review"
             disabled={busy || uncertain}
+            title={blockedReason}
           >
             <legend>{t("檢視角度")}</legend>
             <div>
@@ -599,6 +648,7 @@ export function SurfaceCutDialog({
                     (showBefore ? receipt.sourcePreviewPng : receipt.previewPng)
                   }
                   alt={showBefore ? t("裁切前") : t("裁切結果")}
+                  draggable={false}
                   onError={() => {
                     setImageReady(false);
                     setIssue(localIssue());
@@ -609,24 +659,26 @@ export function SurfaceCutDialog({
                   role="group"
                   aria-label={t("裁切結果")}
                 >
-                  <button
+                  <GuidedButton
                     type="button"
                     data-testid="cut-before"
                     aria-pressed={showBefore}
                     disabled={busy || uncertain}
+                    reason={blockedReason}
                     onClick={() => setShowBefore(true)}
                   >
                     {t("裁切前")}
-                  </button>
-                  <button
+                  </GuidedButton>
+                  <GuidedButton
                     type="button"
                     data-testid="cut-after"
                     aria-pressed={!showBefore}
                     disabled={busy || uncertain}
+                    reason={blockedReason}
                     onClick={() => setShowBefore(false)}
                   >
                     {t("裁切後")}
-                  </button>
+                  </GuidedButton>
                 </div>
                 <div className="surface-cut-stats">
                   {t("模型面數")}
@@ -668,14 +720,15 @@ export function SurfaceCutDialog({
       ) : (
         <footer className="surface-cut-footer">
           <p>{t("結果將覆蓋此模型，無法復原。")}</p>
-          <button
+          <GuidedButton
             type="button"
             disabled={status === "apply"}
+            reason={blockedReason}
             onClick={requestClose}
           >
             {t("取消")}
-          </button>
-          <button
+          </GuidedButton>
+          <GuidedButton
             type="button"
             data-testid="cut-apply"
             className="primary"
@@ -687,11 +740,12 @@ export function SurfaceCutDialog({
               busy ||
               editing
             }
+            reason={applyReason}
             onClick={() => void apply()}
           >
             {status === "apply" && <RobotRunner compact />}
             {t("確認並儲存")}
-          </button>
+          </GuidedButton>
         </footer>
       )}
     </Modal>

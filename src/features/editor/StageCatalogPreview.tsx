@@ -6,6 +6,7 @@ import {
   type PreviewView,
 } from "../../shared/preview-views";
 import { postWorkshop } from "../../shared/stage-http";
+import { GuidedButton } from "../../shared/GuidedButton";
 
 type Source = {
   assetId: string;
@@ -24,6 +25,7 @@ export function StageCatalogPreview({
   expectedTeamId,
   close,
   disabled,
+  disabledReason,
   add,
 }: {
   source: Source;
@@ -32,6 +34,7 @@ export function StageCatalogPreview({
   expectedTeamId?: string;
   close: () => void;
   disabled: boolean;
+  disabledReason?: string;
   add: () => void;
 }) {
   const host = useRef<HTMLElement>(null);
@@ -146,7 +149,7 @@ export function StageCatalogPreview({
             {t("\u91cd\u8a66")}
           </button>
         ) : entry?.view === view ? (
-          <img alt={source.name} src={entry.url} />
+          <img alt={source.name} src={entry.url} draggable={false} />
         ) : (
           <small role="status">{t("\u8f09\u5165\u4e2d\u2026")}</small>
         )}
@@ -167,15 +170,16 @@ export function StageCatalogPreview({
           </button>
         ))}
       </div>
-      <button
+      <GuidedButton
         type="button"
         className="primary stage-source-add"
         disabled={disabled}
+        reason={disabledReason}
         onClick={add}
       >
         <Plus size={15} />
         {t("\u52a0\u5165\u5230\u5834\u666f")}
-      </button>
+      </GuidedButton>
     </section>
   );
 }

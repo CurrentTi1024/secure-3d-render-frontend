@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
-const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
+import { mkdirSync } from "node:fs";
+import { assertNoNativeDrag } from "./fixtures/no-native-drag.mjs";
+const server = await createServer({
+  server: { host: "127.0.0.1", port: 0, hmr: false },
+});
 await server.listen();
 const browser = await chromium.launch(
   process.env.WORKSHOP_CHROMIUM
@@ -144,6 +148,49 @@ try {
     await gallery.locator(".six-gallery-view:not(.is-current)").count(),
     6,
   );
+  // Every thumbnail selects the same left preview in the original modal.
+  for (let i = 0; i < 7; i++) {
+    await view.nth(i).click();
+    assert.equal(await view.nth(i).getAttribute("aria-pressed"), "true");
+    assert.equal(await gallery.locator(".is-current").count(), 1);
+  }
+  await view.first().click();
+  const enlarge = page.getByTestId("gallery-enlarge");
+  const currentImage = gallery.locator(".is-current img");
+  const selectedSource = await currentImage.getAttribute("src");
+  const requestsBeforeFull = requestViews.length;
+  assert.equal(await currentImage.getAttribute("draggable"), "false");
+  await assertNoNativeDrag(page, currentImage);
+  const buttonBox = await enlarge.boundingBox();
+  const mainBox = await gallery.locator(".is-current").boundingBox();
+  assert(
+    buttonBox.x >= mainBox.x &&
+      buttonBox.x + buttonBox.width <= mainBox.x + mainBox.width &&
+      buttonBox.y >= mainBox.y &&
+      buttonBox.y - mainBox.y < 30 &&
+      mainBox.x + mainBox.width - buttonBox.x - buttonBox.width < 30,
+    "fullscreen button must sit in selected image upper right",
+  );
+  await enlarge.focus();
+  await page.keyboard.press("Enter");
+  const full = page.getByTestId("gallery-fullscreen");
+  await full.waitFor();
+  assert.equal(await full.locator("img").getAttribute("src"), selectedSource);
+  assert.equal(await full.locator("img").getAttribute("draggable"), "false");
+  assert.equal(requestViews.length, requestsBeforeFull);
+  await assertNoNativeDrag(page, full.locator("img"));
+  const dir = process.env.WORKSHOP_GALLERY_CAPTURE_DIR;
+  if (dir) {
+    mkdirSync(dir, { recursive: true });
+    await page.screenshot({ path: dir + "/gallery-fullscreen-desktop.png" });
+  }
+  await page.keyboard.press("Escape");
+  await full.waitFor({ state: "detached" });
+  assert(await enlarge.evaluate((el) => el === document.activeElement));
+  assert.equal(await currentImage.getAttribute("src"), selectedSource);
+  assert.equal(await page.locator("dialog.asset-six-modal[open]").count(), 1);
+  if (dir)
+    await page.screenshot({ path: dir + "/gallery-expanded-desktop.png" });
   await gallery.hover();
   await page.mouse.wheel(0, 160);
   await page
@@ -166,7 +213,38 @@ try {
       .last()
       .boundingBox();
     assert(right.x >= 0 && right.x + right.width <= size.width + 1);
+    await enlarge.click();
+    await full.waitFor();
+    const fullscreenBox = await full.boundingBox();
+    assert(
+      fullscreenBox.width >= size.width * 0.94 &&
+        fullscreenBox.width <= size.width + 1,
+    );
+    assert(
+      fullscreenBox.height >= size.height * 0.9 &&
+        fullscreenBox.height <= size.height + 1,
+    );
+    const fullscreenImage = await full.locator("img").boundingBox();
+    assert(
+      fullscreenImage.x >= -1 &&
+        fullscreenImage.y >= -1 &&
+        fullscreenImage.x + fullscreenImage.width <= size.width + 1 &&
+        fullscreenImage.y + fullscreenImage.height <= size.height + 1,
+    );
+    if (dir)
+      await page.screenshot({
+        path: dir + "/gallery-fullscreen-mobile-" + size.width + ".png",
+      });
+    await full.getByRole("button", { name: "退出全屏", exact: true }).click();
+    await full.waitFor({ state: "detached" });
+    assert.equal(await currentImage.getAttribute("src"), selectedSource);
   }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await enlarge.click();
+  await full.waitFor();
+  await page.mouse.click(5, 5); // actual backdrop outside inset dialog
+  await full.waitFor({ state: "detached" });
+  assert.equal(await page.locator("dialog.asset-six-modal[open]").count(), 1);
   availableViews = ortho;
   requestViews.length = 0;
   await open();

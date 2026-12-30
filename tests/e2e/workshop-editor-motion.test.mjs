@@ -1,0 +1,527 @@
+/** Real Chromium pointer testing; optional loopback native Render fixture
+ * proves signed pixels with actual asymmetric GLB/URDF, not a screenshot mock.
+ */
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+import { framePngFor } from "./fixtures/render-frame.mjs";
+
+const native = process.env.WORKSHOP_MOTION_RENDER_FIXTURE;
+const evidence = process.env.WORKSHOP_MOTION_EVIDENCE;
+const detailEvidence = evidence && process.env.WORKSHOP_MOTION_DETAIL === "1";
+if (evidence) mkdirSync(evidence, { recursive: true });
+
+const server = await createServer({
+  server: { host: "127.0.0.1", port: 0, hmr: false },
+});
+await server.listen();
+const browser = await chromium.launch({
+  ...(process.env.WORKSHOP_CHROMIUM
+    ? { executablePath: process.env.WORKSHOP_CHROMIUM }
+    : { channel: "chrome" }),
+  headless: true,
+});
+const origin = server.resolvedUrls.local[0];
+const glb = {
+  id: "glb-fixture",
+  name: "SINGLE-Asymmetric GLB",
+  kind: "single",
+  source: "workspace",
+  format: "glb",
+  revision: 0,
+  dimensionsMm: [400, 240, 500],
+  locked: false,
+  editable: true,
+  controls: [],
+  links: [],
+  jointPreset: {},
+};
+const urdf = {
+  ...glb,
+  id: "urdf-fixture",
+  name: "SINGLE-Asymmetric URDF",
+  format: "urdf",
+  links: ["base"],
+};
+const assembly = {
+  ...glb,
+  id: "assembly-fixture",
+  name: "ASSEMBLY-Mixed",
+  kind: "assembly",
+};
+const row = (asset, id, positionMm = [0, 0, 0]) => ({
+  id,
+  assetId: asset.id,
+  assetRevision: 0,
+  name: asset.name,
+  positionMm,
+  rotationDeg: [0, 0, 0],
+  joints: {},
+});
+
+const frames = [];
+const errors = [];
+let held = false;
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+  });
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("response", (response) => {
+    if (response.url().includes("/api/"))
+      assert(
+        !/model\/|application\/(octet-stream|zip)/iu.test(
+          response.headers()["content-type"] ?? "",
+        ),
+      );
+  });
+  await page.route("**/api/**", async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    const ok = (data) =>
+      route.fulfill({ json: { code: 0, message: "Success", data } });
+    if (path.endsWith("access/context"))
+      return ok({
+        actorNt: "NT001",
+        actorName: "Motion Test",
+        isAdmin: false,
+        workspaces: [
+          {
+            teamId: "team-1",
+            teamName: "Test",
+            role: { canRead: true, canEdit: true, canSubmitRegistration: true },
+          },
+        ],
+        activeTeamId: "team-1",
+        permissions: {
+          canRead: true,
+          canEdit: true,
+          canSubmitRegistration: true,
+        },
+        libraryAdmin: false,
+        features: {},
+        mediaLimits: {
+          imageMaxBytes: 10000000,
+          videoMaxBytes: 200000000,
+          videoMaxSeconds: 180,
+        },
+      });
+    if (path.endsWith("asset/list"))
+      return ok({ items: [], total: 0, page: 1, pageSize: 9 });
+    if (path.endsWith("editor/open")) {
+      const { assetId } = req.postDataJSON();
+      const mixed = assetId === assembly.id;
+      const asset = assetId === urdf.id ? urdf : glb;
+      return ok({
+        asset: mixed ? assembly : asset,
+        sources: mixed ? [glb, urdf] : [asset],
+        editable: true,
+        scene: {
+          schemaVersion: 1,
+          instances: mixed
+            ? [
+                row(glb, "selected", [-300, 0, 0]),
+                row(urdf, "fixed", [300, 0, 0]),
+              ]
+            : [row(asset, "selected")],
+        },
+      });
+    }
+    if (path.endsWith("editor/frame")) {
+      const body = req.postDataJSON();
+      frames.push(body);
+      if (held) await wait(400);
+      if (native) {
+        const response = await fetch(native + "/frame", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const result = await response.json();
+        assert.equal(result.code, 0, JSON.stringify(result).slice(0, 300));
+        // The browser may abandon an old response during a viewport change.
+        return route.fulfill({ json: result }).catch((error) => {
+          if (
+            !String(error).includes(
+              "Target page, context or browser has been closed",
+            ) &&
+            !String(error).includes("Invalid InterceptionId") &&
+            !String(error).includes("Request is already handled")
+          )
+            throw error;
+        });
+      }
+      const image = framePngFor(body.viewport);
+      return ok({
+        frameSeq: body.frameSeq,
+        view: body.view,
+        spanMm: body.spanMm ?? 1200,
+        centerMm: body.centerMm ?? [0, 120, 0],
+        azimuth: body.view === "front" ? 0 : body.azimuth,
+        elevation: body.view === "front" ? 0 : body.elevation,
+        right: [1, 0, 0],
+        up: [0, 1, 0],
+        selected: body.selected ?? "",
+        imageBase64: image,
+        layerBase64: image,
+        backgroundBase64: image,
+        approximate: false,
+        originalTriangles: 36,
+        renderedTriangles: 36,
+      });
+    }
+    return route.fulfill({ status: 404, body: "Unexpected " + path });
+  });
+  const surface = page.locator(".stage-assembly-canvas");
+  const composite = surface.locator(
+    '[data-frame-layer="current"] [data-frame-bitmap="composite"]',
+  );
+  const transition = surface.locator(
+    '[data-frame-layer="current"] canvas[data-frame-motion]',
+  );
+  const ready = async (prior) => {
+    await page.waitForFunction(
+      (old) => {
+        const root = document.querySelector(".stage-assembly-canvas");
+        return (
+          root?.getAttribute("aria-busy") === "false" &&
+          root.dataset.frame &&
+          (old === null || root.dataset.frame !== old)
+        );
+      },
+      prior ?? null,
+      { timeout: 60000 },
+    );
+    await composite.waitFor();
+  };
+  const go = async (url) => {
+    await page.goto(origin + url + "?teamId=team-1");
+    await ready();
+  };
+  const front = async () => {
+    const prior = await surface.getAttribute("data-frame");
+    const button = page.getByTestId("view-picker-toggle");
+    if ((await button.getAttribute("aria-expanded")) === "false")
+      await button.click();
+    await page.locator(".stage-view-options [data-view=front]").click();
+    await ready(prior);
+    if ((await button.getAttribute("aria-expanded")) === "true")
+      await button.click();
+  };
+  const marker = async (locator, color) =>
+    locator.evaluate(async (node, type) => {
+      const c = document.createElement("canvas");
+      if (node instanceof HTMLImageElement) {
+        await node.decode();
+        c.width = node.naturalWidth;
+        c.height = node.naturalHeight;
+      } else {
+        c.width = node.width;
+        c.height = node.height;
+      }
+      const g = c.getContext("2d");
+      g.drawImage(node, 0, 0);
+      const p = g.getImageData(0, 0, c.width, c.height).data;
+      let x = 0,
+        y = 0,
+        n = 0;
+      for (let i = 0; i < p.length; i += 4) {
+        const [r, gr, b, a] = p.subarray(i, i + 4);
+        const hit =
+          type === "yellow"
+            ? r > 55 && gr > 45 && b < Math.min(r, gr) * 0.7
+            : r > 50 && r > gr * 1.5 && r > b * 1.5;
+        if (a > 160 && hit) {
+          x += (i / 4) % c.width;
+          y += Math.floor(i / 4 / c.width);
+          n++;
+        }
+      }
+      if (!n) return null;
+      return {
+        x: x / n,
+        y: y / n,
+        pixels: n,
+        width: c.width,
+        height: c.height,
+      };
+    }, color);
+
+  async function drag(label, button, dx, dy, check, color = "red") {
+    const prior = await surface.getAttribute("data-frame");
+    const before = frames.at(-1);
+    const count = frames.length;
+    const originalMarker = native ? await marker(composite, color) : null;
+    const fixedBefore =
+      native && label.startsWith("assembly-")
+        ? await marker(composite, "yellow")
+        : null;
+    if (native)
+      assert(originalMarker, label + " native marker must be visible");
+    const rect = await composite.boundingBox();
+    const x = rect.x + rect.width * 0.5,
+      y = rect.y + rect.height * 0.5;
+    const snapshots = [];
+    if (detailEvidence)
+      await surface.screenshot({
+        path: evidence + "/" + label + "-canvas-before.png",
+      });
+    await page.mouse.move(x, y);
+    await page.mouse.down({ button });
+    for (const part of [1 / 3, 2 / 3, 1]) {
+      await page.mouse.move(x + dx * part, y + dy * part);
+      await transition.waitFor();
+      const previous = snapshots.at(-1);
+      if (previous)
+        await page.waitForFunction((old) => {
+          const canvas = document.querySelector(
+            '[data-frame-layer="current"] canvas[data-frame-motion]',
+          );
+          return canvas && !canvas.hidden && canvas.toDataURL() !== old;
+        }, previous);
+      snapshots.push(await transition.evaluate((c) => c.toDataURL()));
+      if (detailEvidence)
+        await surface.screenshot({
+          path:
+            evidence + "/" + label + "-canvas-step" + snapshots.length + ".png",
+        });
+    }
+    assert.equal(
+      new Set(snapshots).size,
+      3,
+      label + " local bitmap changes at every intermediate pointer position",
+    );
+    assert.equal(
+      frames.length,
+      count,
+      label + " no network render on pointermove",
+    );
+    const intermediate = native ? await marker(transition, color) : null;
+    if (fixedBefore) {
+      const fixedDuring = await marker(transition, "yellow");
+      assert(
+        fixedDuring &&
+          Math.abs(fixedDuring.x - fixedBefore.x) < 1 &&
+          Math.abs(fixedDuring.y - fixedBefore.y) < 1,
+        label +
+          " independent background marker unchanged by selected-layer animation",
+      );
+    }
+    if (native && Math.abs(dx) > Math.abs(dy))
+      assert(
+        Math.sign(intermediate.x - originalMarker.x) === Math.sign(dx),
+        label + " transient signed marker x",
+      );
+    if (evidence)
+      await page.screenshot({ path: evidence + "/" + label + "-drag.png" });
+    held = true;
+    await page.mouse.up({ button });
+    // Real frame request deliberately held; local raster must be visible with
+    // unchanged authoritative frameSeq until the next decoded promotion.
+    await page.waitForFunction(
+      (p) =>
+        document.querySelector(".stage-assembly-canvas")?.dataset.frame === p &&
+        document
+          .querySelector(".stage-assembly-canvas")
+          ?.getAttribute("aria-busy") === "true",
+      prior,
+    );
+    assert(
+      await transition.isVisible(),
+      label + " preview held across network wait",
+    );
+    if (evidence)
+      await page.screenshot({ path: evidence + "/" + label + "-pending.png" });
+    await ready(prior);
+    held = false;
+    assert.equal(
+      await transition.isVisible(),
+      false,
+      label + " authoritative decoded image promoted",
+    );
+    assert.equal(
+      frames.length,
+      count + 1,
+      label + " exactly one release frame",
+    );
+    const after = frames.at(-1);
+    check(before, after);
+    const finalMarker = native ? await marker(composite, color) : null;
+    if (native) {
+      assert(finalMarker, label + " final marker visible");
+      const axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      const dir = Math.sign(axis === "x" ? dx : dy);
+      assert(
+        (finalMarker[axis] - originalMarker[axis]) * dir > 2,
+        label +
+          " final native pixels follow pointer: " +
+          JSON.stringify({ originalMarker, finalMarker }),
+      );
+    }
+    if (fixedBefore) {
+      const fixedAfter = await marker(composite, "yellow");
+      assert(
+        fixedAfter &&
+          Math.abs(fixedAfter.x - fixedBefore.x) < 1 &&
+          Math.abs(fixedAfter.y - fixedBefore.y) < 1,
+        label +
+          " independent background marker unchanged after final selected pose",
+      );
+    }
+    if (evidence)
+      await page.screenshot({ path: evidence + "/" + label + "-final.png" });
+    if (detailEvidence)
+      await surface.screenshot({
+        path: evidence + "/" + label + "-canvas-final.png",
+      });
+    console.log(
+      "PASS",
+      label,
+      JSON.stringify({
+        originalMarker,
+        intermediate,
+        finalMarker,
+        azimuth: after.azimuth,
+        elevation: after.elevation,
+        centerMm: after.centerMm,
+        rotationDeg: after.scene.instances[0].rotationDeg,
+      }),
+    );
+  }
+
+  await go("editor/models/" + glb.id);
+  await front();
+  await drag("model-pan-right", "right", 62, 12, (_a, b) =>
+    assert(b.centerMm[0] < 0),
+  );
+  await drag("model-pan-left", "right", -62, -12, (a, b) =>
+    assert(b.centerMm[0] > a.centerMm[0]),
+  );
+  await front();
+  await drag("model-orbit-right", "left", 55, 0, (_a, b) =>
+    assert(b.azimuth < 0),
+  );
+  await front();
+  await drag("model-orbit-left", "left", -55, 0, (_a, b) =>
+    assert(b.azimuth > 0),
+  );
+  await front();
+  await drag("model-orbit-down", "left", 0, 40, (_a, b) =>
+    assert(b.elevation > 0),
+  );
+  await go("editor/models/" + urdf.id);
+  await front();
+  await drag(
+    "urdf-orbit-right",
+    "left",
+    55,
+    0,
+    (_a, b) => assert(b.azimuth < 0),
+    "yellow",
+  );
+  await go("editor/assemblies/" + assembly.id);
+  await front();
+  await drag("assembly-rotate-selected-right", "left", 55, 0, (a, b) => {
+    assert(b.scene.instances[0].rotationDeg[1] > 0);
+    assert.deepEqual(a.scene.instances[1], b.scene.instances[1]);
+    assert.equal(b.view, "front");
+  });
+  await drag("assembly-rotate-selected-left", "left", -55, 0, (a, b) =>
+    assert(
+      b.scene.instances[0].rotationDeg[1] < a.scene.instances[0].rotationDeg[1],
+    ),
+  );
+  await drag("assembly-move-selected-right", "right", 50, 0, (a, b) => {
+    assert(
+      b.scene.instances[0].positionMm[0] > a.scene.instances[0].positionMm[0],
+    );
+    assert.deepEqual(a.scene.instances[1], b.scene.instances[1]);
+  });
+  // Cancel an in-progress drag: no pose mutation, request or raster leak.
+  const cancelPrior = await surface.getAttribute("data-frame");
+  const cancelCount = frames.length;
+  let box = await composite.boundingBox();
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(
+    box.x + box.width * 0.5 + 45,
+    box.y + box.height * 0.5 + 8,
+  );
+  await transition.waitFor();
+  await surface.dispatchEvent("pointercancel", {
+    pointerId: 1,
+    pointerType: "mouse",
+  });
+  await page.mouse.up({ button: "right" });
+  await transition.waitFor({ state: "hidden" });
+  await wait(250);
+  assert.equal(frames.length, cancelCount);
+  assert.equal(await surface.getAttribute("data-frame"), cancelPrior);
+  console.log("PASS canceled gesture leaves canonical frame unchanged");
+
+  // Resize during a deliberately held native frame. The older in-flight
+  // bitmap must never become authoritative after the geometry of the raster
+  // changes. LatestFrameQueue may finish the physical task but fences it.
+  await page.evaluate(() => {
+    const node = document.querySelector(".stage-assembly-canvas");
+    window.__motionFrames = [node.dataset.frame];
+    const observer = new MutationObserver(() => {
+      if (window.__motionFrames.at(-1) !== node.dataset.frame)
+        window.__motionFrames.push(node.dataset.frame);
+    });
+    observer.observe(node, {
+      attributes: true,
+      attributeFilter: ["data-frame"],
+    });
+    window.__stopMotionFrames = () => observer.disconnect();
+  });
+  const resizePrior = await surface.getAttribute("data-frame"),
+    resizeCount = frames.length;
+  box = await composite.boundingBox();
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(box.x + box.width * 0.5 + 28, box.y + box.height * 0.5);
+  await transition.waitFor();
+  held = true;
+  await page.mouse.up({ button: "right" });
+  for (
+    let attempt = 0;
+    attempt < 100 && frames.length === resizeCount;
+    attempt++
+  )
+    await wait(10);
+  assert.equal(frames.length, resizeCount + 1);
+  const stale = frames.at(-1);
+  await page.setViewportSize({ width: 1300, height: 820 });
+  await ready(resizePrior);
+  held = false;
+  const latest = frames.at(-1);
+  const shown = await surface.getAttribute("data-frame");
+  assert.notDeepEqual(latest.viewport, stale.viewport);
+  assert.equal(shown, String(latest.frameSeq));
+  assert.notEqual(shown, String(stale.frameSeq));
+  assert.deepEqual(latest.scene, stale.scene);
+  const seen = await page.evaluate(() => {
+    window.__stopMotionFrames();
+    return window.__motionFrames;
+  });
+  assert(
+    !seen.includes(String(stale.frameSeq)),
+    "superseded response must never be promoted",
+  );
+  assert.equal(await transition.isVisible(), false);
+  console.log(
+    "PASS stale resize frame ignored",
+    JSON.stringify({ seen, stale: stale.frameSeq, latest: latest.frameSeq }),
+  );
+  assert.deepEqual(errors, []);
+  console.log(
+    "PASS all motion gestures",
+    native ? "with actual private VTK Render" : "synthetic transport only",
+  );
+} finally {
+  await browser.close();
+  await server.close();
+}

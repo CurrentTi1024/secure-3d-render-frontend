@@ -89,6 +89,7 @@ export function MaskPreview({
   return (
     <div
       className="generation-mask"
+      onDragStart={(event) => event.preventDefault()}
       style={
         {
           "--frame-aspect": String(mask.width / mask.height),

@@ -678,14 +678,16 @@ try {
 
   await page.waitForFunction(
     () =>
-      !document.querySelector(".stage-editor-footer button:last-child")
-        .disabled,
+      document
+        .querySelector(".stage-editor-footer button:last-child")
+        ?.matches(':not(:disabled, [aria-disabled="true"])') === true,
   );
   await saveButton.click();
   await page.waitForFunction(
     () =>
-      !document.querySelector(".stage-editor-footer button:last-child")
-        .disabled,
+      document
+        .querySelector(".stage-editor-footer button:last-child")
+        ?.matches(':not(:disabled, [aria-disabled="true"])') === true,
   );
   assert.match(page.url(), /\/editor\/new/);
   await saveButton.click();

@@ -166,7 +166,7 @@ function QueueTaskThumb({
       aria-hidden="true"
     >
       {previewView && entry?.key === previewKey ? (
-        <img src={entry.url} alt="" decoding="async" />
+        <img draggable={false} src={entry.url} alt="" decoding="async" />
       ) : phase === "queued" || phase === "running" ? (
         <TaskRobot running compact />
       ) : phase === "saved" ? (

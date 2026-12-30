@@ -1599,3 +1599,22 @@
   min-height: 32px;
   gap: 6px;
 }
+
+/* A transient Canvas2D overlay replaces the visible raster only during
+   a gesture / its pending authoritative frame. Keep the underlying bitmap's
+   layout box for exact pixel-coordinate mapping. */
+.stage-assembly-canvas .studio-frame-visual[data-raster-motion] img {
+  visibility: hidden;
+}
+.stage-assembly-canvas .studio-motion-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+  pointer-events: none;
+}
+.stage-assembly-canvas .studio-motion-canvas[hidden] {
+  display: none;
+}

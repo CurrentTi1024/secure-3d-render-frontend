@@ -1015,3 +1015,112 @@ dialog::backdrop {
 .paging-controls {
   gap: 8px;
 }
+
+/* A sibling overlay (not an invalid nested button) in the focused image's
+   grid cell. The six/seven-view selection rail keeps its current layout. */
+.six-gallery-focused .gallery-enlarge {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: end;
+  align-self: start;
+  z-index: 1;
+  margin: 10px;
+}
+.six-gallery .gallery-enlarge,
+.gallery-fullscreen-dialog .gallery-fullscreen-close {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid #dce5ef;
+  border-radius: 10px;
+  color: #294565;
+  background: #fff;
+  box-shadow: 0 2px 9px #243a5512;
+}
+.six-gallery .gallery-enlarge:hover,
+.gallery-fullscreen-dialog .gallery-fullscreen-close:hover {
+  color: #174e9e;
+  background: #edf4fc;
+  border-color: #92b8ec;
+}
+.six-gallery .gallery-enlarge:focus-visible,
+.gallery-fullscreen-dialog .gallery-fullscreen-close:focus-visible {
+  outline: 3px solid #5892e7;
+  outline-offset: 2px;
+}
+.six-gallery .gallery-enlarge svg,
+.gallery-fullscreen-dialog .gallery-fullscreen-close svg {
+  width: 18px;
+  height: 18px;
+}
+dialog.gallery-fullscreen-dialog,
+.workshop dialog.gallery-fullscreen-dialog,
+.studio dialog.gallery-fullscreen-dialog {
+  position: fixed;
+  inset: 0;
+  width: 96vw;
+  height: 94dvh;
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid #dce5ef;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #fff;
+}
+dialog.gallery-fullscreen-dialog::backdrop {
+  background: #101c2de6;
+}
+.gallery-fullscreen-content {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.gallery-fullscreen-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  min-height: 0;
+  height: auto;
+  color: #263952;
+}
+.gallery-fullscreen-heading strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gallery-fullscreen-media {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #f3f6fa;
+}
+.gallery-fullscreen-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+@media (max-width: 690px) {
+  dialog.gallery-fullscreen-dialog,
+  .workshop dialog.gallery-fullscreen-dialog,
+  .studio dialog.gallery-fullscreen-dialog {
+    width: 98vw;
+    height: 96dvh;
+    border-radius: 12px;
+  }
+  .six-gallery-focused .gallery-enlarge {
+    margin: 6px;
+  }
+}

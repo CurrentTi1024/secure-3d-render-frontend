@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Circle, Pentagon, Scan, SquareDashed, Undo2 } from "lucide-react";
 import { t } from "../../i18n/locale";
+import { GuidedButton } from "../../shared/GuidedButton";
+import { editorGuidance as guidance } from "../../i18n/editor-guidance";
 import type { CutSource } from "./surface-cut";
 import {
   CUT_HEIGHT,
@@ -140,12 +142,14 @@ function PrecisionFields({
 export function CutRegionPicker({
   source,
   disabled,
+  disabledReason,
   selected,
   choose,
   onEditing,
 }: {
   source: CutSource;
   disabled: boolean;
+  disabledReason?: string;
   selected?: CutSelection;
   choose: (selection?: CutSelection) => void;
   onEditing: (editing: boolean) => void;
@@ -421,17 +425,18 @@ export function CutRegionPicker({
         {(["rectangle", "ellipse", "polygon"] as const).map((value, i) => {
           const Icon = [SquareDashed, Circle, Pentagon][i];
           return (
-            <button
+            <GuidedButton
               key={value}
               type="button"
               data-testid={"cut-tool-" + value}
               aria-pressed={value === tool}
               disabled={disabled}
+              reason={disabledReason}
               onClick={() => changeTool(value)}
             >
               <Icon size={17} />
               <span>{t(shapeLabels[value])}</span>
-            </button>
+            </GuidedButton>
           );
         })}
       </div>
@@ -445,6 +450,7 @@ export function CutRegionPicker({
           tabIndex={disabled ? -1 : 0}
           aria-label={t("在模型影像上選取裁切區域")}
           aria-disabled={disabled}
+          aria-description={disabled ? disabledReason : undefined}
           onKeyDown={keyDown}
           onPointerDown={(e) => {
             if (disabled || !e.isPrimary || e.button !== 0 || pointer.current)
@@ -620,21 +626,23 @@ export function CutRegionPicker({
               : ""}
         </span>
         {tool === "ellipse" && (
-          <button
+          <GuidedButton
             type="button"
             disabled={disabled}
             data-testid="cut-circle-lock"
+            reason={disabledReason}
             aria-pressed={circle}
             onClick={toggleCircle}
           >
             {t("鎖定正圓")}
-          </button>
+          </GuidedButton>
         )}
         {tool === "polygon" && (
           <>
-            <button
+            <GuidedButton
               type="button"
               disabled={disabled || !draft?.length}
+              reason={disabledReason || guidance("undoEmpty")}
               data-testid="cut-poly-undo"
               aria-label={t("復原節點")}
               title={t("復原節點")}
@@ -642,26 +650,28 @@ export function CutRegionPicker({
             >
               <Undo2 size={15} />
               {t("復原節點")}
-            </button>
-            <button
+            </GuidedButton>
+            <GuidedButton
               type="button"
               disabled={disabled || !draft || !simplePolygon(draft, true)}
+              reason={disabledReason || t("請完成至少三個節點的不交叉輪廓。")}
               data-testid="cut-poly-finish"
               onClick={() => finishPolygon()}
             >
               {t("完成套索")}
-            </button>
+            </GuidedButton>
           </>
         )}
-        <button
+        <GuidedButton
           type="button"
           disabled={disabled || (!selected && !draft)}
+          reason={disabledReason || t("選取裁切區域")}
           data-testid="cut-clear"
           onClick={clear}
         >
           <Scan size={15} />
           {t("清除選取")}
-        </button>
+        </GuidedButton>
       </div>
       {!!issue && (
         <p role="alert" className="surface-cut-validation">

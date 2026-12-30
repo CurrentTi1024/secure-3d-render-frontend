@@ -242,8 +242,9 @@ try {
         frameGate.resolve();
         await p.waitForFunction(
           () =>
-            !document.querySelector(".stage-editor-footer button:last-child")
-              ?.disabled,
+            document
+              .querySelector(".stage-editor-footer button:last-child")
+              ?.matches(':not(:disabled, [aria-disabled="true"])') === true,
         );
         await save.click();
       }

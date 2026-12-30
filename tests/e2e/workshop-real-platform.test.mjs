@@ -452,15 +452,14 @@ try {
   await page.mouse.move(p.x, p.y);
   await page.mouse.down({ button: "right" });
   await page.mouse.move(p.x + 62, p.y + 14, { steps: 8 });
-  const movedLayer = activeRaster.locator('[data-frame-bitmap="object"]');
-  await page.waitForFunction(() =>
-    document
-      .querySelector(
-        '[data-frame-layer="current"] [data-frame-bitmap="object"]',
-      )
-      ?.style.transform.includes("62px"),
+  const movedLayer = activeRaster.locator(
+    'canvas[data-frame-motion="transient-raster"]',
   );
+  await movedLayer.waitFor();
   assert(await movedLayer.isVisible());
+  const intermediate = await movedLayer.evaluate((canvas) =>
+    canvas.toDataURL(),
+  );
   assert(!(await raster.isVisible()));
   const translation = actionFrame(
     () => page.mouse.up({ button: "right" }),
@@ -469,9 +468,9 @@ try {
   await nativeHeld;
   assert.equal(await surface.getAttribute("data-frame"), priorFrame);
   assert(await movedLayer.isVisible());
-  assert.match(
-    await movedLayer.getAttribute("style"),
-    /translate\(62px, 14px\)/,
+  assert.equal(
+    await movedLayer.evaluate((canvas) => canvas.toDataURL()),
+    intermediate,
   );
   if (evidence)
     await page.screenshot({ path: evidence + "/native-drag-pending.png" });

@@ -43,8 +43,8 @@ export function rotatePart(
     mul(turn([0, 1, 0], ry), turn([1, 0, 0], rx)),
   );
   const [w, x, y, z] = mul(
-    turn(right, dy * 0.38),
-    mul(turn(up, dx * 0.38), initial),
+    turn(right, dy * PART_DRAG_DEGREES_PER_PIXEL),
+    mul(turn(up, dx * PART_DRAG_DEGREES_PER_PIXEL), initial),
   );
   const m20 = 2 * (x * z - w * y);
   const m00 = 1 - 2 * (y * y + z * z),
@@ -63,4 +63,26 @@ export function rotatePart(
           0,
         ];
   return angles.map((a) => Math.round((a / rad) * 1000) / 1000);
+}
+
+export const PART_DRAG_DEGREES_PER_PIXEL = 0.38;
+export const ORBIT_DRAG_DEGREES_PER_PIXEL = 0.45;
+
+/** Orbit and pan are camera movements, inverse to the visible object's motion. */
+export function orbitDrag(
+  azimuth: number,
+  elevation: number,
+  dx: number,
+  dy: number,
+) {
+  return {
+    azimuth:
+      ((((azimuth - dx * ORBIT_DRAG_DEGREES_PER_PIXEL + 540) % 360) + 360) %
+        360) -
+      180,
+    elevation: Math.max(
+      -89,
+      Math.min(89, elevation + dy * ORBIT_DRAG_DEGREES_PER_PIXEL),
+    ),
+  };
 }

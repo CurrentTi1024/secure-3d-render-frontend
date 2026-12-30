@@ -82,6 +82,7 @@ function TaskThumb({ task, status }: { task: Task; status: Status }) {
     <span className="task-center-thumb" data-status={status} aria-hidden="true">
       {source && source !== broken ? (
         <img
+          draggable={false}
           src={source}
           loading="lazy"
           decoding="async"

@@ -72,6 +72,7 @@ export function RegistrationPreview({
                 />
               ) : (
                 <img
+                  draggable={false}
                   src={media(
                     "/api/preview/" +
                       assetPath(asset.id) +

@@ -501,3 +501,12 @@ footer {
 .library-result-list strong {
   overflow-wrap: anywhere;
 }
+
+/* Only media explicitly designated non-draggable. Never block pointer events
+   or text selection on ordinary cards/buttons/links or real file drop zones. */
+img[draggable="false"],
+video[draggable="false"] {
+  -webkit-user-drag: none;
+  -webkit-user-select: none;
+  user-select: none;
+}

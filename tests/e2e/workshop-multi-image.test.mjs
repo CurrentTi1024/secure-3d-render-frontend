@@ -4,6 +4,7 @@ import { deflateSync } from "node:zlib";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { assertNoNativeDrag } from "./fixtures/no-native-drag.mjs";
 
 // Accelerated browser fixture; production default is independently asserted in unit tests.
 process.env.VITE_IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS = "1";
@@ -438,7 +439,22 @@ try {
     mimeType: "image/png",
     buffer: padded,
   });
-  await page.locator(".generation-photo").waitFor();
+  const dragSinglePhoto = page.locator(".generation-photo");
+  await dragSinglePhoto.waitFor();
+  assert.equal(
+    await dragSinglePhoto.locator("img").getAttribute("draggable"),
+    "false",
+  );
+  const beforeDrag = await dragSinglePhoto.boundingBox();
+  await assertNoNativeDrag(page, dragSinglePhoto);
+  for (let i = 0; i < 8; i++)
+    await dragSinglePhoto.click({ position: { x: 20 + i * 3, y: 20 + i * 3 } });
+  assert(
+    (await dragSinglePhoto.locator("i").count()) >= 8,
+    "rapid single-image markers must land",
+  );
+  assert.deepEqual(await dragSinglePhoto.boundingBox(), beforeDrag);
+  await page.getByRole("button", { name: "清空標記", exact: true }).click();
   policyImageBytes = 9_000_000;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await page.getByRole("alert").filter({ hasText: "9 MB" }).waitFor();
@@ -588,6 +604,15 @@ try {
   // The local tool does not silently stop at the provider's 64-point wire
   // limit. Users can edit all points and undo back to a legal snapshot.
   await annotate.waitFor();
+  assert.equal(
+    await annotate.locator("img").getAttribute("draggable"),
+    "false",
+  );
+  await assertNoNativeDrag(page, annotate);
+  for (let i = 0; i < 5; i++)
+    await annotate.click({ position: { x: 20 + i * 4, y: 20 + i * 4 } });
+  assert((await annotate.locator("i").count()) >= 5);
+  await page.getByTestId("multi-photo-clear").click();
   await annotate.focus();
   for (let i = 0; i < 65; i++) await annotate.press("Enter");
   assert.equal(await annotate.locator("i").count(), 65);

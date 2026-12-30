@@ -1,5 +1,5 @@
 import { t } from "../i18n/locale";
-import { Grid2X2, Maximize2 } from "lucide-react";
+import { Grid2X2, Maximize2, Minimize2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   availablePreviewViews,
@@ -39,6 +39,10 @@ export function SixViewGallery({
     Partial<Record<PreviewView, number>>
   >({});
   const gallery = useRef<HTMLDivElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const fullscreenElement = useRef<HTMLDialogElement>(null);
+  const fullscreenClose = useRef<HTMLButtonElement>(null);
+  const enlargeButton = useRef<HTMLButtonElement>(null);
   const focusOnOverview = useRef<PreviewView>();
   const buttons = useRef<
     Partial<Record<PreviewView, HTMLButtonElement | null>>
@@ -64,6 +68,31 @@ export function SixViewGallery({
   const active = inline || !view || !ids.includes(view) ? undefined : view;
   const activeLabel = views.find(([id]) => id === active)?.[1];
   const enlarged = !!active;
+  const canEnlarge = !!active && frames[active] === "loaded";
+
+  const imageFor = (id: PreviewView) => {
+    const base = source(id);
+    return attempts[id]
+      ? base + (base.includes("?") ? "&" : "?") + "retry=" + attempts[id]
+      : base;
+  };
+  // The outer multi-view dialog stays open. The inner top-layer dialog
+  // handles its own Escape/backdrop and restores focus to the same image.
+  // This works without browser Fullscreen API permission or mobile support.
+  useEffect(() => {
+    if (!fullscreen || !canEnlarge) return;
+    const dialog = fullscreenElement.current;
+    if (!dialog) return;
+    dialog.showModal();
+    fullscreenClose.current?.focus();
+    return () => {
+      if (dialog.open) dialog.close();
+      if (enlargeButton.current?.isConnected) enlargeButton.current.focus();
+    };
+  }, [fullscreen, canEnlarge]);
+  useEffect(() => {
+    if (!canEnlarge) setFullscreen(false);
+  }, [canEnlarge]);
 
   function settle(id: PreviewView, state: FrameState) {
     setFrames((current) =>
@@ -82,7 +111,7 @@ export function SixViewGallery({
   }, [active]);
   useEffect(() => {
     const surface = gallery.current;
-    if (!enlarged || !surface) return;
+    if (!enlarged || fullscreen || !surface) return;
 
     let lastAt = -Infinity;
     let direction = 0;
@@ -141,7 +170,7 @@ export function SixViewGallery({
 
     surface.addEventListener("wheel", wheel, { passive: false });
     return () => surface.removeEventListener("wheel", wheel);
-  }, [enlarged, viewKey]);
+  }, [enlarged, viewKey, fullscreen]);
 
   if (!ids.length) return <p role="status">{t("暫無預覽")}</p>;
   return (
@@ -184,13 +213,7 @@ export function SixViewGallery({
         {views.map(([id, label]) => {
           const selected = active === id;
           const state = frames[id];
-          const baseURL = source(id);
-          const imageURL = attempts[id]
-            ? baseURL +
-              (baseURL.includes("?") ? "&" : "?") +
-              "retry=" +
-              attempts[id]
-            : baseURL;
+          const imageURL = imageFor(id);
           return (
             <button
               ref={(element) => {
@@ -221,6 +244,7 @@ export function SixViewGallery({
                   <small role="status">{t("此視角暫不可用 · 重試")}</small>
                 ) : requested.has(id) ? (
                   <img
+                    draggable={false}
                     src={imageURL}
                     alt={selected ? name + " · " + t(label) : ""}
                     onLoad={() => settle(id, "loaded")}
@@ -239,7 +263,62 @@ export function SixViewGallery({
             </button>
           );
         })}
+        {canEnlarge && (
+          <button
+            ref={enlargeButton}
+            className="gallery-enlarge"
+            type="button"
+            data-testid="gallery-enlarge"
+            title={t("全屏")}
+            aria-label={t("全屏")}
+            onClick={() => setFullscreen(true)}
+          >
+            <Maximize2 aria-hidden="true" />
+          </button>
+        )}
       </div>
+      {fullscreen && canEnlarge && active && activeLabel && (
+        <dialog
+          ref={fullscreenElement}
+          className="gallery-fullscreen-dialog"
+          data-testid="gallery-fullscreen"
+          aria-label={name + " · " + t(activeLabel)}
+          onCancel={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            setFullscreen(false);
+          }}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (event.target === event.currentTarget) setFullscreen(false);
+          }}
+        >
+          <div className="gallery-fullscreen-content">
+            <header className="gallery-fullscreen-heading">
+              <strong>
+                {name} · {t(activeLabel)}
+              </strong>
+              <button
+                ref={fullscreenClose}
+                type="button"
+                className="gallery-fullscreen-close"
+                aria-label={t("退出全屏")}
+                title={t("退出全屏")}
+                onClick={() => setFullscreen(false)}
+              >
+                <Minimize2 aria-hidden="true" />
+              </button>
+            </header>
+            <div className="gallery-fullscreen-media">
+              <img
+                draggable={false}
+                src={imageFor(active)}
+                alt={name + " · " + t(activeLabel)}
+              />
+            </div>
+          </div>
+        </dialog>
+      )}
     </div>
   );
 }

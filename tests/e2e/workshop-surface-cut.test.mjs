@@ -146,6 +146,7 @@ try {
         items: body.scope === "single" ? [model()] : [],
         total: body.scope === "single" ? 1 : 0,
       });
+    if (path.endsWith("asset/detail")) return ok(model());
     if (path.endsWith("asset/preview"))
       return route.fulfill({
         contentType: "image/png",
@@ -331,7 +332,10 @@ try {
   }
   async function ready() {
     await p.waitForFunction(
-      () => !document.querySelector('[data-testid="cut-apply"]')?.disabled,
+      () =>
+        document
+          .querySelector('[data-testid="cut-apply"]')
+          ?.matches(':not(:disabled, [aria-disabled="true"])') === true,
     );
   }
   async function runPreview() {
@@ -346,12 +350,77 @@ try {
   await open();
   assert.equal(await trigger.isDisabled(), true);
   assert.equal(count("surface-cut-capability"), 0);
+  // Disabled cut buttons still explain why and are keyboard discoverable.
+  const blockedCount = calls.length;
+  await trigger.hover();
+  const reason = p.getByRole("tooltip");
+  await reason.waitFor();
+  const tipBox = await reason.boundingBox();
+  assert(
+    tipBox.x >= 0 &&
+      tipBox.y >= 0 &&
+      tipBox.x + tipBox.width <= 1440 &&
+      tipBox.y + tipBox.height <= 900,
+  );
+  const triggerBox = await trigger.boundingBox();
+  await p.mouse.click(
+    triggerBox.x + triggerBox.width / 2,
+    triggerBox.y + triggerBox.height / 2,
+  );
+  await trigger.focus();
+  assert.match(await reason.innerText(), /平台目前未開啟裁切功能/u);
+  await trigger.press("Enter");
+  assert.equal(calls.length, blockedCount);
+  assert.equal(await dialog.count(), 0);
+  await trigger.press("Escape");
+
+  // Single-model editor permits read-only model browsing, explains why a
+  // second model cannot be added, and provides the existing seeded assembly route.
+  const sourceButton = p.locator(".stage-source-list button").first();
+  await sourceButton.click();
+  const addOther = p.locator(".stage-source-add");
+  assert(await addOther.isDisabled());
+  await addOther.hover();
+  await reason.waitFor();
+  assert.match(await reason.innerText(), /單一模型/u);
+  const addOtherBox = await addOther.boundingBox();
+  await p.mouse.click(
+    addOtherBox.x + addOtherBox.width / 2,
+    addOtherBox.y + addOtherBox.height / 2,
+  );
+  await addOther.focus();
+  const beforeAdd = count("asset/detail");
+  await addOther.press("Enter");
+  assert.equal(count("asset/detail"), beforeAdd);
+  assert.equal(await p.locator(".stage-scene-instance").count(), 1);
+  if (process.env.WORKSHOP_EDITOR_GUIDANCE_DIR) {
+    await p.screenshot({
+      path:
+        process.env.WORKSHOP_EDITOR_GUIDANCE_DIR + "/single-mode-guidance.png",
+    });
+  }
+  await p.getByRole("button", { name: "加入組裝", exact: true }).click();
+  await p.waitForURL(/editor\/new\?model=/u);
+  await p.locator(".stage-assembly-canvas[data-frame]").waitFor();
+  await p.locator(".stage-source-list button").first().click();
+  await addOther.click();
+  await p.waitForFunction(
+    () => document.querySelectorAll(".stage-scene-instance").length === 2,
+  );
+  assert.equal(count("asset/detail"), beforeAdd + 1);
+  // Existing asset not overwritten; user creates a new assembly explicitly.
+  assert.equal(count("editor/save"), 0);
+  await open();
   feature = true;
   capability = false;
   await open();
   await p.waitForTimeout(800);
   assert.equal(await trigger.isDisabled(), true);
   assert.equal(count("surface-cut-capability"), 1);
+  assert.match(
+    await trigger.getAttribute("data-disabled-reason"),
+    /渲染服務未提供/u,
+  );
   capability = true;
   format = "urdf";
   await open();
@@ -360,11 +429,18 @@ try {
   source = "library";
   await open();
   assert.equal(await trigger.isDisabled(), true);
+  assert.match(
+    await trigger.getAttribute("data-disabled-reason"),
+    /受保護或已鎖定/u,
+  );
   source = "upload";
   const beforeUpload = count("surface-cut-capability");
   await open();
   await p.waitForFunction(
-    () => !document.querySelector(".surface-cut-trigger button")?.disabled,
+    () =>
+      document
+        .querySelector(".surface-cut-trigger button")
+        ?.matches(':not(:disabled, [aria-disabled="true"])') === true,
   );
   assert.equal(count("surface-cut-capability"), beforeUpload + 1);
   source = "ai";
@@ -378,11 +454,36 @@ try {
   const name = p.locator(".stage-editor-footer input").first();
   await name.fill("Cabinet-edited");
   assert(await trigger.isDisabled());
+  assert.match(
+    await trigger.getAttribute("data-disabled-reason"),
+    /先儲存目前的修改/u,
+  );
   await name.fill("Cabinet");
   await p.waitForFunction(
-    () => !document.querySelector(".surface-cut-trigger button")?.disabled,
+    () =>
+      document
+        .querySelector(".surface-cut-trigger button")
+        ?.matches(':not(:disabled, [aria-disabled="true"])') === true,
   );
   await openedDialog();
+  await apply.hover();
+  await reason.waitFor();
+  const applyBox = await apply.boundingBox();
+  await p.mouse.click(
+    applyBox.x + applyBox.width / 2,
+    applyBox.y + applyBox.height / 2,
+  );
+  await apply.focus();
+  assert.match(await reason.innerText(), /預覽並核對/u);
+  const beforeDisabledApply = count("surface-cut-apply");
+  await apply.press("Space");
+  assert.equal(count("surface-cut-apply"), beforeDisabledApply);
+  if (process.env.WORKSHOP_EDITOR_GUIDANCE_DIR) {
+    await p.screenshot({
+      path:
+        process.env.WORKSHOP_EDITOR_GUIDANCE_DIR + "/cut-disabled-guidance.png",
+    });
+  }
   assert.equal(
     await dialog.getByTestId("surface-cut-source-image").getAttribute("href"),
     "data:image/png;base64," + png,
@@ -784,7 +885,10 @@ try {
     touchPoints: [],
   });
   await m.waitForFunction(
-    () => !document.querySelector('[data-testid="cut-preview"]')?.disabled,
+    () =>
+      document
+        .querySelector('[data-testid="cut-preview"]')
+        ?.matches(':not(:disabled, [aria-disabled="true"])') === true,
   );
   // A CDP drag suppresses the first subsequent synthesized tap even in raw SVG+button minimal repro; consume that on a neutral label.
   await md.locator(".surface-cut-subtitle").tap();
@@ -801,7 +905,10 @@ try {
   await previewTouch.scrollIntoViewIfNeeded();
   await previewTouch.tap();
   await m.waitForFunction(
-    () => !document.querySelector('[data-testid="cut-apply"]')?.disabled,
+    () =>
+      document
+        .querySelector('[data-testid="cut-apply"]')
+        ?.matches(':not(:disabled, [aria-disabled="true"])') === true,
     undefined,
     { timeout: 10000 },
   );

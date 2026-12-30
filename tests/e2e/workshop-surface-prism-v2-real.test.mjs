@@ -250,7 +250,10 @@ try {
     readPng(data.previewPng);
     readPng(data.sourcePreviewPng);
     await page.waitForFunction(
-      () => !document.querySelector("[data-testid=cut-apply]")?.disabled,
+      () =>
+        document
+          .querySelector("[data-testid=cut-apply]")
+          ?.matches(':not(:disabled, [aria-disabled="true"])') === true,
       undefined,
       { timeout: 120000 },
     );

@@ -55,7 +55,8 @@ import {
   workspaceNameProblem,
 } from "../../shared/model-names";
 import { sha256 } from "../generation/media";
-import { isDrag, rotatePart, translate } from "./handles";
+import { isDrag, orbitDrag, rotatePart, translate } from "./handles";
+import type { RasterMotion } from "./raster-motion";
 import { JointControl } from "./JointControl";
 import { AxisInputs } from "./AxisInputs";
 import type {
@@ -87,6 +88,8 @@ import { previewViews, type PreviewView } from "../../shared/preview-views";
 import { QueueIssue } from "../generation/QueuePreview";
 import { StudioFrameVisual } from "./StudioFrameVisual";
 import { StageCatalogPreview } from "./StageCatalogPreview";
+import { GuidedButton } from "../../shared/GuidedButton";
+import { editorGuidance as guidance } from "../../i18n/editor-guidance";
 import { SurfaceCutDialog } from "./SurfaceCutDialog";
 import { cutCapability, type CutBounds } from "./surface-cut";
 import "./stage-assembly.css";
@@ -193,9 +196,9 @@ function unitAxis(value: unknown): value is Vec {
     Math.abs(Math.hypot(...value) - 1) < 0.01
   );
 }
-function dragBasis(frame: DisplayFrame, row: Instance) {
-  const right = row.parentId === null ? frame.right : frame.localRight;
-  const up = row.parentId === null ? frame.up : frame.localUp;
+function dragBasis(frame: DisplayFrame, row?: Instance) {
+  const right = row?.parentId ? frame.localRight : frame.right;
+  const up = row?.parentId ? frame.localUp : frame.up;
   if (
     !right ||
     !up ||
@@ -211,6 +214,14 @@ type Drag = {
   frameSeq: number;
   height: number;
   mode: "move" | "rotate";
+  kind: "camera" | "object";
+};
+
+type VisualMotionState = {
+  frameSeq: number;
+  target: string;
+  motion: RasterMotion;
+  expected?: { rows: string; camera: Camera; view: StageView };
 };
 
 const zero: Vec = [0, 0, 0];
@@ -264,6 +275,7 @@ export function StageAssemblyEditor({
   mode = "new",
   surfaceCutEnabled = false,
   onOpenModel,
+  onStartAssembly,
   onGuard,
 }: {
   back: () => void;
@@ -275,6 +287,7 @@ export function StageAssemblyEditor({
   mode?: "new" | "model" | "assembly";
   surfaceCutEnabled?: boolean;
   onOpenModel?: (id: string) => void;
+  onStartAssembly?: (id: string) => void;
   onGuard?: (dirty: boolean, busy: boolean) => void;
 }) {
   const [opened, setOpened] = useState<AssetSummary>();
@@ -314,10 +327,12 @@ export function StageAssemblyEditor({
     library: true,
   });
   const moreRequest = useRef<AbortController>();
+  const [loadingMore, setLoadingMore] = useState(false);
   async function loadMore(scope: "single" | "assembly" | "library") {
     if (moreRequest.current) return;
     const c = new AbortController();
     moreRequest.current = c;
+    setLoadingMore(true);
     try {
       const next = sourcePages[scope] + 1;
       const data = await postWorkshop<AssetList>(
@@ -356,7 +371,10 @@ export function StageAssemblyEditor({
     } catch (error) {
       if (!c.signal.aborted) setSourceIssue(issueFor(error));
     } finally {
-      if (moreRequest.current === c) moreRequest.current = undefined;
+      if (moreRequest.current === c) {
+        moreRequest.current = undefined;
+        if (!c.signal.aborted) setLoadingMore(false);
+      }
     }
   }
   const [profiles, setProfiles] = useState<Record<string, Profile>>({});
@@ -384,15 +402,27 @@ export function StageAssemblyEditor({
   const pickRequest = useRef<AbortController>();
   const pointerStart = useRef<Point>();
   const drag = useRef<Drag>();
-  // Screen-space only: preserve the locally translated selected bitmap until
-  // the decoded canonical server frame can replace it atomically. No mesh or
-  // inaccurate 3D rotation/picking is performed in the browser.
-  const [visualMove, setVisualMove] = useState<{
-    frameSeq: number;
-    target: string;
-    offset: [number, number];
-    expected?: { rows: string; camera: Camera };
-  }>();
+  // Screen-space only: transient Canvas2D feedback is never model geometry.
+  // Keep it until the corresponding decoded authoritative raster is ready.
+  const [visualMove, setVisualMove] = useState<VisualMotionState>();
+  const visualRaf = useRef<number>();
+  const queuedVisual = useRef<VisualMotionState>();
+  function cancelVisualRaf() {
+    if (visualRaf.current !== undefined)
+      cancelAnimationFrame(visualRaf.current);
+    visualRaf.current = undefined;
+    queuedVisual.current = undefined;
+  }
+  function scheduleVisualMove(value: VisualMotionState | undefined) {
+    queuedVisual.current = value;
+    if (visualRaf.current !== undefined) return;
+    visualRaf.current = requestAnimationFrame(() => {
+      visualRaf.current = undefined;
+      const next = queuedVisual.current;
+      queuedVisual.current = undefined;
+      setVisualMove(next);
+    });
+  }
   const cancelClick = useRef(false);
   const [points, setPoints] = useState<Point[]>([]);
   const [measure, setMeasure] = useState(false);
@@ -424,7 +454,8 @@ export function StageAssemblyEditor({
   const [saveBusy, setSaveBusy] = useState(false);
   const [sourceIssue, setSourceIssue] = useState<QueueRequestError>();
   const [waiting, setWaiting] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [activeCommand, setActiveCommand] = useState<"preview" | "save">();
+  const saving = activeCommand !== undefined;
   useEffect(() => {
     if (!saving && nameIssue) nameInput.current?.focus();
   }, [saving, nameIssue]);
@@ -467,17 +498,17 @@ export function StageAssemblyEditor({
     () => ({ baseIntent, exact, retryGeneration }),
     [baseIntent, exact, retryGeneration],
   );
-  const previewOffset =
+  const previewMotion =
     visualMove &&
     current?.frameSeq === visualMove.frameSeq &&
     selected === visualMove.target &&
-    current.view === view &&
+    current.viewport === viewport &&
     (visualMove.expected
       ? JSON.stringify(rows) === visualMove.expected.rows &&
         camera === visualMove.expected.camera &&
-        current.viewport === viewport
-      : current.baseIntent === baseIntent)
-      ? visualMove.offset
+        view === visualMove.expected.view
+      : current.baseIntent === baseIntent && current.view === view)
+      ? visualMove.motion
       : undefined;
   const latest = useRef(intent);
   const shown = useRef<DisplayFrame>();
@@ -498,6 +529,7 @@ export function StageAssemblyEditor({
     mounted.current = true;
     return () => {
       mounted.current = false;
+      cancelVisualRaf();
       shown.current = undefined;
       pickRequest.current?.abort();
       frameQueue.current.dispose();
@@ -522,6 +554,7 @@ export function StageAssemblyEditor({
   useLayoutEffect(() => {
     // Cancel any gesture against a changed physical raster, even before its replacement arrives.
     const active = drag.current;
+    cancelVisualRaf();
     drag.current = undefined;
     if (active && canvas.current?.hasPointerCapture(active.pointerId))
       canvas.current.releasePointerCapture(active.pointerId);
@@ -1024,6 +1057,7 @@ export function StageAssemblyEditor({
   }
   function startPointer(event: React.PointerEvent<HTMLDivElement>) {
     const selectedRow = rows.find((row) => row.id === selected);
+    const kind = mode === "model" || !selectedRow ? "camera" : "object";
     cancelClick.current = false;
     pointerStart.current =
       event.button === 0 ? [event.clientX, event.clientY] : undefined;
@@ -1038,8 +1072,7 @@ export function StageAssemblyEditor({
       current.view !== view ||
       current.baseIntent !== baseIntent ||
       current.selected !== selected ||
-      !selectedRow ||
-      !dragBasis(current, selectedRow) ||
+      !dragBasis(current, kind === "object" ? selectedRow : undefined) ||
       !imagePoint(event.currentTarget, event.clientX, event.clientY)
     )
       return;
@@ -1052,21 +1085,33 @@ export function StageAssemblyEditor({
       target: selected,
       frameSeq: current.frameSeq,
       height: viewport.height,
+      kind,
       mode:
         event.button === 2 || event.shiftKey || pointerTool === "move"
           ? "move"
           : "rotate",
     };
   }
+
+  function gestureMotion(start: Drag, dx: number, dy: number): RasterMotion {
+    return {
+      target: start.kind,
+      operation: start.mode,
+      offset: [dx, dy],
+      cssHeight: start.height,
+    };
+  }
+
+  function canPreviewGesture(start: Drag, frame: DisplayFrame) {
+    return start.kind === "camera" || Boolean(frame.layer && frame.background);
+  }
+
   function movePointer(event: React.PointerEvent<HTMLDivElement>) {
     const start = drag.current;
     if (
       !start ||
       start.pointerId !== event.pointerId ||
-      start.mode !== "move" ||
-      mode === "model" ||
-      !current?.layer ||
-      !current.background ||
+      !current ||
       current.frameSeq !== start.frameSeq ||
       current.baseIntent !== baseIntent ||
       current.selected !== start.target ||
@@ -1074,19 +1119,23 @@ export function StageAssemblyEditor({
       saving
     )
       return;
-    const offset: [number, number] = [
-      event.clientX - start.point[0],
-      event.clientY - start.point[1],
-    ];
-    setVisualMove(
-      isDrag(...offset)
-        ? { frameSeq: start.frameSeq, target: start.target, offset }
+    const dx = event.clientX - start.point[0];
+    const dy = event.clientY - start.point[1];
+    scheduleVisualMove(
+      isDrag(dx, dy) && canPreviewGesture(start, current)
+        ? {
+            frameSeq: start.frameSeq,
+            target: start.target,
+            motion: gestureMotion(start, dx, dy),
+          }
         : undefined,
     );
   }
+
   function endPointer(event: React.PointerEvent<HTMLDivElement>) {
     const start = drag.current;
     if (!start || start.pointerId !== event.pointerId) return;
+    cancelVisualRaf();
     drag.current = undefined;
     if (event.currentTarget.hasPointerCapture(event.pointerId))
       event.currentTarget.releasePointerCapture(event.pointerId);
@@ -1108,61 +1157,97 @@ export function StageAssemblyEditor({
       current.baseIntent !== baseIntent ||
       current.manifest !== manifest ||
       current.view !== view ||
-      selected !== start.target
+      selected !== start.target ||
+      current.selected !== start.target ||
+      action.current
     ) {
       setVisualMove(undefined);
       return;
     }
     const selectedRow = rows.find((row) => row.id === start.target);
-    const basis = selectedRow && dragBasis(current, selectedRow);
-    if (!basis || current.selected !== start.target) {
+    const basis = dragBasis(
+      current,
+      start.kind === "object" ? selectedRow : undefined,
+    );
+    if (!basis || (start.kind === "object" && !selectedRow)) {
       setVisualMove(undefined);
       return;
     }
     const { right, up } = basis;
     const span = current.camera.span;
-    if (mode === "model") {
-      setVisualMove(undefined);
+    const motion = gestureMotion(start, dx, dy);
+    const retain = (
+      nextRows: Instance[],
+      nextCamera: Camera,
+      nextView: StageView,
+    ) =>
+      setVisualMove(
+        canPreviewGesture(start, current)
+          ? {
+              frameSeq: start.frameSeq,
+              target: start.target,
+              motion,
+              expected: {
+                rows: JSON.stringify(nextRows),
+                camera: nextCamera,
+                view: nextView,
+              },
+            }
+          : undefined,
+      );
+    if (start.kind === "camera") {
       if (start.mode === "rotate") {
-        setCamera({
+        // Camera orbit must be inverse to the movement of the visible surface.
+        const nextCamera = {
           ...current.camera,
-          azimuth: ((current.camera.azimuth + dx * 0.45 + 540) % 360) - 180,
-          elevation: Math.max(
-            -89,
-            Math.min(89, current.camera.elevation - dy * 0.45),
+          ...orbitDrag(
+            current.camera.azimuth,
+            current.camera.elevation,
+            dx,
+            dy,
           ),
-        });
+        };
+        retain(rows, nextCamera, "iso");
+        setCamera(nextCamera);
         setView("iso");
       } else {
         const displacement = right.map(
           (axis, index) => ((axis * dx - up[index] * dy) * span) / start.height,
         );
-        const center = translate(current.camera.center, displacement, "move");
+        const center = translate(current.camera.center, displacement, "pan");
         if (
-          center.every(
+          !center.every(
             (value) => Number.isFinite(value) && Math.abs(value) <= 10000000,
           )
-        )
-          setCamera({ ...current.camera, center: center as Vec });
+        ) {
+          setVisualMove(undefined);
+          return;
+        }
+        const nextCamera = { ...current.camera, center: center as Vec };
+        retain(rows, nextCamera, view);
+        setCamera(nextCamera);
       }
       interact();
       return;
     }
-    // Capture the resolved camera from the currently displayed raster before
-    // editing the instance. Otherwise a previously implicit auto-fit camera
-    // re-centers every translated scene, making an actual pose change look
-    // stationary. Explicit view/zoom reset still clears the camera.
-    if (action.current || !selectedRow) {
+    // Keep the resolved camera fixed while changing a model's pose, otherwise
+    // auto-fit would recenter and visually cancel an actual translation.
+    if (!selectedRow) {
       setVisualMove(undefined);
       return;
     }
-    setCamera(current.camera);
     if (start.mode === "rotate") {
-      setVisualMove(undefined);
-      updatePose((row) => ({
+      const change = (row: Instance) => ({
         ...row,
         rotationDeg: rotatePart(row.rotationDeg, right, up, dx, dy) as Vec,
-      }));
+      });
+      retain(
+        rows.map((row) => (row.id === start.target ? change(row) : row)),
+        current.camera,
+        view,
+      );
+      setCamera(current.camera);
+      updatePose(change);
       return;
     }
     const delta = right.map(
@@ -1176,19 +1261,12 @@ export function StageAssemblyEditor({
       return;
     }
     const change = (row: Instance) => ({ ...row, positionMm: value as Vec });
-    if (current.layer && current.background) {
-      setVisualMove({
-        frameSeq: start.frameSeq,
-        target: start.target,
-        offset: [dx, dy],
-        expected: {
-          rows: JSON.stringify(
-            rows.map((row) => (row.id === start.target ? change(row) : row)),
-          ),
-          camera: current.camera,
-        },
-      });
-    } else setVisualMove(undefined);
+    retain(
+      rows.map((row) => (row.id === start.target ? change(row) : row)),
+      current.camera,
+      view,
+    );
+    setCamera(current.camera);
     updatePose(change);
   }
   function requestExact(frame: DisplayFrame) {
@@ -1310,7 +1388,7 @@ export function StageAssemblyEditor({
     });
   }
   async function add(source: Source) {
-    if (rows.length >= 24 || addRequest.current) return;
+    if (mode === "model" || rows.length >= 24 || addRequest.current) return;
     const id = randomRequestId().replaceAll("-", "");
     const ctrl = new AbortController();
     addRequest.current = ctrl;
@@ -1554,7 +1632,7 @@ export function StageAssemblyEditor({
     }
     const ctrl = new AbortController();
     action.current = ctrl;
-    setSaving(true);
+    setActiveCommand(kind);
     if (kind === "save") setSaveBusy(false);
     setIssue(undefined);
     try {
@@ -1689,7 +1767,7 @@ export function StageAssemblyEditor({
     } finally {
       if (!ctrl.signal.aborted) {
         action.current = undefined;
-        setSaving(false);
+        setActiveCommand(undefined);
       }
     }
   }
@@ -1727,7 +1805,9 @@ export function StageAssemblyEditor({
     const next = target.find((row) => row.id === selected) ?? target[0];
     select(next?.id ?? "");
     setMount(next?.parentId ?? "");
+    cancelVisualRaf();
     drag.current = undefined;
+    setVisualMove(undefined);
     pointerStart.current = undefined;
     cancelClick.current = true;
     fieldGesture.current = undefined;
@@ -1860,6 +1940,65 @@ export function StageAssemblyEditor({
   const mountProfile = parents.some((row) => row.id === mount)
     ? profiles[mount]
     : undefined;
+  const waitReason = saving
+    ? t(activeCommand === "preview" ? "預覽" : "儲存") + " · " + t("載入中…")
+    : opening
+      ? t("正在讀取模型…")
+      : adding
+        ? t("加入到場景") + " · " + t("載入中…")
+        : waiting
+          ? guidance("frame")
+          : undefined;
+  const saveReason =
+    waitReason || (!rows.length ? t("加入第一個模型") : undefined);
+  const addReason =
+    mode === "model"
+      ? guidance("singleMode")
+      : rows.length >= 24
+        ? guidance("capacity")
+        : saving || adding
+          ? waitReason
+          : undefined;
+  const historyReason = historyBlocked ? waitReason || t("載入中…") : undefined;
+  const frameReason =
+    waitReason || (!rows.length ? t("加入第一個模型") : guidance("frame"));
+  const assemblyCutReason = !surfaceCutEnabled
+    ? guidance("cutOff")
+    : !onOpenModel
+      ? t("我的模型") + " · " + t("重新開啟模型")
+      : active?.source !== "workspace" || profile?.locked
+        ? guidance("cutProtected")
+        : active?.pin
+          ? guidance("cutPinned")
+          : profile?.kind !== "single"
+            ? t("僅支援可編輯的單一 GLB 模型。")
+            : !profile.editable
+              ? guidance("cutPermission")
+              : waitReason;
+  const standaloneCutReason = !surfaceCutEnabled
+    ? guidance("cutOff")
+    : !opened?.editable
+      ? guidance("cutPermission")
+      : opened?.locked || active?.source !== "workspace"
+        ? guidance("cutProtected")
+        : active?.pin
+          ? guidance("cutPinned")
+          : !cutEligible
+            ? guidance("cutRevision")
+            : cutDirty
+              ? t("先儲存目前的修改，再移除表面。")
+              : waitReason ||
+                (cutGate?.key !== cutKey
+                  ? t("載入中…")
+                  : !cutBounds
+                    ? cutGate?.retryable
+                      ? (cutGate.reason || guidance("cutCapability")) +
+                        " · " +
+                        t("重試")
+                      : guidance("cutCapability")
+                    : cutOpen
+                      ? t("載入中…")
+                      : undefined);
   function sourceList(items: Source[]) {
     return (
       <ul className="stage-source-list">
@@ -1871,10 +2010,11 @@ export function StageAssemblyEditor({
           )
           .map((source) => (
             <li key={source.source + source.assetId}>
-              <button
+              <GuidedButton
                 type="button"
                 aria-pressed={sourcePreview?.assetId === source.assetId}
-                disabled={mode === "model" || opening || saving}
+                disabled={opening || saving}
+                reason={waitReason}
                 onClick={(event) => {
                   sourceAnchor.current = event.currentTarget;
                   setSourcePreview((previous) =>
@@ -1883,7 +2023,7 @@ export function StageAssemblyEditor({
                 }}
               >
                 {source.name}
-              </button>
+              </GuidedButton>
             </li>
           ))}
       </ul>
@@ -1934,6 +2074,7 @@ export function StageAssemblyEditor({
             suffixLimit={128}
             value={name}
             disabled={saving}
+            title={saving ? waitReason : undefined}
             aria-invalid={!!nameIssue}
             aria-describedby={nameIssue ? "stage-editor-name-issue" : undefined}
             onChange={(value) => {
@@ -1950,7 +2091,7 @@ export function StageAssemblyEditor({
           >
             <Pencil size={15} />
           </button>
-          <button
+          <GuidedButton
             type="button"
             className="stage-fullscreen"
             aria-label={t(
@@ -1958,6 +2099,7 @@ export function StageAssemblyEditor({
             )}
             title={t(fullscreen ? "\u9000\u51fa\u5168\u5c4f" : "\u5168\u5c4f")}
             disabled={!document.fullscreenEnabled}
+            reason={guidance("fullscreen")}
             onClick={() => {
               const target = canvas.current?.closest(".workshop-editor");
               if (fullscreen) {
@@ -1968,12 +2110,13 @@ export function StageAssemblyEditor({
             }}
           >
             {fullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-          </button>
+          </GuidedButton>
 
-          <button
+          <GuidedButton
             type="button"
             className="stage-preview-action"
             disabled={!rows.length || saving || waiting || adding || opening}
+            reason={saveReason}
             onClick={() => {
               setSourcePreview(undefined);
               setLeftCollapsed(true);
@@ -1983,15 +2126,16 @@ export function StageAssemblyEditor({
           >
             <Eye size={16} />
             {t("預覽")}
-          </button>
-          <button
+          </GuidedButton>
+          <GuidedButton
             type="button"
             disabled={!rows.length || saving || waiting || adding || opening}
+            reason={saveReason}
             className="primary"
             onClick={() => void command("save")}
           >
             {t("儲存")}
-          </button>
+          </GuidedButton>
         </div>
       </header>
       {nameIssue && (
@@ -2048,10 +2192,11 @@ export function StageAssemblyEditor({
           <ul>
             {rows.map((row, i) => (
               <li className="stage-scene-instance" key={row.id}>
-                <button
+                <GuidedButton
                   type="button"
                   aria-pressed={selected === row.id}
                   disabled={saving}
+                  reason={waitReason}
                   onClick={() => {
                     select(row.id);
                     setMount(row.parentId ?? "");
@@ -2065,20 +2210,21 @@ export function StageAssemblyEditor({
                         source.assetId === row.assetId &&
                         source.source === row.source,
                     )?.name}
-                </button>
+                </GuidedButton>
                 {mode !== "model" &&
                   selected === row.id &&
                   !rows.some((child) => child.parentId === row.id) && (
-                    <button
+                    <GuidedButton
                       type="button"
                       className="stage-instance-remove"
                       aria-label={t("從場景移除")}
                       title={t("從場景移除")}
                       disabled={waiting || saving || opening || adding}
+                      reason={waitReason}
                       onClick={() => removeInstance(row.id)}
                     >
                       <X size={14} aria-hidden="true" />
-                    </button>
+                    </GuidedButton>
                   )}
               </li>
             ))}
@@ -2089,16 +2235,33 @@ export function StageAssemblyEditor({
               {t("\u6a21\u578b\u5eab")} <span>{sources.length}</span>
             </h3>
             {mode !== "model" && (
-              <button
+              <GuidedButton
                 type="button"
                 disabled={saving || adding || rows.length >= 24}
+                reason={addReason}
                 onClick={() => setImportOpen(true)}
               >
                 <Upload size={14} />
                 {t("\u532f\u5165\u6a21\u578b")}
-              </button>
+              </GuidedButton>
             )}
           </div>
+          {mode === "model" && (
+            <div className="stage-editor-guidance">
+              <p>{guidance("singleMode")}</p>
+              {opened && onStartAssembly && (
+                <GuidedButton
+                  type="button"
+                  className="primary"
+                  disabled={!!waitReason}
+                  reason={waitReason}
+                  onClick={() => onStartAssembly(opened.id)}
+                >
+                  <Plus size={15} /> {t("加入組裝")}
+                </GuidedButton>
+              )}
+            </div>
+          )}
           <div className="stage-left-tools">
             <label>
               <Search size={15} />
@@ -2119,17 +2282,22 @@ export function StageAssemblyEditor({
             {(["single", "assembly", "library"] as const)
               .filter((scope) => sourceMore[scope])
               .map((scope) => (
-                <button
+                <GuidedButton
                   key={scope}
                   type="button"
-                  disabled={opening || saving || mode === "model"}
+                  disabled={loadingMore || opening || saving}
+                  reason={
+                    loadingMore
+                      ? t("載入更多") + " · " + t("載入中…")
+                      : waitReason
+                  }
                   onClick={() => void loadMore(scope)}
                 >
                   {t("載入更多")}{" "}
                   {scope === "library"
                     ? "Robot Library"
                     : t(scope === "single" ? "單體模型" : "組裝模型")}
-                </button>
+                </GuidedButton>
               ))}
           </div>
           <QueueIssue issue={sourceIssue} />
@@ -2201,7 +2369,8 @@ export function StageAssemblyEditor({
               teamId={teamId}
               expectedTeamId={expectedTeamId}
               close={() => setSourcePreview(undefined)}
-              disabled={rows.length >= 24 || adding || saving}
+              disabled={!!addReason}
+              disabledReason={addReason}
               add={() => void add(sourcePreview)}
             />
           )}
@@ -2244,28 +2413,31 @@ export function StageAssemblyEditor({
             >
               <Rotate3D size={18} />
             </button>
-            <button
+            <GuidedButton
               type="button"
               aria-label={t("復原")}
               title={t("復原")}
               disabled={!canUndo}
+              reason={historyReason || guidance("undoEmpty")}
               onClick={() => moveHistory("undo")}
             >
               <Undo2 size={18} />
-            </button>
-            <button
+            </GuidedButton>
+            <GuidedButton
               type="button"
               aria-label={t("重做")}
               title={t("重做")}
               disabled={!canRedo}
+              reason={historyReason || guidance("redoEmpty")}
               onClick={() => moveHistory("redo")}
             >
               <Redo2 size={18} />
-            </button>
+            </GuidedButton>
 
-            <button
+            <GuidedButton
               type="button"
               disabled={saving || waiting || !current}
+              reason={frameReason}
               aria-pressed={measure}
               onClick={() => {
                 setMeasure(!measure);
@@ -2276,7 +2448,7 @@ export function StageAssemblyEditor({
             >
               <Ruler size={18} />
               {t("量測")}
-            </button>
+            </GuidedButton>
           </div>
           <div className="stage-view-surface">
             <div
@@ -2285,11 +2457,12 @@ export function StageAssemblyEditor({
               aria-label={t("\u5207\u63db\u8996\u89d2")}
             >
               {(["top", "front", "right"] as const).map((id) => (
-                <button
+                <GuidedButton
                   key={id}
                   className={"cube-face cube-" + id}
                   type="button"
                   disabled={saving}
+                  reason={waitReason}
                   aria-pressed={view === id}
                   title={t(orthographicViews.find(([key]) => key === id)![1])}
                   aria-label={t(
@@ -2302,7 +2475,7 @@ export function StageAssemblyEditor({
                   }}
                 >
                   {id === "top" ? "Z" : id === "front" ? "Y" : "X"}
-                </button>
+                </GuidedButton>
               ))}
             </div>
 
@@ -2312,10 +2485,12 @@ export function StageAssemblyEditor({
               aria-busy={waiting}
               data-frame={current?.frameSeq}
               onContextMenu={(event) => event.preventDefault()}
+              onDragStart={(event) => event.preventDefault()}
               onPointerDown={startPointer}
               onPointerMove={movePointer}
               onPointerUp={endPointer}
               onPointerCancel={() => {
+                cancelVisualRaf();
                 drag.current = undefined;
                 setVisualMove(undefined);
                 pointerStart.current = undefined;
@@ -2323,6 +2498,7 @@ export function StageAssemblyEditor({
               }}
               onLostPointerCapture={() => {
                 if (drag.current) {
+                  cancelVisualRaf();
                   drag.current = undefined;
                   setVisualMove(undefined);
                 }
@@ -2388,8 +2564,7 @@ export function StageAssemblyEditor({
                   ? [
                       {
                         frame: current,
-                        offset: previewOffset,
-                        mode: previewOffset ? ("object" as const) : undefined,
+                        motion: previewMotion,
                         ready: undefined,
                       },
                     ]
@@ -2399,8 +2574,7 @@ export function StageAssemblyEditor({
                       {
                         frame: staged.frame,
                         ready: staged.ready,
-                        offset: undefined,
-                        mode: undefined,
+                        motion: undefined,
                       },
                     ]
                   : []),
@@ -2525,10 +2699,11 @@ export function StageAssemblyEditor({
               role="group"
               aria-label={t("\u756b\u5e03\u7e2e\u653e")}
             >
-              <button
+              <GuidedButton
                 type="button"
                 aria-label={t("\u7e2e\u5c0f")}
                 disabled={!current?.camera || waiting || saving}
+                reason={frameReason}
                 onClick={() => {
                   if (current?.camera) {
                     setCamera({
@@ -2540,23 +2715,25 @@ export function StageAssemblyEditor({
                 }}
               >
                 <Minus size={16} />
-              </button>
-              <button
+              </GuidedButton>
+              <GuidedButton
                 type="button"
                 aria-label={t("\u9084\u539f 100%")}
                 title={t("\u9084\u539f 100%")}
                 disabled={!current?.camera || waiting || saving}
+                reason={frameReason}
                 onClick={() => {
                   setCamera(undefined);
                   interact();
                 }}
               >
                 100%
-              </button>
-              <button
+              </GuidedButton>
+              <GuidedButton
                 type="button"
                 aria-label={t("\u653e\u5927")}
                 disabled={!current?.camera || waiting || saving}
+                reason={frameReason}
                 onClick={() => {
                   if (current?.camera) {
                     setCamera({
@@ -2568,7 +2745,7 @@ export function StageAssemblyEditor({
                 }}
               >
                 <Plus size={16} />
-              </button>
+              </GuidedButton>
             </div>
             <div className="stage-view-picker">
               {viewPickerOpen && (
@@ -2579,10 +2756,11 @@ export function StageAssemblyEditor({
                   aria-label={t("切換視角")}
                 >
                   {previewViews.map(([id, label]) => (
-                    <button
+                    <GuidedButton
                       key={id}
                       type="button"
                       disabled={saving}
+                      reason={waitReason}
                       data-view={id}
                       aria-pressed={view === id}
                       onClick={() => {
@@ -2608,7 +2786,7 @@ export function StageAssemblyEditor({
                         }
                       </span>
                       {t(label)}
-                    </button>
+                    </GuidedButton>
                   ))}
                 </div>
               )}
@@ -2715,6 +2893,11 @@ export function StageAssemblyEditor({
             ))}
           {active && profile && (
             <>
+              {saving && (
+                <p className="stage-editor-guidance" role="status">
+                  {waitReason}
+                </p>
+              )}
               {!profile.locked && profile.dimensions_mm.length === 3 && (
                 <div className="stage-dimension-panel">
                   <AxisInputs
@@ -2752,7 +2935,16 @@ export function StageAssemblyEditor({
                       }));
                     }}
                   />
-                  <label className="stage-uniform">
+                  <label
+                    className="stage-uniform"
+                    title={
+                      profile.format !== "glb"
+                        ? guidance("uniform")
+                        : saving
+                          ? waitReason
+                          : undefined
+                    }
+                  >
                     <input
                       type="checkbox"
                       checked={uniform || profile.format !== "glb"}
@@ -2765,11 +2957,14 @@ export function StageAssemblyEditor({
                         : "等比縮放",
                     )}
                   </label>
+                  {profile.format !== "glb" && (
+                    <small>{guidance("uniform")}</small>
+                  )}
                 </div>
               )}
               {mode !== "model" && profile.format === "glb" && (
                 <div className="surface-cut-trigger">
-                  <button
+                  <GuidedButton
                     type="button"
                     disabled={
                       !surfaceCutEnabled ||
@@ -2784,19 +2979,21 @@ export function StageAssemblyEditor({
                       adding ||
                       opening
                     }
+                    reason={assemblyCutReason}
                     onClick={() => onOpenModel?.(active.assetId)}
                   >
                     <BoxSelect size={17} />
                     {t("移除表面")}
-                  </button>
+                  </GuidedButton>
                   <small>
-                    {t("在單一模型編輯器中裁切，避免更改組裝引用。")}
+                    {assemblyCutReason ||
+                      t("在單一模型編輯器中裁切，避免更改組裝引用。")}
                   </small>
                 </div>
               )}
               {cutCandidate && active.assetId === opened?.id && (
                 <div className="surface-cut-trigger">
-                  <button
+                  <GuidedButton
                     type="button"
                     disabled={
                       !cutBounds ||
@@ -2807,34 +3004,32 @@ export function StageAssemblyEditor({
                       adding ||
                       cutOpen
                     }
+                    reason={standaloneCutReason}
                     onClick={() => {
                       if (!cutDirty && cutBounds) setCutOpen(true);
                     }}
                   >
                     <BoxSelect size={17} />
                     {t("移除表面")}
-                  </button>
-                  {!surfaceCutEnabled ? (
-                    <small>{t("目前無法使用裁切功能。")}</small>
-                  ) : !cutEligible ? (
-                    <small>{t("僅支援可編輯的單一 GLB 模型。")}</small>
+                  </GuidedButton>
+                  {!surfaceCutEnabled || !cutEligible ? (
+                    <small>{standaloneCutReason}</small>
                   ) : cutDirty ? (
                     <small>{t("先儲存目前的修改，再移除表面。")}</small>
                   ) : cutGate?.key !== cutKey ? (
                     <small role="status">{t("載入中…")}</small>
                   ) : !cutBounds ? (
                     <>
-                      <small role="status">
-                        {cutGate.reason || t("此模型暫不支援裁切。")}
-                      </small>
+                      <small role="status">{standaloneCutReason}</small>
                       {cutGate.retryable && (
-                        <button
+                        <GuidedButton
                           type="button"
                           disabled={saving || waiting}
+                          reason={waitReason}
                           onClick={() => setCutGate(undefined)}
                         >
                           {t("重試")}
-                        </button>
+                        </GuidedButton>
                       )}
                     </>
                   ) : null}

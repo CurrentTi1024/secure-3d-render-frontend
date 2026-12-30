@@ -1578,6 +1578,7 @@ export function Studio({
           <div key={selectedNode.id}>
             <div className="studio-property-identity">
               <img
+                draggable={false}
                 src={media(
                   "/api/thumb/" + assetPath(asset.id) + "?v=" + asset.version,
                 )}
