@@ -755,6 +755,24 @@ try {
           document.documentElement.scrollWidth <= innerWidth + 1,
       ),
     );
+    assert(
+      await panel.locator(".generation-name-bar").evaluate((bar) => {
+        const control = bar
+          .querySelector(".model-name-control")
+          .getBoundingClientRect();
+        const outer = bar.getBoundingClientRect();
+        const css = getComputedStyle(bar);
+        return (
+          Math.abs(
+            outer.right -
+              control.right -
+              parseFloat(css.paddingRight) -
+              parseFloat(css.borderRightWidth),
+          ) <= 2
+        );
+      }),
+      "multi-image name control must span full width",
+    );
     await page.evaluate(() => window.scrollTo(0, 0));
     if (process.env.WORKSHOP_MULTI_CAPTURE_DIR)
       await page.screenshot({

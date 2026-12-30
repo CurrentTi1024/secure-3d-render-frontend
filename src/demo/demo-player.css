@@ -56,14 +56,18 @@
   outline: 2px solid #1673cc;
   outline-offset: 2px;
 }
+/* Native modal dialogs are in the top layer. Portal the identical header
+   into the dialog so it stays usable at the same viewport-top position. */
 .demo-player-modal-bar {
   position: fixed;
-  inset: auto clamp(0.65rem, 5vw, 4rem) 0.6rem;
-  border: 1px solid #b7c9dc;
-  border-radius: 0.55rem;
-  box-shadow: 0 3px 14px #0f243b22;
-  max-inline-size: min(95vw, 66rem);
-  margin-inline: auto;
+  inset: 0 0 auto;
+  box-sizing: border-box;
+  width: 100%;
+  max-inline-size: none;
+  margin: 0;
+  border-radius: 0;
+  border: 0;
+  border-block-end: 1px solid #d4dfed;
 }
 .demo-player-pointer {
   position: fixed;
@@ -150,10 +154,7 @@
   max-height: calc(
     100dvh - var(--demo-modal-bar-height, 88px) - 30px
   ) !important;
-  margin: 12px auto auto !important;
-}
-.demo-player-modal-bar {
-  max-inline-size: min(95vw, 78rem);
+  margin: calc(var(--demo-modal-bar-height, 88px) + 12px) auto auto !important;
 }
 .demo-player-workspace
   .registration-preview
@@ -176,13 +177,6 @@
   }
   .demo-player-buttons button {
     min-height: 2.35rem;
-  }
-  .demo-player-modal-bar .demo-player-progress p:not([role="alert"]) {
-    display: none;
-  }
-  .demo-player-modal-bar {
-    inset: auto 6px 6px;
-    max-inline-size: none;
   }
 }
 
@@ -269,9 +263,6 @@
 .demo-player-buttons button:first-child {
   min-width: 82px;
 }
-.demo-player-modal-bar {
-  padding: 10px 16px;
-}
 @media (max-width: 700px) {
   .demo-player-bar {
     padding: 8px 10px;
@@ -301,12 +292,5 @@
   }
   .demo-player-buttons button:first-child {
     min-width: 66px;
-  }
-  .demo-player-modal-bar .demo-stage-title {
-    font-size: 14px;
-  }
-  .demo-player-modal-bar .demo-stage-note,
-  .demo-player-modal-bar .demo-player-safety {
-    display: none;
   }
 }

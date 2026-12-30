@@ -15,7 +15,7 @@
 
 - 單圖、多圖及影片擷取影格：模型名稱共同置於原始素材/分割預覽兩欄上方。兩欄等寬、等高且桌面同列；手機改為上下同尺寸面板。原始畫面與彩色 mask canvas 採同一原始寬高比、完整 contain 顯示及中心對齊，明確約束 grid/canvas 尺寸，禁止裁切物體或拉伸以填滿容器。分割影格回應若不符合原尺寸/同一 frameIndex 與相對 PTS/灰度 PNG base64/契約欄位，分別顯示工程診斷碼 VIDEO_SEGMENT_RESPONSE_DIMENSIONS / FRAME / MASK / SCHEMA；不忽略錯誤、不放寬契約、不派送 job。傳播前需有效分割預覽，傳播後取得真正可解碼及播放的帶遮罩 MP4 與已驗證的全部 16 個影格／mask 才允許送出。
 - 影像上傳 PNG/JPEG 或 MP4/WebM；保留原始位元組及 SHA-256。影片使用 `requestVideoFrameCallback` 的實際 mediaTime 相對首個呈現樣本，對映服務端 PTS（不猜 FPS 或以 seek 時間自認成功）。瀏覽器持有完整點選快照（最多 64 個影格、每格 64 個點，至少一個保留點）；切換影格可還原既有標記，清空僅移除當前影格。分割與追蹤都傳依 frameIndex 遞增的完整 prompts，無 provider revision、objectId 或黏性 Pod；分割為純計算不需 requestId，追蹤重送同一請求保留 requestId，回傳不可變 propagationId；遮罩影片預覽使用同一 propagationId。任一點選／影格／來源變動即撤銷舊結果並忽略遲到回應。正式送出凍結 propagationId、尺寸、frameCount 與 16 組實際解碼的 RGB 影格和對應遮罩；僅傳 16 張原始影格（不含影片），不依賴 provider 暫存；換來源／退出／成功送出後由前端撤銷 Blob URL、取消請求；provider 以共享儲存 TTL 回收，不依賴 close 或 Pod 本地狀態。
-- Text2CAD 固定產出 URDF ZIP、不提供 GLB/URDF 格式選擇。初始頁保留模型名稱與描述範例；「開始需求確認」後左欄變為 AI 建模引導，右欄固定顯示原始描述／可展開的實際歷史。每輪發 `job/text-create`：`{conversationId,requestId,name,messages:[{role,content}],locale}`；每次邏輯請求新 requestId、同輪網路重試保留完整 payload。`stage=question` 與 `confirm` 均為 passed=false、不建立任務；`feedback` 是單一 Markdown 字串。只有一個連續 A./B./C. 編號的 single/multi fenced block 才轉為選擇按鈕，普通 Markdown、安全 GFM 表格、程式碼及不合規格式按普通內容呈現；禁止執行 HTML 或載入 AI 任意遠端資源。最終規格顯示於左欄，「需要調整（N）」展開輸入框、送 n+換行+補充，「確認生成（Y）」送 y；只在明確送出 y 且伺服器回 `stage=passed,passed=true,feedback=""` 後，使用全新的 requestId 發出同一路徑正式生成 payload `{requestId,name,prompt,options:{format:"urdf"}}`；prompt 是精確確認過的上一輪 assistant feedback。正式生成回應遺失時保留該 UUID 及完整輸入，不重跑 PromptCheck、不重複建立任務；有效 JobResult 才跳轉任務中心。等待使用統一的彩色平台遊戲風格 RobotRunner（奔跑、跳躍、追逐金色立方體）、提醒不刷新、支援 reduced motion，逾時依環境變數；不使用假進度或生成 slot。取消未確認的本機引導只取消瀏覽器等待並忽略遲到結果，最終確認請求執行中不提供誤導性取消。前端僅在目前頁面記憶體保留原始描述、重試精確歷史及 passed 判斷；不持久化對話到 PG 或 localStorage。後端只驗證身分、隊伍、輸入 schema 及正式命令冪等；PromptCheck 是產品引導，不是安全授權。
+- Text2CAD 固定產出 URDF ZIP、不提供 GLB/URDF 格式選擇。初始頁保留模型名稱與描述範例；「開始需求確認」後左欄變為 AI 建模引導，右欄固定顯示初始頁的描述範例與提示，不顯示問答歷史；完整歷史仍用於記憶體中的 PromptCheck payload。每輪發 `job/text-create`：`{conversationId,requestId,name,messages:[{role,content}],locale}`；每次邏輯請求新 requestId、同輪網路重試保留完整 payload。`stage=question` 與 `confirm` 均為 passed=false、不建立任務；`feedback` 是單一 Markdown 字串。只有一個連續 A./B./C. 編號的 single/multi fenced block 才轉為選擇按鈕，普通 Markdown、安全 GFM 表格、程式碼及不合規格式按普通內容呈現；禁止執行 HTML 或載入 AI 任意遠端資源。最終規格顯示於左欄，「需要調整（N）」展開輸入框、送 n+換行+補充，「確認生成（Y）」送 y；只在明確送出 y 且伺服器回 `stage=passed,passed=true,feedback=""` 後，使用全新的 requestId 發出同一路徑正式生成 payload `{requestId,name,prompt,options:{format:"urdf"}}`；prompt 是精確確認過的上一輪 assistant feedback。正式生成回應遺失時保留該 UUID 及完整輸入，不重跑 PromptCheck、不重複建立任務；有效 JobResult 才跳轉任務中心。等待使用統一的彩色平台遊戲風格 RobotRunner（奔跑、跳躍、追逐金色立方體）、提醒不刷新、支援 reduced motion，逾時依環境變數；不使用假進度或生成 slot。取消未確認的本機引導只取消瀏覽器等待並忽略遲到結果，最終確認請求執行中不提供誤導性取消。前端僅在目前頁面記憶體保留原始描述、重試精確歷史及 passed 判斷；不持久化對話到 PG 或 localStorage。後端只驗證身分、隊伍、輸入 schema 及正式命令冪等；PromptCheck 是產品引導，不是安全授權。
 - 初始描述去除首尾空白一次，不作 Unicode normalization；多輪歷史最多 129 筆、合計 32,000 Unicode code points（非 UTF-16 長度），超限提示返回精簡描述。保留 Tab、CR、LF，拒絕不支援控制字元與孤立 surrogate。名稱使用固定 SINGLE- 前綴和使用者輸入後綴；同一 payload 的重送沿用 requestId，驗證 receipt，確定 queued/running/pending_review 等合法狀態後才導入任務頁。
 - 任務 8 階段：uploading / upload_failed / queued / running / pending_review / failed / saved / discarded。任務中心支持搜尋、來源與狀態篩選、9/18/36 分頁；工作臺讀取未篩選待檢視總數。可見時每 60 秒依活動狀態更新、返回前景重新更新、背景暫停；不由瀏覽器觸發 Worker。失敗重試保留同一任務並檢查 attempt；接受結果需在 pending_review 且預覽全部解碼後，選「儲存並校正尺寸」或「廢棄結果」。成功儲存才進正式模型編輯，不新增無依據的任務或資產。
 
@@ -120,7 +120,7 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 
 - 專案使用官網原始文字隊伍 ID，瀏覽器不再傳送 workspace UUID。管理 API 採 createdAt、updatedAt、updatedBy 及 expectedUpdatedAt / expectedCreatedAt；兩個管理角色由服務端判定。
 - 任務 phase 仍是 UI 篩選的衍生狀態，executionState 是六個真實內部執行狀態，paused 由服務端衍生；不顯示推測百分比或儲存的進度。
-- 普通成員可刪除同隊可變更已保存模型，不限定建立者。報名凍結、邏輯刪除的模型不開放編輯、改名、再刪除或新的引用。管理員可明確切換包含已刪除、檢視最後修改人／時間及逐筆下載 ZIP 收集；預設不顯示。只有明確使用 asset/download 的管理員路徑可接收 bounded ZIP，其他路徑仍維持 PNG/JSON。API 重驗實際權限及 revision。
+- 普通成員可刪除同隊可變更已保存模型，不限定建立者。報名凍結、邏輯刪除的模型不開放編輯、改名、再刪除或新的引用。管理員可明確切換包含已刪除、檢視最後修改人／時間；預設不顯示。所有角色皆不顯示下載按鈕，含一般管理員與超級管理員。只有明確使用 asset/download 的管理員路徑可接收 bounded ZIP，其他路徑仍維持 PNG/JSON。API 重驗實際權限及 revision。
 - 廠商與分類 config/upsert 的 value 是顯示名稱字串；不用額外 displayName 欄位。裁切預覽 token 改為不透明簽名 recipe，不能推測其內容；正式 apply 由後端重新計算並 CAS，關閉只清除前端預覽，不建立資料庫草稿，無 cancel HTTP 路徑。
 - 以上為新 Workbench 內部契約；Image2CAD 和 Text2CAD 上游 schema 不變。真 PostgreSQL/MinIO/Render 整合由後端 release gate 驗證。
 
@@ -146,14 +146,14 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 ## 2026-12-29 修正驗收
 - 七視角採 ISO 優先（舊素材若明確未提供 ISO，則保留第一個已授權正視圖）；編輯器左下浮動選單可連續切換，按原按鈕才收合。空白組裝名按下儲存會焦點移至欄位並明示錯誤，不發送 API。
 - 裁切入口顯示於 GLB 單一模型編輯器；可編輯 workspace AI/匯入 GLB 依後端 capability 驗證。組裝不直接變更來源模型，使用既有未儲存防護導航至來源編輯。
-- Robot Library 下載、未公開與刪除僅驗證管理員顯示；廠商選型連結直接使用 asset/list 回傳的 resourceLinks，無硬編清單。
+- Robot Library 未公開與刪除僅管理員顯示；所有角色均無下載按鈕；廠商選型連結直接使用 asset/list 回傳的 resourceLinks，無硬編清單。
 - Video 步驟依次分割、傳播、檢視真正的遮罩 MP4；video/preview 只接受相同 propagationId 的受保護 HTTP POST 二進位 video/mp4（上限 32 MiB），檢查 ftyp 及瀏覽器可解碼首幀，Blob URL 生命週期與素材一致。canGenerate=false 可檢視但不可送出；可生成、已驗證完整 16 組實際影格/Mask 且已載入預覽才可確認送出。無 video/close、video/masks，不持有 Pod 本地會話，也不下載整段影片的所有逐幀遮罩。
 
 **前端本機驗收（Chromium 158，合成 provider／API transport）**：
 - Prettier、TypeScript、89 原有單元測試與新版 18 語系完整性測試均通過，Vite production build 成功。
 - `workshop-editor`：持續展開選單、切換視角、狀態提示不重疊、空名欄位醒目紅色＋焦點、零儲存 POST，ISO-first、忙碌儲存重試、手機與 RTL 驗收。
 - `v24-contract-hardening`、`imagecad-interactive-busy`：原始標記快照、真實原生 MP4 播放、無效 MP4 拒絕、結果不足仍可預覽且不可送出、過期與舊請求隔離、精確 BUSY 最多三次、不重送一般錯誤。
-- `v24-preview-views`、`v24-library-visibility`、`workshop-library-maintenance`、`workshop-pg-schema`、`workshop-contract`、`workshop-surface-cut`：舊六視角相容、七視角 ISO 第一、管理員/一般成員隔離、配置連結與非法 URL 拒絕、下載按鈕間距、GLB 單一模型裁切入口與形狀互動。
+- `v24-preview-views`、`v24-library-visibility`、`workshop-library-maintenance`、`workshop-pg-schema`、`workshop-contract`、`workshop-surface-cut`：舊六視角相容、七視角 ISO 第一、管理員/一般成員隔離、配置連結與非法 URL 拒絕、所有角色無下載按鈕、GLB 單一模型裁切入口與形狀互動。
 - 桌面 1440px / 手機 390px 實際畫面已檢視；這些是瀏覽器合成資料驗收，不代表公司的實際 Image2CAD 生成效果、公司專用 GLB/URDF 或真實 provider multi-Pod 聯調已驗證。
 
 ## 2026-12-29 多角度照片生成
@@ -186,7 +186,7 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 - 三種模式以明確小標題顯示，多角度照片置首並顯示推薦標籤（能力未開放時不可選）；預設單張照片。左側上傳框可點選或拖放，單張照片及影片原生檔案選擇器只允許一檔；多照片可選多檔，下一張由靠近尾端的虛線加號追加。受支援副檔名：照片 .jpg / .jpeg / .png；影片 .mp4 / .webm，並顯示 DB 提供的大小限制及影片秒數。瀏覽器校驗副檔名與有報告時的 MIME，後端再依檔案實際 bytes/decoder 驗證，不信任單純改副檔名。
 - 縮圖列兩側箭頭只捲動輪播、不變更選中照片；點任一縮圖才切換其標記及遮罩。每張右上角可獨立刪除；已有標記／遮罩時清楚提示並確認，取消保持原狀，刪除非目前照片不改變當前選中。重排與捲動獨立；已確認照片點下方「清空標記」須確認，只清空該張，替換由縮圖右上角刪除及尾端大型加號追加，不再重複設置兩個工具按鈕。追加按鈕全卡片可點，32px 加號。
 - 3D 編輯器浮動視角預設收合，圓形 52×52 控制顯示目前視角。展开後 ISO 在首列且預設選中；依序 ISO、正、背、左、右、頂、底，點畫布／切換視角不收合，僅再點控制才收合。簡化顯示提示不遮擋。組裝名稱為空或後端明確回 409 名稱重複時聚焦名稱欄位並本地化提示，保留未儲存草稿；改名建立新 requestId，busy/不確定回應同一邏輯儲存沿用 requestId。
-- 編輯器不得向普通使用者傳送模型本體。StageAssemblyEditor 僅呼叫 editor/open、editor/frame 等受控 API，StudioFrameVisual 使用 CPU 後端回傳的 PNG composite/selected/background layer，DOM/CSS/SVG 做瞬時移動與輪廓；沒有 Three.js/WebGL/GLTF/URDF loader。普通使用者的真實 Chromium transport 回歸驗證沒有 .glb/.gltf/.urdf/.stl/.dae/.obj/.ply request、asset/download、模型 MIME、ZIP、二進位或 XML response。管理員才可在 AdminAssetDownload 明確下載，後端重驗權限；實際服務隔離以 API 的真實 Compose gate 為準。
+- 編輯器不得向普通使用者傳送模型本體。StageAssemblyEditor 僅呼叫 editor/open、editor/frame 等受控 API，StudioFrameVisual 使用 CPU 後端回傳的 PNG composite/selected/background layer，DOM/CSS/SVG 做瞬時移動與輪廓；沒有 Three.js/WebGL/GLTF/URDF loader。普通使用者的真實 Chromium transport 回歸驗證沒有 .glb/.gltf/.urdf/.stl/.dae/.obj/.ply request、asset/download、模型 MIME、ZIP、二進位或 XML response。所有角色的資產卡均不提供下載 UI，原管理員 API 契約不變，後端重驗權限；實際服務隔離以 API 的真實 Compose gate 為準。
 - 驗收證據：`workshop-multi-image`（真實 Chromium 模式選擇、filechooser 單／多選、drop、多照片標記/確認/re-mark/替換/重排、輪播捲動、刪除取消/確認、各尺寸/語系、BUSY/HTTP503、精確 payload）；`workshop-editor`（真實 Chromium 本地模擬 API，來源卡片、原生軸/關節控制、量測 hover 及兩點、7視角/縮放/全螢幕/面板/工具按鈕、空白與重複名字、忙碌/回應不確定重試、無模型本體傳輸）；`workshop-scene-history`（拖曳/滑桿釋放才請求、undo/redo、連桿裝配、31 frame requests）；`workshop-editor-capacity`（真實瀏覽器請求序列鎖）；`workshop-surface-cut`（矩形/圓/橢圓/多邊形、深度、源視角、前後預覽、取消/過期/應用）；`v24-preview-views`（ISO first、舊六視角、真正 PNG）。本地合成資料與公司實際模型/生成服務須分開驗收。
 
 
@@ -203,3 +203,10 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 - 頂部播放／暫停、上一步／下一步及重播使用實際 React 操作與游標提示，不再使用截圖式章節側欄。裁切能力開放時展示選區／深度／前後預覽，不實際套用。多視角功能未啟用時明確標示僅模擬；實際環境限額由共用設定與 access/context 回傳決定。無資格及唯讀身份不進入；無報名權限者結束於組裝儲存，不顯示管理或報名權限。這是參賽者案例而非管理功能操作手冊。
 - 入口只執行真實授權檢查，之後實際 WorkshopRouter 元件運行於隔離的 MemoryRouter，該文件的業務 API 與預覽全部由本機合成 fixture 提供，未知路由失敗，不回退正式 API。沒有正式生成、資料儲存、原始模型下載或參賽提交；遮罩及編輯畫面為合成示意，不代表模型品質。舊截圖式引導與概念實作不再隨產品提供；凍結 V2 prototype 仍為歷史視覺 regression fixture。
 - `workshop-live-demo.test.mjs` 檢查四階段實際 DOM 點擊、三張不同圖片遮罩、多輪提示確認、同畫布組裝、儲存和報名預覽；`workshop-current-guide.test.mjs` 檢查手機畫面、按步回放、能力未啟用提示、普通／管理員／超級管理員、唯讀及未具資格入口。兩者同時監控業務 API/provider/model 資料傳輸不得離開 fixture。
+
+
+## 2026-12-30 上午視覺微調
+
+- Image/Video to CAD 三種模式的名稱欄填滿雙欄容器內寬、保留與下方左右卡片一致的內距。
+- Text to CAD 問答與最終確認集中左欄，右欄保留既有範例圖及提示；完整歷史僅用於請求，不顯示歷史列表。
+- 我的模型、組裝件、Robot Library 不再顯示下載入口（包括管理員）。後端既有下載授權契約維持；廠商外部連結仍從 resourceLinks 讀取，獨立整行呈現、有效連結直接可見，不擠占篩選器；無有效配置時隱藏。我的模型卡片的三個次要操作採等寬圖示按鈕，開始組裝／挑選參賽使用獨立整行主按鈕。

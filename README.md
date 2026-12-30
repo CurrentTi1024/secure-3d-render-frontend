@@ -2,10 +2,18 @@
 
 此儲存庫為 V2.4 正式 React 前端；同一套 API 契約與實作，沒有可切換的舊版正式流程。
 
-- [前端整合、功能與驗收](docs/workshop-v24-frontend.md)：前端唯一有效設計說明與重現方式。
-- [UI／UX 交付檢查](docs/ui-acceptance.md)：每次畫面改動的驗收準則。
-- [API 契約與 PG 架構](https://github.com/CurrentTi1024/secure-3d-render-api/tree/main/docs/v2.4)：平台、Image2CAD、Text2CAD、Render 的唯一有效跨倉契約。
-- [服務端關鍵技術鏈路](https://github.com/CurrentTi1024/secure-3d-render/blob/main/docs/technical-pipeline.md)、[URDF XML／Mesh 範例](https://github.com/CurrentTi1024/secure-3d-render/blob/main/docs/urdf-worked-example.md)、[官網整合指南](https://github.com/CurrentTi1024/secure-3d-render/blob/main/docs/workshop-website-integration.md)。
+## 文件索引
+
+| 文件 | 內容 |
+| --- | --- |
+| [前端整合與功能規格](docs/workshop-v24-frontend.md) | 現行 V2.4 業務、路由、各模組及驗收 |
+| [UI／UX 驗收清單](docs/ui-acceptance.md) | 操作狀態、版面、動畫及響應式檢查 |
+| [UI／UX Lessons Learned](docs/lessons-learned.md) | 開發時必遵守的可讀性、對齊、間距規則 |
+| [視覺對照與測量](docs/visual-parity/README.md) | 原型與現行 UI 的可重現驗收證據 |
+| [瀏覽器 CI 工作流程](.github/workflows/frontend.yml) | 單元、建置、真實 Chromium 與部署測試 |
+| [開發協作規範](AGENTS.md) | 分支、契約與交付要求 |
+
+**跨倉來源（唯一權威）：** [API 契約、架構與 PostgreSQL ERD](https://github.com/CurrentTi1024/secure-3d-render-api/tree/main/docs/v2.4) · [Render 技術鏈路](https://github.com/CurrentTi1024/secure-3d-render/blob/main/docs/technical-pipeline.md) · [官網整合指南](https://github.com/CurrentTi1024/secure-3d-render/blob/main/docs/workshop-website-integration.md)。
 
 ## 啟動
 
@@ -40,7 +48,7 @@ npm run build
 
 ## 版本管理
 
-只維護唯一有效設計，修改時更新既有 V2.4 文件及測試，不新增過時的平行規格。未來更新自最新 `main` 建立獨立分支（例如 `feat/workshop-v24-compose`），驗證並推送該分支，讓公司儲存庫自行合併。不直接修改或合併 `main`，除非使用者另行明確指定。
+只維護唯一有效設計，修改時更新既有 V2.4 文件及測試，不新增過時的平行規格。後續更新自最新 `main` 或經核對內容相同的當日 fix 分支進行（例如 `fix/workbench-20261230`），驗證並推送該分支，讓公司儲存庫自行合併。不直接修改或合併 `main`，除非使用者另行明確指定。
 
 ## Docker Compose / 公司部署
 
@@ -48,8 +56,8 @@ npm run build
 
 | 公開路徑 | 轉發至 | 安全邊界 |
 | --- | --- | --- |
-| `/api/workbench/v1/` 下 37 支公開 C API | Workbench API | OAuth2 驗證 session 後注入 Bearer；保留 workspace scope，不帶公開 A-only key。role/list、create、delete 由後端驗證 local role0。 |
-| `/api/image2cad/v1/image/segment` 及 `/api/image2cad/v1/video/{upload,segment,propagate,preview}` | Image2CAD | OAuth2 session/ACL + browser-visible A-only key；不得向 provider 轉送 Workbench Bearer、Cookie、workspace 或私有金鑰。 |
+| `/api/workbench/v1/` 下 37 支公開 C API | Workbench API | OAuth2 驗證 session 後注入 Bearer；保留 workspace scope，不帶公開 browser API key。role/list、create、delete 由後端驗證 local role0。 |
+| `/api/image2cad/v1/image/segment` 及 `/api/image2cad/v1/video/{upload,segment,propagate,preview}` | Image2CAD | OAuth2 session/ACL + browser-visible browser API key；不得向 provider 轉送 Workbench Bearer、Cookie、workspace 或私有金鑰。 |
 | 其他頁面及靜態資源 | Web | SPA 深層連結回退入口，缺檔與所有 /api/ 路徑均 404。 |
 
 公司閘道需拒絕其他 API，包括 internal/job-callback、system/ready、Image2CAD reconstruction、所有 Text2CAD/Render 與 /health、/health/live、/health/ready，不得用無條件 AP 前綴轉發。拒絕非 POST 業務、query、trailing slash、跨站請求；現有 image 不修改，各項 SSO header/TLS/ACL/timeout 由公司環境驗收。若公司閘道不能滿足精確 allowlist 與 header 隔離，不應直接上線。瀏覽器不自行保存 token 或私密 key。

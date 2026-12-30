@@ -468,7 +468,8 @@
 }
 .generation-page .generation-name-bar .generation-field {
   margin: 0;
-  max-width: 580px;
+  width: 100%;
+  max-width: none;
 }
 .generation-page .generation-name-bar .model-name-error {
   margin: 0;

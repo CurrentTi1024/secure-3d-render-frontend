@@ -104,11 +104,10 @@ try {
   const answer = page.getByTestId("prompt-answer");
   await answer.waitFor();
   await page.screenshot({ path: ".local/prompt-real-question.png" });
+  assert.equal(await page.getByTestId("prompt-reference").count(), 1);
   assert.equal(
-    await page
-      .locator(".prompt-interview-summary .prompt-original p")
-      .innerText(),
-    "Needs detail: CAD fixture",
+    await page.locator(".prompt-history, .prompt-original").count(),
+    0,
   );
   await page.locator(".prompt-option.single").first().click();
   await answer.fill("Arm length 100 mm.");

@@ -52,8 +52,15 @@ export function ManufacturerLineups({
     : [];
   if (!valid.length) return null;
   return (
-    <details className="library-reference-directory">
-      <summary>{directory}</summary>
+    <div
+      className="library-reference-directory"
+      role="group"
+      aria-label={directory}
+    >
+      <div className="library-reference-title">
+        <ExternalLink size={15} aria-hidden="true" />
+        {directory}
+      </div>
       <nav aria-label={directory}>
         {valid.map(({ id, label, url }) => (
           <LibraryReference key={id} href={url}>
@@ -61,7 +68,7 @@ export function ManufacturerLineups({
           </LibraryReference>
         ))}
       </nav>
-    </details>
+    </div>
   );
 }
 

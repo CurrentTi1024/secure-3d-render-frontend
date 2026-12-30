@@ -181,6 +181,27 @@ try {
       .locator('.demo-player[data-demo-status="paused"]')
       .waitFor({ timeout: 90000 });
     await page.locator(selector).first().waitFor();
+    const header = await page.evaluate(() => {
+      const modal = document.querySelector("dialog[open]");
+      const bar =
+        modal?.querySelector(".demo-player-modal-bar") ||
+        document.querySelector(".demo-player > .demo-player-bar");
+      const r = bar.getBoundingClientRect();
+      return {
+        top: r.top,
+        bottom: r.bottom,
+        width: r.width,
+        viewport: innerWidth,
+        dialogTop: modal?.getBoundingClientRect().top,
+      };
+    });
+    assert(
+      Math.abs(header.top) <= 1 &&
+        Math.abs(header.width - header.viewport) <= 2,
+      JSON.stringify(header),
+    );
+    if (header.dialogTop !== undefined)
+      assert(header.dialogTop >= header.bottom + 1, JSON.stringify(header));
     if (check) await check();
     await shot(name);
   }

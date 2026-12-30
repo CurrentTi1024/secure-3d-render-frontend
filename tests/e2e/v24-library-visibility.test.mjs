@@ -207,20 +207,10 @@ try {
   const publicCard = page
     .locator(".library-result-list li")
     .filter({ hasText: "Public arm" });
-  await publicCard
-    .getByRole("button", { name: "Download", exact: true })
-    .waitFor();
-  const downloadGap = await publicCard.evaluate((card) => {
-    const tags = card
-      .querySelector(".stage-library-tags")
-      .getBoundingClientRect();
-    return (
-      card.querySelector(".stage-admin-download button").getBoundingClientRect()
-        .top - tags.bottom
-    );
-  });
-  assert(downloadGap >= 10, "Download should not touch tags");
-  await page.locator(".library-reference-directory summary").click();
+  assert.equal(
+    await page.getByRole("button", { name: "Download", exact: true }).count(),
+    0,
+  );
   assert.equal(
     await page
       .getByRole("link", { name: "Configured maker" })
@@ -228,7 +218,28 @@ try {
     "https://example.com/catalog",
   );
   assert.equal(await page.getByRole("link", { name: "Unsafe" }).count(), 0);
-  await page.locator(".library-reference-directory summary").click();
+  assert(
+    await page.getByRole("link", { name: "Configured maker" }).isVisible(),
+  );
+  assert(
+    await page.locator(".library-reference-directory").evaluate((el) => {
+      const parent = el.parentElement.getBoundingClientRect();
+      const rect = el.getBoundingClientRect();
+      return (
+        Math.abs(parent.width - rect.width) <= 2 &&
+        !el.closest(".library-browse-footer")
+      );
+    }),
+  );
+
+  if (process.env.WORKSHOP_LIBRARY_CAPTURE_DIR)
+    await page.screenshot({
+      path:
+        process.env.WORKSHOP_LIBRARY_CAPTURE_DIR +
+        "/admin-library-links-expanded.png",
+      animations: "disabled",
+      fullPage: true,
+    });
   if (process.env.WORKSHOP_LIBRARY_CAPTURE_DIR)
     await page.screenshot({
       path: process.env.WORKSHOP_LIBRARY_CAPTURE_DIR + "/admin-library.png",
@@ -334,6 +345,9 @@ try {
     0,
   );
   assert.equal(await publicCard.getByTestId("library-delete").count(), 0);
+  assert(
+    await page.getByRole("link", { name: "Configured maker" }).isVisible(),
+  );
   if (process.env.WORKSHOP_LIBRARY_CAPTURE_DIR)
     await page.screenshot({
       path: process.env.WORKSHOP_LIBRARY_CAPTURE_DIR + "/member-library.png",

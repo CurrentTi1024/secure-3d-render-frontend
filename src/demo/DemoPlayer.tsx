@@ -125,7 +125,7 @@ export function DemoPlayer({
     const measure = () =>
       dialog.style.setProperty(
         "--demo-modal-bar-height",
-        bar.clientHeight + "px",
+        Math.ceil(bar.getBoundingClientRect().height) + "px",
       );
     const observer = new ResizeObserver(measure);
     observer.observe(bar);
