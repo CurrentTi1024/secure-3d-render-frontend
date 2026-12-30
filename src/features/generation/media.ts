@@ -1,4 +1,5 @@
 import { imageCadInteractiveTimeoutMs } from "../../shared/image-cad-timeout";
+import { presentedFrameIndex } from "./video-presentation";
 import {
   normalizeWorkspaceName,
   workspaceNameProblem,
@@ -350,23 +351,12 @@ export function frameForTime(
   firstMediaTime: number,
   mediaTime: number,
 ): number {
-  const relative = Math.round((mediaTime - firstMediaTime) * 1_000_000);
-  if (
-    !Number.isFinite(relative) ||
-    relative < 0 ||
-    relative >= session.durationUs
-  )
+  const index = presentedFrameIndex(session, firstMediaTime, mediaTime);
+  if (index === undefined)
     return fail(
       "Video display timeline cannot be matched. Please transcode the video.",
     );
-  let lo = 0,
-    hi = session.frameCount;
-  while (lo + 1 < hi) {
-    const mid = (lo + hi) >> 1;
-    if (session.framePtsUs[mid] <= relative) lo = mid;
-    else hi = mid;
-  }
-  return lo;
+  return index;
 }
 export async function imageSegment(
   file: File,

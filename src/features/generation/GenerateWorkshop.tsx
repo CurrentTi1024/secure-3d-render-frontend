@@ -46,6 +46,12 @@ import {
   replaceFramePrompt,
 } from "./video-prompts";
 import { annotationCopy } from "../../i18n/annotation";
+import {
+  samePlaybackTime,
+  seekPresentation,
+  type PendingVideoSeek,
+  type VideoPresentation,
+} from "./video-presentation";
 import { normalizeSupportedMedia } from "./media-file";
 import { PointToolbar, type PointTool } from "./PointToolbar";
 import {
@@ -207,6 +213,8 @@ function MediaWorkshop({
   const alive = useRef(true);
   const firstPTS = useRef<number>();
   const lastPTS = useRef<number>();
+  const pendingSeek = useRef<PendingVideoSeek>();
+  const lastPresentation = useRef<VideoPresentation>();
   const seeking = useRef(false);
   const sourceKey = useRef("");
   const uploadKey = useRequestKey(),
@@ -229,9 +237,43 @@ function MediaWorkshop({
   );
   // Track the actual presented frame (including VFR). A separate capture step
   // would destroy playback position and can bind points to the wrong image.
+  function beginSeek(position: number) {
+    seeking.current = true;
+    lastPTS.current = undefined;
+    if (
+      !pendingSeek.current ||
+      !samePlaybackTime(pendingSeek.current.playbackTime, position)
+    )
+      pendingSeek.current = {
+        playbackTime: position,
+        startedAt: performance.now(),
+      };
+    setFrameIndex(undefined);
+  }
   const syncFrame = useRef<() => void>(() => {});
   syncFrame.current = () => {
     const el = player.current;
+    if (
+      el &&
+      session &&
+      !el.seeking &&
+      pendingSeek.current &&
+      firstPTS.current !== undefined &&
+      lastPresentation.current &&
+      samePlaybackTime(el.currentTime, pendingSeek.current.playbackTime)
+    ) {
+      const verified = seekPresentation(
+        session,
+        firstPTS.current,
+        pendingSeek.current,
+        lastPresentation.current,
+      );
+      if (verified !== undefined) {
+        lastPTS.current = verified;
+        pendingSeek.current = undefined;
+        seeking.current = false;
+      }
+    }
     if (
       !el ||
       !session ||
@@ -274,7 +316,12 @@ function MediaWorkshop({
     let stopped = false;
     let callback = 0;
     const next = (_: number, meta: VideoFrameCallbackMetadata) => {
-      if (stopped) return;
+      if (stopped || player.current !== element) return;
+      lastPresentation.current = {
+        mediaTime: meta.mediaTime,
+        playbackTime: element.currentTime,
+        presentationTime: meta.presentationTime,
+      };
       if (
         firstPTS.current === undefined &&
         !seeking.current &&
@@ -284,11 +331,12 @@ function MediaWorkshop({
         setTimelineReady(true);
       }
       if (firstPTS.current !== undefined) {
-        lastPTS.current = meta.mediaTime;
-        if (!element.seeking) {
-          seeking.current = false;
-          if (element.paused) syncFrame.current();
+        // During a seek retain the compositor metadata as a candidate until
+        // the DOM confirms readiness; a late seeking event cannot erase it.
+        if (!pendingSeek.current && !element.seeking) {
+          lastPTS.current = meta.mediaTime;
         }
+        if (element.paused && !element.seeking) syncFrame.current();
       }
       callback = element.requestVideoFrameCallback(next);
     };
@@ -549,6 +597,8 @@ function MediaWorkshop({
     setTimelineReady(false);
     firstPTS.current = undefined;
     lastPTS.current = undefined;
+    lastPresentation.current = undefined;
+    pendingSeek.current = undefined;
     seeking.current = false;
     setPlaying(false);
     setVideoUploadState(undefined);
@@ -1117,6 +1167,11 @@ function MediaWorkshop({
                   preload="auto"
                   data-testid="source-video"
                   onPlay={() => {
+                    // Playback supersedes an unfinished paused seek. Marking
+                    // resumes only from the next actual presented frame.
+                    if (pendingSeek.current) lastPTS.current = undefined;
+                    pendingSeek.current = undefined;
+                    seeking.current = false;
                     setPlaying(true);
                     setFrameIndex(undefined);
                   }}
@@ -1128,18 +1183,18 @@ function MediaWorkshop({
                     setPlaying(false);
                     syncFrame.current();
                   }}
-                  onSeeking={() => {
-                    seeking.current = true;
-                    lastPTS.current = undefined;
-                    setFrameIndex(undefined);
+                  onSeeking={(event) => {
+                    if (player.current !== event.currentTarget) return;
+                    beginSeek(event.currentTarget.currentTime);
+                    // Chromium may dispatch seeking after a new frame has
+                    // already reached the compositor and seeked is imminent.
+                    if (!event.currentTarget.seeking) syncFrame.current();
                   }}
-                  onSeeked={() => {
-                    // A frame callback can arrive before seeked. Only use a
-                    // presented PTS, never the requested timeline timestamp.
-                    if (lastPTS.current !== undefined) {
-                      seeking.current = false;
-                      syncFrame.current();
-                    }
+                  onSeeked={(event) => {
+                    if (player.current !== event.currentTarget) return;
+                    if (pendingSeek.current)
+                      pendingSeek.current.completedAt = performance.now();
+                    syncFrame.current();
                   }}
                   onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
                   onLoadedMetadata={(e) => {
@@ -1225,9 +1280,7 @@ function MediaWorkshop({
                     el.pause();
                     const next = Number(e.target.value);
                     if (next !== el.currentTime) {
-                      seeking.current = true;
-                      lastPTS.current = undefined;
-                      setFrameIndex(undefined);
+                      beginSeek(next);
                       el.currentTime = next;
                     }
                     setTime(next);
@@ -1252,6 +1305,11 @@ function MediaWorkshop({
                   >
                     {annotationCopy(6)}
                   </button>
+                </div>
+              )}
+              {session && !playing && frameIndex === undefined && (
+                <div className="generation-video-upload-status">
+                  <RobotLoading compact label={t("正在讀取素材…")} />
                 </div>
               )}
               {session && (

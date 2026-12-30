@@ -994,9 +994,15 @@ try {
   });
   await page.getByTestId("video-draft-expiry").waitFor();
   const player = page.getByTestId("source-video");
-  await player.evaluate((el) => {
-    el.currentTime = 0.75;
-  });
+  await page.getByTestId("video-play-pause").waitFor();
+  await page
+    .getByTestId("current-video-frame")
+    .filter({ hasText: "1/6" })
+    .waitFor();
+  const timeline = page.getByTestId("video-timeline");
+  // Use the actual slider and choose an unambiguous position inside the
+  // intended PTS interval. Avoid a decoder-dependent mid-point tie.
+  await timeline.fill("0.71");
   await page
     .getByTestId("current-video-frame")
     .filter({ hasText: "4/6" })
@@ -1005,18 +1011,32 @@ try {
     .locator(".generation-video-photo")
     .click({ position: { x: 30, y: 50 } });
   assert.equal(await page.locator(".generation-video-photo i").count(), 1);
-  await player.evaluate((el) => {
-    el.currentTime = 0.25;
-  });
+  await timeline.fill("0.21");
   await page
     .getByTestId("current-video-frame")
     .filter({ hasText: "2/6" })
     .waitFor();
   assert.equal(await page.locator(".generation-video-photo i").count(), 0);
-  await page.locator(".generation-video-photo").click();
+  // Reproduce late DOM seek events after the new compositor sample is
+  // already observed. The old handler erased lastPTS and remained stuck
+  // until playback because no subsequent frame callback was guaranteed.
   await player.evaluate((el) => {
-    el.currentTime = 0.75;
+    el.dispatchEvent(new Event("seeking"));
+    el.dispatchEvent(new Event("seeked"));
   });
+  await page
+    .getByTestId("current-video-frame")
+    .filter({ hasText: "2/6" })
+    .waitFor();
+  // Real slider movement within the same displayed sample must not require a
+  // redundant compositor frame; some Chromium versions don't emit one.
+  await timeline.fill("0.22");
+  await page
+    .getByTestId("current-video-frame")
+    .filter({ hasText: "2/6" })
+    .waitFor();
+  await page.locator(".generation-video-photo").click();
+  await timeline.fill("0.71");
   await page
     .getByTestId("current-video-frame")
     .filter({ hasText: "4/6" })
@@ -1044,6 +1064,56 @@ try {
     };
   });
   assert(dimensions.same && Math.abs(dimensions.source - 72 / 128) < 0.01);
+  // Preserve the original CI failure case: .25 is a decoder-dependent
+  // midpoint. Independently observe the compositor sample and verify that
+  // the displayed marker frame AND outgoing segment frame use that PTS.
+  await player.evaluate((el) => {
+    window.__acceptancePresentation = undefined;
+    el.requestVideoFrameCallback((_, meta) => {
+      window.__acceptancePresentation = meta.mediaTime;
+    });
+  });
+  await timeline.fill("0.25");
+  await page.waitForFunction(() =>
+    Number.isFinite(window.__acceptancePresentation),
+  );
+  const actualPTS = await page.evaluate(() => window.__acceptancePresentation);
+  const actualFrame = vfrTimes.findIndex(
+    (pts) => Math.abs(pts - Math.round(actualPTS * 1_000_000)) <= 1,
+  );
+  assert(
+    actualFrame === 1 || actualFrame === 2,
+    `Unexpected midpoint presentation: ${actualPTS}`,
+  );
+  await page
+    .getByTestId("current-video-frame")
+    .filter({ hasText: `${actualFrame + 1}/6` })
+    .waitFor();
+  const beforeMidpoint = await page
+    .locator(".generation-video-photo i")
+    .count();
+  await page
+    .locator(".generation-video-photo")
+    .click({ position: { x: 50, y: 70 } });
+  assert.equal(
+    await page.locator(".generation-video-photo i").count(),
+    beforeMidpoint + 1,
+  );
+  await segment.click();
+  await page.locator(".generation-mask canvas:not([hidden])").waitFor();
+  assert.equal(segmentBodies.at(-1).frameIndex, actualFrame);
+  assert(
+    segmentBodies
+      .at(-1)
+      .prompts.some(
+        (p) =>
+          p.frameIndex === actualFrame &&
+          p.points.length === beforeMidpoint + 1,
+      ),
+  );
+  console.log(
+    `Midpoint seek .25: compositor PTS ${actualPTS}; UI and outbound frame ${actualFrame + 1}/6 match.`,
+  );
   if (process.env.WORKSHOP_VIDEO_CAPTURE_DIR) {
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({
