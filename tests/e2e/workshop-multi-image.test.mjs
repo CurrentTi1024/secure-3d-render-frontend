@@ -702,9 +702,9 @@ try {
   assert(await submit.isEnabled());
   // Order in rail is authoritative for both metadata array and repeated files.
   await select.nth(1).click();
-  await page.getByRole("button", { name: "向前移動", exact: true }).click();
-  assert.match(await select.nth(0).getAttribute("aria-label"), /angle-3\.png/);
-  assert.match(await select.nth(1).getAttribute("aria-label"), /angle-1\.png/);
+  assert.equal(await panel.locator(".multi-photo-order button").count(), 0);
+  assert.match(await select.nth(0).getAttribute("aria-label"), /angle-1\.png/);
+  assert.match(await select.nth(1).getAttribute("aria-label"), /angle-3\.png/);
   await name.fill("");
   await submit.click();
   await panel.locator("#multi-name-issue").waitFor();
@@ -731,6 +731,7 @@ try {
         exact: true,
       });
       if (await collapse.isVisible()) await collapse.click();
+      await select.nth(0).click();
       const rail = page.getByTestId("multi-photo-rail");
       const before = await rail.evaluate((el) => el.scrollLeft);
       const scrollRight = page.getByTestId("multi-photo-scroll-right");
@@ -819,22 +820,22 @@ try {
       ]);
     assert.deepEqual(
       selection.views.map((view) => view.mediaSha256),
-      [hash(photos[2]), hash(photos[0])],
+      [hash(photos[0]), hash(photos[2])],
     );
     assert.deepEqual(
       selection.views.map((view) => [view.width, view.height, view.maskBase64]),
       [
-        [256, 256, masks[2].toString("base64")],
         [256, 256, masks[0].toString("base64")],
+        [256, 256, masks[2].toString("base64")],
       ],
     );
     assert.deepEqual(
       call.slice(4).map((part) => part.filename),
-      ["angle-3.png", "angle-1.png"],
+      ["angle-1.png", "angle-3.png"],
     );
     assert.deepEqual(
       call.slice(4).map((part) => hash(part.value)),
-      [hash(photos[2]), hash(photos[0])],
+      [hash(photos[0]), hash(photos[2])],
     );
   }
   assert.equal(
@@ -1034,7 +1035,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "PASS multi-angle browser: 16-view complete submission and 17 rejection, capability, mixed inputs, independent annotation/masks, BUSY/retry, cancel/stale, duplicate bytes, replace/reorder, name and stable ordered multipart retry; no premature job.",
+    "PASS multi-angle browser: 16-view complete submission and 17 rejection, capability, mixed inputs, independent annotation/masks, BUSY/retry, cancel/stale, duplicate bytes, replace/ordered selection, name and stable ordered multipart retry; no premature job.",
   );
 } finally {
   await browser.close();

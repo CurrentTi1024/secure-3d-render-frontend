@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowUp,
-  ArrowDown,
   ChevronLeft,
   ChevronRight,
   Upload,
@@ -271,15 +269,6 @@ export function MultiImageWorkshop({
     if (photo.points.length || photo.mask || photo.confirmed)
       setPendingRemove(photo.id);
     else removePhoto(photo.id);
-  }
-  function move(offset: number) {
-    if (!active || currentRequest.current) return;
-    const next = [...photos],
-      target = index + offset;
-    if (target < 0 || target >= next.length) return;
-    [next[index], next[target]] = [next[target], next[index]];
-    setPhotos(next);
-    setIssue("");
   }
   function mark(x: number, y: number) {
     if (!active || busy || !active.dimensions || active.points.length >= 64)
@@ -694,24 +683,6 @@ export function MultiImageWorkshop({
           className="generation-controls multi-photo-order"
           aria-label={active.file.name}
         >
-          <button
-            type="button"
-            disabled={!!busy || index <= 0}
-            onClick={() => move(-1)}
-            aria-label={copy("earlier")}
-            title={copy("earlier")}
-          >
-            <ArrowUp aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            disabled={!!busy || index === photos.length - 1}
-            onClick={() => move(1)}
-            aria-label={copy("later")}
-            title={copy("later")}
-          >
-            <ArrowDown aria-hidden="true" />
-          </button>
           <strong title={active.file.name}>{active.file.name}</strong>
         </div>
       )}

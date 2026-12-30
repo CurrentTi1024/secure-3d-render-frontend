@@ -158,7 +158,7 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 
 ## 2026-12-29 多角度照片生成
 - 只在 access/context 的 features.multiImageGeneration 為 true 且 multiImageMaxImages (2–16，預設 16)、multiImageMaxBytes = min(每張上限 × 張數, 100 MiB 安全上限)，均合法時啟用多選／拖曳；缺少或停用 capability 時保留原單張照片及影片流程。
-- 同一物件不同角度的照片分別標註、分割、檢視原圖合成遮罩並逐張確認。可追加、替換、刪除、重排；修改該張會撤銷其舊確認，其他張不受影響。正在分割可取消，過期回應不能套到新圖片。
+- 同一物件不同角度的照片分別標註、分割、檢視原圖合成遮罩並逐張確認。可追加、替換、刪除；修改該張會撤銷其舊確認，其他張不受影響。正在分割可取消，過期回應不能套到新圖片。
 - 每張及影片大小均以 access/context.mediaLimits（DB 預設 10 MB / 200 MB / 最長 180 秒，十進位）為準；多照片總大小及數量依服務配置；本地驗證原生尺寸並限制總像素，後端仍負責實際解碼、逐檔 SHA、總像素和名稱/權限的權威驗證。完全相同 SHA 拒絕重複照片。
 - 僅在至少兩張且全部已確認時允許送出單筆 job/create。metadata 的 selection 為 {views:[{mediaSha256,width,height,maskBase64}]}，然後依畫面排序附上重複 file multipart 欄位，無頂層 mediaSha256；保留單張照片協議；影片正式生成依下文新 16 組影格／Mask 契約。同一份邏輯請求重試沿用 requestId。
 
@@ -174,7 +174,7 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 
 ### 素材入口與動態限制
 
-- 以三個明確模式選擇單張照片、多角度照片、影片；拖曳依實際檔案辨識，多照片可先建立一張草稿再追加；切換已存在的草稿先明示確認，不直接丟棄。每張照片可重新標記、替換、移除、重排，其餘已確認的遮罩保持不變。
+- 以三個明確模式選擇單張照片、多角度照片、影片；拖曳依實際檔案辨識，多照片可先建立一張草稿再追加；切換已存在的草稿先明示確認，不直接丟棄。每張照片可重新標記、替換、移除，其餘已確認的遮罩保持不變。
 - mediaLimits.imageMaxBytes、videoMaxBytes、videoMaxSeconds 由 access/context 即時提供（DB 的整數 MB 為十進位）。缺漏或越界時禁止素材請求；刷新後限制變小時當前超限素材無法再派送。影片在 HTMLVideoElement 本機 loadedmetadata/durationchange 完成後才允許準備影片；長度非有限正值或超出設定均於前端拒絕，不呼叫 video/upload。
 - 影片暫存 UI 使用 Provider 回傳的固定 expiresAt，顯示剩餘分鐘並在 5 分鐘內告警（瀏覽器時鐘只供提示，服務端 410 才是權威）。上傳、分割、傳播未返回、遮罩影片預覽未載入、影格不足時皆未完成，倒數不重設；正在執行的請求不因本機倒數中斷。只有取得並驗證完整 16 組原始影格與對應 Mask 且實際載入可播放預覽才停止提示，之後同頁可提交正式生成而不依賴 Provider 暫存。未完成到期可明確重新載入原影片，清除舊點選和遮罩後再準備，不啟動背景生成。新 UI 18 語系；無新 API 或 PG 欄位。
 - 影片正式生成與照片生成共用有序圖片檔案輸入策略，但 sourceType 仍為 video，固定 16 組且不受多圖 feature flag 或照片張數 DB 設定限制。Provider video/propagate 的 selected[] 逐項包含 frameIndex、ptsUs、maskBase64、imageBase64、imageContentType（JPEG/PNG），影格與 Mask 原尺寸匹配；每張 RGB 影格及 Mask 各 ≤2 MiB、RGB 合計 ≤32 MiB，分批逐張解碼驗證，不接受錯亂順序、缺幀、尺寸不符或過期回應；相同 bytes 的不同合法 PTS 可接受。HTTP JSON 回應以 96 MiB 為獨立安全上限，preview 仍為 ≤32 MiB MP4 Blob。正式 job/create 送 16 個重複 file 欄位（只送影格）及 selection={propagationId,width,height,frameCount,views:[{frameIndex,ptsUs,mediaSha256,maskBase64}]}，沒有 MP4、沒有 Provider 臨時 key。後端驗證與存入 source.zip + selection.json；同一份邏輯請求重送不遺失已驗證輸入，Worker 只收到 MinIO 位置。
@@ -184,10 +184,10 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 ### 素材選擇、相片輪播與編輯器視角交互精修
 
 - 三種模式以明確小標題顯示，多角度照片置首並顯示推薦標籤（能力未開放時不可選）；預設單張照片。左側上傳框可點選或拖放，單張照片及影片原生檔案選擇器只允許一檔；多照片可選多檔，下一張由靠近尾端的虛線加號追加。受支援副檔名：照片 .jpg / .jpeg / .png；影片 .mp4 / .webm，並顯示 DB 提供的大小限制及影片秒數。瀏覽器校驗副檔名與有報告時的 MIME，後端再依檔案實際 bytes/decoder 驗證，不信任單純改副檔名。
-- 縮圖列兩側箭頭只捲動輪播、不變更選中照片；點任一縮圖才切換其標記及遮罩。每張右上角可獨立刪除；已有標記／遮罩時清楚提示並確認，取消保持原狀，刪除非目前照片不改變當前選中。重排與捲動獨立；已確認照片點下方「清空標記」須確認，只清空該張，替換由縮圖右上角刪除及尾端大型加號追加，不再重複設置兩個工具按鈕。追加按鈕全卡片可點，32px 加號。
+- 縮圖列兩側箭頭只捲動輪播、不變更選中照片；點任一縮圖才切換其標記及遮罩。每張右上角可獨立刪除；已有標記／遮罩時清楚提示並確認，取消保持原狀，刪除非目前照片不改變當前選中。照片以原加入順序排列，移除後保留其他順序；無獨立重排按鈕。已確認照片點下方「清空標記」須確認，只清空該張，替換由縮圖右上角刪除及尾端大型加號追加，不再重複設置兩個工具按鈕。追加按鈕全卡片可點，32px 加號。
 - 3D 編輯器浮動視角預設收合，圓形 52×52 控制顯示目前視角。展开後 ISO 在首列且預設選中；依序 ISO、正、背、左、右、頂、底，點畫布／切換視角不收合，僅再點控制才收合。簡化顯示提示不遮擋。組裝名稱為空或後端明確回 409 名稱重複時聚焦名稱欄位並本地化提示，保留未儲存草稿；改名建立新 requestId，busy/不確定回應同一邏輯儲存沿用 requestId。
 - 編輯器不得向普通使用者傳送模型本體。StageAssemblyEditor 僅呼叫 editor/open、editor/frame 等受控 API，StudioFrameVisual 使用 CPU 後端回傳的 PNG composite/selected/background layer，DOM/CSS/SVG 做瞬時移動與輪廓；沒有 Three.js/WebGL/GLTF/URDF loader。普通使用者的真實 Chromium transport 回歸驗證沒有 .glb/.gltf/.urdf/.stl/.dae/.obj/.ply request、asset/download、模型 MIME、ZIP、二進位或 XML response。所有角色的資產卡均不提供下載 UI，原管理員 API 契約不變，後端重驗權限；實際服務隔離以 API 的真實 Compose gate 為準。
-- 驗收證據：`workshop-multi-image`（真實 Chromium 模式選擇、filechooser 單／多選、drop、多照片標記/確認/re-mark/替換/重排、輪播捲動、刪除取消/確認、各尺寸/語系、BUSY/HTTP503、精確 payload）；`workshop-editor`（真實 Chromium 本地模擬 API，來源卡片、原生軸/關節控制、量測 hover 及兩點、7視角/縮放/全螢幕/面板/工具按鈕、空白與重複名字、忙碌/回應不確定重試、無模型本體傳輸）；`workshop-scene-history`（拖曳/滑桿釋放才請求、undo/redo、連桿裝配、31 frame requests）；`workshop-editor-capacity`（真實瀏覽器請求序列鎖）；`workshop-surface-cut`（矩形/圓/橢圓/多邊形、深度、源視角、前後預覽、取消/過期/應用）；`v24-preview-views`（ISO first、舊六視角、真正 PNG）。本地合成資料與公司實際模型/生成服務須分開驗收。
+- 驗收證據：`workshop-multi-image`（真實 Chromium 模式選擇、filechooser 單／多選、drop、多照片標記/確認/re-mark/替換/保持加入順序、輪播捲動、刪除取消/確認、各尺寸/語系、BUSY/HTTP503、精確 payload）；`workshop-editor`（真實 Chromium 本地模擬 API，來源卡片、原生軸/關節控制、量測 hover 及兩點、7視角/縮放/全螢幕/面板/工具按鈕、空白與重複名字、忙碌/回應不確定重試、無模型本體傳輸）；`workshop-scene-history`（拖曳/滑桿釋放才請求、undo/redo、連桿裝配、31 frame requests）；`workshop-editor-capacity`（真實瀏覽器請求序列鎖）；`workshop-surface-cut`（矩形/圓/橢圓/多邊形、深度、源視角、前後預覽、取消/過期/應用）；`v24-preview-views`（ISO first、舊六視角、真正 PNG）。本地合成資料與公司實際模型/生成服務須分開驗收。
 
 
 ### 名稱欄與提交驗證
