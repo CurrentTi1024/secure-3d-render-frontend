@@ -438,9 +438,9 @@ export function Workshop({
   }
   async function upload(file: File, modelName: string, kind: ImportKind) {
     if (queueStage) {
-      const suffix = nameSuffix(
-        modelNameSuffix(modelName, kind === "single" ? "SINGLE-" : "ASSEMBLY-"),
-      );
+      // Active API uses a canonical 128-codepoint suffix. The legacy
+      // presentation helper truncates to a total of 64 and must not run here.
+      const suffix = nameSuffix(modelName);
       const key = JSON.stringify([kind, suffix]);
       if (homeImport.current?.file !== file || homeImport.current.key !== key)
         homeImport.current = { file, key, id: randomRequestId() };

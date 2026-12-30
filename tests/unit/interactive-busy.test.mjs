@@ -6,6 +6,8 @@ import {
   retryInteractiveBusy,
   resolveInteractiveRetryBaseSeconds,
   snapshotInteractiveBody,
+  setInteractiveRetryBaseSeconds,
+  interactiveRetryBaseSeconds,
   waitForBusyRetry,
 } from "../../src/shared/interactive-busy.ts";
 import { interactiveBusyMessages } from "../../src/i18n/video-tracking.ts";
@@ -186,4 +188,30 @@ test("interactive base is configurable and invalid values fail closed", async ()
     InteractiveBusy,
   );
   assert.deepEqual(waits, [2000, 4000, 6000]);
+});
+
+test("context policy hot-applies to the next operation and cannot change an in-flight retry", async () => {
+  setInteractiveRetryBaseSeconds(20);
+  const delays = [];
+  try {
+    await assert.rejects(
+      retryInteractiveBusy(
+        async () => {
+          setInteractiveRetryBaseSeconds(25);
+          throw new InteractiveBusy();
+        },
+        {
+          random: () => 0,
+          wait: async (ms) => {
+            delays.push(ms);
+          },
+        },
+      ),
+      InteractiveBusy,
+    );
+    assert.deepEqual(delays, [20000, 40000, 60000]);
+    assert.equal(interactiveRetryBaseSeconds(), 25);
+  } finally {
+    setInteractiveRetryBaseSeconds(undefined);
+  }
 });

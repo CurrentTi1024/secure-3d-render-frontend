@@ -198,54 +198,55 @@ function workspaceMenuBounds(trigger: HTMLButtonElement): MenuBounds {
   };
 }
 
-function Person({
-  context,
-  popup = false,
-}: {
-  context: AccessContext;
-  popup?: boolean;
-}) {
+function Person({ context }: { context: AccessContext }) {
   const display = actorDisplayName(context);
   const named = display !== context.actorNt;
+  const role = context.isAdmin
+    ? canManageRoles(context)
+      ? managementLabel("superAdmin")
+      : t("管理員")
+    : undefined;
+  const identity = named ? display + " · " + context.actorNt : context.actorNt;
   return (
     <span
       className={
-        "workspace-person" +
-        (context.isAdmin ? " workspace-person-admin" : "") +
-        (canManageRoles(context) ? " workspace-person-super" : "") +
-        (popup ? " workspace-person-popup" : "")
+        "workspace-person" + (context.isAdmin ? " workspace-person-admin" : "")
       }
       role="group"
-      aria-label={named ? display + " · " + context.actorNt : context.actorNt}
-      title={named ? display + " · " + context.actorNt : context.actorNt}
+      aria-label={role ? identity + " · " + role : identity}
+      title={role ? identity + " · " + role : identity}
     >
       <span className="workspace-person-avatar" aria-hidden="true">
         {actorInitials(context)}
       </span>
       <span className="workspace-person-copy">
+        <span className="workspace-person-primary">
+          {named && (
+            <strong className="workspace-actor-name" dir="auto">
+              {display}
+            </strong>
+          )}
+          {!named && (
+            <strong className="workspace-actor-nt standalone" dir="auto">
+              {context.actorNt}
+            </strong>
+          )}
+          {role && (
+            <span
+              className="workspace-admin-badge workspace-role-badge"
+              title={role}
+            >
+              <ShieldCheck aria-hidden="true" size={12} />
+              <span>{role}</span>
+            </span>
+          )}
+        </span>
         {named && (
-          <strong className="workspace-actor-name" dir="auto">
-            {display}
-          </strong>
+          <span className="workspace-actor-nt" dir="auto">
+            {context.actorNt}
+          </span>
         )}
-        <span
-          className={"workspace-actor-nt" + (named ? "" : " standalone")}
-          dir="auto"
-        >
-          {context.actorNt}
-        </span>
       </span>
-      {context.isAdmin && (
-        <span
-          className="workspace-admin-badge workspace-role-badge"
-          aria-label={t("管理員操作：{0}", [context.actorNt])}
-          title={t("管理員操作：{0}", [context.actorNt])}
-        >
-          {canManageRoles(context)
-            ? managementLabel("superAdmin")
-            : t("管理員")}
-        </span>
-      )}
     </span>
   );
 }

@@ -1,7 +1,7 @@
 import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import { useEffect, useRef, useState } from "react";
-import { Send, Upload } from "lucide-react";
+import { Send, Upload, Play, Pause } from "lucide-react";
 import { locale, t } from "../../i18n/locale";
 import { mediaModeCopy as modeCopy } from "../../i18n/media-modes";
 import { multiPhotoCopy } from "../../i18n/multi-image";
@@ -11,6 +11,7 @@ import {
   mediaLimits,
   multiImageLimits,
   multiImageIssue,
+  multiImageBoundsIssue,
 } from "./multi-image";
 import { MediaModeChooser, type MediaMode } from "./MediaModeChooser";
 import { MultiImageWorkshop, type InitialPhoto } from "./MultiImageWorkshop";
@@ -39,7 +40,22 @@ import {
 } from "./media";
 import { MaskPreview } from "./MaskPreview";
 import { VideoDraftExpiry } from "./VideoDraftExpiry";
-import { MAX_VIDEO_KEYFRAMES, replaceFramePrompt } from "./video-prompts";
+import {
+  MAX_VIDEO_KEYFRAMES,
+  MAX_VIDEO_POINTS,
+  replaceFramePrompt,
+} from "./video-prompts";
+import { annotationCopy } from "../../i18n/annotation";
+import { normalizeSupportedMedia } from "./media-file";
+import { PointToolbar, type PointTool } from "./PointToolbar";
+import {
+  pointHistory,
+  editPoints,
+  undoPoints,
+  redoPoints,
+  erasePoint,
+  type PointHistory,
+} from "./point-history";
 import "./generation.css";
 
 function useRequestKey() {
@@ -90,6 +106,7 @@ function MediaWorkshop({
     previous?: InitialPhoto;
   }>();
   const appendImages = useRef(false);
+  const pickerEpoch = useRef(0);
 
   const [nameIssue, setNameIssue] = useState("");
   const nameInput = useRef<HTMLInputElement>(null);
@@ -104,13 +121,32 @@ function MediaWorkshop({
     videoMetadata?.source === source ? videoMetadata.duration : undefined;
   const validVideo =
     duration !== undefined && videoDurationValid(duration, policy);
+  const validVideoUpload =
+    !!file && validVideo && !mediaIssue(file, true, policy);
   const [frame, setFrame] = useState("");
   const [aspect, setAspect] = useState(1);
   const [frameIndex, setFrameIndex] = useState<number>();
-  const [positive, setPositive] = useState(true);
-  const [points, setPoints] = useState<Point[]>([]);
+  const [tool, setTool] = useState<PointTool>("keep");
+  const [imageHistory, setImageHistory] = useState(pointHistory());
+  const [videoHistories, setVideoHistories] = useState<
+    Record<number, PointHistory>
+  >({});
+  const history = video
+    ? frameIndex === undefined
+      ? pointHistory()
+      : (videoHistories[frameIndex] ?? pointHistory())
+    : imageHistory;
+  const points = history.points;
+  const [playing, setPlaying] = useState(false);
+  const [videoUploadState, setVideoUploadState] = useState<
+    "loading" | "failed"
+  >();
+  const [uploadRetry, setUploadRetry] = useState(0);
+  const [uploadIssue, setUploadIssue] = useState("");
+  const [maskFrameIndex, setMaskFrameIndex] = useState<number>();
   const [mask, setMask] = useState<ImageSelection>();
   const [session, setSession] = useState<VideoSession>();
+  const restoreTimeline = useRef<VideoSession>();
   const [prompts, setPrompts] = useState<VideoPrompt[]>([]);
   const editGeneration = useRef(0);
   const [propagation, setPropagation] = useState<PropagationResult>();
@@ -145,14 +181,14 @@ function MediaWorkshop({
     if (!busy && nameIssue) nameInput.current?.focus();
   }, [busy, nameIssue]);
   useEffect(() => {
-    if (!busy) return;
+    if (!busy && !file) return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [busy]);
+  }, [busy, file]);
   useEffect(() => () => onBusy?.(false), [onBusy]);
   const imageDimensions = useRef<{ width: number; height: number }>();
   const [issue, setIssue] = useState("");
@@ -165,6 +201,7 @@ function MediaWorkshop({
   const [timelineReady, setTimelineReady] = useState(false);
   const [time, setTime] = useState(0);
   const active = useRef<AbortController>();
+  const uploadActive = useRef<AbortController>();
   const input = useRef<HTMLInputElement>(null);
   const player = useRef<HTMLVideoElement>(null);
   const alive = useRef(true);
@@ -181,6 +218,7 @@ function MediaWorkshop({
     return () => {
       alive.current = false;
       active.current?.abort();
+      uploadActive.current?.abort();
     };
   }, []);
   useEffect(
@@ -189,22 +227,67 @@ function MediaWorkshop({
     },
     [source],
   );
+  // Track the actual presented frame (including VFR). A separate capture step
+  // would destroy playback position and can bind points to the wrong image.
+  const syncFrame = useRef<() => void>(() => {});
+  syncFrame.current = () => {
+    const el = player.current;
+    if (
+      !el ||
+      !session ||
+      !el.paused ||
+      el.seeking ||
+      seeking.current ||
+      firstPTS.current === undefined ||
+      lastPTS.current === undefined
+    ) {
+      setFrameIndex(undefined);
+      return;
+    }
+    try {
+      const index = frameForTime(session, firstPTS.current, lastPTS.current);
+      if (
+        el.videoWidth !== session.width ||
+        el.videoHeight !== session.height
+      ) {
+        setFrameIndex(undefined);
+        setIssue(t("影片方向或尺寸不符，請轉檔後重試。"));
+        return;
+      }
+      setFrameIndex(index);
+    } catch (error) {
+      setFrameIndex(undefined);
+      setIssue(
+        error instanceof QueueRequestError
+          ? issueCopy(error)
+          : t("影片無法讀取。"),
+      );
+    }
+  };
   useEffect(() => {
-    if (!video || frame || !player.current) return;
+    if (!video || !player.current) return;
     const element = player.current;
-    if (typeof element.requestVideoFrameCallback !== "function") return;
+    if (typeof element.requestVideoFrameCallback !== "function") {
+      setIssue(t("影片無法讀取。"));
+      return;
+    }
     let stopped = false;
     let callback = 0;
     const next = (_: number, meta: VideoFrameCallbackMetadata) => {
       if (stopped) return;
-      if (!element.seeking) {
-        if (firstPTS.current === undefined && !seeking.current) {
-          firstPTS.current = meta.mediaTime;
-          setTimelineReady(true);
-        }
-        if (firstPTS.current !== undefined) {
-          lastPTS.current = meta.mediaTime;
+      if (
+        firstPTS.current === undefined &&
+        !seeking.current &&
+        !element.seeking
+      ) {
+        firstPTS.current = meta.mediaTime;
+        setTimelineReady(true);
+      }
+      if (firstPTS.current !== undefined) {
+        lastPTS.current = meta.mediaTime;
+        if (!element.seeking) {
           seeking.current = false;
+          if (element.paused) syncFrame.current();
         }
       }
       callback = element.requestVideoFrameCallback(next);
@@ -214,7 +297,76 @@ function MediaWorkshop({
       stopped = true;
       element.cancelVideoFrameCallback(callback);
     };
-  }, [source, video, frame]);
+  }, [source, video]);
+  useEffect(() => {
+    if (session) syncFrame.current();
+  }, [session]);
+  // Prepare provider temporary storage in parallel with local playback. No
+  // hidden retry loop: a failed or expired upload leaves an explicit retry.
+  useEffect(() => {
+    if (!video || !file || !validVideoUpload) {
+      setVideoUploadState((current) =>
+        current === "loading" ? undefined : current,
+      );
+      return;
+    }
+    if (session) return;
+    const controller = new AbortController();
+    const key = sourceKey.current;
+    uploadActive.current = controller;
+    setVideoUploadState("loading");
+    setUploadIssue("");
+    void videoUpload(file, uploadKey(key), controller.signal)
+      .then((value) => {
+        if (
+          controller.signal.aborted ||
+          !alive.current ||
+          key !== sourceKey.current
+        )
+          return;
+        const previous = restoreTimeline.current;
+        restoreTimeline.current = undefined;
+        const changedTimeline =
+          previous &&
+          (previous.width !== value.width ||
+            previous.height !== value.height ||
+            previous.frameCount !== value.frameCount ||
+            previous.durationUs !== value.durationUs ||
+            previous.framePtsUs.some(
+              (pts, index) => pts !== value.framePtsUs[index],
+            ));
+        if (changedTimeline) {
+          // The previous marks refer to a different authoritative timeline.
+          // Do not guess a mapping or send stale coordinates to another frame.
+          setPrompts([]);
+          resetPoints([]);
+        }
+        setSession(value);
+        setIssue(changedTimeline ? annotationCopy(8) : "");
+        setVideoUploadState(undefined);
+      })
+      .catch((error) => {
+        if (
+          controller.signal.aborted ||
+          !alive.current ||
+          key !== sourceKey.current
+        )
+          return;
+        setVideoUploadState("failed");
+        setUploadIssue(
+          error instanceof QueueRequestError
+            ? issueCopy(error)
+            : error instanceof Error
+              ? error.message
+              : t("操作失敗，請重試。"),
+        );
+      })
+      .finally(() => {
+        if (uploadActive.current === controller)
+          uploadActive.current = undefined;
+      });
+    return () => controller.abort();
+  }, [file, source, video, validVideoUpload, uploadRetry]);
   async function run(
     fn: (signal: AbortSignal) => Promise<void>,
     restartOnExpiry = false,
@@ -224,6 +376,7 @@ function MediaWorkshop({
     active.current = c;
     onBusy?.(true);
     setBusy(true);
+    player.current?.pause();
     setIssue("");
     try {
       await fn(c.signal);
@@ -257,27 +410,31 @@ function MediaWorkshop({
       }
     }
   }
-  function resetPoints(next: Point[]) {
+  function invalidatePreview() {
     editGeneration.current += 1;
-    setPoints(next);
     setMask(undefined);
+    setMaskFrameIndex(undefined);
     setSegmentationReviewed(false);
     setPropagation(undefined);
     clearVideoPreview();
     setIssue("");
   }
+  function resetPoints(next: Point[]) {
+    setImageHistory(pointHistory(next));
+    setVideoHistories({});
+    invalidatePreview();
+  }
   function restartVideoSession() {
     sourceKey.current = randomRequestId();
+    uploadActive.current?.abort();
+    restoreTimeline.current = session ?? restoreTimeline.current;
     setSession(undefined);
-    setPrompts([]);
     setFrame("");
     setFrameIndex(undefined);
-    setTime(0);
-    setTimelineReady(false);
-    firstPTS.current = undefined;
-    lastPTS.current = undefined;
-    seeking.current = false;
-    resetPoints([]);
+    setVideoUploadState("failed");
+    // Keep browser-owned points and playback position. On reload, reuse them
+    // only when the new provider timeline exactly matches the original.
+    invalidatePreview();
   }
   function openPicker(append = false) {
     appendImages.current = append;
@@ -287,23 +444,63 @@ function MediaWorkshop({
       append || mediaMode !== "video" ? imageAccept : videoAccept;
     input.current.click();
   }
-  function selectMedia(files: File[], append = false) {
+  async function selectMedia(files: File[], append = false) {
     if (!files.length || !policy) return;
+    const epoch = ++pickerEpoch.current;
     if (append && file && !video) files = [file, ...files];
     if (files.length === 1 && !append && mediaMode !== "multi") {
-      choose(files[0]);
+      if (mediaIssue(files[0], mediaMode === "video", policy)) {
+        setIssue(
+          t("請選擇大於 0 且不超過 {0} 的檔案。", [
+            (mediaMode === "video"
+              ? policy.videoMaxBytes
+              : policy.imageMaxBytes) /
+              1_000_000 +
+              " MB",
+          ]),
+        );
+        return;
+      }
+      const next = await normalizeSupportedMedia(
+        files[0],
+        mediaMode === "video",
+      ).catch(() => undefined);
+      if (!alive.current || pickerEpoch.current !== epoch) return;
+      if (!next) setIssue(t("請選擇有效的 PNG、JPEG、MP4 或 WebM 檔案。"));
+      else choose(next);
+      return;
+    }
+    if (mediaMode === "video") {
+      setIssue(t("請選擇有效的 PNG、JPEG、MP4 或 WebM 檔案。"));
       return;
     }
     if (!multiLimits) {
       setIssue(multiPhotoCopy("limit"));
       return;
     }
+    if (multiImageBoundsIssue(files, multiLimits, true)) {
+      setIssue(multiPhotoCopy("limit"));
+      return;
+    }
+    const canonical = await Promise.all(
+      files.map((file) =>
+        normalizeSupportedMedia(file, false).catch(() => undefined),
+      ),
+    );
+    if (!alive.current || pickerEpoch.current !== epoch) return;
+    if (!canonical.every((file): file is File => !!file)) {
+      setIssue(multiPhotoCopy("type"));
+      return;
+    }
+    files = canonical;
     const problem = multiImageIssue(files, multiLimits, true);
     if (problem) {
       setIssue(multiPhotoCopy(problem === "type" ? "type" : "limit"));
       return;
     }
     active.current?.abort();
+    uploadActive.current?.abort();
+    restoreTimeline.current = undefined;
     const previous =
       files[0] === file && file && !video
         ? {
@@ -324,13 +521,8 @@ function MediaWorkshop({
     resetPoints([]);
   }
   function choose(next: File) {
-    const isVideo = /\.(mp4|webm)$/i.test(next.name);
-    const typeOk =
-      !next.type ||
-      (isVideo
-        ? ["video/mp4", "video/webm"].includes(next.type)
-        : ["image/png", "image/jpeg"].includes(next.type));
-    if (!typeOk || !/\.(png|jpe?g|mp4|webm)$/i.test(next.name)) {
+    const isVideo = next.type === "video/mp4" || next.type === "video/webm";
+    if (!isVideo && next.type !== "image/png" && next.type !== "image/jpeg") {
       setIssue(t("請選擇有效的 PNG、JPEG、MP4 或 WebM 檔案。"));
       return;
     }
@@ -346,6 +538,8 @@ function MediaWorkshop({
       return;
     }
     active.current?.abort();
+    uploadActive.current?.abort();
+    restoreTimeline.current = undefined;
     imageDimensions.current = undefined;
     setSession(undefined);
     setPrompts([]);
@@ -356,13 +550,16 @@ function MediaWorkshop({
     firstPTS.current = undefined;
     lastPTS.current = undefined;
     seeking.current = false;
+    setPlaying(false);
+    setVideoUploadState(undefined);
+    setUploadIssue("");
     sourceKey.current = randomRequestId();
     setMediaMode(isVideo ? "video" : "single");
     setFile(next);
     setVideoMetadata(undefined);
     setVideo(isVideo);
     setSource(URL.createObjectURL(next));
-    setPositive(true);
+    setTool("keep");
     resetPoints([]);
   }
   function captureImage(el: HTMLImageElement) {
@@ -374,80 +571,81 @@ function MediaWorkshop({
     setFrame(source);
   }
   function captureVideo() {
-    try {
-      const el = player.current;
-      if (
-        !el ||
-        !session ||
-        !timelineReady ||
-        firstPTS.current === undefined ||
-        lastPTS.current === undefined ||
-        el.seeking ||
-        seeking.current
-      )
-        throw new Error(t("等待影片畫面載入後再截取。"));
-      el.pause();
-      const index = frameForTime(session, firstPTS.current, lastPTS.current);
-      if (el.videoWidth !== session.width || el.videoHeight !== session.height)
-        throw new Error(t("影片方向或尺寸不符，請轉檔後重試。"));
-      const c = document.createElement("canvas");
-      c.width = el.videoWidth;
-      c.height = el.videoHeight;
-      const context = c.getContext("2d");
-      if (!context) throw new Error(t("不能讀取當前畫面，請更換素材後重試。"));
-      context.drawImage(el, 0, 0);
-      setFrameIndex(index);
-      setAspect(c.width / c.height);
-      setFrame(c.toDataURL("image/jpeg", 0.88));
-      resetPoints(
-        prompts.find((prompt) => prompt.frameIndex === index)?.points ?? [],
-      );
-    } catch (error) {
-      setIssue(
-        error instanceof QueueRequestError
-          ? issueCopy(error)
-          : error instanceof Error
-            ? error.message
-            : t("操作失敗，請重試。"),
-      );
-    }
+    const el = player.current;
+    if (
+      !el ||
+      !session ||
+      frameIndex === undefined ||
+      !el.paused ||
+      el.seeking ||
+      seeking.current ||
+      firstPTS.current === undefined ||
+      lastPTS.current === undefined ||
+      frameForTime(session, firstPTS.current, lastPTS.current) !== frameIndex
+    )
+      throw new Error(t("等待影片畫面載入後再截取。"));
+    if (el.videoWidth !== session.width || el.videoHeight !== session.height)
+      throw new Error(t("影片方向或尺寸不符，請轉檔後重試。"));
+    const canvas = document.createElement("canvas");
+    canvas.width = el.videoWidth;
+    canvas.height = el.videoHeight;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error(t("不能讀取當前畫面，請更換素材後重試。"));
+    context.drawImage(el, 0, 0);
+    return canvas.toDataURL("image/jpeg", 0.88);
+  }
+  function changeHistory(change: (history: PointHistory) => PointHistory) {
+    if (
+      busy ||
+      active.current ||
+      (video &&
+        (frameIndex === undefined ||
+          !player.current?.paused ||
+          seeking.current))
+    )
+      return;
+    const next = change(history);
+    if (next === history) return;
+    if (video && frameIndex !== undefined) {
+      setVideoHistories((current) => ({ ...current, [frameIndex]: next }));
+      setPrompts(replaceFramePrompt(prompts, frameIndex, next.points));
+    } else setImageHistory(next);
+    invalidatePreview();
   }
   function updatePoints(next: Point[]) {
-    if (video && frameIndex !== undefined) {
-      if (
-        next.some((point) => point.positive) &&
-        prompts.length >= MAX_VIDEO_KEYFRAMES &&
-        !prompts.some((prompt) => prompt.frameIndex === frameIndex)
-      ) {
-        setIssue(videoPromptUi[locale][1]);
-        return;
-      }
-      setPrompts(replaceFramePrompt(prompts, frameIndex, next));
-    }
-    resetPoints(next);
+    changeHistory((current) => editPoints(current, next));
   }
-  function mark(x: number, y: number) {
-    if (busy || active.current || points.length >= 64) return;
-    updatePoints([
-      ...points,
-      {
-        x: Math.max(0, Math.min(1, x)),
-        y: Math.max(0, Math.min(1, y)),
-        positive,
-      },
-    ]);
-  }
-  async function prepareVideo(signal: AbortSignal) {
-    if (!file || !video || !validVideo || mediaIssue(file, true, policy))
+  function mark(x: number, y: number, width: number, height: number) {
+    if (busy || active.current) return;
+    if (
+      video &&
+      (frameIndex === undefined || !player.current?.paused || seeking.current)
+    )
       return;
-    const value = await videoUpload(file, uploadKey(sourceKey.current), signal);
-    if (signal.aborted || !alive.current) return;
-    setSession(value);
+    updatePoints(
+      tool === "erase"
+        ? erasePoint(points, x, y, width, height)
+        : [
+            ...points,
+            {
+              x: Math.max(0, Math.min(1, x)),
+              y: Math.max(0, Math.min(1, y)),
+              positive: tool === "keep",
+            },
+          ],
+    );
   }
+  const tooManyFrames = video && prompts.length > MAX_VIDEO_KEYFRAMES;
+  const tooManyPoints = video
+    ? prompts.some((prompt) => prompt.points.length > MAX_VIDEO_POINTS) ||
+      points.length > MAX_VIDEO_POINTS
+    : points.length > MAX_VIDEO_POINTS;
+  const hasOversizePrompts = tooManyFrames || tooManyPoints;
   async function segment(signal: AbortSignal) {
     if (
       !file ||
-      !frame ||
+      (!video && !frame) ||
+      hasOversizePrompts ||
       mediaIssue(file, video, policy) ||
       (video && !validVideo) ||
       !points.some((p) => p.positive)
@@ -459,6 +657,8 @@ function MediaWorkshop({
     if (video) {
       if (!session || frameIndex === undefined)
         throw new Error(t("選擇影片幀"));
+      setFrame(captureVideo());
+      setMaskFrameIndex(frameIndex);
       setPropagation(undefined);
       clearVideoPreview();
       const next = await videoSegment(session, prompts, frameIndex, signal);
@@ -620,6 +820,7 @@ function MediaWorkshop({
   function switchMode(next: MediaMode) {
     if (next === mediaMode || busy) return;
     if (next === "multi" && !multiLimits) return;
+    pickerEpoch.current += 1;
     active.current?.abort();
     setMulti(next === "multi" ? { files: [] } : undefined);
     setFile(undefined);
@@ -627,10 +828,15 @@ function MediaWorkshop({
     setVideo(false);
     setVideoMetadata(undefined);
     restartVideoSession();
+    restoreTimeline.current = undefined;
+    setPrompts([]);
+    resetPoints([]);
+    setVideoUploadState(undefined);
+    setUploadIssue("");
     imageDimensions.current = undefined;
     setName("");
     setNameIssue("");
-    setPositive(true);
+    setTool("keep");
     setMediaMode(next);
   }
   if (multi && multiLimits)
@@ -739,18 +945,7 @@ function MediaWorkshop({
               event.currentTarget.multiple = false;
               event.currentTarget.accept =
                 mediaMode === "video" ? videoAccept : imageAccept;
-              if (
-                !append &&
-                files.some(
-                  (f) =>
-                    (mediaMode === "video") !==
-                    (/^video\//.test(f.type) || /\.(mp4|webm)$/i.test(f.name)),
-                )
-              ) {
-                setIssue(t("請選擇有效的 PNG、JPEG、MP4 或 WebM 檔案。"));
-                return;
-              }
-              selectMedia(files, append);
+              void selectMedia(files, append);
             }}
           />
           {source && !video && !frame && (
@@ -773,7 +968,7 @@ function MediaWorkshop({
             onDrop={(event) => {
               event.preventDefault();
               if (!busy && policy)
-                selectMedia(Array.from(event.dataTransfer.files));
+                void selectMedia(Array.from(event.dataTransfer.files));
             }}
           >
             {!source ? (
@@ -831,9 +1026,10 @@ function MediaWorkshop({
                   </button>
                 )}
               </div>
-            ) : frame ? (
+            ) : !video && frame ? (
               <div
                 className="generation-photo"
+                data-tool={tool}
                 style={
                   {
                     "--frame-aspect": String(aspect),
@@ -847,12 +1043,15 @@ function MediaWorkshop({
                   mark(
                     (e.clientX - r.left) / r.width,
                     (e.clientY - r.top) / r.height,
+                    r.width,
+                    r.height,
                   );
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    mark(0.5, 0.5);
+                    const r = e.currentTarget.getBoundingClientRect();
+                    mark(0.5, 0.5, r.width, r.height);
                   }
                 }}
               >
@@ -869,39 +1068,261 @@ function MediaWorkshop({
                 ))}
               </div>
             ) : video ? (
-              <video
-                key={source}
-                ref={player}
-                src={source}
-                muted
-                preload="auto"
-                controls={timelineReady}
-                onSeeking={() => {
-                  seeking.current = true;
-                  lastPTS.current = undefined;
-                }}
-                onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-                onLoadedMetadata={(e) =>
-                  setVideoMetadata({
-                    source,
-                    duration: e.currentTarget.duration,
-                  })
+              <div
+                className="generation-photo generation-video-photo"
+                data-tool={tool}
+                data-markable={!playing && frameIndex !== undefined}
+                style={
+                  { "--frame-aspect": String(aspect) } as React.CSSProperties
                 }
-                onDurationChange={(e) =>
-                  setVideoMetadata({
-                    source,
-                    duration: e.currentTarget.duration,
-                  })
-                }
-                onError={() => {
-                  setVideoMetadata({ source, duration: NaN });
-                  setIssue(t("影片無法讀取。"));
+                role="button"
+                tabIndex={busy || playing || frameIndex === undefined ? -1 : 0}
+                aria-label={annotationCopy(3)}
+                onClick={(event) => {
+                  if (player.current && !player.current.paused) {
+                    player.current.pause();
+                    return;
+                  }
+                  const r = event.currentTarget.getBoundingClientRect();
+                  mark(
+                    (event.clientX - r.left) / r.width,
+                    (event.clientY - r.top) / r.height,
+                    r.width,
+                    r.height,
+                  );
                 }}
-              />
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    const r = event.currentTarget.getBoundingClientRect();
+                    mark(0.5, 0.5, r.width, r.height);
+                  }
+                }}
+              >
+                <video
+                  key={source}
+                  ref={player}
+                  src={source}
+                  muted
+                  playsInline
+                  preload="auto"
+                  data-testid="source-video"
+                  onPlay={() => {
+                    setPlaying(true);
+                    setFrameIndex(undefined);
+                  }}
+                  onPause={() => {
+                    setPlaying(false);
+                    syncFrame.current();
+                  }}
+                  onEnded={() => {
+                    setPlaying(false);
+                    syncFrame.current();
+                  }}
+                  onSeeking={() => {
+                    seeking.current = true;
+                    lastPTS.current = undefined;
+                    setFrameIndex(undefined);
+                  }}
+                  onSeeked={() => {
+                    // A frame callback can arrive before seeked. Only use a
+                    // presented PTS, never the requested timeline timestamp.
+                    if (lastPTS.current !== undefined) {
+                      seeking.current = false;
+                      syncFrame.current();
+                    }
+                  }}
+                  onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+                  onLoadedMetadata={(e) => {
+                    setVideoMetadata({
+                      source,
+                      duration: e.currentTarget.duration,
+                    });
+                    if (
+                      e.currentTarget.videoWidth &&
+                      e.currentTarget.videoHeight
+                    )
+                      setAspect(
+                        e.currentTarget.videoWidth /
+                          e.currentTarget.videoHeight,
+                      );
+                  }}
+                  onDurationChange={(e) =>
+                    setVideoMetadata({
+                      source,
+                      duration: e.currentTarget.duration,
+                    })
+                  }
+                  onError={() => {
+                    setVideoMetadata({ source, duration: NaN });
+                    setIssue(t("影片無法讀取。"));
+                  }}
+                />
+                {!playing &&
+                  frameIndex !== undefined &&
+                  points.map((point, index) => (
+                    <i
+                      key={index}
+                      className={point.positive ? "keep" : "exclude"}
+                      style={{
+                        left: `${point.x * 100}%`,
+                        top: `${point.y * 100}%`,
+                      }}
+                    />
+                  ))}
+              </div>
             ) : (
               <RobotLoading label={t("正在讀取素材…")} />
             )}
           </div>
+          {video && (
+            <>
+              <div className="generation-controls generation-video-controls">
+                <button
+                  type="button"
+                  data-testid="video-play-pause"
+                  disabled={!timelineReady}
+                  aria-label={annotationCopy(playing ? 2 : 1)}
+                  onClick={() => {
+                    const el = player.current;
+                    if (!el) return;
+                    if (el.paused)
+                      void el.play().catch(() => setIssue(t("影片無法讀取。")));
+                    else el.pause();
+                  }}
+                >
+                  {playing ? (
+                    <Pause aria-hidden="true" />
+                  ) : (
+                    <Play aria-hidden="true" />
+                  )}
+                  {annotationCopy(playing ? 2 : 1)}
+                </button>
+                <input
+                  aria-label={t("選擇影片幀")}
+                  data-testid="video-timeline"
+                  className="generation-timeline"
+                  type="range"
+                  min={0}
+                  max={duration || 0}
+                  step={0.001}
+                  value={time}
+                  disabled={
+                    !timelineReady || !duration || !Number.isFinite(duration)
+                  }
+                  onChange={(e) => {
+                    const el = player.current;
+                    if (!el) return;
+                    el.pause();
+                    const next = Number(e.target.value);
+                    if (next !== el.currentTime) {
+                      seeking.current = true;
+                      lastPTS.current = undefined;
+                      setFrameIndex(undefined);
+                      el.currentTime = next;
+                    }
+                    setTime(next);
+                  }}
+                />
+                <span className="video-time">
+                  {time.toFixed(1)} / {(duration ?? 0).toFixed(1)} s
+                </span>
+              </div>
+              {videoUploadState === "loading" && (
+                <div className="generation-video-upload-status">
+                  <RobotLoading compact label={annotationCopy(4)} />
+                </div>
+              )}
+              {videoUploadState === "failed" && (
+                <div className="generation-preview-error">
+                  {uploadIssue && <p role="alert">{uploadIssue}</p>}
+                  <button
+                    type="button"
+                    disabled={!validVideo}
+                    onClick={() => setUploadRetry((i) => i + 1)}
+                  >
+                    {annotationCopy(6)}
+                  </button>
+                </div>
+              )}
+              {session && (
+                <p className="video-frame-status" aria-live="polite">
+                  {frameIndex !== undefined && (
+                    <span data-testid="current-video-frame">
+                      {frameIndex + 1}/{session.frameCount}
+                    </span>
+                  )}
+                  <span>
+                    {videoPromptUi[locale][0]
+                      .replace("{0}", String(prompts.length))
+                      .replace("{1}", String(MAX_VIDEO_KEYFRAMES))}
+                  </span>
+                </p>
+              )}
+            </>
+          )}
+          <p>{video ? annotationCopy(3) : annotationCopy(7)}</p>
+          <div className="generation-controls">
+            <PointToolbar
+              tool={tool}
+              onTool={setTool}
+              history={history}
+              disabled={video ? playing || frameIndex === undefined : !frame}
+              onUndo={() => changeHistory(undoPoints)}
+              onRedo={() => changeHistory(redoPoints)}
+            />
+            <button
+              type="button"
+              disabled={
+                !(video ? frameIndex !== undefined && !playing : frame) ||
+                !points.length
+              }
+              onClick={() => updatePoints([])}
+            >
+              {t("清空標記")}
+            </button>
+            <button
+              type="button"
+              className="primary generation-segment"
+              disabled={
+                (video
+                  ? frameIndex === undefined || playing || !session
+                  : !frame) ||
+                hasOversizePrompts ||
+                !file ||
+                !!mediaIssue(file, video, policy) ||
+                (video && !validVideo) ||
+                !points.some((p) => p.positive)
+              }
+              onClick={() => void run(segment, video)}
+            >
+              {t("分割預覽")}
+            </button>
+          </div>
+          {tooManyFrames && <p role="alert">{videoPromptUi[locale][1]}</p>}
+          {tooManyPoints && (
+            <p role="alert">
+              {annotationCopy(5, MAX_VIDEO_POINTS)}
+              {video &&
+                prompts.some(
+                  (prompt) => prompt.points.length > MAX_VIDEO_POINTS,
+                ) && (
+                  <>
+                    {" "}
+                    ·{" "}
+                    {prompts
+                      .filter(
+                        (prompt) => prompt.points.length > MAX_VIDEO_POINTS,
+                      )
+                      .map(
+                        (prompt) =>
+                          `${prompt.frameIndex + 1} (${prompt.points.length})`,
+                      )
+                      .join(", ")}
+                  </>
+                )}
+            </p>
+          )}
           {video && policy && (
             <p
               className="generation-video-policy"
@@ -922,116 +1343,13 @@ function MediaWorkshop({
               ready={!!selection && readyVideoPreview}
               disabled={busy || !policy}
               onRestart={() => {
-                if (file && !busy) choose(file);
+                if (file && !busy) {
+                  restartVideoSession();
+                  setUploadRetry((i) => i + 1);
+                }
               }}
             />
           )}
-          {video && (
-            <div className="generation-controls generation-video-controls">
-              {!session ? (
-                <button
-                  type="button"
-                  disabled={
-                    !validVideo || !file || !!mediaIssue(file, true, policy)
-                  }
-                  onClick={() => void run(prepareVideo, true)}
-                >
-                  {t("準備影片")}
-                </button>
-              ) : (
-                <>
-                  <span>{t("{0} 個影格", [session.frameCount])}</span>
-                  <span aria-live="polite">
-                    {videoPromptUi[locale][0]
-                      .replace("{0}", String(prompts.length))
-                      .replace("{1}", String(MAX_VIDEO_KEYFRAMES))}
-                  </span>
-                </>
-              )}
-              {!frame ? (
-                <>
-                  <input
-                    aria-label={t("選擇影片幀")}
-                    type="range"
-                    min={0}
-                    max={player.current?.duration || 0}
-                    step={0.001}
-                    value={time}
-                    disabled={!timelineReady || !session}
-                    onChange={(e) => {
-                      if (player.current) {
-                        player.current.pause();
-                        player.current.currentTime = Number(e.target.value);
-                        setTime(Number(e.target.value));
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={captureVideo}
-                    disabled={!session || !timelineReady}
-                  >
-                    {t("截取當前幀")}
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    lastPTS.current = undefined;
-                    setTime(0);
-                    setFrame("");
-                    setFrameIndex(undefined);
-                    resetPoints([]);
-                  }}
-                >
-                  {t("選擇其他影片幀")}
-                </button>
-              )}
-            </div>
-          )}
-          <p>
-            {t(
-              "在圖上點一下要建模的設備，醒目標示是保留范圍。選錯可以清空重來。",
-            )}
-          </p>
-          <div className="generation-controls">
-            <button
-              type="button"
-              aria-pressed={positive}
-              onClick={() => setPositive(true)}
-            >
-              {t("＋ 保留")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={!positive}
-              onClick={() => setPositive(false)}
-            >
-              {t("− 排除")}
-            </button>
-            <button
-              type="button"
-              disabled={!frame || !points.length}
-              onClick={() => updatePoints([])}
-            >
-              {t("清空標記")}
-            </button>
-            <button
-              type="button"
-              className="primary generation-segment"
-              disabled={
-                !frame ||
-                !file ||
-                !!mediaIssue(file, video, policy) ||
-                (video && !validVideo) ||
-                !points.some((p) => p.positive)
-              }
-              onClick={() => void run(segment, video)}
-            >
-              {t("分割預覽")}
-            </button>
-          </div>
         </div>
         <div className="generation-panel">
           <div className="generation-head generation-review-head">
@@ -1057,6 +1375,11 @@ function MediaWorkshop({
           </div>
           {video && (
             <>
+              {mask && maskFrameIndex !== undefined && (
+                <p>
+                  {t("分割預覽")} · {maskFrameIndex + 1}/{session?.frameCount}
+                </p>
+              )}
               <div className="generation-propagation-actions">
                 <h3>{t("傳播預覽")}</h3>
                 <button

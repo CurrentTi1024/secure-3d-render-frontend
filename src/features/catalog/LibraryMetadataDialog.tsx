@@ -3,6 +3,7 @@ import { FileBox } from "lucide-react";
 import { locale, t } from "../../i18n/locale";
 import { libraryMaintenanceMessages } from "../../i18n/library-maintenance";
 import { ModelNameField } from "../../shared/ModelNameField";
+import { displayNameProblem } from "../../shared/model-names";
 import { Modal } from "../../shared/components";
 import type { AssetSummary } from "../../shared/request";
 import type { TaxonomyOption } from "../../shared/library-taxonomy";
@@ -91,7 +92,7 @@ export function LibraryMetadataDialog({
     }
     return createLibraryTaxonomy(kind, value, signal, keys.current);
   }
-  const normalizedName = name.trim(),
+  const normalizedName = name.normalize("NFKC").trim(),
     normalizedReference = reference.trim();
   const changed =
     normalizedName !== model.name ||
@@ -103,8 +104,7 @@ export function LibraryMetadataDialog({
     setNameError("");
     onChange();
   }
-  const valid =
-    changed && normalizedName.length <= 256 && !!vendor?.id && !!category?.id;
+  const valid = changed && !!vendor?.id && !!category?.id;
   return (
     <Modal
       title={copy[0]}
@@ -119,8 +119,13 @@ export function LibraryMetadataDialog({
         onSubmit={(e) => {
           e.preventDefault();
           if (!valid || busy || !vendor || !category) return;
-          if (!normalizedName) {
-            setNameError(t("請填寫模型名稱。"));
+          const nameProblem = displayNameProblem(normalizedName, 256);
+          if (nameProblem) {
+            setNameError(
+              nameProblem === "required"
+                ? t("請填寫模型名稱。")
+                : t("名稱不得包含不支援字元，且最多 {0} 個字元。", [256]),
+            );
             return;
           }
           const url = normalizedReference

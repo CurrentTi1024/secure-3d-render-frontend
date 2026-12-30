@@ -341,7 +341,7 @@ try {
   const selectorBounds = await scope.boundingBox();
   const badgeBounds = await badge.boundingBox();
   const languageBounds = await page
-    .locator(".workshop-locale-button")
+    .locator(".workshop-locale-select")
     .boundingBox();
   for (const [label, box] of [
     ["team selector", selectorBounds],

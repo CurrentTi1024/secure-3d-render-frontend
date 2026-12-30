@@ -13,6 +13,7 @@ import {
   MODEL_FILE_ACCEPT,
   MODEL_FILE_FORMATS,
   modelDisplayName,
+  displayNameProblem,
   modelFileIssue,
 } from "../../shared/model-names";
 import type {
@@ -70,7 +71,8 @@ export function LibraryAdminUpload({
   const request = useRef<AbortController>();
   const attempt = useRef<{ file: File; signature: string; id: string }>();
   const heading = useRef<HTMLHeadingElement>(null);
-  const cleanName = modelDisplayName(name);
+  const cleanName = modelDisplayName(name).normalize("NFKC");
+  const nameLimit = adapter.opaqueCategoryIds ? 256 : 64;
   const categoryId = adapter.opaqueCategoryIds
     ? category?.id
     : libraryFilterCategory(category?.id);
@@ -141,10 +143,7 @@ export function LibraryAdminUpload({
         : modelFileIssue(next);
     setFile(issue ? undefined : next);
     if (!issue) {
-      const candidate = Array.from(modelDisplayName(next.name))
-        .slice(0, adapter.opaqueCategoryIds ? 256 : 64)
-        .join("")
-        .trim();
+      const candidate = modelDisplayName(next.name).normalize("NFKC").trim();
       if (!name.trim() || name === automaticName.current) {
         setName(candidate);
         automaticName.current = candidate;
@@ -189,8 +188,13 @@ export function LibraryAdminUpload({
             !manufacturer
           )
             return;
-          if (!cleanName) {
-            setNameError(t("請填寫模型名稱。"));
+          const nameProblem = displayNameProblem(cleanName, nameLimit);
+          if (nameProblem) {
+            setNameError(
+              nameProblem === "required"
+                ? t("請填寫模型名稱。")
+                : t("名稱不得包含不支援字元，且最多 {0} 個字元。", [nameLimit]),
+            );
             return;
           }
           const referenceUrl = safeReferenceUrl(reference.trim());

@@ -199,6 +199,7 @@ async function actualPage(seed = true, locale = "zh-TW", width = 1440) {
     if (r.endsWith("access/context"))
       return ok({
         actorNt: "T01",
+        actorName: "測試使用者",
         mediaLimits: {
           imageMaxBytes: 10000000,
           videoMaxBytes: 200000000,
@@ -786,6 +787,64 @@ try {
         if (await collapse.isVisible()) await collapse.click();
       }
       await p.waitForTimeout(120);
+      const identity = p.getByTestId("workspace-rail-identity");
+      const rowMetrics = await identity.evaluate((el) => {
+        const person = el.querySelector(".workspace-person");
+        const team = el.querySelector(".workspace-team-trigger");
+        const row = person.closest("button") ?? person;
+        const height = (node) => node.getBoundingClientRect().height;
+        const centerY = (node) => {
+          const rect = node.getBoundingClientRect();
+          return rect.top + rect.height / 2;
+        };
+        const role = person.querySelector(".workspace-role-badge");
+        const name = person.querySelector(".workspace-actor-name");
+        return {
+          rowDelta: Math.abs(height(row) - height(team)),
+          avatarDelta: Math.abs(
+            height(person.querySelector(".workspace-person-avatar")) -
+              height(team.querySelector(".workspace-team-avatar")),
+          ),
+          roleDelta: name?.getClientRects().length
+            ? Math.abs(centerY(name) - centerY(role))
+            : 0,
+        };
+      });
+      assert(
+        rowMetrics.rowDelta <= 2 &&
+          rowMetrics.avatarDelta <= 1 &&
+          rowMetrics.roleDelta <= 1,
+        "consistent identity/team rows: " + JSON.stringify(rowMetrics),
+      );
+      assert.equal(
+        await p.locator(".workshop-locale select").count(),
+        1,
+        "select language directly (no button/popover/select nesting)",
+      );
+      assert.equal(await p.locator(".workshop-locale button").count(), 0);
+      const nameFields = p.locator(".model-name-label:visible");
+      for (const field of await nameFields.all()) {
+        const centerDelta = await field.evaluate((el) => {
+          const label = el.querySelector(":scope > span");
+          const badge = el.querySelector(".model-name-required");
+          if (!badge?.getClientRects().length) return 0;
+          const center = (node) => {
+            const rect = node.getBoundingClientRect();
+            return rect.top + rect.height / 2;
+          };
+          return Math.abs(center(label) - center(badge));
+        });
+        assert(
+          centerDelta <= 1,
+          "required badge and label must align vertically",
+        );
+        const fieldGap = await field.evaluate(
+          (el) =>
+            el.nextElementSibling.getBoundingClientRect().top -
+            el.getBoundingClientRect().bottom,
+        );
+        assert(fieldGap >= 6, "label and input must not touch");
+      }
       if (width === 390) {
         const metrics = await p.locator(".workspace-crumb").evaluate((el) => {
           const rect = (selector) =>
@@ -1124,6 +1183,35 @@ try {
         .first()
         .waitFor();
       await modal("library-preview");
+      // Direct native selector: one selectable control, no intermediate dialog.
+      await load("generate/text");
+      const language = p.locator(".workshop-locale select");
+      await language.focus();
+      assert(await language.evaluate((el) => el.matches(":focus")));
+      const draft = p.locator(".generation-text textarea");
+      await draft.click();
+      await draft.fill("Unsaved model requirements");
+      const stay = p.waitForEvent("dialog").then(async (dialog) => {
+        assert.equal(dialog.type(), "beforeunload");
+        await dialog.dismiss();
+      });
+      await language.selectOption("de-DE");
+      await stay;
+      assert.equal(await draft.inputValue(), "Unsaved model requirements");
+      assert.equal(
+        await p.evaluate(() => localStorage.getItem("workshop.locale.v1")),
+        "zh-TW",
+      );
+      await draft.fill("");
+      await language.selectOption("de-DE");
+      await p.waitForURL(/lang=de-DE/);
+      await p.locator(".generation-page").waitFor();
+      assert.equal(await p.locator("html").getAttribute("lang"), "de-DE");
+      assert.equal(
+        await p.locator(".workshop-locale select").inputValue(),
+        "de-DE",
+      );
+      await capture(p, "audit-language-de-DE-" + width);
       assert.deepEqual(mistakes, []);
     } finally {
       await p.close();

@@ -35,25 +35,38 @@ export function prefixedModelName(name: string, prefix: ModelPrefix) {
   return suffix ? prefix + suffix : "";
 }
 
-/** Workspace names are normalized and validated identically at API boundaries. */
-export function workspaceNameProblem(
+/** Model names are display labels, never storage paths or archive members.
+ * NFKC/trim preserve existing uniqueness semantics. Keep true control/format
+ * character and code-point bounds; printable punctuation is not a filename risk.
+ */
+export function displayNameProblem(
   value: string,
+  limit: number,
 ): "required" | "invalid" | undefined {
   const normalized = value.normalize("NFKC").trim();
   if (!normalized) return "required";
   if (
-    [...normalized].length > 128 ||
-    /^(?:single|assembly)-/i.test(normalized) ||
-    /[\\/<>:*?"|]/u.test(normalized) ||
+    [...normalized].length > limit ||
     /[\p{C}\p{Z}]/u.test(normalized.replaceAll(" ", ""))
   )
     return "invalid";
 }
-export function workspaceNameFromFile(fileName: string) {
-  let name = modelDisplayName(fileName).normalize("NFKC");
+/** A user may paste a full displayed name. The selected model kind remains the
+ * authority and the wire always carries exactly the editable suffix.
+ */
+export function normalizeWorkspaceName(value: string) {
+  let name = value.normalize("NFKC").trim();
   while (/^(?:single|assembly)-/i.test(name))
     name = name.replace(/^(?:single|assembly)-/i, "").trimStart();
-  return Array.from(name).slice(0, 128).join("").trim();
+  return name;
+}
+export function workspaceNameProblem(value: string) {
+  return displayNameProblem(normalizeWorkspaceName(value), 128);
+}
+export function workspaceNameFromFile(fileName: string) {
+  // Keep the complete proposed name visible; validation provides a clear
+  // editable correction if it exceeds the business name length.
+  return normalizeWorkspaceName(modelDisplayName(fileName));
 }
 export function workspaceNameFromDisplay(name: string) {
   return name.replace(/^(?:single|assembly)-/i, "");

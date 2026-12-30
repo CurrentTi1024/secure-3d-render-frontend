@@ -25,9 +25,11 @@ export function issueCopy(error: QueueRequestError) {
     case "INSUFFICIENT_VIEW_COVERAGE":
       return videoTrackingMessages[locale][2];
     case "MODEL_NAME_INVALID":
-      return t("名稱不可包含保留前綴、不支援字元，且最多128個字元。");
+      return t("名稱不得包含不支援字元，且最多 {0} 個字元。", [128]);
     case "Invalid model name.":
       return t("請填寫模型名稱。");
+    case "Unsupported media content.":
+      return t("請選擇有效的 PNG、JPEG、MP4 或 WebM 檔案。");
     case "Invalid preview response.":
       return t("無法產生預覽");
     case "VIDEO_SEGMENT_RESPONSE_SCHEMA":
@@ -37,6 +39,7 @@ export function issueCopy(error: QueueRequestError) {
       return t("無法產生預覽") + " (" + error.message + ")";
     case "Video display timeline cannot be matched. Please transcode the video.":
       return t("影片方向或尺寸不符，請轉檔後重試。");
+    case "VIDEO_TRACKING_INCOMPLETE":
     case "Invalid tracked frames.":
       return videoInvalidFramesMessages[locale];
     case "Video tracking is incomplete. Adjust the target and try again.":

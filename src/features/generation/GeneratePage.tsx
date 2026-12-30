@@ -12,6 +12,17 @@ import { uid } from "../../shared/workshop-flow";
 import { previewFixtureKind, previewFixtureNote } from "./preview-fixture";
 import { validateTextPrompt } from "./text-prompt";
 import "./generation.css";
+import { annotationCopy } from "../../i18n/annotation";
+import { PointToolbar, type PointTool } from "./PointToolbar";
+import {
+  pointHistory,
+  editPoints,
+  undoPoints,
+  redoPoints,
+  erasePoint,
+  type PointHistory,
+} from "./point-history";
+import { MAX_VIDEO_POINTS } from "./video-prompts";
 
 type Point = { x: number; y: number; positive: boolean };
 type Mask = { mask: string; preview: string };
@@ -98,8 +109,9 @@ export function GeneratePage({
   const [seconds, setSeconds] = useState(0);
   const [duration, setDuration] = useState(0);
   const [frameAspect, setFrameAspect] = useState(1);
-  const [points, setPoints] = useState<Point[]>([]);
-  const [positive, setPositive] = useState(true);
+  const [history, setHistory] = useState(pointHistory());
+  const points = history.points;
+  const [tool, setTool] = useState<PointTool>("keep");
   const [mask, setMask] = useState<Mask>();
   const [maskError, setMaskError] = useState("");
   const [retry, retryMask] = useState(0);
@@ -123,7 +135,8 @@ export function GeneratePage({
   );
 
   useEffect(() => {
-    if (!frame || !hasPositive || maskBusy) return;
+    if (!frame || !hasPositive || maskBusy || points.length > MAX_VIDEO_POINTS)
+      return;
     const epoch = mediaEpoch.current;
     const key = `${epoch}:${retry}`;
     if (attemptedMask.current === key) return;
@@ -146,33 +159,52 @@ export function GeneratePage({
     return () => clearTimeout(timer);
   }, [request, frame, points, hasPositive, maskBusy, retry]);
 
-  function updatePoints(next: Point[]) {
+  function updateHistory(next: PointHistory) {
+    if (history === next) return;
     mediaEpoch.current++;
-    setPoints(next);
+    setHistory(next);
     setMask(undefined);
     setMaskError("");
     setError("");
   }
-
-  function addPoint(x: number, y: number, keep = positive) {
-    if (!busy && points.length < 64)
-      updatePoints([
-        ...points,
-        {
-          x: Math.min(1, Math.max(0, x)),
-          y: Math.min(1, Math.max(0, y)),
-          positive: keep,
-        },
-      ]);
+  function updatePoints(next: Point[]) {
+    updateHistory(editPoints(history, next));
   }
-
+  function addPoint(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    keep = tool === "keep",
+  ) {
+    if (!busy)
+      updatePoints(
+        tool === "erase"
+          ? erasePoint(points, x, y, width, height)
+          : [
+              ...points,
+              {
+                x: Math.min(1, Math.max(0, x)),
+                y: Math.min(1, Math.max(0, y)),
+                positive: keep,
+              },
+            ],
+      );
+  }
+  function resetMarks() {
+    mediaEpoch.current++;
+    setHistory(pointHistory());
+    setMask(undefined);
+    setMaskError("");
+    setError("");
+  }
   function selectSource(next: Source) {
     setSource(next);
     setFrame("");
     setSeconds(0);
     setDuration(0);
-    setPositive(true);
-    updatePoints([]);
+    setTool("keep");
+    resetMarks();
   }
 
   function capture(el: HTMLImageElement | HTMLVideoElement) {
@@ -194,8 +226,8 @@ export function GeneratePage({
       context.drawImage(el, 0, 0, canvas.width, canvas.height);
       setFrameAspect(canvas.width / canvas.height);
       setFrame(canvas.toDataURL("image/jpeg", 0.9));
-      setPositive(true);
-      updatePoints([]);
+      setTool("keep");
+      resetMarks();
     } catch {
       setError(t("不能讀取當前畫面，請更換素材後重試。"));
     }
@@ -341,6 +373,7 @@ export function GeneratePage({
                 ) : frame ? (
                   <div
                     className="generation-photo"
+                    data-tool={tool}
                     style={
                       {
                         "--frame-aspect": String(frameAspect),
@@ -354,12 +387,15 @@ export function GeneratePage({
                       addPoint(
                         (e.clientX - rect.left) / rect.width,
                         (e.clientY - rect.top) / rect.height,
+                        rect.width,
+                        rect.height,
                       );
                     }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        addPoint(0.5, 0.5);
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        addPoint(0.5, 0.5, rect.width, rect.height);
                       }
                     }}
                   >
@@ -431,7 +467,7 @@ export function GeneratePage({
                     onClick={() => {
                       if (frame) {
                         setFrame("");
-                        updatePoints([]);
+                        resetMarks();
                       } else if (
                         player.current &&
                         !player.current.seeking &&
@@ -446,26 +482,16 @@ export function GeneratePage({
                   </button>
                 </div>
               )}
-              <p>
-                {t(
-                  "在圖上點一下要建模的設備，醒目標示是保留范圍。選錯可以清空重來。",
-                )}
-              </p>
+              <p>{annotationCopy(7)}</p>
               <div className="generation-controls">
-                <button
-                  type="button"
-                  aria-pressed={positive}
-                  onClick={() => setPositive(true)}
-                >
-                  {t("＋ 保留")}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={!positive}
-                  onClick={() => setPositive(false)}
-                >
-                  {t("− 排除")}
-                </button>
+                <PointToolbar
+                  tool={tool}
+                  onTool={setTool}
+                  history={history}
+                  disabled={!frame || busy}
+                  onUndo={() => updateHistory(undoPoints(history))}
+                  onRedo={() => updateHistory(redoPoints(history))}
+                />
                 <button type="button" onClick={() => updatePoints([])}>
                   {t("清空標記")}
                 </button>
@@ -473,13 +499,21 @@ export function GeneratePage({
                   <button
                     type="button"
                     className="generation-link"
-                    disabled={points.length >= 64}
-                    onClick={() => addPoint(0.5, 0.5, true)}
+                    onClick={() => {
+                      setTool("keep");
+                      updatePoints([
+                        ...points,
+                        { x: 0.5, y: 0.5, positive: true },
+                      ]);
+                    }}
                   >
                     {t("標記畫面中心")}
                   </button>
                 )}
               </div>
+              {points.length > MAX_VIDEO_POINTS && (
+                <p role="alert">{annotationCopy(5, MAX_VIDEO_POINTS)}</p>
+              )}
             </div>
             <div className="generation-panel">
               <h2>{t("2. 核對醒目標示區域")}</h2>

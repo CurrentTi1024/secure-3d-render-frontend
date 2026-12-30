@@ -60,8 +60,8 @@
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  gap: 8px;
-  padding: 11px 8px 8px;
+  gap: 3px;
+  padding: 5px;
   border: 1px solid #dfe6ef;
   border-radius: 14px;
   background: #f5f8fc;
@@ -73,7 +73,7 @@
   grid-template-columns: 34px minmax(0, 1fr);
   align-items: center;
   column-gap: 8px;
-  row-gap: 3px;
+  row-gap: 0;
 }
 .workspace-person-avatar {
   display: grid;
@@ -88,6 +88,17 @@
     700 12px Arial,
     "Microsoft YaHei",
     sans-serif;
+}
+/* Name and role share a single visual line, and NT stays on the second.
+   No additional role row may enlarge one half of the identity card. */
+.workspace-person-primary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.workspace-person-primary > :is(.workspace-actor-name, .workspace-actor-nt) {
+  flex: 1 1 auto;
 }
 .workspace-person-copy {
   min-width: 0;
@@ -119,11 +130,14 @@
   font-weight: 650;
 }
 .workspace-role-badge {
-  grid-column: 2;
-  width: fit-content;
-  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+  max-width: 65%;
+  min-width: 0;
   white-space: nowrap;
-  padding: 2px 6px;
+  padding: 1px 4px;
   font-size: 10px;
   font-weight: 600;
   line-height: 1.5;
@@ -131,6 +145,24 @@
   background: #e4ecfa;
   border-radius: 999px;
 }
+.workspace-role-badge > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.workspace-role-badge > svg {
+  display: none;
+  flex: none;
+}
+.workshop > .rail .workspace-rail-identity > .workspace-person,
+.workspace-rail-identity > .workspace-person-trigger {
+  box-sizing: border-box;
+  padding: 4px;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+}
+
 .workspace-rail-separator {
   height: 1px;
   background: #e0e7f0;
@@ -140,11 +172,13 @@
 .workspace-rail-identity .workspace-team-static {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
   min-width: 0;
   color: #39536e;
-  padding: 6px 4px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 4px;
   border: 1px solid transparent;
   border-radius: 9px;
   text-align: start;
@@ -154,6 +188,11 @@
 }
 .workspace-rail-identity .workspace-team-trigger {
   cursor: pointer;
+}
+.workspace-rail-identity .workspace-team-trigger:disabled {
+  color: #4f627c;
+  background: #f0f3f7;
+  cursor: not-allowed;
 }
 .workspace-rail-identity .workspace-team-trigger:hover:not(:disabled),
 .workspace-rail-identity .workspace-team-trigger[aria-expanded="true"] {
@@ -193,27 +232,52 @@
 }
 .workspace-team-chevron {
   margin-inline-start: auto;
-  color: #8294aa;
+  width: 12px;
+  height: 12px;
+  color: #59738f;
 }
 .workshop.compact > .rail .workspace-rail-identity {
-  padding: 8px 3px;
+  padding: 5px 3px;
   justify-items: center;
-  gap: 7px;
+  gap: 3px;
 }
 .workshop.compact .workspace-rail-identity .workspace-person {
+  position: relative;
   grid-template-columns: 1fr;
   justify-items: center;
 }
-.workshop.compact .workspace-rail-identity .workspace-person-copy,
+.workshop.compact .workspace-rail-identity .workspace-person-copy {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: 0;
+  display: block;
+}
+.workshop.compact
+  .workspace-person-primary
+  > :is(.workspace-actor-name, .workspace-actor-nt),
+.workshop.compact .workspace-person-copy > .workspace-actor-nt,
 .workshop.compact .workspace-rail-identity .workspace-team-copy,
 .workshop.compact .workspace-rail-identity .workspace-team-chevron {
   display: none;
 }
 .workshop.compact .workspace-rail-identity .workspace-role-badge {
-  grid-column: 1;
-  max-width: 42px;
-  padding-inline: 4px;
+  display: inline-flex;
+  max-width: none;
+  padding: 2px;
+  background: #e4ecfa;
+  border: 1px solid #fff;
 }
+.workshop.compact .workspace-role-badge > svg {
+  display: block;
+}
+.workshop.compact .workspace-role-badge > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 .workshop.compact .workspace-rail-identity .workspace-rail-separator {
   width: 100%;
 }
@@ -221,7 +285,7 @@
 .workshop.compact .workspace-rail-identity .workspace-team-static {
   justify-content: center;
   width: 38px;
-  height: 37px;
+  min-height: 44px;
   padding: 0;
 }
 .workshop.compact .workspace-team-trigger .workspace-team-chevron {
@@ -268,12 +332,6 @@
 .workspace-popover-person {
   padding: 6px 5px 9px;
   border-bottom: 1px solid #edf0f4;
-}
-.workspace-person-popup {
-  grid-template-columns: 34px minmax(0, 1fr) auto;
-}
-.workspace-person-popup .workspace-role-badge {
-  grid-column: 3;
 }
 .workspace-team-popover-label {
   font-size: 11px;
@@ -581,25 +639,6 @@
   box-shadow: 0 2px 8px #243e5520;
   pointer-events: none;
 }
-.workspace-person-admin {
-  grid-template-columns: 34px minmax(0, 1fr) auto;
-  column-gap: 5px;
-}
-.workspace-person-admin .workspace-role-badge {
-  grid-column: 3;
-  grid-row: 1;
-  max-width: none;
-  padding: 2px 4px;
-  align-self: start;
-}
-.workshop.compact
-  .workspace-rail-identity
-  .workspace-person-admin
-  .workspace-role-badge {
-  grid-column: 1;
-  grid-row: 2;
-  align-self: center;
-}
 .workspace-team-popover {
   padding: 4px;
   border-radius: 10px;
@@ -641,8 +680,8 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 29px;
-  height: 29px;
+  width: 34px;
+  height: 34px;
   border-radius: 9px;
   background: #e6eef9;
   color: #53739a;
@@ -661,13 +700,13 @@
   min-width: 0;
   border: 1px solid transparent;
   border-radius: 10px;
-  padding: 5px;
+  padding: 4px;
   background: transparent;
   text-align: start;
   color: #263b54;
   cursor: pointer;
 }
-.workspace-person-trigger:hover,
+.workspace-person-trigger:hover:not(:disabled),
 .workspace-person-trigger[aria-expanded="true"] {
   background: #e5edf9;
   color: #17395e;
@@ -679,7 +718,8 @@
 }
 .workspace-person-trigger:disabled {
   cursor: not-allowed;
-  opacity: 0.72;
+  color: #4f627c;
+  background: #f0f3f7;
 }
 .workspace-management-menu {
   padding: 6px;
@@ -717,25 +757,10 @@
 .workspace-management-menu button span {
   overflow-wrap: anywhere;
 }
-.workshop.compact .workspace-person-trigger {
+.workshop.compact .workspace-rail-identity > .workspace-person-trigger,
+.workshop.compact > .rail .workspace-rail-identity > .workspace-person {
+  width: 38px;
   padding: 4px 0;
-}
-/* Super-administrator text deserves a separate line instead of clipping NT/name. */
-.workshop:not(.compact) .workspace-person-super,
-.workspace-eligibility-account .workspace-person-super {
-  grid-template-columns: 34px minmax(0, 1fr);
-}
-.workshop:not(.compact) .workspace-person-super .workspace-role-badge,
-.workspace-eligibility-account .workspace-person-super .workspace-role-badge {
-  grid-column: 2;
-  grid-row: 2;
-  align-self: center;
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.workspace-person-trigger {
-  padding: 2px;
 }
 .workspace-management-menu button {
   justify-content: flex-start;

@@ -81,6 +81,7 @@ export type AccessContext = {
     imageMaxBytes: number;
     videoMaxBytes: number;
     videoMaxSeconds: number;
+    interactiveRetryBaseSeconds?: number;
   };
   features?: {
     surfaceCut?: boolean;

@@ -60,11 +60,21 @@ test("Media limits enforce negotiated JPG/PNG, per-image 10 MB and negotiated ag
     "count",
   );
   assert.equal(
-    multiImageIssue([{ ...file, type: "video/webm" }, file], limits),
-    "type",
+    multiImageIssue(
+      [{ ...file, type: "application/octet-stream" }, file],
+      limits,
+    ),
+    undefined,
   );
   assert.equal(
-    multiImageIssue([{ ...file, name: "bad.zip" }, file], limits),
+    multiImageIssue([{ ...file, name: "renamed-image.dat" }, file], limits),
+    undefined,
+  );
+  assert.equal(
+    multiImageIssue(
+      [{ ...file, name: "bad.zip", type: "application/zip" }, file],
+      limits,
+    ),
     "type",
   );
   assert.equal(multiImageIssue([{ ...file, size: 0 }, file], limits), "size");

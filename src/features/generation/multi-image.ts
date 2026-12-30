@@ -88,29 +88,38 @@ export function multiImageLimits(
     maxImageBytes: policy.imageMaxBytes,
   };
 }
-export function multiImageIssue(
-  photos: readonly Pick<File, "name" | "size" | "type">[],
+export function multiImageBoundsIssue(
+  photos: readonly Pick<File, "size">[],
   limits: MultiImageLimits,
   allowIncomplete = false,
-): "count" | "size" | "type" | undefined {
+): "count" | "size" | undefined {
   if (
     (!allowIncomplete && photos.length < 2) ||
     photos.length > limits.maxImages
   )
     return "count";
   if (
-    photos.some(
-      (file) =>
-        !/\.(png|jpe?g)$/i.test(file.name) ||
-        (file.type && !["image/png", "image/jpeg"].includes(file.type)),
-    )
-  )
-    return "type";
-  if (
     photos.some((file) => file.size <= 0 || file.size > limits.maxImageBytes) ||
     photos.reduce((sum, file) => sum + file.size, 0) > limits.maxBytes
   )
     return "size";
+}
+
+export function multiImageIssue(
+  photos: readonly Pick<File, "name" | "size" | "type">[],
+  limits: MultiImageLimits,
+  allowIncomplete = false,
+): "count" | "size" | "type" | undefined {
+  const bounds = multiImageBoundsIssue(photos, limits, allowIncomplete);
+  if (bounds) return bounds;
+  if (
+    photos.some(
+      (file) =>
+        !/\.(png|jpe?g)$/i.test(file.name) &&
+        !["image/png", "image/jpeg"].includes(file.type),
+    )
+  )
+    return "type";
 }
 
 export function multiPixelLimit(

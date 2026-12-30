@@ -541,3 +541,52 @@
   > .generation-controls {
   gap: 8px;
 }
+
+/* Maintain equal photo/mask viewports while allowing a persistent video player
+   to receive marks only at its actual, paused presentation frame. */
+.generation-page .generation-empty {
+  gap: 10px;
+}
+.generation-page .generation-empty p {
+  margin: 0;
+}
+.generation-page .generation-point-tools {
+  gap: 6px;
+}
+.generation-page .generation-controls .generation-point-tools button {
+  min-height: 38px;
+}
+.generation-page .generation-photo[data-tool="erase"] {
+  cursor: cell;
+}
+.generation-page .generation-video-photo[data-markable="false"] {
+  cursor: default;
+}
+.generation-page .generation-video-photo video {
+  pointer-events: none;
+  user-select: none;
+}
+.generation-page .generation-video-controls .generation-timeline {
+  flex: 1 1 90px;
+  min-width: 0;
+  width: auto;
+}
+.generation-page .generation-video-controls .video-time {
+  color: #40566e;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.generation-page .video-frame-status {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.generation-page .generation-name-bar .generation-field.model-name-field {
+  display: grid;
+  gap: 8px;
+}
+
+.generation-page .generation-video-upload-status {
+  margin-block-start: 8px;
+}

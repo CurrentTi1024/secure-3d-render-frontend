@@ -27,12 +27,25 @@ import {
 } from "./media";
 import {
   multiImageIssue,
+  multiImageBoundsIssue,
   multiPixelLimit,
   type MultiImageLimits,
 } from "./multi-image";
 import { MediaModeChooser, type MediaMode } from "./MediaModeChooser";
 import { mediaModeCopy as modeCopy } from "../../i18n/media-modes";
 import { MaskPreview } from "./MaskPreview";
+import { annotationCopy } from "../../i18n/annotation";
+import { normalizeSupportedMedia } from "./media-file";
+import { PointToolbar, type PointTool } from "./PointToolbar";
+import {
+  pointHistory,
+  editPoints,
+  undoPoints,
+  redoPoints,
+  erasePoint,
+  type PointHistory,
+} from "./point-history";
+import { MAX_VIDEO_POINTS } from "./video-prompts";
 import "./multi-image.css";
 
 type Dimensions = { width: number; height: number };
@@ -48,6 +61,7 @@ type Photo = InitialPhoto & {
   version: number;
   decoded: boolean;
   confirmed: boolean;
+  history: PointHistory;
   requestId?: string;
   issue?: string;
 };
@@ -69,6 +83,7 @@ const makePhoto = (file: File, previous?: InitialPhoto): Photo => ({
   version: 0,
   dimensions: previous?.dimensions,
   points: previous?.points ?? [],
+  history: pointHistory(previous?.points),
   mask: previous?.mask,
   decoded: false,
   confirmed: false,
@@ -101,6 +116,10 @@ export function MultiImageWorkshop({
   onBusy,
 }: Props) {
   const [photos, setPhotos] = useState<Photo[]>([]);
+  const [adding, setAdding] = useState(false);
+  const addActive = useRef(false);
+  const limitsRef = useRef(limits);
+  limitsRef.current = limits;
   const [selected, select] = useState("");
   const rail = useRef<HTMLUListElement>(null);
   const [scrollEdges, setScrollEdges] = useState({ left: false, right: false });
@@ -156,7 +175,7 @@ export function MultiImageWorkshop({
   const [name, setName] = useState(initialName);
   const [nameIssue, setNameIssue] = useState("");
   const [issue, setIssue] = useState("");
-  const [positive, setPositive] = useState(true);
+  const [tool, setTool] = useState<PointTool>("keep");
   const [busy, setBusy] = useState<"segment" | "submit">();
   const upload = useRef<HTMLInputElement>(null),
     nameInput = useRef<HTMLInputElement>(null);
@@ -183,14 +202,14 @@ export function MultiImageWorkshop({
     };
   }, []);
   useEffect(() => {
-    if (!busy) return;
+    if (!busy && !photos.length) return;
     const guard = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", guard);
     return () => window.removeEventListener("beforeunload", guard);
-  }, [busy]);
+  }, [busy, photos.length]);
   useEffect(() => {
     if (nameIssue && !busy) nameInput.current?.focus();
   }, [busy, nameIssue]);
@@ -236,24 +255,46 @@ export function MultiImageWorkshop({
     urls.current.add(photo.url);
     return photo;
   }
-  function add(files: File[]) {
-    if (!files.length || currentRequest.current) return;
-    const error = multiImageIssue(
-      [...photos.map((photo) => photo.file), ...files],
-      limits,
-      true,
-    );
-    if (error) {
-      setIssue(invalidMessage(error));
+  async function add(files: File[]) {
+    if (!files.length || currentRequest.current || addActive.current) return;
+    const current = photos.map((photo) => photo.file);
+    if (multiImageBoundsIssue([...current, ...files], limits, true)) {
+      setIssue(copy("limit"));
       return;
     }
-    const additions = files.map(register);
-    setPhotos((current) => [...current, ...additions]);
-    if (!active) select(additions[0].id);
-    setIssue("");
+    addActive.current = true;
+    setAdding(true);
+    try {
+      const canonical = await Promise.all(
+        files.map((file) =>
+          normalizeSupportedMedia(file, false).catch(() => undefined),
+        ),
+      );
+      if (!live.current || currentRequest.current) return;
+      if (!canonical.every((file): file is File => !!file)) {
+        setIssue(copy("type"));
+        return;
+      }
+      const error = multiImageIssue(
+        [...current, ...canonical],
+        limitsRef.current,
+        true,
+      );
+      if (error) {
+        setIssue(invalidMessage(error));
+        return;
+      }
+      const additions = canonical.map(register);
+      setPhotos((previous) => [...previous, ...additions]);
+      if (!active) select(additions[0].id);
+      setIssue("");
+    } finally {
+      addActive.current = false;
+      if (live.current) setAdding(false);
+    }
   }
   function removePhoto(id: string) {
-    if (currentRequest.current) return;
+    if (currentRequest.current || addActive.current) return;
     const photo = photos.find((p) => p.id === id);
     if (!photo) return;
     const idx = photos.indexOf(photo);
@@ -265,52 +306,60 @@ export function MultiImageWorkshop({
     setIssue("");
   }
   function requestRemove(photo: Photo) {
-    if (currentRequest.current) return;
+    if (currentRequest.current || addActive.current) return;
     if (photo.points.length || photo.mask || photo.confirmed)
       setPendingRemove(photo.id);
     else removePhoto(photo.id);
   }
-  function mark(x: number, y: number) {
-    if (!active || busy || !active.dimensions || active.points.length >= 64)
-      return;
-    update(active.id, (photo) => ({
-      ...photo,
-      points: [
-        ...photo.points,
-        {
-          x: Math.max(0, Math.min(1, x)),
-          y: Math.max(0, Math.min(1, y)),
-          positive,
-        },
-      ],
-      version: photo.version + 1,
-      requestId: undefined,
-      mask: undefined,
-      confirmed: false,
-      decoded: false,
-      issue: undefined,
-    }));
+  function changeMarks(
+    id: string,
+    change: (history: PointHistory) => PointHistory,
+  ) {
+    if (busy || currentRequest.current) return;
+    update(id, (photo) => {
+      const history = change(photo.history);
+      if (history === photo.history) return photo;
+      return {
+        ...photo,
+        history,
+        points: history.points,
+        version: photo.version + 1,
+        requestId: undefined,
+        mask: undefined,
+        confirmed: false,
+        decoded: false,
+        issue: undefined,
+      };
+    });
     setIssue("");
   }
+  function mark(x: number, y: number, width: number, height: number) {
+    if (!active || busy || !active.dimensions) return;
+    changeMarks(active.id, (history) =>
+      editPoints(
+        history,
+        tool === "erase"
+          ? erasePoint(history.points, x, y, width, height)
+          : [
+              ...history.points,
+              {
+                x: Math.max(0, Math.min(1, x)),
+                y: Math.max(0, Math.min(1, y)),
+                positive: tool === "keep",
+              },
+            ],
+      ),
+    );
+  }
   function clearMarks(id: string) {
-    if (busy) return;
     setPendingClear(undefined);
-    update(id, (photo) => ({
-      ...photo,
-      points: [],
-      version: photo.version + 1,
-      requestId: undefined,
-      mask: undefined,
-      confirmed: false,
-      decoded: false,
-      issue: undefined,
-    }));
+    changeMarks(id, (history) => editPoints(history, []));
   }
   async function run(
     kind: "segment" | "submit",
     action: (signal: AbortSignal) => Promise<void>,
   ) {
-    if (currentRequest.current) return;
+    if (currentRequest.current || addActive.current) return;
     const controller = new AbortController();
     currentRequest.current = controller;
     setBusy(kind);
@@ -355,7 +404,8 @@ export function MultiImageWorkshop({
       !active?.dimensions ||
       !!multiImageIssue([active.file], limits, true) ||
       !multiPixelLimit([active.dimensions]) ||
-      !active.points.some((point) => point.positive)
+      !active.points.some((point) => point.positive) ||
+      active.points.length > MAX_VIDEO_POINTS
     )
       return;
     const target = active;
@@ -404,7 +454,7 @@ export function MultiImageWorkshop({
     if (next) select(next.id);
   }
   function submit() {
-    if (!ready || currentRequest.current) return;
+    if (!ready || currentRequest.current || addActive.current) return;
     let normalized: string;
     try {
       normalized = nameSuffix(name);
@@ -457,7 +507,7 @@ export function MultiImageWorkshop({
         mode="multi"
         multiEnabled
         hasDraft={photos.length > 0 || !!name.trim()}
-        disabled={!!busy}
+        disabled={!!busy || adding}
         onSelect={onModeSelect}
       />
       <div className="multi-image-toolbar">
@@ -493,7 +543,7 @@ export function MultiImageWorkshop({
         data-testid="multi-photo-add"
         aria-label={copy("add")}
         onChange={(event) => {
-          add(Array.from(event.currentTarget.files ?? []));
+          void add(Array.from(event.currentTarget.files ?? []));
           event.currentTarget.value = "";
         }}
       />
@@ -503,7 +553,7 @@ export function MultiImageWorkshop({
             type="button"
             className="multi-photo-scroll left"
             data-testid="multi-photo-scroll-left"
-            disabled={!scrollEdges.left || !!busy}
+            disabled={!scrollEdges.left || !!busy || adding}
             aria-label={modeCopy("scrollLeft")}
             title={modeCopy("scrollLeft")}
             onClick={() => scrollPhotos(-1)}
@@ -522,13 +572,13 @@ export function MultiImageWorkshop({
             }}
             onDrop={(event) => {
               event.preventDefault();
-              add(Array.from(event.dataTransfer.files));
+              void add(Array.from(event.dataTransfer.files));
             }}
           >
             {photos.map((photo, i) => (
               <li key={photo.id}>
                 <button
-                  disabled={!!busy}
+                  disabled={!!busy || adding}
                   type="button"
                   aria-pressed={selected === photo.id}
                   data-testid="multi-photo-select"
@@ -596,7 +646,7 @@ export function MultiImageWorkshop({
                   type="button"
                   className="multi-photo-delete"
                   data-testid="multi-photo-delete"
-                  disabled={!!busy}
+                  disabled={!!busy || adding}
                   aria-label={copy("remove") + ": " + photo.file.name}
                   title={copy("remove")}
                   onClick={(event) => {
@@ -611,7 +661,7 @@ export function MultiImageWorkshop({
             <li className="multi-photo-add-card">
               <button
                 type="button"
-                disabled={!!busy || photos.length >= limits.maxImages}
+                disabled={!!busy || adding || photos.length >= limits.maxImages}
                 onClick={() => upload.current?.click()}
                 aria-label={copy("add")}
               >
@@ -624,7 +674,7 @@ export function MultiImageWorkshop({
             type="button"
             className="multi-photo-scroll right"
             data-testid="multi-photo-scroll-right"
-            disabled={!scrollEdges.right || !!busy}
+            disabled={!scrollEdges.right || !!busy || adding}
             aria-label={modeCopy("scrollRight")}
             title={modeCopy("scrollRight")}
             onClick={() => scrollPhotos(1)}
@@ -688,7 +738,7 @@ export function MultiImageWorkshop({
       )}
       <fieldset
         className="generation-grid generation-media generation-comparison"
-        disabled={!!busy}
+        disabled={!!busy || adding}
       >
         <div className="generation-name-bar">
           <ModelNameField
@@ -720,12 +770,13 @@ export function MultiImageWorkshop({
             onDragOver={(event) => event.preventDefault()}
             onDrop={(event) => {
               event.preventDefault();
-              add(Array.from(event.dataTransfer.files));
+              void add(Array.from(event.dataTransfer.files));
             }}
           >
             {active?.dimensions ? (
               <div
                 className="generation-photo"
+                data-tool={tool}
                 data-testid="multi-photo-annotate"
                 role="button"
                 tabIndex={busy ? -1 : 0}
@@ -742,12 +793,15 @@ export function MultiImageWorkshop({
                   mark(
                     (event.clientX - r.left) / r.width,
                     (event.clientY - r.top) / r.height,
+                    r.width,
+                    r.height,
                   );
                 }}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
-                    mark(0.5, 0.5);
+                    const r = event.currentTarget.getBoundingClientRect();
+                    mark(0.5, 0.5, r.width, r.height);
                   }
                 }}
               >
@@ -788,26 +842,16 @@ export function MultiImageWorkshop({
               </div>
             )}
           </div>
-          <p>
-            {t(
-              "在圖上點一下要建模的設備，醒目標示是保留范圍。選錯可以清空重來。",
-            )}
-          </p>
+          <p>{annotationCopy(7)}</p>
           <div className="generation-controls">
-            <button
-              type="button"
-              aria-pressed={positive}
-              onClick={() => setPositive(true)}
-            >
-              {t("＋ 保留")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={!positive}
-              onClick={() => setPositive(false)}
-            >
-              {t("− 排除")}
-            </button>
+            <PointToolbar
+              tool={tool}
+              onTool={setTool}
+              history={active?.history ?? pointHistory()}
+              disabled={!active?.dimensions || !!busy}
+              onUndo={() => active && changeMarks(active.id, undoPoints)}
+              onRedo={() => active && changeMarks(active.id, redoPoints)}
+            />
             <button
               type="button"
               disabled={!active?.points.length}
@@ -825,13 +869,17 @@ export function MultiImageWorkshop({
               disabled={
                 !active?.dimensions ||
                 !!multiImageIssue([active.file], limits, true) ||
-                !active.points.some((point) => point.positive)
+                !active.points.some((point) => point.positive) ||
+                active.points.length > MAX_VIDEO_POINTS
               }
               onClick={segment}
             >
               {t("分割預覽")}
             </button>
           </div>
+          {active && active.points.length > MAX_VIDEO_POINTS && (
+            <p role="alert">{annotationCopy(5, MAX_VIDEO_POINTS)}</p>
+          )}
         </div>
         <div className="generation-panel">
           <div className="generation-head generation-review-head">

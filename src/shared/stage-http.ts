@@ -11,6 +11,7 @@ import {
   isInteractiveBusy,
   retryInteractiveBusy,
   snapshotInteractiveBody,
+  setInteractiveRetryBaseSeconds,
 } from "./interactive-busy.ts";
 import {
   sessionIdentity,
@@ -353,7 +354,13 @@ client.interceptors.response.use(
       throw new axios.CanceledError(
         "Identity changed; stale response discarded.",
       );
-    if (response.config.url === "access/context") responseIdentity(response);
+    if (response.config.url === "access/context") {
+      responseIdentity(response);
+      setInteractiveRetryBaseSeconds(
+        (data as { mediaLimits?: { interactiveRetryBaseSeconds?: unknown } })
+          ?.mediaLimits?.interactiveRetryBaseSeconds,
+      );
+    }
     return { ...response, data };
   },
   (cause: unknown) => {

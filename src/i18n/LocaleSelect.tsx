@@ -1,57 +1,27 @@
-import { useEffect, useRef, useState } from "react";
-import { Globe2 } from "lucide-react";
+import { ChevronDown, Globe2 } from "lucide-react";
 import { changeLanguage, locale, locales, t } from "./locale";
 import "./locale.css";
 
 export function LocaleSelect({ blocked = false }: { blocked?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null),
-    select = useRef<HTMLSelectElement>(null);
-  useEffect(() => {
-    if (open) select.current?.focus();
-  }, [open]);
+  const label = locales.find(([id]) => id === locale)?.[1];
   return (
     <div className="workshop-locale">
-      <button
-        type="button"
-        className="workshop-locale-button"
+      <Globe2 className="workshop-locale-globe" aria-hidden="true" />
+      <select
+        className="workshop-locale-select"
         disabled={blocked}
-        ref={button}
-        title={t("介面語言")}
+        title={t("介面語言") + ": " + label}
         aria-label={t("介面語言")}
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        value={locale}
+        onChange={(event) => changeLanguage(event.target.value)}
       >
-        <Globe2 aria-hidden="true" />
-        <span>{locales.find(([id]) => id === locale)?.[1]}</span>
-      </button>
-      {open && (
-        <div
-          className="workshop-locale-popover"
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              setOpen(false);
-              button.current?.focus();
-            }
-          }}
-        >
-          <select
-            ref={select}
-            aria-label={t("介面語言")}
-            value={locale}
-            onChange={(event) => {
-              setOpen(false);
-              changeLanguage(event.target.value);
-            }}
-          >
-            {locales.map(([id, label]) => (
-              <option key={id} value={id} lang={id}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
+        {locales.map(([id, label]) => (
+          <option key={id} value={id} lang={id}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <ChevronDown className="workshop-locale-chevron" aria-hidden="true" />
     </div>
   );
 }

@@ -1,8 +1,17 @@
 import { imageCadInteractiveTimeoutMs } from "../../shared/image-cad-timeout";
-import { workspaceNameProblem } from "../../shared/model-names";
+import {
+  normalizeWorkspaceName,
+  workspaceNameProblem,
+} from "../../shared/model-names";
 import { sha256Blob } from "../../shared/browser-crypto";
 import { postWorkshop, QueueRequestError } from "../../shared/stage-http";
 import { requireJobReceipt } from "./queue-client";
+import { normalizeSupportedMedia } from "./media-file";
+import {
+  hasRequiredFields,
+  trackingReason,
+  type TrackingReason,
+} from "./provider-response";
 import {
   mediaSizeValid,
   type MediaLimits,
@@ -66,16 +75,13 @@ export type Propagation = {
   validFrameCount: number;
   canGenerate: boolean;
   selected: FrameImage[];
-  reasonCode?:
-    | "INSUFFICIENT_VALID_FRAMES"
-    | "TRACKING_LOST"
-    | "INSUFFICIENT_VIEW_COVERAGE";
+  reasonCode?: string;
 };
 export type PropagationResult = {
   propagationId: string;
   validFrameCount: number;
   selection?: VideoSelection;
-  reasonCode?: Propagation["reasonCode"];
+  reasonCode?: TrackingReason;
 };
 const mediaTimeout = 180_000;
 const fail = (message: string): never => {
@@ -99,7 +105,7 @@ export function nameSuffix(value: string) {
       "warning",
       422,
     );
-  return value.normalize("NFKC").trim();
+  return normalizeWorkspaceName(value);
 }
 const jsonPart = (value: unknown) =>
   new Blob([JSON.stringify(value)], { type: "application/json" });
@@ -141,19 +147,10 @@ const dimensionsValid = (w: number, h: number) =>
   w <= 8192 &&
   h <= 8192 &&
   w * h <= 16777216;
-function hasShape(value: unknown, required: string[], optional: string[] = []) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  return (
-    required.every((key) => Object.hasOwn(value, key)) &&
-    Object.keys(value).every(
-      (key) => required.includes(key) || optional.includes(key),
-    )
-  );
-}
 function frameMaskValid(mask: FrameMask, session: VideoSession, image = false) {
   return (
     !!mask &&
-    hasShape(mask, [
+    hasRequiredFields(mask, [
       "frameIndex",
       "ptsUs",
       "maskBase64",
@@ -379,20 +376,28 @@ export async function imageSegment(
   inlineIssue = false,
 ): Promise<ImageSelection> {
   const form = new FormData();
+  const media = await normalizeSupportedMedia(file, false);
+  signal?.throwIfAborted();
+  if (!media) return fail("Unsupported media content.");
   form.append("requestId", requestId);
   form.append("points", JSON.stringify(points));
-  form.append("file", file);
+  form.append("file", media);
   const result = await postWorkshop<ImageSelection>("image/segment", form, {
     signal,
     timeout: imageCadInteractiveTimeoutMs("segment"),
     inlineIssue,
   });
   if (
+    !hasRequiredFields(result, ["width", "height", "maskBase64"]) ||
     !dimensionsValid(result.width, result.height) ||
     !maskValid(result.maskBase64, result.width, result.height)
   )
     return fail("Invalid segmentation response.");
-  return result;
+  return {
+    width: result.width,
+    height: result.height,
+    maskBase64: result.maskBase64,
+  };
 }
 export async function videoUpload(
   file: File,
@@ -400,28 +405,27 @@ export async function videoUpload(
   signal?: AbortSignal,
 ): Promise<VideoSession> {
   const form = new FormData();
+  const media = await normalizeSupportedMedia(file, true);
+  signal?.throwIfAborted();
+  if (!media) return fail("Unsupported media content.");
   form.append("requestId", requestId);
-  form.append("file", file);
+  form.append("file", media);
   const result = await postWorkshop<VideoSession>("video/upload", form, {
     signal,
     timeout: mediaTimeout,
   });
   if (
     !result ||
-    !hasShape(
-      result,
-      [
-        "videoId",
-        "width",
-        "height",
-        "frameCount",
-        "framePtsUs",
-        "durationUs",
-        "expiresAt",
-        "frameRateMode",
-      ],
-      ["averageFps"],
-    ) ||
+    !hasRequiredFields(result, [
+      "videoId",
+      "width",
+      "height",
+      "frameCount",
+      "framePtsUs",
+      "durationUs",
+      "expiresAt",
+      "frameRateMode",
+    ]) ||
     typeof result.expiresAt !== "string" ||
     !result.expiresAt.endsWith("Z") ||
     !Number.isFinite(Date.parse(result.expiresAt)) ||
@@ -452,7 +456,19 @@ export async function videoUpload(
     )
   )
     return fail("Invalid video display timeline.");
-  return result;
+  return {
+    videoId: result.videoId,
+    width: result.width,
+    height: result.height,
+    frameCount: result.frameCount,
+    framePtsUs: result.framePtsUs,
+    durationUs: result.durationUs,
+    expiresAt: result.expiresAt,
+    frameRateMode: result.frameRateMode,
+    ...(result.averageFps === undefined
+      ? {}
+      : { averageFps: result.averageFps }),
+  };
 }
 export async function videoSegment(
   session: VideoSession,
@@ -472,8 +488,8 @@ export async function videoSegment(
   );
   if (
     !result ||
-    !hasShape(result, ["width", "height", "mask"]) ||
-    !hasShape(result.mask, ["frameIndex", "ptsUs", "maskBase64"])
+    !hasRequiredFields(result, ["width", "height", "mask"]) ||
+    !hasRequiredFields(result.mask, ["frameIndex", "ptsUs", "maskBase64"])
   )
     return fail("VIDEO_SEGMENT_RESPONSE_SCHEMA");
   if (result.width !== session.width || result.height !== session.height)
@@ -485,7 +501,15 @@ export async function videoSegment(
     return fail("VIDEO_SEGMENT_RESPONSE_FRAME");
   if (!frameMaskValid(result.mask, session))
     return fail("VIDEO_SEGMENT_RESPONSE_MASK");
-  return result;
+  return {
+    width: result.width,
+    height: result.height,
+    mask: {
+      frameIndex: result.mask.frameIndex,
+      ptsUs: result.mask.ptsUs,
+      maskBase64: result.mask.maskBase64,
+    },
+  };
 }
 export async function videoPropagate(
   session: VideoSession,
@@ -506,17 +530,13 @@ export async function videoPropagate(
   );
   if (
     !response ||
-    !hasShape(
-      response,
-      [
-        "propagationId",
-        "frameCount",
-        "validFrameCount",
-        "canGenerate",
-        "selected",
-      ],
-      ["reasonCode"],
-    ) ||
+    !hasRequiredFields(response, [
+      "propagationId",
+      "frameCount",
+      "validFrameCount",
+      "canGenerate",
+      "selected",
+    ]) ||
     !validPropagationId(response.propagationId) ||
     response.frameCount !== session.frameCount ||
     typeof response.canGenerate !== "boolean" ||
@@ -527,17 +547,11 @@ export async function videoPropagate(
   )
     return fail("Invalid tracked frames.");
   if (!response.canGenerate) {
-    const reason = response.reasonCode;
-    if (
-      response.selected.length !== 0 ||
-      !reason ||
-      ![
-        "INSUFFICIENT_VALID_FRAMES",
-        "TRACKING_LOST",
-        "INSUFFICIENT_VIEW_COVERAGE",
-      ].includes(reason) ||
-      (reason === "INSUFFICIENT_VALID_FRAMES" && response.validFrameCount >= 16)
-    )
+    const reason = trackingReason(
+      response.reasonCode,
+      response.validFrameCount,
+    );
+    if (response.selected.length !== 0 || !reason)
       return fail("Invalid tracked frames.");
     return {
       propagationId: response.propagationId,
@@ -601,15 +615,18 @@ export async function createMediaJob(
   signal?: AbortSignal,
   expectedTeamId?: string,
 ) {
-  const digest = await sha256(file);
-  if (signal?.aborted) throw signal.reason;
+  const media = await normalizeSupportedMedia(file, false);
+  signal?.throwIfAborted();
+  if (!media) return fail("Unsupported media content.");
+  const digest = await sha256(media);
+  signal?.throwIfAborted();
   const form = new FormData();
   form.append("requestId", requestId);
   form.append("name", nameSuffix(name));
   form.append("sourceType", sourceType);
   form.append("mediaSha256", digest);
   form.append("selection", jsonPart(selection));
-  form.append("file", file);
+  form.append("file", media);
   return requireJobReceipt(
     await postWorkshop<unknown>("job/create", form, {
       teamId,
@@ -710,12 +727,17 @@ export async function createMultiImageJob(
     return fail("Invalid multi-image media.");
   const views: Array<ImageSelection & { mediaSha256: string }> = [];
   const digests = new Set<string>();
+  const normalizedFiles: File[] = [];
   for (const photo of photos) {
     signal?.throwIfAborted();
     if (!maskValid(photo.mask.maskBase64, photo.mask.width, photo.mask.height))
       return fail("Invalid segmentation response.");
-    const mediaSha256 = await sha256(photo.file);
+    const media = await normalizeSupportedMedia(photo.file, false);
     signal?.throwIfAborted();
+    if (!media) return fail("Unsupported media content.");
+    const mediaSha256 = await sha256(media);
+    signal?.throwIfAborted();
+    normalizedFiles.push(media);
     if (digests.has(mediaSha256)) return fail("Duplicate photo content.");
     digests.add(mediaSha256);
     views.push({
@@ -732,7 +754,7 @@ export async function createMultiImageJob(
   // Multipart metadata must precede all repeated files; their wire order
   // corresponds exactly to the views array. No top-level scalar mediaSha256.
   form.append("selection", jsonPart({ views }));
-  photos.forEach((photo) => form.append("file", photo.file));
+  normalizedFiles.forEach((file) => form.append("file", file));
   return requireJobReceipt(
     await postWorkshop<unknown>("job/create", form, {
       teamId,

@@ -51,7 +51,10 @@
   gap: 6px;
   min-width: 0;
 }
-.workshop .library-admin-fields label small {
+.workshop
+  .library-admin-fields
+  label
+  small:not(.model-name-required, .model-name-required-inline) {
   color: #52647a;
   font-weight: 400;
   margin-inline-start: 4px;

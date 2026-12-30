@@ -106,6 +106,24 @@ export function TextInterviewPage({
   const answerInput = useRef<HTMLTextAreaElement>(null);
   const feedbackHeading = useRef<HTMLDivElement>(null);
   const textPrompt = validateTextPrompt(prompt);
+  // Locale changes reload the localized bundle. Protect the in-memory draft
+  // the same way as image/video drafts; no storage or business state changes.
+  const hasDraft = !!(
+    name ||
+    prompt ||
+    conversation ||
+    draft ||
+    approved.current
+  );
+  useEffect(() => {
+    if (!hasDraft) return;
+    const guard = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, [hasDraft]);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -425,7 +443,7 @@ export function TextInterviewPage({
       {!conversation ? (
         <fieldset className="generation-grid generation-text" disabled={busy}>
           <div className="generation-panel">
-            <h2>{t("你想做什麼？")}</h2>
+            <h2>{t("請先描述你想產生的模型。")}</h2>
             <ModelNameField
               fieldClass="generation-field"
               prefix="SINGLE-"

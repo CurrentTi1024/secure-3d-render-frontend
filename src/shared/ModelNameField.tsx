@@ -31,8 +31,8 @@ export function ModelNameField({
     <label
       className={["model-name-field", fieldClass].filter(Boolean).join(" ")}
     >
-      <span>
-        {label}
+      <span className="model-name-label">
+        <span>{label}</span>
         {required && (
           <small className="model-name-required" aria-hidden="true">
             {t("必填")}
@@ -56,8 +56,8 @@ export function ModelNameField({
           ref={inputRef}
           value={value}
           maxLength={
-            suffixLimit === 128
-              ? 256
+            suffixLimit === 128 || suffixLimit === 256
+              ? undefined
               : (suffixLimit ?? 64 - (prefix?.length ?? 0))
           }
           onChange={(event) => onChange(event.target.value)}

@@ -7,7 +7,9 @@ import { createServer } from "vite";
 
 // Accelerated browser fixture; production default is independently asserted in unit tests.
 process.env.VITE_IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS = "1";
-const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
+const server = await createServer({
+  server: { host: "127.0.0.1", port: 0, hmr: false },
+});
 await server.listen();
 const browser = await chromium.launch(
   process.env.WORKSHOP_CHROMIUM
@@ -583,6 +585,33 @@ try {
     .waitFor();
   assert.equal(await select.count(), 2);
 
+  // The local tool does not silently stop at the provider's 64-point wire
+  // limit. Users can edit all points and undo back to a legal snapshot.
+  await annotate.waitFor();
+  await annotate.focus();
+  for (let i = 0; i < 65; i++) await annotate.press("Enter");
+  assert.equal(await annotate.locator("i").count(), 65);
+  await panel
+    .getByRole("alert")
+    .filter({ hasText: "已達服務標記上限 64 個點" })
+    .waitFor();
+  assert(await segment.isDisabled());
+  await page.getByTestId("point-undo").click();
+  assert.equal(await annotate.locator("i").count(), 64);
+  assert(await segment.isEnabled());
+  await page.getByTestId("point-redo").click();
+  assert.equal(await annotate.locator("i").count(), 65);
+  await select.nth(1).click();
+  assert.equal(await annotate.locator("i").count(), 0);
+  await select.nth(0).click();
+  assert.equal(await annotate.locator("i").count(), 65);
+  await page.getByTestId("multi-photo-clear").click();
+  assert.equal(await annotate.locator("i").count(), 0);
+  await page.getByTestId("point-undo").click();
+  assert.equal(await annotate.locator("i").count(), 65);
+  await page.getByTestId("point-redo").click();
+  assert.equal(await annotate.locator("i").count(), 0);
+  await shot("02b-point-edit");
   let reviewStep = 0;
   const markAndConfirm = async () => {
     await annotate.waitFor();

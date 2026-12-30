@@ -77,11 +77,25 @@ export function resolveInteractiveRetryBaseSeconds(value: unknown): number {
   return seconds;
 }
 
+let liveRetryBase: number | undefined;
+
+/** Authoritative access/context policy; absent field supports an older API. */
+export function setInteractiveRetryBaseSeconds(value: unknown) {
+  liveRetryBase =
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= 30
+      ? value
+      : undefined;
+}
+
 export function interactiveRetryBaseSeconds(): number {
   return resolveInteractiveRetryBaseSeconds(
-    (typeof window === "undefined"
-      ? undefined
-      : window.workshopDeployment?.imageCadInteractiveRetryBaseSeconds) ??
+    liveRetryBase ??
+      (typeof window === "undefined"
+        ? undefined
+        : window.workshopDeployment?.imageCadInteractiveRetryBaseSeconds) ??
       import.meta.env?.VITE_IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS,
   );
 }

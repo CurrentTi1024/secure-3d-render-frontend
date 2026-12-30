@@ -160,6 +160,8 @@ const err = (r, code, message) =>
 const origin = server.resolvedUrls.local[0];
 const perms = { canRead: true, canEdit: true, canSubmitRegistration: true };
 let lastExpiresAt;
+let portraitMode = false;
+const vfrTimes = [0, 200000, 300000, 700000, 1200000, 1700000];
 try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
@@ -196,6 +198,19 @@ try {
         uploadId++;
         lastExpiresAt = new Date(Date.now() + 60 * 60_000).toISOString();
         videos.push(q.postDataBuffer().toString("latin1"));
+        if (portraitMode) {
+          await providerDelay();
+          return ok(r, {
+            videoId: "synthetic-portrait-session-" + uploadId,
+            width: 72,
+            height: 128,
+            frameCount: vfrTimes.length,
+            framePtsUs: vfrTimes,
+            durationUs: 1800000,
+            expiresAt: lastExpiresAt,
+            frameRateMode: "variable",
+          });
+        }
         return ok(r, {
           videoId: "synthetic-session-" + String(uploadId).padStart(8, "0"),
           width: 64,
@@ -206,11 +221,24 @@ try {
           expiresAt: lastExpiresAt,
           frameRateMode: "constant",
           averageFps: 10,
+          providerVersion: "additional-info",
         });
       }
       const body = q.postDataJSON();
       if (route.endsWith("segment")) {
         segmentCalls++;
+        if (portraitMode) {
+          segmentBodies.push(body);
+          return ok(r, {
+            width: 72,
+            height: 128,
+            mask: {
+              frameIndex: body.frameIndex,
+              ptsUs: vfrTimes[body.frameIndex],
+              maskBase64: framePng(0, 72, 128, true).toString("base64"),
+            },
+          });
+        }
         assert.deepEqual(Object.keys(body).sort(), [
           "frameIndex",
           "prompts",
@@ -229,7 +257,8 @@ try {
         const hit = {
           width: 64,
           height: 64,
-          mask: frame(body.frameIndex),
+          mask: { ...frame(body.frameIndex), diagnostic: "extra-mask-info" },
+          diagnostic: "extra-response-info",
         };
         const invalid = malformedSegment;
         malformedSegment = undefined;
@@ -274,7 +303,10 @@ try {
               trackedFrame(15 - i),
             ),
           });
-        const selected = trackedFrames();
+        const selected = trackedFrames().map((frame) => ({
+          ...frame,
+          extraInfo: "ignored",
+        }));
         const invalid = malformedPropagation;
         malformedPropagation = undefined;
         if (invalid === "missing") delete selected[0].imageBase64;
@@ -467,14 +499,14 @@ try {
   });
   await name.fill("VideoFixture");
   const prepare = () =>
-    page.getByRole("button", { name: "準備影片", exact: true });
+    page.getByRole("button", { name: "重新讀取影片", exact: true });
   await page.getByRole("alert").filter({ hasText: "影片超過 1 秒" }).waitFor();
-  assert(await prepare().isDisabled());
+  assert.equal(await prepare().count(), 0);
   assert.equal(uploadId, 0);
   videoMaxSeconds = 2;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await prepare().click({ trial: true, timeout: 15000 });
-  await prepare().click();
+  // Once the live limit allows this video, upload begins automatically.
+  await page.getByTestId("video-draft-expiry").waitFor({ timeout: 15000 });
   const expiry = page.getByTestId("video-draft-expiry");
   const expiryShot = async (state) => {
     const visual = await expiry.evaluate((el) => {
@@ -529,13 +561,21 @@ try {
   await page
     .locator('[data-testid="video-draft-expiry"][data-state="active"]')
     .waitFor();
-  await page.locator("video").evaluate(async (v) => {
-    await v.play();
-    await new Promise((r) => setTimeout(r, 150));
-    v.pause();
-  });
-  await page.getByRole("button", { name: "截取當前幀", exact: true }).click();
-  await page.locator(".generation-photo").click();
+  await page.getByTestId("video-play-pause").click();
+  await page.waitForTimeout(150);
+  await page.getByTestId("video-play-pause").click();
+  await page.locator('[data-markable="true"]').waitFor();
+  const markerStage = page.locator(".generation-video-photo");
+  await markerStage.click({ position: { x: 20, y: 20 } });
+  await page.getByTestId("point-undo").click();
+  assert.equal(await markerStage.locator("i").count(), 0);
+  await page.getByTestId("point-redo").click();
+  assert.equal(await markerStage.locator("i").count(), 1);
+  await page.getByRole("button", { name: "橡皮擦", exact: true }).click();
+  await markerStage.click({ position: { x: 20, y: 20 } });
+  assert.equal(await markerStage.locator("i").count(), 0);
+  await page.getByRole("button", { name: "＋ 保留", exact: true }).click();
+  await markerStage.click();
   const segment = page.getByRole("button", { name: "分割預覽", exact: true });
   const track = page.getByRole("button", { name: "追蹤影片", exact: true });
   const confirm = page.locator(".generation-panel button.generation-submit");
@@ -566,7 +606,7 @@ try {
       .querySelector(".mask-stage")
       .getBoundingClientRect();
     const image = document
-      .querySelector(".generation-photo img")
+      .querySelector(".generation-photo video")
       .getBoundingClientRect();
     const canvas = document
       .querySelector(".generation-mask canvas")
@@ -631,15 +671,13 @@ try {
       if (await collapse.isVisible()) await collapse.click();
     }
     const layout = await page.evaluate(() => {
-      const labels = [
-        ...document.querySelectorAll(".generation-video-controls span"),
-      ];
+      const labels = [...document.querySelectorAll(".video-frame-status span")];
       const marked = labels.find((label) =>
         label.textContent.includes("已標記"),
       );
       const rect = marked.getBoundingClientRect();
       const controls = marked
-        .closest(".generation-video-controls")
+        .closest(".video-frame-status")
         .getBoundingClientRect();
       const color = getComputedStyle(marked).color;
       const background = getComputedStyle(
@@ -716,15 +754,12 @@ try {
   assert.equal(await maskedVideo.getAttribute("controls"), "");
   const firstFrame = segmentBodies[0].frameIndex;
   // Add a second keyframe without resetting the first provider prompt.
-  await page
-    .getByRole("button", { name: "選擇其他影片幀", exact: true })
-    .click();
-  await page.locator("video").evaluate(async (video) => {
+  await page.getByTestId("source-video").evaluate(async (video) => {
     await video.play();
     await new Promise((resolve) => setTimeout(resolve, 950));
     video.pause();
   });
-  await page.getByRole("button", { name: "截取當前幀", exact: true }).click();
+  await page.locator('[data-markable="true"]').waitFor();
   await page.locator(".generation-photo").click();
   await segment.click();
   assert.equal(await confirm.isEnabled(), false); // immediately invalidate before response
@@ -864,13 +899,13 @@ try {
     mimeType: "video/mp4",
     buffer: Buffer.from(encoded),
   });
-  await prepare().click();
-  await page.locator("video").evaluate(async (v) => {
+  await page.getByTestId("video-draft-expiry").waitFor();
+  await page.getByTestId("source-video").evaluate(async (v) => {
     await v.play();
     await new Promise((r) => setTimeout(r, 150));
     v.pause();
   });
-  await page.getByRole("button", { name: "截取當前幀", exact: true }).click();
+  await page.locator('[data-markable="true"]').waitFor();
   await page.locator(".generation-photo").click();
   expireNext = true;
   await segment.click();
@@ -893,21 +928,19 @@ try {
     .getByRole("button", { name: "重新載入原影片", exact: true })
     .click();
   await page.clock.setFixedTime(new Date());
-  await prepare().click({ trial: true });
-  assert.equal(await expiry.count(), 0);
-  assert.equal(videos.length, 3);
-  await prepare().click();
+  // Expired source reload starts a new upload automatically, with a new ID.
+
   await page
     .locator('[data-testid="video-draft-expiry"][data-state="active"]')
     .waitFor();
   assert.equal(videos.length, 4);
   assert.notEqual(uploadKey(videos[2]), uploadKey(videos[3]));
-  await page.locator("video").evaluate(async (v) => {
+  await page.getByTestId("source-video").evaluate(async (v) => {
     await v.play();
     await new Promise((r) => setTimeout(r, 150));
     v.pause();
   });
-  await page.getByRole("button", { name: "截取當前幀", exact: true }).click();
+  await page.locator('[data-markable="true"]').waitFor();
   await page.locator(".generation-photo").click();
   for (const mode of ["SCHEMA", "DIMENSIONS", "FRAME", "MASK"]) {
     malformedSegment = mode;
@@ -925,6 +958,77 @@ try {
   await page.locator(".generation-mask canvas:not([hidden])").waitFor();
   await waitIdle();
   assert(await track.isEnabled());
+  // A genuine portrait H.264 fixture with irregular presentation timestamps
+  // exercises seek, direct marking, per-frame history and exact PTS mapping.
+  portraitMode = true;
+  const portrait = readFileSync(
+    new URL("./fixtures/portrait-vfr.mp4", import.meta.url),
+  );
+  await page.locator(".generation-page input[type=file]").setInputFiles({
+    name: "portrait-vfr.mp4",
+    mimeType: "application/octet-stream",
+    buffer: portrait,
+  });
+  await page.getByTestId("video-draft-expiry").waitFor();
+  const player = page.getByTestId("source-video");
+  await player.evaluate((el) => {
+    el.currentTime = 0.75;
+  });
+  await page
+    .getByTestId("current-video-frame")
+    .filter({ hasText: "4/6" })
+    .waitFor();
+  await page
+    .locator(".generation-video-photo")
+    .click({ position: { x: 30, y: 50 } });
+  assert.equal(await page.locator(".generation-video-photo i").count(), 1);
+  await player.evaluate((el) => {
+    el.currentTime = 0.25;
+  });
+  await page
+    .getByTestId("current-video-frame")
+    .filter({ hasText: "2/6" })
+    .waitFor();
+  assert.equal(await page.locator(".generation-video-photo i").count(), 0);
+  await page.locator(".generation-video-photo").click();
+  await player.evaluate((el) => {
+    el.currentTime = 0.75;
+  });
+  await page
+    .getByTestId("current-video-frame")
+    .filter({ hasText: "4/6" })
+    .waitFor();
+  assert.equal(await page.locator(".generation-video-photo i").count(), 1);
+  await segment.click();
+  await page.locator(".generation-mask canvas:not([hidden])").waitFor();
+  assert.equal(segmentBodies.at(-1).frameIndex, 3);
+  assert.deepEqual(
+    segmentBodies.at(-1).prompts.map((p) => p.frameIndex),
+    [1, 3],
+  );
+  const dimensions = await page.evaluate(() => {
+    const a = document
+      .querySelector(".generation-video-photo")
+      .getBoundingClientRect();
+    const b = document
+      .querySelector(".generation-mask canvas")
+      .getBoundingClientRect();
+    return {
+      source: a.width / a.height,
+      mask: b.width / b.height,
+      same:
+        Math.abs(a.height - b.height) < 1 && Math.abs(a.width - b.width) < 1,
+    };
+  });
+  assert(dimensions.same && Math.abs(dimensions.source - 72 / 128) < 0.01);
+  if (process.env.WORKSHOP_VIDEO_CAPTURE_DIR) {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({
+      path: process.env.WORKSHOP_VIDEO_CAPTURE_DIR + "/video-portrait-vfr.png",
+      animations: "disabled",
+      fullPage: true,
+    });
+  }
   console.log(
     "PASS: implicit workspace assertion/refresh, malformed receipt, in-flight navigation, same requestId retry; real Chromium video immutable prompt snapshots, same-request retry, stale selection invalidation, reason feedback, ordering, cursor validation, correct saved selection.",
   );

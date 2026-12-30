@@ -7,6 +7,8 @@ import {
   modelFileIssue,
   NEW_ASSEMBLY_NAME,
   workspaceNameProblem,
+  normalizeWorkspaceName,
+  displayNameProblem,
   workspaceNameFromFile,
   workspaceNameFromDisplay,
 } from "../../src/shared/model-names.ts";
@@ -99,20 +101,24 @@ test("registration handoff keeps only one selected assembly and carries its vers
     );
 });
 
-test("workspace filename autofill preserves editable suffix and validates NFKC, forbidden chars and Unicode length", () => {
+test("workspace filename autofill preserves full editable names; display syntax is not constrained as a path", () => {
   assert.equal(workspaceNameFromFile("SINGLE-robot.urdf.zip"), "robot");
   assert.equal(workspaceNameFromFile("ＡＢＣ.glb"), "ABC");
   assert.equal(
     workspaceNameFromFile("😀".repeat(129) + ".glb"),
-    "😀".repeat(128),
+    "😀".repeat(129),
   );
   assert.equal(
     workspaceNameFromDisplay("ASSEMBLY-" + "x".repeat(128)),
     "x".repeat(128),
   );
   assert.equal(workspaceNameProblem("  "), "required");
-  assert.equal(workspaceNameProblem("ＳＩＮＧＬＥ－X"), "invalid");
-  assert.equal(workspaceNameProblem("name<>"), "invalid");
+  assert.equal(workspaceNameProblem("ＳＩＮＧＬＥ－X"), undefined);
+  assert.equal(normalizeWorkspaceName("ＳＩＮＧＬＥ－ASSEMBLY-X"), "X");
+  assert.equal(workspaceNameProblem("SINGLE-"), "required");
+  assert.equal(workspaceNameProblem('name<>/:"?'), undefined);
+  assert.equal(displayNameProblem("😀".repeat(256), 256), undefined);
+  assert.equal(displayNameProblem("😀".repeat(257), 256), "invalid");
   assert.equal(workspaceNameProblem("name\u0000"), "invalid");
   assert.equal(workspaceNameProblem("😀".repeat(129)), "invalid");
   assert.equal(workspaceNameProblem("😀".repeat(128)), undefined);

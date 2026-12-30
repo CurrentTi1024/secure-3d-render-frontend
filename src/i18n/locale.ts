@@ -53,7 +53,16 @@ const supported = (value?: string | null): value is Locale =>
 function bootLocale(): Locale {
   if (typeof window === "undefined") return defaultLocale;
   const url = new URLSearchParams(window.location.search).get("lang");
-  if (supported(url)) return url;
+  if (supported(url)) {
+    // Persist only once the new page actually loads: a cancelled
+    // beforeunload must leave the current language preference intact.
+    try {
+      window.localStorage.setItem(storageKey, url);
+    } catch {
+      /* Query still sets the language. */
+    }
+    return url;
+  }
   try {
     const saved = window.localStorage.getItem(storageKey);
     if (supported(saved)) return saved;
@@ -108,11 +117,6 @@ export function configureDocumentLanguage() {
 
 export function changeLanguage(code: string) {
   if (!supported(code) || code === locale) return;
-  try {
-    window.localStorage.setItem(storageKey, code);
-  } catch {
-    /* Query still sets the language. */
-  }
   const url = new URL(window.location.href);
   url.searchParams.set("lang", code);
   window.location.assign(url);

@@ -15,8 +15,8 @@ export function replaceFramePrompt(
   // An incomplete (negative-only) draft stays in the focused UI, never in the
   // provider snapshot. Clearing a frame also removes it from the snapshot.
   if (!points.some((point) => point.positive)) return otherFrames;
-  if (otherFrames.length >= MAX_VIDEO_KEYFRAMES)
-    throw new Error("Video prompt keyframe limit reached.");
+  // Draft annotation can exceed the existing provider wire cap. Validate the
+  // complete snapshot at API submission; do not discard marks while editing.
   return [
     ...otherFrames,
     { frameIndex, points: points.map((point) => ({ ...point })) },

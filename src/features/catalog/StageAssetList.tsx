@@ -598,7 +598,8 @@ export function StageAssetList({
                   t(
                     problem === "required"
                       ? "請填寫模型名稱。"
-                      : "名稱不可包含保留前綴、不支援字元，且最多128個字元。",
+                      : "名稱不得包含不支援字元，且最多 {0} 個字元。",
+                    [128],
                   ),
                 );
                 renameInput.current?.focus();

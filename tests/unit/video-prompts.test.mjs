@@ -41,8 +41,10 @@ test("reject noncanonical, incomplete, invalid or oversized independent snapshot
     points: [keep],
   }));
   assert(validVideoPrompts(max, 65));
-  assert.throws(() => replaceFramePrompt(max, 64, [keep]), /keyframe limit/);
-  assert(!validVideoPrompts([...max, { frameIndex: 64, points: [keep] }], 65));
+  const over = replaceFramePrompt(max, 64, [keep]);
+  assert.equal(over.length, 65);
+  assert(!validVideoPrompts(over, 65));
+  assert(validVideoPrompts(replaceFramePrompt(over, 64, []), 65));
 });
 test("propagation ID must be canonical lowercase UUID v4", () => {
   assert(validPropagationId("fe000000-0000-4000-8000-000000000001"));
