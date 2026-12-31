@@ -56,7 +56,7 @@ npm run build
 
 | 公開路徑 | 轉發至 | 安全邊界 |
 | --- | --- | --- |
-| `/api/workbench/v1/` 下 37 支公開 C API | Workbench API | OAuth2 驗證 session 後注入 Bearer；保留 workspace scope，不帶公開 browser API key。role/list、create、delete 由後端驗證 local role0。 |
+| `/api/workbench/v1/` 下 39 支公開 C API | Workbench API | OAuth2 驗證 session 後注入 Bearer；保留 workspace scope，不帶公開 browser API key。role/list、create、delete 由後端驗證 local role0。 |
 | `/api/image2cad/v1/image/segment` 及 `/api/image2cad/v1/video/{upload,segment,propagate,preview}` | Image2CAD | OAuth2 session/ACL + browser-visible browser API key；不得向 provider 轉送 Workbench Bearer、Cookie、workspace 或私有金鑰。 |
 | 其他頁面及靜態資源 | Web | SPA 深層連結回退入口，缺檔與所有 /api/ 路徑均 404。 |
 
@@ -66,6 +66,6 @@ Runtime：WORKSHOP_ENV=production（預設）；IMAGE_CAD_BROWSER_API_KEY 為 32
 
 **隔離本機 Compose**：只容許 WORKSHOP_FIXTURE_MODE=1、WORKSHOP_ENV=development、IMAGE_CAD_BROWSER_API_KEY=test-browser、WORKSHOP_API_ORIGIN=http://api:8000、WORKSHOP_IMAGE_ORIGIN=http://image-fixture:8080、WORKSHOP_PUBLIC_ORIGIN=實際 LAN origin。僅本機合成資料、隔離 OAuth2 Proxy＋Dex，勿使用公司憑證或資產。獨立 nginx fixture template 保留精確 POST A/C、Origin/query/跨站檢查、header 隔離與單一 Prompt Check 長 timeout；WORKSHOP_IMAGE_CA_FILE 為 fixture 內部 CA，預設系統 CA。生產 template 完全沒有 proxy_pass。Web 自身 liveness GET /__workshop_health 保留；瀏覽器主機 /health、/health/live、/health/ready 一律 404，不代理後端 readiness。Vite 的本機開發代理仍只接受相同精確 A/C 路徑，配置 WORKSHOP_API_ORIGIN、WORKSHOP_IMAGE_ORIGIN；Image A route 限 loopback fixture 或明確受信任測試閘道證明。
 
-**驗收**：node --experimental-strip-types scripts/verify-public-contract.mjs ../secure-3d-render-api/docs/v2.4 比對 API 契約 37 C + 6 A；node tests/integration/gateway-vite.test.mjs 實測本機代理；docker build -t workshop-web:v24-test . 後 node tests/integration/gateway-compose.test.mjs 測試正式 Web 靜態及隔離 fixture 安全邊界；CI 同時驗證子路徑與 Chromium。公司正式 SSO/provider 仍須實地測試。
+**驗收**：node --experimental-strip-types scripts/verify-public-contract.mjs ../secure-3d-render-api/docs/v2.4 比對 API 契約 39 C + 6 A；node tests/integration/gateway-vite.test.mjs 實測本機代理；docker build -t workshop-web:v24-test . 後 node tests/integration/gateway-compose.test.mjs 測試正式 Web 靜態及隔離 fixture 安全邊界；CI 同時驗證子路徑與 Chromium。公司正式 SSO/provider 仍須實地測試。
 
 管理選單：role0 可維護普通管理員 NT（新增／移除，role0 不可刪除）；role0/1 可搜尋隊伍、檢視成員 NT 與切換唯讀狀態。隊伍資料由官網名單匯入，工作臺不新增、修改隊伍內容或刪除。唯讀寫入以伺服器原始 updateTime（expectedUpdateTime）及 expectedReadOnly 做 CAS，成功修改時更新時間與操作者 NT，不更動官網隊伍名單；衝突重新查詢，不重送寫入。沒有隊伍的管理員仍可使用管理入口；未獲資格一般使用者仍為隔離頁。

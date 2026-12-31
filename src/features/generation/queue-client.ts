@@ -34,6 +34,8 @@ export type QueueJob = {
   createdAt: string;
   updatedAt: string;
   canRetry: boolean;
+  canDelete?: boolean;
+  canCancel?: boolean;
   errorCode?: string;
   errorMessage?: string;
   availableViews?: PreviewView[];
@@ -207,6 +209,33 @@ export function queueClient(teamId?: string, expectedTeamId?: string) {
         ),
         { id: jobId, attemptNo: expectedAttemptNo + 1 },
       ),
+    remove: async (
+      jobId: string,
+      expectedAttemptNo: number,
+      action: "delete" | "cancel",
+      expectedPhase: QueuePhase,
+      signal?: AbortSignal,
+    ): Promise<void> => {
+      const result = await postWorkshop<unknown>(
+        `job/${action}`,
+        { jobId, expectedAttemptNo, expectedPhase },
+        { teamId, expectedTeamId, signal, inlineIssue: true },
+      );
+      const r = result as {
+        jobId?: unknown;
+        deleted?: unknown;
+        cancelled?: unknown;
+        attemptNo?: unknown;
+      } | null;
+      if (
+        !r ||
+        r.jobId !== jobId ||
+        (action === "delete"
+          ? r.deleted !== true
+          : r.cancelled !== true || r.attemptNo !== expectedAttemptNo)
+      )
+        throw new QueueRequestError("Invalid generation receipt.", "error");
+    },
     decide: async (
       jobId: string,
       attemptNo: number,

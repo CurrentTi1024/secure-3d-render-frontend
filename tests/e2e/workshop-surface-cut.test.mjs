@@ -29,7 +29,7 @@ function chunk(type, data) {
   trailer.writeUInt32BE((crc ^ 0xffffffff) >>> 0);
   return Buffer.concat([header, body, trailer]);
 }
-function fixturePng(cut = false) {
+function fixturePng(cut = false, hue = 0) {
   const w = 1000,
     h = 700,
     ihdr = Buffer.alloc(13);
@@ -42,7 +42,7 @@ function fixturePng(cut = false) {
     for (let x = 0; x < w; x++) {
       const machine = x > 180 && x < 820 && y > 110 && y < 610;
       const window = cut && x > 405 && x < 595 && y > 260 && y < 460;
-      const c = machine && !window ? [90, 150, 195] : [242, 245, 249];
+      const c = machine && !window ? [90 + hue, 150, 195] : [242, 245, 249];
       const at = y * (1 + w * 3) + 1 + x * 3;
       pixels.set(c, at);
     }
@@ -55,6 +55,16 @@ function fixturePng(cut = false) {
 }
 const png = fixturePng(),
   cutPng = fixturePng(true);
+const reviewAngles = ["iso", "front", "back", "left", "right", "top", "bottom"];
+const reviewPairs = Object.fromEntries(
+  reviewAngles.map((view, index) => [
+    view,
+    {
+      sourcePreviewPng: index === 0 ? png : fixturePng(false, index * 10),
+      previewPng: index === 0 ? cutPng : fixturePng(true, index * 10),
+    },
+  ]),
+);
 const assetId = "22222222-1234-1234-1234-123456789abc";
 let admin = false,
   feature = false,
@@ -70,6 +80,7 @@ let admin = false,
   failApply = false,
   holdApply = false;
 let release, releaseApply, releaseSource, holdSourceView;
+const latestPreviewId = new Map();
 let badSource = false;
 const calls = [],
   errors = [];
@@ -254,15 +265,17 @@ try {
       assert(flat.every((n) => typeof n === "number" && n >= 0 && n <= 1));
       assert(!("cutterMinM" in body));
       if (holdPreview) await new Promise((r) => (release = r));
+      const previewId = randomUUID().replaceAll("-", "") + ".fixtureSignature";
+      latestPreviewId.set(body.view, previewId);
       return ok({
-        previewId: randomUUID().replaceAll("-", "") + ".fixtureSignature",
+        previewId,
         assetId: stale ? "wrong" : assetId,
         revision,
         sourceFaces: 312,
         resultFaces: 342,
         view: body.view,
-        previewPng: malformed ? "glTF" : cutPng,
-        sourcePreviewPng: png,
+        previewPng: malformed ? "glTF" : reviewPairs[body.view].previewPng,
+        sourcePreviewPng: reviewPairs[body.view].sourcePreviewPng,
         expiresAt: new Date(Date.now() + (expired ? 300 : 60000)).toISOString(),
         anchorCompensationM: [0, 0, 0],
       }).catch(() => {});
@@ -645,10 +658,98 @@ try {
     animations: "disabled",
   });
   await p.setViewportSize({ width: 1440, height: 900 });
+  // Angle changes automatically request matching before/after frames while
+  // leaving the previous image visible, clearly labelled, until both decode.
+  const label = dialog.getByTestId("cut-displayed-view");
+  const before = dialog.getByTestId("cut-before");
+  const after = dialog.getByTestId("cut-after");
+  const reviewImg = dialog.locator(
+    ".surface-cut-raster .media-inspectable > img",
+  );
+  const checkPair = async (view, isBefore) => {
+    await p.waitForFunction(
+      ({ view, data }) =>
+        document.querySelector('[data-testid="cut-displayed-view"]')?.dataset
+          .view === view &&
+        document
+          .querySelector(".surface-cut-raster .media-inspectable > img")
+          ?.getAttribute("src") ===
+          "data:image/png;base64," + data,
+      {
+        view,
+        data: reviewPairs[view][isBefore ? "sourcePreviewPng" : "previewPng"],
+      },
+    );
+    assert(await reviewImg.isVisible());
+  };
+  const original = latest();
+  assert.deepEqual(
+    await dialog
+      .locator("[data-testid^=cut-review-]")
+      .evaluateAll((nodes) =>
+        nodes.map((node) =>
+          node.getAttribute("data-testid").replace("cut-review-", ""),
+        ),
+      ),
+    reviewAngles,
+  );
+  holdPreview = true;
+  release = undefined;
+  await before.click();
+  await checkPair("iso", true);
+  const angleCount = count("surface-cut-preview");
   await dialog.getByTestId("cut-review-back").click();
+  await waitForSignal(() => release);
   assert(await apply.isDisabled());
-  assert.equal(await dialog.getByRole("img", { name: "裁切結果" }).count(), 0);
-  await runPreview();
+  await checkPair("iso", true);
+  assert(
+    (await dialog.getByText("後視圖 · 載入中…", { exact: true }).count()) ||
+      (await dialog
+        .locator(".surface-cut-review-status [role=status]")
+        .isVisible()),
+  );
+  holdPreview = false;
+  release();
+  await checkPair("back", true);
+  assert(await apply.isDisabled(), "Before frame cannot authorize Apply");
+  await after.click();
+  await ready();
+  await checkPair("back", false);
+  assert.equal(count("surface-cut-preview"), angleCount + 1);
+  assert.deepEqual({ ...latest(), view: original.view }, original);
+  // A malformed new-view pair must not blank or relabel the last good pair.
+  malformed = true;
+  await dialog.getByTestId("cut-review-left").click();
+  await p.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-testid="cut-review-back"]')
+        ?.getAttribute("aria-pressed") === "true",
+  );
+  await checkPair("back", false);
+  malformed = false;
+  // All seven review angles request the same cut once and pair correctly.
+  for (const angle of reviewAngles.filter((x) => x !== "iso" && x !== "back")) {
+    const n = count("surface-cut-preview");
+    await dialog.getByTestId("cut-review-" + angle).click();
+    await checkPair(angle, false);
+    await ready();
+    assert.equal(count("surface-cut-preview"), n + 1);
+    assert.deepEqual({ ...latest(), view: original.view }, original);
+    await before.click();
+    await checkPair(angle, true);
+    await after.click();
+    await checkPair(angle, false);
+  }
+  const cachedCount = count("surface-cut-preview");
+  await dialog.getByTestId("cut-review-iso").click();
+  await checkPair("iso", false);
+  await dialog.getByTestId("cut-review-back").click();
+  await checkPair("back", false);
+  assert.equal(count("surface-cut-preview"), cachedCount);
+  await ready();
+  // Save should preserve the back-view token while preview gallery enlargement
+  // is a local read; switching cached pairs emits no extra render calls.
   const numBeforeInspect = count("surface-cut-preview");
   await inspectImage(
     p,
@@ -665,7 +766,7 @@ try {
     await dialog.isVisible(),
     "Escape closes only the enlargement, not the cut dialog",
   );
-  assert.equal(latest().view, "back");
+  assert.equal(await label.getAttribute("data-view"), "back");
   assert.equal(latest().selection.shape, "polygon");
   await dialog.getByTestId("cut-clear").click();
   for (const pt of [
@@ -762,6 +863,13 @@ try {
   await open();
   await enter();
   await runPreview();
+  const isoToken = latestPreviewId.get("iso");
+  await dialog.getByTestId("cut-review-back").click();
+  await checkPair("back", false);
+  await ready();
+  await dialog.getByTestId("cut-review-iso").click();
+  await checkPair("iso", false);
+  await ready();
   holdApply = true;
   await apply.evaluate((el) => {
     el.click();
@@ -772,6 +880,11 @@ try {
   assert(await dialog.isVisible());
   assert(await dialog.locator(".modal-close").isDisabled());
   assert.equal(count("surface-cut-apply"), 2);
+  assert.equal(
+    calls.filter((c) => c.path.endsWith("surface-cut-apply")).at(-1).body
+      .previewId,
+    isoToken,
+  );
   releaseApply();
   holdApply = false;
   await p.waitForURL("**/models?*");

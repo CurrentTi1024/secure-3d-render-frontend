@@ -607,3 +607,52 @@
 .workshop .stage-review-decision .generation-controls > button {
   min-height: 44px;
 }
+
+/* Task actions are aligned, compact, and readable at every viewport. */
+.task-center-row-actions {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) 38px;
+  align-items: center;
+  justify-content: end;
+  gap: 8px;
+}
+.workshop .task-center-danger-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  inline-size: 38px;
+  min-block-size: 38px;
+  border: 1px solid #f0d8de;
+  border-radius: 9px;
+  background: #fff5f6;
+  color: #9c2841;
+  padding: 0;
+}
+.workshop .task-center-danger-icon:hover {
+  background: #ffe1e8;
+  color: #7b1931;
+  border-color: #e5adbc;
+}
+.workshop .task-center-danger-icon:focus-visible {
+  outline: 2px solid #9c2841;
+  outline-offset: 2px;
+}
+.workshop .queue-task-action-name {
+  margin: 12px 0 8px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.workshop .queue-task-action-warning {
+  margin: 0 0 18px;
+  color: #475973;
+  line-height: 1.6;
+}
+@media (max-width: 620px) {
+  .task-center-row-actions {
+    grid-template-columns: minmax(0, max-content) 40px;
+  }
+  .workshop .task-center-danger-icon {
+    inline-size: 40px;
+    min-block-size: 40px;
+  }
+}

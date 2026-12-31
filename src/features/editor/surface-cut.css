@@ -580,3 +580,16 @@
     min-height: 36px;
   }
 }
+
+.surface-cut-review-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: #43556c;
+  font-size: 0.75rem;
+}
+.surface-cut-review-status strong {
+  color: #203249;
+  font-weight: 600;
+}

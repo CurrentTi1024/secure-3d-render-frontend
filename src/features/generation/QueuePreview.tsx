@@ -9,6 +9,8 @@ import {
   FileCheck2,
   ImageOff,
   Search,
+  Trash2,
+  CircleX,
 } from "lucide-react";
 import { SegmentedControl } from "../../shared/SegmentedControl";
 import { queuePreviewImage } from "./queue-client";
@@ -35,6 +37,7 @@ import { nameSuffix } from "./media";
 import { QueueSixViews } from "./QueueSixViews";
 import { availablePreviewViews } from "../../shared/preview-views";
 import { schemaCopy } from "../../i18n/workbench-schema";
+import { taskActionCopy } from "../../i18n/task-actions";
 import "./task-center.css";
 const phaseLabels: Record<QueuePhase, string> = {
   uploading: "上傳中",
@@ -47,6 +50,7 @@ const phaseLabels: Record<QueuePhase, string> = {
   discarded: "已廢棄",
 };
 function jobLabel(job: QueueJob) {
+  if (job.errorCode === "QUEUE_CANCELLED") return t("已取消");
   if (job.paused && job.phase === "queued") return schemaCopy("paused");
   if (job.executionState === "dispatching") return schemaCopy("dispatching");
   if (job.executionState === "verifying") return schemaCopy("verifying");
@@ -80,6 +84,11 @@ function statusStyle(phase: QueuePhase) {
       : phase === "upload_failed"
         ? "failed"
         : phase;
+}
+function jobStatusStyle(job: QueueJob) {
+  return job.errorCode === "QUEUE_CANCELLED"
+    ? "discarded"
+    : statusStyle(job.phase);
 }
 function QueueTaskThumb({
   job,
@@ -158,7 +167,7 @@ function QueueTaskThumb({
     previewView,
     previewKey,
   ]);
-  const phase = statusStyle(job.phase);
+  const phase = jobStatusStyle(job);
   return (
     <span ref={host} className="task-center-thumb" data-status={phase}>
       {previewView && entry?.key === previewKey ? (
@@ -286,6 +295,56 @@ export function QueuePreview({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<PageSize>(9);
   const [chosen, choose] = useState(initialJobId);
+  const [actionTarget, setActionTarget] = useState<{
+    job: QueueJob;
+    action: "delete" | "cancel";
+  }>();
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionIssue, setActionIssue] = useState<QueueRequestError>();
+  const actionActive = useRef<AbortController>();
+  useEffect(() => {
+    setActionTarget(undefined);
+    setActionIssue(undefined);
+    setActionBusy(false);
+    return () => actionActive.current?.abort();
+  }, [teamId, expectedTeamId]);
+  useEffect(() => {
+    if (!actionBusy) return;
+    onBusyChange?.(true);
+    return () => onBusyChange?.(false);
+  }, [actionBusy, onBusyChange]);
+  async function confirmAction() {
+    if (!actionTarget || !canWrite || actionActive.current) return;
+    const controller = new AbortController();
+    actionActive.current = controller;
+    setActionBusy(true);
+    setActionIssue(undefined);
+    try {
+      await client.remove(
+        actionTarget.job.jobId,
+        actionTarget.job.attemptNo,
+        actionTarget.action,
+        actionTarget.job.phase,
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      setActionTarget(undefined);
+      if (actionTarget.action === "delete") setPage(1);
+      reload((n) => n + 1);
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        setActionIssue(issueFor(cause));
+        // Refresh the authoritative list on conflicts or a lost response.
+        reload((n) => n + 1);
+      }
+    } finally {
+      if (actionActive.current === controller) {
+        actionActive.current = undefined;
+        if (!controller.signal.aborted) setActionBusy(false);
+      }
+    }
+  }
+
   useEffect(() => choose(initialJobId), [initialJobId]);
   const read = useMemo<Reader<QueuePage>>(
     () => (signal) =>
@@ -439,30 +498,69 @@ export function QueuePreview({
                       <td>
                         <span
                           className="task-center-status"
-                          data-status={statusStyle(job.phase)}
+                          data-status={jobStatusStyle(job)}
                         >
                           <span />
                           {jobLabel(job)}
                         </span>
-                        {job.errorCode && (
-                          <small className="task-center-error">
-                            {job.errorCode}
-                          </small>
-                        )}
+                        {job.errorCode &&
+                          job.errorCode !== "QUEUE_CANCELLED" && (
+                            <small className="task-center-error">
+                              {job.errorCode}
+                            </small>
+                          )}
                       </td>
                       <td>
-                        <button
-                          type="button"
-                          className="task-center-review"
-                          onClick={() => open(job.jobId)}
-                        >
-                          {t(
-                            job.phase === "pending_review" ||
-                              job.phase === "saved"
-                              ? "檢視結果"
-                              : "檢視",
-                          )}
-                        </button>
+                        <div className="task-center-row-actions">
+                          <button
+                            type="button"
+                            className="task-center-review"
+                            onClick={() => open(job.jobId)}
+                          >
+                            {t(
+                              job.phase === "pending_review" ||
+                                job.phase === "saved"
+                                ? "檢視結果"
+                                : "檢視",
+                            )}
+                          </button>
+                          {canWrite &&
+                            (job.canCancel === true ||
+                              job.canDelete === true) && (
+                              <button
+                                type="button"
+                                className="task-center-danger-icon"
+                                title={taskActionCopy(
+                                  job.canCancel === true ? "cancel" : "delete",
+                                )}
+                                aria-label={
+                                  taskActionCopy(
+                                    job.canCancel === true
+                                      ? "cancel"
+                                      : "delete",
+                                  ) +
+                                  ": " +
+                                  job.name
+                                }
+                                onClick={() => {
+                                  setActionIssue(undefined);
+                                  setActionTarget({
+                                    job,
+                                    action:
+                                      job.canCancel === true
+                                        ? "cancel"
+                                        : "delete",
+                                  });
+                                }}
+                              >
+                                {job.canCancel === true ? (
+                                  <CircleX size={17} aria-hidden="true" />
+                                ) : (
+                                  <Trash2 size={17} aria-hidden="true" />
+                                )}
+                              </button>
+                            )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -480,6 +578,49 @@ export function QueuePreview({
               }}
             />
           </>
+        )}
+        {actionTarget && canWrite && (
+          <Modal
+            title={taskActionCopy(actionTarget.action)}
+            className="queue-discard-modal queue-task-action-modal"
+            initialFocus="cancel"
+            closeDisabled={actionBusy}
+            close={() => setActionTarget(undefined)}
+          >
+            <p className="queue-task-action-name">{actionTarget.job.name}</p>
+            <p className="queue-task-action-warning">
+              {taskActionCopy(
+                actionTarget.action === "cancel"
+                  ? "cancelWarning"
+                  : actionTarget.job.phase === "saved"
+                    ? "savedWarning"
+                    : "deleteWarning",
+              )}
+            </p>
+            <QueueIssue issue={actionIssue} />
+            {actionBusy && <RobotLoading compact label={t("處理中")} />}
+            <div className="queue-discard-actions">
+              <button
+                type="button"
+                data-modal-cancel
+                disabled={actionBusy}
+                onClick={() => setActionTarget(undefined)}
+              >
+                {t("取消")}
+              </button>
+              <button
+                type="button"
+                className="queue-discard-confirm"
+                data-testid="queue-task-action-confirm"
+                disabled={actionBusy}
+                onClick={() => void confirmAction()}
+              >
+                {actionTarget.action === "cancel"
+                  ? taskActionCopy("confirmCancel")
+                  : taskActionCopy("delete")}
+              </button>
+            </div>
+          </Modal>
         )}
         {chosen && (
           <Modal
@@ -631,28 +772,27 @@ function QueueReview({
   }
   return (
     <section className="stage-queue-review" aria-label={job.name}>
-      <div
-        className="queue-status-overview"
-        data-status={statusStyle(job.phase)}
-      >
+      <div className="queue-status-overview" data-status={jobStatusStyle(job)}>
         {phaseIsActive(job.phase) && <TaskRobot running />}
         {!phaseIsActive(job.phase) &&
           !["pending_review", "saved"].includes(job.phase) &&
-          (job.phase === "discarded" ? (
+          (job.phase === "discarded" || job.errorCode === "QUEUE_CANCELLED" ? (
             <Archive aria-hidden="true" />
           ) : (
             <CircleAlert aria-hidden="true" />
           ))}
         <span
           className="task-center-status"
-          data-status={statusStyle(job.phase)}
+          data-status={jobStatusStyle(job)}
           role="status"
         >
           <span aria-hidden="true" />
           {jobLabel(job)}
         </span>
       </div>
-      {job.errorMessage && <p role="alert">{job.errorMessage}</p>}
+      {job.errorMessage && job.errorCode !== "QUEUE_CANCELLED" && (
+        <p role="alert">{job.errorMessage}</p>
+      )}
       {job.updatedBy && (
         <small>
           {schemaCopy("updated")} · <bdi>{job.updatedBy}</bdi> ·{" "}

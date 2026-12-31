@@ -20,6 +20,8 @@ export const platformRoutes = [
   "job/list",
   "job/detail",
   "job/retry",
+  "job/delete",
+  "job/cancel",
   "job/preview",
   "job/decide",
   "asset/list",

@@ -24,6 +24,10 @@ import { editorGuidance as guidance } from "../../i18n/editor-guidance";
 import "./surface-cut.css";
 
 const displayMm = (n: number) => String(Number(n.toFixed(2)));
+const reviewLabel = (angle: CutPreviewView) =>
+  angle === "iso"
+    ? "ISO"
+    : t(orthographicViews.find(([id]) => id === angle)![1]);
 const localIssue = () =>
   new QueueRequestError("Invalid preview response.", "error");
 async function decodePng(value: string) {
@@ -72,6 +76,9 @@ export function SurfaceCutDialog({
     receipt: CutReceipt;
     recipe: string;
   }>();
+  const reviewCache = useRef(
+    new Map<CutPreviewView, { receipt: CutReceipt; recipe: string }>(),
+  );
   const [imageReady, setImageReady] = useState(false);
   const [status, setStatus] = useState<
     "idle" | "preview" | "apply" | "uncertain"
@@ -106,13 +113,18 @@ export function SurfaceCutDialog({
           selection,
           depthMm: depth,
           through,
-          view: reviewView,
         }
       : undefined;
-  const recipe = payload ? JSON.stringify(payload) : undefined;
-  // A receipt cannot authorize any changed selection, depth, source or review view.
-  const receipt =
+  // Review cameras do not change the actual cut recipe. Bind cached pairs to
+  // the exact geometry, asset revision and workspace, never to a prior edit.
+  const recipe = payload
+    ? JSON.stringify({ ...payload, teamId, expectedTeamId })
+    : undefined;
+  const displayed =
     !editing && previewed?.recipe === recipe ? previewed?.receipt : undefined;
+  // During an angle request the previous pair remains visible and labelled,
+  // but only a current-angle receipt may authorize Apply.
+  const receipt = displayed?.view === reviewView ? displayed : undefined;
   const expired = !!receipt && Date.parse(receipt.expiresAt) <= now;
   const busy = status === "preview" || status === "apply";
   const uncertain = status === "uncertain";
@@ -199,6 +211,8 @@ export function SurfaceCutDialog({
     );
   }
   function clearDisplay() {
+    reviewCache.current.clear();
+    intent.current = undefined;
     setPreviewed(undefined);
     setImageReady(false);
     setShowBefore(false);
@@ -270,7 +284,25 @@ export function SurfaceCutDialog({
     onBusy(false);
     setStatus("idle");
   }
-  async function preview() {
+  function changeReviewView(next: CutPreviewView) {
+    if (inFlight.current || uncertain || next === reviewView) return;
+    setReviewView(next);
+    if (!displayed || !recipe || editingRef.current) return;
+    const cached = reviewCache.current.get(next);
+    if (
+      cached?.recipe === recipe &&
+      Date.parse(cached.receipt.expiresAt) > Date.now()
+    ) {
+      intent.current = cached.receipt;
+      setPreviewed(cached);
+      setImageReady(true);
+      setIssue(undefined);
+      setNow(Date.now());
+      return;
+    }
+    void preview(next);
+  }
+  async function preview(nextView: CutPreviewView = reviewView) {
     if (
       !payload ||
       !recipe ||
@@ -284,22 +316,33 @@ export function SurfaceCutDialog({
     controller.current = ctrl;
     onBusy(true);
     setStatus("preview");
-    clearDisplay();
+    setIssue(undefined);
     try {
-      intent.current = undefined; // stateless preview: discard prior token locally
       const value = await postWorkshop<unknown>(
         "editor/surface-cut-preview",
-        payload,
+        { ...payload, view: nextView },
         { ...requestOptions, signal: ctrl.signal },
       );
       if (ctrl.signal.aborted) return;
-      const next = cutReceipt(value, assetId, revision, reviewView);
+      const next = cutReceipt(value, assetId, revision, nextView);
       if (!next) throw localIssue();
+      // Decode both frames before switching either one; never mix angles.
+      await Promise.all(
+        [next.sourcePreviewPng, next.previewPng].map(decodePng),
+      );
+      if (ctrl.signal.aborted) return;
+      const pair = { receipt: next, recipe };
+      reviewCache.current.set(nextView, pair);
       intent.current = next;
-      setPreviewed({ receipt: next, recipe });
+      setPreviewed(pair);
+      setImageReady(true);
       setNow(Date.now());
     } catch (error) {
-      if (!ctrl.signal.aborted) issueFor(error);
+      if (!ctrl.signal.aborted) {
+        issueFor(error);
+        // Keep the last successful pair if rendering this angle failed.
+        if (displayed) setReviewView(displayed.view);
+      }
     } finally {
       if (!ctrl.signal.aborted) finish();
     }
@@ -623,16 +666,7 @@ export function SurfaceCutDialog({
                     key={id}
                     data-testid={"cut-review-" + id}
                     aria-pressed={reviewView === id}
-                    onClick={() => {
-                      if (
-                        !inFlight.current &&
-                        !uncertain &&
-                        reviewView !== id
-                      ) {
-                        setReviewView(id);
-                        clearDisplay();
-                      }
-                    }}
+                    onClick={() => changeReviewView(id)}
                   >
                     {label === "ISO" ? label : t(label)}
                   </button>
@@ -641,15 +675,28 @@ export function SurfaceCutDialog({
             </div>
           </fieldset>
           <div className="surface-cut-raster">
-            {receipt ? (
+            {displayed ? (
               <>
+                <div className="surface-cut-review-status">
+                  <strong
+                    data-testid="cut-displayed-view"
+                    data-view={displayed.view}
+                  >
+                    {reviewLabel(displayed.view)}
+                  </strong>
+                  {status === "preview" && (
+                    <span role="status">
+                      {reviewLabel(reviewView)} · {t("載入中…")}
+                    </span>
+                  )}
+                </div>
                 <div className="media-inspectable">
                   <img
                     src={
                       "data:image/png;base64," +
                       (showBefore
-                        ? receipt.sourcePreviewPng
-                        : receipt.previewPng)
+                        ? displayed.sourcePreviewPng
+                        : displayed.previewPng)
                     }
                     alt={showBefore ? t("裁切前") : t("裁切結果")}
                     draggable={false}
@@ -663,8 +710,8 @@ export function SurfaceCutDialog({
                       src={
                         "data:image/png;base64," +
                         (showBefore
-                          ? receipt.sourcePreviewPng
-                          : receipt.previewPng)
+                          ? displayed.sourcePreviewPng
+                          : displayed.previewPng)
                       }
                       label={showBefore ? t("裁切前") : t("裁切結果")}
                     />
@@ -699,8 +746,8 @@ export function SurfaceCutDialog({
                 <div className="surface-cut-stats">
                   {t("模型面數")}
                   <b dir="ltr">
-                    {receipt.sourceFaces.toLocaleString()} →{" "}
-                    {receipt.resultFaces.toLocaleString()}
+                    {displayed.sourceFaces.toLocaleString()} →{" "}
+                    {displayed.resultFaces.toLocaleString()}
                   </b>
                 </div>
                 {expired && (
