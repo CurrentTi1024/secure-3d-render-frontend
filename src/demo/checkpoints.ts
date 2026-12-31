@@ -110,7 +110,7 @@ export const checkpoints: readonly Checkpoint[] = [
   {
     stage: 3,
     title: "安裝夾爪至手臂末端法蘭",
-    note: "指定父模型與連桿，不使用互不關聯的直接拼貼。",
+    note: "選擇夾爪後按「安裝到模型」，預覽末端法蘭並確認安裝。",
     route: openAssembly,
   },
   {

@@ -31,6 +31,7 @@ export type AssetSummary = {
   visible?: boolean;
   status?: "published" | "unlisted";
   links?: string[];
+  mountPoints?: Asset["mountPoints"];
   controls?: Asset["controls"];
   jointPreset?: Record<string, number>;
   approximate?: boolean;
@@ -113,6 +114,7 @@ export const toAsset = (item: AssetSummary): Asset => ({
   vendor: item.vendorId,
   referenceUrl: item.referenceUrl,
   links: item.links,
+  mountPoints: item.mountPoints,
   controls: item.controls,
   availableViews: item.availableViews,
 });

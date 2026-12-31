@@ -65,6 +65,7 @@ const arm: AssetSummary = {
   categoryId: "arm",
   vendorId: "demo-robotics",
   links: ["base", "flange"],
+  mountPoints: [{ linkId: "flange", kind: "flange" }],
   controls: ["J1", "J2", "J3", "J4", "J5", "J6"].map((name) => ({
     name,
     type: "revolute",

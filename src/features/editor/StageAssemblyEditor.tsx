@@ -103,6 +103,17 @@ import { GuidedButton } from "../../shared/GuidedButton";
 import { editorGuidance as guidance } from "../../i18n/editor-guidance";
 import { SurfaceCutDialog } from "./SurfaceCutDialog";
 import { cutCapability, type CutBounds } from "./surface-cut";
+import { MountPanel } from "./MountPanel";
+import {
+  mountScene,
+  startMount,
+  validDraft,
+  validPose,
+  type MountDraft,
+  type MountPoint,
+  type Pose,
+  type MountTarget,
+} from "./mount-model";
 import "./stage-assembly.css";
 
 type Vec = [number, number, number];
@@ -143,6 +154,7 @@ type Profile = {
   kind: AssetSummary["kind"];
   format: string;
   links: string[];
+  mountPoints?: MountPoint[];
   controls: Control[];
   jointPreset: Record<string, number>;
 };
@@ -166,6 +178,7 @@ type Frame = {
   localRight?: Vec;
   localUp?: Vec;
   selected?: string;
+  selectedWorldPose?: Pose;
 };
 type StageView = "iso" | "orbit" | OrthoView;
 type Manifest = { schemaVersion: number; instances: Instance[] };
@@ -422,6 +435,7 @@ export function StageAssemblyEditor({
   }
   const [profiles, setProfiles] = useState<Record<string, Profile>>({});
   const [mount, setMount] = useState("");
+  const [mountDraft, setMountDraft] = useState<MountDraft>();
   const [adding, setAdding] = useState(false);
   const addRequest = useRef<AbortController>();
   const [history, dispatchHistory] = useReducer(
@@ -447,10 +461,26 @@ export function StageAssemblyEditor({
     update: (current: Instance[]) => Instance[],
     group?: string,
   ) {
-    if (!pendingAddition.current && !adding)
+    if (!pendingAddition.current && !adding && !mountDraft)
       dispatchHistory({ type: "edit", update, group });
   }
   const [selected, select] = useState("");
+  const previewDraft =
+    mountDraft?.childId === selected ? mountDraft : undefined;
+  useEffect(() => {
+    setMountDraft(undefined);
+  }, [selected, rows]);
+  useEffect(() => {
+    if (!previewDraft) return;
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setMountDraft(undefined);
+      }
+    };
+    window.addEventListener("keydown", escape, true);
+    return () => window.removeEventListener("keydown", escape, true);
+  }, [previewDraft]);
   const sceneList = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
     const list = sceneList.current,
@@ -544,8 +574,14 @@ export function StageAssemblyEditor({
   const frameQueue = useRef(new LatestFrameQueue());
   const attempt = useRef<{ id: string; signature: string }>();
   const manifest = useMemo<Manifest>(
-    () => ({ schemaVersion: 1, instances: rows }),
-    [rows],
+    () => ({
+      schemaVersion: 1,
+      instances:
+        previewDraft?.linkId && previewDraft.parentId
+          ? mountScene(rows, previewDraft)
+          : rows,
+    }),
+    [rows, previewDraft],
   );
   const actionIntent = useMemo(
     () => ({ manifest, opened, teamId }),
@@ -670,6 +706,7 @@ export function StageAssemblyEditor({
     kind: data.kind,
     format: data.format,
     links: data.links ?? [],
+    mountPoints: data.mountPoints,
     controls: data.controls ?? [],
     jointPreset: data.jointPreset ?? {},
   });
@@ -1054,6 +1091,9 @@ export function StageAssemblyEditor({
             baseIntent,
             image: data.image,
             selected: data.selected ?? "",
+            selectedWorldPose: validPose(data.selectedWorldPose)
+              ? data.selectedWorldPose
+              : undefined,
             right: unitAxis(data.right) ? data.right : undefined,
             up: unitAxis(data.up) ? data.up : undefined,
             localRight: unitAxis(data.localRight) ? data.localRight : undefined,
@@ -1228,7 +1268,8 @@ export function StageAssemblyEditor({
   }
   function startPointer(event: React.PointerEvent<HTMLDivElement>) {
     const selectedRow = rows.find((row) => row.id === selected);
-    const kind = mode === "model" || !selectedRow ? "camera" : "object";
+    const kind =
+      previewDraft || mode === "model" || !selectedRow ? "camera" : "object";
     cancelClick.current = false;
     pointerStart.current =
       event.button === 0 ? [event.clientX, event.clientY] : undefined;
@@ -1562,7 +1603,14 @@ export function StageAssemblyEditor({
     });
   }
   async function add(source: Source) {
-    if (mode === "model" || !hasRoom || adding || addRequest.current) return;
+    if (
+      previewDraft ||
+      mode === "model" ||
+      !hasRoom ||
+      adding ||
+      addRequest.current
+    )
+      return;
     setAdditionIssue(false);
     const stageAddition = (items: Instance[]) => {
       if (
@@ -1777,6 +1825,7 @@ export function StageAssemblyEditor({
   }
   function removeInstance(id: string) {
     if (
+      !!previewDraft ||
       mode === "model" ||
       waiting ||
       saving ||
@@ -1795,7 +1844,8 @@ export function StageAssemblyEditor({
     interact();
   }
   function updatePose(update: (row: Instance) => Instance) {
-    if (action.current || pendingAddition.current || adding) return;
+    if (previewDraft || action.current || pendingAddition.current || adding)
+      return;
     setRows((current) =>
       current.map((row) => (row.id === selected ? update(row) : row)),
     );
@@ -1867,7 +1917,15 @@ export function StageAssemblyEditor({
   }
 
   async function command(kind: "preview" | "save") {
-    if (!rows.length || action.current || waiting || adding || opening) return;
+    if (
+      previewDraft ||
+      !rows.length ||
+      action.current ||
+      waiting ||
+      adding ||
+      opening
+    )
+      return;
     if (kind === "save") {
       try {
         nameSuffix(name);
@@ -2048,6 +2106,7 @@ export function StageAssemblyEditor({
     });
   }, [history]);
   const historyBlocked =
+    !!previewDraft ||
     saving ||
     opening ||
     adding ||
@@ -2203,9 +2262,79 @@ export function StageAssemblyEditor({
     }
     return true;
   });
-  const mountProfile = parents.some((row) => row.id === mount)
-    ? profiles[mount]
-    : undefined;
+  const mountTargets: MountTarget[] = parents.map((row) => ({
+    id: row.id,
+    name:
+      row.name ||
+      sources.find(
+        (source) =>
+          source.assetId === row.assetId && source.source === row.source,
+      )?.name ||
+      t("模型名稱"),
+    locations: profiles[row.id].links,
+    mountPoints: profiles[row.id].mountPoints,
+  }));
+  const mountedTarget = rows.find((row) => row.id === active?.parentId);
+  const mountReady =
+    !waiting &&
+    !issue &&
+    current?.intent === intent &&
+    current.selected === selected;
+  const worldPose =
+    mountReady && validPose(current?.selectedWorldPose)
+      ? current.selectedWorldPose
+      : undefined;
+  const canDetach =
+    !!worldPose && worldPose.positionMm.every((v) => Math.abs(v) <= 100000);
+  function beginMount() {
+    if (
+      !active ||
+      !current?.camera ||
+      waiting ||
+      issue ||
+      current.intent !== intent
+    )
+      return;
+    setCamera(current.camera);
+    setMeasure(false);
+    interact();
+    setMountDraft(
+      startMount(
+        active.id,
+        mountTargets,
+        active.parentId && active.linkId
+          ? {
+              childId: active.id,
+              parentId: active.parentId,
+              linkId: active.linkId,
+              positionMm: active.positionMm,
+              rotationDeg: active.rotationDeg,
+            }
+          : undefined,
+      ),
+    );
+  }
+  function confirmMount() {
+    if (!validDraft(previewDraft, mountTargets) || !mountReady) return;
+    const next = previewDraft;
+    setMountDraft(undefined);
+    dispatchHistory({ type: "edit", update: (old) => mountScene(old, next) });
+    setMount(next.parentId);
+    interact();
+  }
+  function detachMount() {
+    if (!worldPose || !canDetach || !active || previewDraft || !current?.camera)
+      return;
+    setCamera(current.camera);
+    updatePose((row) => ({
+      ...row,
+      ...worldPose,
+      parentId: null,
+      linkId: null,
+    }));
+    setMount("");
+  }
+
   const waitReason = saving
     ? t(activeCommand === "preview" ? "預覽" : "儲存") + " · " + t("載入中…")
     : opening
@@ -2216,31 +2345,42 @@ export function StageAssemblyEditor({
           ? guidance("frame")
           : undefined;
   const saveReason =
-    waitReason || (!rows.length ? t("加入第一個模型") : undefined);
-  const addReason =
-    mode === "model"
+    (previewDraft ? t("請先確認或取消安裝") : undefined) ||
+    waitReason ||
+    (!rows.length ? t("加入第一個模型") : undefined);
+  const addReason = previewDraft
+    ? t("請先確認或取消安裝")
+    : mode === "model"
       ? guidance("singleMode")
       : !hasRoom
         ? sceneCapacityCopy(maxSceneInstances)
         : saving || adding
           ? waitReason
           : undefined;
-  const historyReason = historyBlocked ? waitReason || t("載入中…") : undefined;
+  const historyReason = historyBlocked
+    ? previewDraft
+      ? t("請先確認或取消安裝")
+      : waitReason || t("載入中…")
+    : undefined;
   const frameReason =
-    waitReason || (!rows.length ? t("加入第一個模型") : guidance("frame"));
-  const assemblyCutReason = !surfaceCutEnabled
-    ? guidance("cutOff")
-    : !onOpenModel
-      ? t("我的模型") + " · " + t("重新開啟模型")
-      : active?.source !== "workspace" || profile?.locked
-        ? guidance("cutProtected")
-        : active?.pin
-          ? guidance("cutPinned")
-          : profile?.kind !== "single"
-            ? t("僅支援可編輯的單一 GLB 模型。")
-            : !profile.editable
-              ? guidance("cutPermission")
-              : waitReason;
+    (previewDraft ? t("請先確認或取消安裝") : undefined) ||
+    waitReason ||
+    (!rows.length ? t("加入第一個模型") : guidance("frame"));
+  const assemblyCutReason = previewDraft
+    ? t("請先確認或取消安裝")
+    : !surfaceCutEnabled
+      ? guidance("cutOff")
+      : !onOpenModel
+        ? t("我的模型") + " · " + t("重新開啟模型")
+        : active?.source !== "workspace" || profile?.locked
+          ? guidance("cutProtected")
+          : active?.pin
+            ? guidance("cutPinned")
+            : profile?.kind !== "single"
+              ? t("僅支援可編輯的單一 GLB 模型。")
+              : !profile.editable
+                ? guidance("cutPermission")
+                : waitReason;
   const standaloneCutReason = !surfaceCutEnabled
     ? guidance("cutOff")
     : !opened?.editable
@@ -2383,7 +2523,14 @@ export function StageAssemblyEditor({
           <GuidedButton
             type="button"
             className="stage-preview-action"
-            disabled={!rows.length || saving || waiting || adding || opening}
+            disabled={
+              !!previewDraft ||
+              !rows.length ||
+              saving ||
+              waiting ||
+              adding ||
+              opening
+            }
             reason={saveReason}
             onClick={() => {
               setSourcePreview(undefined);
@@ -2397,7 +2544,14 @@ export function StageAssemblyEditor({
           </GuidedButton>
           <GuidedButton
             type="button"
-            disabled={!rows.length || saving || waiting || adding || opening}
+            disabled={
+              !!previewDraft ||
+              !rows.length ||
+              saving ||
+              waiting ||
+              adding ||
+              opening
+            }
             reason={saveReason}
             className="primary"
             onClick={() => void command("save")}
@@ -2497,7 +2651,9 @@ export function StageAssemblyEditor({
                       className="stage-instance-remove"
                       aria-label={t("從場景移除")}
                       title={t("從場景移除")}
-                      disabled={waiting || saving || opening || adding}
+                      disabled={
+                        !!previewDraft || waiting || saving || opening || adding
+                      }
                       reason={waitReason}
                       onClick={() => removeInstance(row.id)}
                     >
@@ -2761,7 +2917,7 @@ export function StageAssemblyEditor({
 
             <GuidedButton
               type="button"
-              disabled={saving || waiting || !current}
+              disabled={!!previewDraft || saving || waiting || !current}
               reason={frameReason}
               aria-pressed={measure}
               onClick={() => {
@@ -2830,6 +2986,7 @@ export function StageAssemblyEditor({
               }}
               onClick={(event) => {
                 if (
+                  !!previewDraft ||
                   cancelClick.current ||
                   measure ||
                   event.detail === 0 ||
@@ -3179,13 +3336,75 @@ export function StageAssemblyEditor({
               </div>
             </div>
           )}
+          {active && profile && (
+            <>
+              {mode !== "model" && (
+                <MountPanel
+                  targets={mountTargets}
+                  current={
+                    active.parentId && active.linkId && mountedTarget
+                      ? {
+                          parentId: active.parentId,
+                          linkId: active.linkId,
+                          name: mountedTarget.name || "—",
+                        }
+                      : undefined
+                  }
+                  draft={previewDraft}
+                  start={beginMount}
+                  update={(next) => {
+                    interact();
+                    setMountDraft(next);
+                  }}
+                  cancel={() => {
+                    interact();
+                    setMountDraft(undefined);
+                  }}
+                  confirm={confirmMount}
+                  detach={detachMount}
+                  blocked={
+                    saving ||
+                    adding ||
+                    opening ||
+                    (!previewDraft && (!mountReady || !current?.camera))
+                  }
+                  ready={
+                    !!mountReady &&
+                    !!previewDraft &&
+                    validDraft(previewDraft, mountTargets)
+                  }
+                  loading={waiting}
+                  failed={!!issue}
+                  retry={() => {
+                    setIssue(undefined);
+                    setRetryGeneration((v) => v + 1);
+                  }}
+                  canDetach={canDetach}
+                  detachReason={
+                    worldPose && !canDetach
+                      ? t("目前位置超出場景座標範圍，無法保持原位解除安裝。")
+                      : undefined
+                  }
+                  occupied={
+                    !!previewDraft &&
+                    rows.some(
+                      (r) =>
+                        r.id !== selected &&
+                        r.parentId === previewDraft.parentId &&
+                        r.linkId === previewDraft.linkId,
+                    )
+                  }
+                />
+              )}
+            </>
+          )}
           {active &&
             mode !== "model" &&
             (["positionMm", "rotationDeg"] as const).map((key) => (
               <fieldset
                 className="stage-axis-fieldset"
                 key={key}
-                disabled={saving || adding}
+                disabled={!!previewDraft || saving || adding}
               >
                 <legend>
                   {key === "positionMm" ? t("位置 · mm") : t("旋轉")}
@@ -3226,7 +3445,7 @@ export function StageAssemblyEditor({
               {canResizeInstance && profile.dimensions_mm.length === 3 && (
                 <div className="stage-dimension-panel">
                   <AxisInputs
-                    disabled={saving || adding}
+                    disabled={!!previewDraft || saving || adding}
                     title={t("尺寸")}
                     control={
                       <LengthUnitSelect
@@ -3292,6 +3511,7 @@ export function StageAssemblyEditor({
                   <GuidedButton
                     type="button"
                     disabled={
+                      !!previewDraft ||
                       !surfaceCutEnabled ||
                       !onOpenModel ||
                       active.source !== "workspace" ||
@@ -3361,7 +3581,7 @@ export function StageAssemblyEditor({
                 </div>
               )}
               {profile.controls.length > 0 && (
-                <fieldset disabled={saving || adding}>
+                <fieldset disabled={!!previewDraft || saving || adding}>
                   <legend>{t("關節控制")}</legend>
                   {profile.controls.map((control) => (
                     <JointControl
@@ -3381,67 +3601,6 @@ export function StageAssemblyEditor({
                       }}
                     />
                   ))}
-                </fieldset>
-              )}
-              {parents.length > 0 && (
-                <fieldset disabled={saving || adding}>
-                  <label>
-                    {t("選擇模型")}{" "}
-                    <select
-                      aria-label={t("選擇模型")}
-                      value={mount}
-                      onChange={(event) => {
-                        const id = event.target.value;
-                        setMount(id);
-                        if (!id)
-                          updatePose((row) => ({
-                            ...row,
-                            parentId: null,
-                            linkId: null,
-                          }));
-                      }}
-                    >
-                      <option value="">—</option>
-                      {parents.map((row) => (
-                        <option key={row.id} value={row.id}>
-                          {rows.indexOf(row) + 1}.{" "}
-                          {row.name ||
-                            sources.find(
-                              (source) =>
-                                source.assetId === row.assetId &&
-                                source.source === row.source,
-                            )?.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {mountProfile && (
-                    <label>
-                      {t("選擇連桿")}{" "}
-                      <select
-                        aria-label={t("選擇連桿")}
-                        value={
-                          active.parentId === mount ? (active.linkId ?? "") : ""
-                        }
-                        onChange={(event) => {
-                          const link = event.target.value;
-                          if (mountProfile.links.includes(link))
-                            updatePose((row) => ({
-                              ...row,
-                              parentId: mount,
-                              linkId: link,
-                            }));
-                        }}
-                      >
-                        <option value="" disabled>
-                          —
-                        </option>
-                        {mountProfile.links.map((link) => (
-                          <option key={link}>{link}</option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
                 </fieldset>
               )}
             </>

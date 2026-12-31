@@ -10,6 +10,15 @@ import {
 } from "./length-units";
 import { AxisInputs } from "./AxisInputs";
 import { JointControl } from "./JointControl";
+import { MountPanel } from "./MountPanel";
+import {
+  mountScene,
+  startMount,
+  validDraft,
+  validPose,
+  type MountDraft,
+  type Pose,
+} from "./mount-model";
 import { StudioFrameVisual, type TranslationMode } from "./StudioFrameVisual";
 import { canAddSceneInstances } from "../../shared/scene-capacity";
 import { sceneCapacityCopy } from "../../i18n/scene-capacity";
@@ -74,8 +83,6 @@ import {
   Minus,
   Focus,
   Copy,
-  Link2,
-  Unlink2,
   Trash2,
 } from "lucide-react";
 
@@ -108,6 +115,7 @@ type Frame = Camera & {
   layer?: string;
   background?: string;
   frameSeq: number;
+  selectedWorldPose?: Pose;
 };
 export type StudioDestination =
   | "home"
@@ -249,28 +257,32 @@ export function Studio({
       for (const n of nodes)
         if (n.parentId && subtree.has(n.parentId)) subtree.add(n.id);
 
-  const [mount, setMount] = useState<{ parentId: string; linkId: string }>();
+  const [mount, setMount] = useState<MountDraft>();
+  const previewMount = mount?.childId === selected ? mount : undefined;
+  useEffect(() => {
+    setMount(undefined);
+  }, [nodes, selected]);
   const mountTargets =
     single || !selectedNode
       ? []
       : nodes
           .filter((n) => !subtree.has(n.id))
           .flatMap((n) => {
-            const locations = source(n)?.links;
-            return locations?.length
-              ? [{ id: n.id, name: modelDisplayName(n.name), locations }]
+            const model = source(n);
+            return model?.links?.length
+              ? [
+                  {
+                    id: n.id,
+                    name: modelDisplayName(n.name),
+                    locations: model.links,
+                    mountPoints: model.mountPoints,
+                  },
+                ]
               : [];
           });
   const currentMount = selectedNode?.parentId
     ? nodes.find((n) => n.id === selectedNode.parentId)
     : undefined;
-  const mountTarget = mountTargets.find((n) => n.id === mount?.parentId);
-  const canMount = !!(
-    mount &&
-    mountTarget?.locations.includes(mount.linkId) &&
-    (selectedNode?.parentId !== mount.parentId ||
-      selectedNode?.linkId !== mount.linkId)
-  );
   const [importOpen, setImportOpen] = useState(false);
 
   const detailSeq = useRef(0);
@@ -401,10 +413,10 @@ export function Studio({
         e.key === "Escape" &&
         !saveAs &&
         !importOpen &&
-        !mount &&
         instanceName === undefined
       ) {
-        if (libraryGuide) showLibraryGuide(false);
+        if (previewMount) setMount(undefined);
+        else if (libraryGuide) showLibraryGuide(false);
         else if (detail) closeModelPreview(true);
         else if (preview) setPreview(false);
         else if (full) expand(false);
@@ -449,7 +461,12 @@ export function Studio({
           revision,
           frameSeq,
           points: hits,
-          scene: { schemaVersion: 1, instances: nodes },
+          scene: {
+            schemaVersion: 1,
+            instances: validDraft(previewMount, mountTargets)
+              ? mountScene(nodes, previewMount)
+              : nodes,
+          },
         });
         if (result.frameSeq !== seq.current) return;
         if (!camera.span && result.span > 0) fitSpan.current = result.span;
@@ -504,7 +521,7 @@ export function Studio({
             translating.current = undefined;
             discardStaged();
             move([0, 0]);
-          } else display(undefined);
+          } else if (!previewMount) display(undefined);
         }
       } finally {
         if (frameSeq === seq.current) loadingFrame(false);
@@ -535,8 +552,9 @@ export function Studio({
     pickedFrame.current = null;
     if (picked && picked === frame && picked.selected === selected) return;
     draw();
-  }, [camera, nodes, selected, revision]);
-  function change(next: Part[]) {
+  }, [camera, nodes, selected, revision, previewMount]);
+  function change(next: Part[], commitMount = false) {
+    if (previewMount && !commitMount) return;
     if (
       next.length > nodes.length &&
       !canAddSceneInstances(
@@ -592,6 +610,7 @@ export function Studio({
     }
   }
   function add(a: Asset) {
+    if (previewMount) return;
     run(async () => {
       const other: Draft = await request("drafts/" + assetPath(a.id));
       if (other.revision !== revision)
@@ -607,6 +626,7 @@ export function Studio({
     });
   }
   function save(kind: "single" | "assembly" | "publish", name?: string) {
+    if (previewMount) return;
     if (
       kind !== "single" &&
       (!id || kind === "publish") &&
@@ -705,10 +725,10 @@ export function Studio({
           mark(pair);
           draw(pair);
         }
-      } else if (!single) draw([point]);
+      } else if (!single && !previewMount) draw([point]);
       return;
     }
-    const part = !single && !measure && selectedNode;
+    const part = !previewMount && !single && !measure && selectedNode;
     const right = (part && frame.localRight) || frame.right;
     const up = (part && frame.localUp) || frame.up;
     if (start.button === 2 || (toolMode === "move" && !measure)) {
@@ -757,13 +777,13 @@ export function Studio({
     });
   }
   function undoPose() {
-    if (!past.length || busy) return;
+    if (!past.length || busy || previewMount) return;
     redo([nodes, ...future]);
     set(past.at(-1)!);
     undo(past.slice(0, -1));
   }
   function redoPose() {
-    if (!future.length || busy) return;
+    if (!future.length || busy || previewMount) return;
     undo([...past, nodes]);
     set(future[0]);
     redo(future.slice(1));
@@ -976,13 +996,16 @@ export function Studio({
         </button>
         {!single && id && (
           <>
-            <button disabled={busy || dirty} onClick={() => save("publish")}>
+            <button
+              disabled={busy || dirty || !!previewMount}
+              onClick={() => save("publish")}
+            >
               {t("送出作品")}
             </button>
           </>
         )}
         <button
-          disabled={busy || !nodes.length || (!dirty && !!id)}
+          disabled={busy || !!previewMount || !nodes.length || (!dirty && !!id)}
           className="primary"
           onClick={() => save(single ? "single" : "assembly")}
           aria-label={t("儲存")}
@@ -1281,7 +1304,8 @@ export function Studio({
                 pointer: e.pointerId,
                 button,
                 visual: moving
-                  ? !single &&
+                  ? !previewMount &&
+                    !single &&
                     !measure &&
                     selected &&
                     frame.selected === selected &&
@@ -1431,7 +1455,7 @@ export function Studio({
             <button
               title={t("復原 (Ctrl+Z)")}
               aria-label={t("復原")}
-              disabled={!past.length || busy}
+              disabled={!past.length || busy || !!previewMount}
               onClick={undoPose}
             >
               <Undo2 />
@@ -1439,7 +1463,7 @@ export function Studio({
             <button
               title={t("重做 (Ctrl+Y)")}
               aria-label={t("重做")}
-              disabled={!future.length || busy}
+              disabled={!future.length || busy || !!previewMount}
               onClick={redoPose}
             >
               <Redo2 />
@@ -1671,72 +1695,123 @@ export function Studio({
               <>
                 <AxisInputs
                   title={t("位置 · mm")}
+                  disabled={!!previewMount}
                   values={selectedNode.positionMm}
                   change={(positionMm) => patch({ positionMm })}
                 />
                 <AxisInputs
                   title={t("旋轉 · °")}
+                  disabled={!!previewMount}
                   values={selectedNode.rotationDeg}
                   change={(rotationDeg) => patch({ rotationDeg })}
                 />
 
-                <section
-                  className="studio-mount-card"
-                  aria-label={t("安裝關係")}
-                >
-                  <div className="studio-mount-heading">
-                    <h4>{t("安裝關係")}</h4>
-                    <span className={currentMount ? "is-mounted" : undefined}>
-                      {currentMount ? t("已安裝") : t("未安裝")}
-                    </span>
-                  </div>
-                  {currentMount ? (
-                    <dl className="studio-mount-summary">
-                      <dt>{t("目標模型")}</dt>
-                      <dd>{modelDisplayName(currentMount.name)}</dd>
-                      <dt>{t("安裝位置")}</dt>
-                      <dd>{selectedNode.linkId}</dd>
-                    </dl>
-                  ) : (
-                    <p className="studio-mount-hint">
-                      {mountTargets.length
-                        ? t("可安裝到場景中其他模型的連桿。")
-                        : t("加入有連桿的模型後即可安裝。")}
-                    </p>
-                  )}
-                  <div className="studio-mount-actions">
-                    <button
-                      type="button"
-                      disabled={!mountTargets.length}
-                      onClick={() =>
-                        setMount({
-                          parentId: selectedNode.parentId,
+                <MountPanel
+                  targets={mountTargets}
+                  current={
+                    currentMount
+                      ? {
+                          parentId: currentMount.id,
                           linkId: selectedNode.linkId,
-                        })
-                      }
-                    >
-                      <Link2 aria-hidden="true" />
-                      {currentMount ? t("變更安裝") : t("安裝到模型")}
-                    </button>
-                    {currentMount && (
-                      <button
-                        type="button"
-                        className="studio-unmount"
-                        onClick={() =>
-                          patch({
-                            parentId: "",
-                            linkId: "",
-                            positionMm: [0, 0, 0],
-                            rotationDeg: [0, 0, 0],
-                          })
+                          name: modelDisplayName(currentMount.name),
                         }
-                      >
-                        <Unlink2 aria-hidden="true" />
-                        {t("解除安裝")}
-                      </button>
-                    )}
-                  </div>
-                </section>
+                      : undefined
+                  }
+                  draft={previewMount}
+                  start={() => {
+                    if (!frame || loading || error) return;
+                    view({
+                      view: frame.view,
+                      span: frame.span,
+                      center: frame.center,
+                      azimuth: frame.azimuth,
+                      elevation: frame.elevation,
+                    });
+                    ruler(false);
+                    setMount(
+                      startMount(
+                        selectedNode.id,
+                        mountTargets,
+                        currentMount
+                          ? {
+                              childId: selectedNode.id,
+                              parentId: currentMount.id,
+                              linkId: selectedNode.linkId,
+                              positionMm:
+                                selectedNode.positionMm as Pose["positionMm"],
+                              rotationDeg:
+                                selectedNode.rotationDeg as Pose["rotationDeg"],
+                            }
+                          : undefined,
+                      ),
+                    );
+                  }}
+                  update={setMount}
+                  cancel={() => setMount(undefined)}
+                  confirm={() => {
+                    if (
+                      !validDraft(previewMount, mountTargets) ||
+                      loading ||
+                      error ||
+                      frame?.frameSeq !== seq.current
+                    )
+                      return;
+                    change(mountScene(nodes, previewMount), true);
+                    setMount(undefined);
+                  }}
+                  detach={() => {
+                    if (
+                      !previewMount &&
+                      !loading &&
+                      !error &&
+                      frame?.frameSeq === seq.current &&
+                      frame.selected === selected &&
+                      validPose(frame.selectedWorldPose) &&
+                      frame.selectedWorldPose.positionMm.every(
+                        (v) => Math.abs(v) <= 100000,
+                      )
+                    )
+                      patch({
+                        ...frame.selectedWorldPose,
+                        parentId: "",
+                        linkId: "",
+                      });
+                  }}
+                  blocked={
+                    busy || (!previewMount && (loading || !frame || !!error))
+                  }
+                  ready={
+                    !!previewMount &&
+                    !loading &&
+                    !error &&
+                    !!frame &&
+                    frame.frameSeq === seq.current &&
+                    frame.selected === selected
+                  }
+                  loading={loading}
+                  failed={!!error}
+                  retry={() => draw()}
+                  canDetach={
+                    !loading &&
+                    !error &&
+                    !!frame &&
+                    frame.frameSeq === seq.current &&
+                    frame.selected === selected &&
+                    validPose(frame.selectedWorldPose) &&
+                    frame.selectedWorldPose.positionMm.every(
+                      (v) => Math.abs(v) <= 100000,
+                    )
+                  }
+                  occupied={
+                    !!previewMount &&
+                    nodes.some(
+                      (n) =>
+                        n.id !== selected &&
+                        n.parentId === previewMount.parentId &&
+                        n.linkId === previewMount.linkId,
+                    )
+                  }
+                />
               </>
             )}
             {!!asset.controls?.length && (
@@ -1815,81 +1890,6 @@ export function Studio({
         <span>{t("Esc 取消選擇")}</span>
       </div>
 
-      {mount && selectedNode && (
-        <Modal
-          title={t("安裝到模型")}
-          close={() => setMount(undefined)}
-          className="studio-mount-modal"
-        >
-          <form
-            className="studio-mount-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!canMount) return;
-              patch({
-                parentId: mount.parentId,
-                linkId: mount.linkId,
-                positionMm: [0, 0, 0],
-                rotationDeg: [0, 0, 0],
-              });
-              setMount(undefined);
-            }}
-          >
-            <p className="studio-mount-subject">
-              <span>{t("安裝物件")}</span>
-              <strong>{modelDisplayName(selectedNode.name)}</strong>
-            </p>
-            <label>
-              {t("目標模型")}
-              <select
-                value={mount.parentId}
-                onChange={(e) => {
-                  const target = mountTargets.find(
-                    (n) => n.id === e.target.value,
-                  );
-                  setMount({
-                    parentId: target?.id ?? "",
-                    linkId:
-                      target?.locations.length === 1 ? target.locations[0] : "",
-                  });
-                }}
-              >
-                <option value="">{t("選擇模型")}</option>
-                {mountTargets.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t("安裝位置")}
-              <select
-                disabled={!mountTarget}
-                value={mount.linkId}
-                onChange={(e) => setMount({ ...mount, linkId: e.target.value })}
-              >
-                <option value="">
-                  {mountTarget ? t("選擇連桿") : t("請先選擇模型")}
-                </option>
-                {mountTarget?.locations.map((location) => (
-                  <option key={location} value={location}>
-                    {location}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <footer className="studio-mount-footer">
-              <button type="button" onClick={() => setMount(undefined)}>
-                {t("取消")}
-              </button>
-              <button type="submit" className="primary" disabled={!canMount}>
-                {t("確認安裝")}
-              </button>
-            </footer>
-          </form>
-        </Modal>
-      )}
       {instanceName !== undefined && (
         <Modal title={t("重命名物件")} close={() => rename(undefined)}>
           <form

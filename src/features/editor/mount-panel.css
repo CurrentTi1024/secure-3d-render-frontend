@@ -1,0 +1,85 @@
+.mount-panel {
+  height: auto;
+  min-height: 0;
+  align-content: start;
+  align-self: start;
+  flex: none;
+  display: grid;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid #dce3ed;
+}
+.mount-panel .mount-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.mount-panel h4 {
+  margin: 0;
+  font-size: 14px;
+}
+.mount-heading > span {
+  font-size: 12px;
+  color: #65748b;
+  white-space: nowrap;
+}
+.mount-heading > span.mounted {
+  color: #16805f;
+}
+.mount-panel .mount-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.mount-panel .mount-field {
+  display: grid;
+  grid-template-columns: minmax(64px, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.mount-panel select {
+  min-width: 0;
+  width: 100%;
+  min-height: 32px;
+}
+.mount-panel .mount-actions {
+  display: flex;
+  gap: 8px;
+}
+.mount-panel button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  white-space: normal;
+}
+.mount-panel .mount-actions > button {
+  flex: 1;
+  min-width: 0;
+}
+.mount-panel .mount-start {
+  width: 100%;
+}
+.mount-panel details {
+  font-size: 12px;
+}
+.mount-panel summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+.mount-panel small {
+  font-size: 12px;
+  color: #65748b;
+}
+
+.stage-right:has(.mount-panel[data-preview="true"]) > .stage-axis-fieldset,
+.stage-right:has(.mount-panel[data-preview="true"]) > .stage-dimension-panel,
+.stage-right:has(.mount-panel[data-preview="true"]) > .surface-cut-trigger,
+.stage-right:has(.mount-panel[data-preview="true"]) > fieldset {
+  display: none;
+}

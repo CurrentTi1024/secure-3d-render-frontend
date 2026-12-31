@@ -1,5 +1,26 @@
 /** English (US) copy for the Workshop UI. Template placeholders retain their original order. */
 export const english: Record<string, string> = {
+  安裝: "Mount",
+  安裝到: "Mount to",
+  末端法蘭: "Tool flange",
+  安裝預覽: "Installation preview",
+  左側末端法蘭: "Left tool flange",
+  右側末端法蘭: "Right tool flange",
+  選擇安裝位置: "Choose mounting location",
+  請選擇安裝位置: "Choose a mounting location",
+  其他安裝位置: "Other mounting locations",
+  位置與角度微調: "Adjust position and angle",
+  "此位置已有其他物件，請確認安裝效果。":
+    "Another object occupies this location. Check the preview.",
+  "預覽失敗，請重試。": "Preview failed. Try again.",
+  "正在預覽安裝效果…": "Rendering installation preview…",
+  "確認畫布中的安裝效果。": "Check the installation in the scene.",
+  請等待模型預覽完成: "Wait for the model preview to finish",
+  沒有可用的安裝目標: "No mounting target available",
+  請先確認或取消安裝: "Confirm or cancel installation first",
+  "目前位置超出場景座標範圍，無法保持原位解除安裝。":
+    "Position exceeds the scene coordinate range; cannot detach in place.",
+
   全部: "All",
   排隊中: "Queued",
   產生中: "Generating",

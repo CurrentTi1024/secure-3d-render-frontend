@@ -247,12 +247,6 @@ export function DemoPlayer({
         el.blur();
       });
     }
-    async function choose(el: HTMLSelectElement, value: string) {
-      await cue(el, () => {
-        el.value = value;
-        el.dispatchEvent(new Event("change", { bubbles: true }));
-      });
-    }
     async function mount(step: number, route = checkpoints[step].route) {
       check();
       clearCue();
@@ -473,21 +467,29 @@ export function DemoPlayer({
         await openDrawer("left");
         await click(await sceneButton(fabExampleNames.gripper));
         await openDrawer("right");
-        const parent = await find<HTMLSelectElement>(
-          ".stage-right select",
-          (el) => label(el) === t("選擇模型"),
-        );
-        const option = [...parent.options].find((v) =>
-          v.textContent?.includes(fabExampleNames.arm),
-        );
-        if (!option) throw Error("找不到手臂");
-        await choose(parent, option.value);
-        await choose(
-          await find<HTMLSelectElement>(
-            ".stage-right select",
-            (el) => label(el) === t("選擇連桿"),
+        await click(
+          await find<HTMLButtonElement>(
+            '[data-testid="mount-start"]',
+            (el) => !el.disabled,
           ),
-          "flange",
+        );
+        await find<HTMLElement>(
+          '[data-testid="mount-target"]',
+          (el) => !!el.textContent?.includes(fabExampleNames.arm),
+        );
+        await find<HTMLElement>(
+          '[data-testid="mount-point"]',
+          (el) => el.textContent === t("末端法蘭"),
+        );
+        await click(
+          await find<HTMLButtonElement>(
+            '[data-testid="mount-confirm"]',
+            (el) => !el.disabled,
+          ),
+        );
+        await find<HTMLElement>(
+          '[data-testid="mount-status"]',
+          (el) => el.textContent === t("已安裝"),
         );
         return;
       }

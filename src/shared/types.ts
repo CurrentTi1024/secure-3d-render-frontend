@@ -28,6 +28,7 @@ export type Asset = {
   locked: boolean;
   dimensions: number[];
   links?: string[];
+  mountPoints?: import("../features/editor/mount-model").MountPoint[];
   controls?: Control[];
   editable: boolean;
   availableViews?: PreviewView[];
