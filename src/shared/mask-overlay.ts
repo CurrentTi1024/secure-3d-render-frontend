@@ -4,9 +4,12 @@ export async function binaryMaskOverlay(
   targetWidth?: number,
   targetHeight?: number,
 ) {
-  const blob = await fetch("data:image/png;base64," + encoded).then((r) =>
-    r.blob(),
-  );
+  // Decode locally; the production content-security policy correctly
+  // forbids fetch(data:) under connect-src 'self'.
+  const decoded = atob(encoded);
+  const bytes = new Uint8Array(decoded.length);
+  for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
+  const blob = new Blob([bytes], { type: "image/png" });
   const image = await createImageBitmap(blob, {
     colorSpaceConversion: "none",
     premultiplyAlpha: "none",
