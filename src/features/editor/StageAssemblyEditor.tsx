@@ -517,6 +517,10 @@ export function StageAssemblyEditor({
   const [nameIssue, setNameIssue] = useState("");
   const [pictures, setPictures] = useState<Record<PreviewView, string>>();
   const [picturesApproximate, setPicturesApproximate] = useState(false);
+  const pictureSnapshot = useRef<{
+    manifest: Manifest;
+    cameras: Record<PreviewView, Camera>;
+  }>();
   const [issue, setIssue] = useState<QueueRequestError>();
   const [latestAudit, setLatestAudit] = useState<AssetSummary>();
   const [saveBusy, setSaveBusy] = useState(false);
@@ -702,6 +706,7 @@ export function StageAssemblyEditor({
     exactDisplay = false,
     galleryIso = false,
     raster: FrameViewport = DEFAULT_FRAME_VIEWPORT,
+    detailPreview = false,
   ): Promise<Frame & Partial<PickResult>> {
     const data = await postWorkshop<
       Frame &
@@ -727,6 +732,7 @@ export function StageAssemblyEditor({
         points: pts,
         interactive: pts.length === 0,
         ...(exactDisplay ? { exactDisplay: true } : {}),
+        ...(detailPreview ? { detailPreview: true } : {}),
         azimuth: cam?.azimuth ?? 45,
         elevation:
           cam?.elevation ??
@@ -734,7 +740,7 @@ export function StageAssemblyEditor({
         spanMm: cam?.span,
         centerMm: cam?.center,
       },
-      { teamId, expectedTeamId, signal },
+      { teamId, expectedTeamId, signal, inlineIssue: detailPreview },
     );
     return {
       ...data,
@@ -1814,6 +1820,52 @@ export function StageAssemblyEditor({
     );
     interact();
   }
+  async function fullscreenDetail(view: PreviewView, signal: AbortSignal) {
+    const snapshot = pictureSnapshot.current;
+    if (!snapshot) throw new Error("Missing preview snapshot");
+    await frameQueue.current.whenIdle();
+    if (signal.aborted || !mounted.current)
+      throw new Error("Preview cancelled");
+    const canonical = view === "iso" ? "orbit" : view;
+    const frameSeq = ++sequence.current;
+    const raster: FrameViewport = [1600, 1120];
+    const data = await requestFrame(
+      snapshot.manifest,
+      undefined,
+      canonical,
+      frameSeq,
+      [],
+      snapshot.cameras[view],
+      signal,
+      false,
+      view === "iso",
+      raster,
+      true,
+    );
+    if (
+      signal.aborted ||
+      pictureSnapshot.current !== snapshot ||
+      data.frameSeq !== frameSeq ||
+      data.view !== canonical ||
+      !cameraReceipt(data) ||
+      !validImage(data.image) ||
+      data.layer ||
+      data.background
+    )
+      throw new Error("Invalid detail preview response");
+    const image = new Image();
+    image.src = png(data.image);
+    await image.decode();
+    if (
+      signal.aborted ||
+      pictureSnapshot.current !== snapshot ||
+      image.naturalWidth !== raster[0] ||
+      image.naturalHeight !== raster[1]
+    )
+      throw new Error("Invalid detail preview raster");
+    return image.src;
+  }
+
   async function command(kind: "preview" | "save") {
     if (!rows.length || action.current || waiting || adding || opening) return;
     if (kind === "save") {
@@ -1853,6 +1905,7 @@ export function StageAssemblyEditor({
         return;
       if (kind === "preview") {
         const views = {} as Record<PreviewView, string>;
+        const cameras = {} as Record<PreviewView, Camera>;
         let approximate = false;
         for (const [requestedView] of previewViews) {
           if (
@@ -1874,10 +1927,11 @@ export function StageAssemblyEditor({
             false,
             requestedView === "iso",
           );
+          const receipt = cameraReceipt(data);
           if (
             data.frameSeq !== frameSeq ||
             data.view !== canonical ||
-            !cameraReceipt(data) ||
+            !receipt ||
             !validImage(data.image)
           )
             throw new QueueRequestError("Invalid preview response.", "error");
@@ -1887,6 +1941,7 @@ export function StageAssemblyEditor({
           if (img.naturalWidth !== 1000 || img.naturalHeight !== 700)
             throw new QueueRequestError("Invalid preview response.", "error");
           views[requestedView] = data.image;
+          cameras[requestedView] = receipt;
           approximate ||= data.approximate === true;
         }
         if (
@@ -1894,6 +1949,7 @@ export function StageAssemblyEditor({
           mounted.current &&
           activeActionIntent.current === actionIntent
         ) {
+          pictureSnapshot.current = { manifest, cameras };
           setPicturesApproximate(approximate);
           setPictures(views);
         }
@@ -3423,7 +3479,10 @@ export function StageAssemblyEditor({
         <Modal
           title={t("多視角預覽")}
           className="asset-six-modal"
-          close={() => setPictures(undefined)}
+          close={() => {
+            pictureSnapshot.current = undefined;
+            setPictures(undefined);
+          }}
         >
           {picturesApproximate && (
             <p role="status">{t("已簡化互動顯示（原始模型未變更）")}</p>
@@ -3432,6 +3491,7 @@ export function StageAssemblyEditor({
             allowOverview={false}
             name={name}
             source={(view) => png(pictures[view])}
+            detailSource={fullscreenDetail}
             availableViews={previewViews.map(([id]) => id)}
           />
         </Modal>

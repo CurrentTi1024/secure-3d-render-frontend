@@ -35,6 +35,7 @@ let rig = {
   jointPreset: { hinge: 0.4 },
 };
 let assembly, scene;
+let failDetail = false;
 let refuseExact = true,
   busyExact = true,
   holdMeasurement = false,
@@ -124,6 +125,12 @@ try {
         body: Buffer.from(png64, "base64"),
       });
     if (path.endsWith("editor/frame")) {
+      if (body.detailPreview && failDetail) {
+        failDetail = false;
+        return route.fulfill({
+          json: { code: 422, message: "Detail unavailable", data: null },
+        });
+      }
       if (body.exactDisplay && refuseExact) {
         refuseExact = false;
         return route.fulfill({
@@ -388,6 +395,12 @@ try {
   );
   await page.locator(".stage-assembly-canvas[aria-busy=false]").waitFor();
   await ruler.hover();
+  await page.waitForFunction(() => {
+    const button = document.querySelector(
+      ".stage-editor-toolbar button:last-child",
+    );
+    return button && getComputedStyle(button).color === "rgb(255, 255, 255)";
+  });
   const toolColors = await ruler.evaluate((el) => ({
     color: getComputedStyle(el).color,
     background: getComputedStyle(el).backgroundColor,
@@ -625,6 +638,61 @@ try {
   assert.equal(iso.azimuth, 45);
   assert(Math.abs(iso.elevation - 35.264389682754654) < 1e-8);
   assert.equal(exact.body.elevation, 30, "editor orbit remains legacy 30°");
+  const details = () =>
+    calls.filter(
+      (c) => c.path.endsWith("editor/frame") && c.body.detailPreview === true,
+    );
+  const detailBefore = details().length;
+  await modal.locator(".six-gallery-view").first().click();
+  await modal.getByTestId("gallery-enlarge").click();
+  const full = page.getByTestId("gallery-fullscreen");
+  await full.waitFor();
+  await page.waitForFunction(
+    () =>
+      document.querySelector("[data-testid=gallery-fullscreen] img")
+        ?.naturalWidth === 1600,
+  );
+  assert.equal(details().length, detailBefore + 1);
+  assert.deepEqual(details().at(-1).body.viewport, [1600, 1120]);
+  assert.equal(details().at(-1).body.selected, undefined);
+  assert.deepEqual(details().at(-1).body.points, []);
+  await page.keyboard.press("Escape");
+  await full.waitFor({ state: "detached" });
+  await modal.getByTestId("gallery-enlarge").click();
+  await full.waitFor();
+  await page.waitForFunction(
+    () =>
+      document.querySelector("[data-testid=gallery-fullscreen] img")
+        ?.naturalWidth === 1600,
+  );
+  assert.equal(
+    details().length,
+    detailBefore + 1,
+    "reopening uses the same detail image",
+  );
+  await page.keyboard.press("Escape");
+  await full.waitFor({ state: "detached" });
+  failDetail = true;
+  await modal.locator(".six-gallery-view").nth(1).click();
+  await modal.getByTestId("gallery-enlarge").click();
+  await full.waitFor();
+  await full.getByRole("status").waitFor();
+  await page.waitForFunction(() => {
+    const dialog = document.querySelector("[data-testid=gallery-fullscreen]");
+    return (
+      dialog?.querySelector("img")?.naturalWidth === 1000 &&
+      dialog
+        ?.querySelector("[role=status]")
+        ?.textContent?.includes("無法產生預覽")
+    );
+  });
+  assert.equal(
+    details().length,
+    detailBefore + 2,
+    "failed detail is not automatically resubmitted",
+  );
+  await page.keyboard.press("Escape");
+  await full.waitFor({ state: "detached" });
   await page.keyboard.press("Escape");
   await page.locator("dialog.asset-six-modal").waitFor({ state: "detached" });
   const nameField = page.locator(".stage-editor-footer input");

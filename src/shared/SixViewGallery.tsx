@@ -20,6 +20,7 @@ type Props = {
   inline?: boolean;
   allowOverview?: boolean;
   onOpen?: (view: PreviewView) => void;
+  detailSource?: (view: PreviewView, signal: AbortSignal) => Promise<string>;
 };
 
 export function SixViewGallery({
@@ -30,6 +31,7 @@ export function SixViewGallery({
   inline,
   allowOverview = true,
   onOpen,
+  detailSource,
 }: Props) {
   const [frames, setFrames] = useState<
     Partial<Record<PreviewView, FrameState>>
@@ -42,6 +44,11 @@ export function SixViewGallery({
   const [fullscreen, setFullscreen] = useState(false);
   const fullscreenElement = useRef<HTMLDialogElement>(null);
   const fullscreenClose = useRef<HTMLButtonElement>(null);
+  const detailFetcher = useRef(detailSource);
+  detailFetcher.current = detailSource;
+  const detailCache = useRef<Partial<Record<PreviewView, string>>>({});
+  const [detailImage, setDetailImage] = useState<string>();
+  const [detailStatus, setDetailStatus] = useState<"loading" | "failed">();
   const enlargeButton = useRef<HTMLButtonElement>(null);
   const focusOnOverview = useRef<PreviewView>();
   const buttons = useRef<
@@ -93,6 +100,32 @@ export function SixViewGallery({
   useEffect(() => {
     if (!canEnlarge) setFullscreen(false);
   }, [canEnlarge]);
+
+  // Opening fullscreen is the only action that requests one larger raster.
+  // Retain the already-rendered image while loading, and after any failure.
+  useEffect(() => {
+    setDetailImage(undefined);
+    setDetailStatus(undefined);
+    const fetch = detailFetcher.current;
+    if (!fullscreen || !canEnlarge || !active || !fetch) return;
+    if (detailCache.current[active]) {
+      setDetailImage(detailCache.current[active]);
+      return;
+    }
+    const controller = new AbortController();
+    setDetailStatus("loading");
+    void fetch(active, controller.signal)
+      .then((url) => {
+        if (controller.signal.aborted) return;
+        detailCache.current = { [active]: url };
+        setDetailImage(url);
+        setDetailStatus(undefined);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setDetailStatus("failed");
+      });
+    return () => controller.abort();
+  }, [fullscreen, canEnlarge, active]);
 
   function settle(id: PreviewView, state: FrameState) {
     setFrames((current) =>
@@ -298,6 +331,11 @@ export function SixViewGallery({
               <strong>
                 {name} · {t(activeLabel)}
               </strong>
+              {detailStatus && (
+                <small role="status">
+                  {t(detailStatus === "loading" ? "載入中…" : "無法產生預覽")}
+                </small>
+              )}
               <button
                 ref={fullscreenClose}
                 type="button"
@@ -312,7 +350,7 @@ export function SixViewGallery({
             <div className="gallery-fullscreen-media">
               <img
                 draggable={false}
-                src={imageFor(active)}
+                src={detailImage ?? imageFor(active)}
                 alt={name + " · " + t(activeLabel)}
               />
             </div>
