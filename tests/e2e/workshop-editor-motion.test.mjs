@@ -256,7 +256,15 @@ try {
       };
     }, color);
 
-  async function drag(label, button, dx, dy, check, color = "red") {
+  async function drag(
+    label,
+    button,
+    dx,
+    dy,
+    check,
+    color = "red",
+    shift = false,
+  ) {
     const prior = await surface.getAttribute("data-frame");
     const before = frames.at(-1);
     const count = frames.length;
@@ -276,10 +284,17 @@ try {
         path: evidence + "/" + label + "-canvas-before.png",
       });
     await page.mouse.move(x, y);
+    if (shift) await page.keyboard.down("Shift");
     await page.mouse.down({ button });
     for (const part of [1 / 3, 2 / 3, 1]) {
       await page.mouse.move(x + dx * part, y + dy * part);
       await transition.waitFor();
+      assert.equal(
+        await page
+          .locator('[data-frame-layer="current"]')
+          .getAttribute("data-raster-motion"),
+        label.includes("pan") || label.includes("move") ? "move" : "rotate",
+      );
       const previous = snapshots.at(-1);
       if (previous)
         await page.waitForFunction((old) => {
@@ -325,6 +340,7 @@ try {
       await page.screenshot({ path: evidence + "/" + label + "-drag.png" });
     held = true;
     await page.mouse.up({ button });
+    if (shift) await page.keyboard.up("Shift");
     // Real frame request deliberately held; local raster must be visible with
     // unchanged authoritative frameSeq until the next decoded promotion.
     await page.waitForFunction(
@@ -400,6 +416,66 @@ try {
 
   await go("editor/models/" + glb.id);
   await front();
+  // Wheel keeps the transient canvas visible immediately, sends the new
+  // orthographic span, and accepts an additional gesture during pending Render.
+  const initialZoomMarker = native ? await marker(composite, "red") : null;
+  const zoomPrior = await surface.getAttribute("data-frame");
+  const zoomCount = frames.length;
+  const initialSpan = frames.at(-1).spanMm ?? 1200;
+  const zoomBox = await composite.boundingBox();
+  await page.mouse.move(
+    zoomBox.x + zoomBox.width / 2,
+    zoomBox.y + zoomBox.height / 2,
+  );
+  held = true;
+  await page.mouse.wheel(0, -120);
+  await transition.waitFor();
+  assert.equal(
+    await page
+      .locator('[data-frame-layer="current"]')
+      .getAttribute("data-raster-motion"),
+    "zoom",
+  );
+  for (let i = 0; i < 100 && frames.length === zoomCount; i++) await wait(10);
+  assert.equal(frames.length, zoomCount + 1);
+  const transientZoomMarker = native ? await marker(transition, "red") : null;
+  if (native)
+    assert(
+      transientZoomMarker.pixels > initialZoomMarker.pixels,
+      "wheel must actually enlarge visible pixels",
+    );
+  if (evidence)
+    await page.screenshot({ path: evidence + "/wheel-zoom-pending.png" });
+  const firstZoom = frames.at(-1).spanMm;
+  assert(firstZoom < initialSpan);
+  await page.mouse.wheel(0, -120);
+  await ready(zoomPrior);
+  held = false;
+  assert(Math.abs(frames.at(-1).spanMm - firstZoom / 1.13) < 1e-6);
+  assert.equal(await transition.isVisible(), false);
+  const finalZoomMarker = native ? await marker(composite, "red") : null;
+  if (native)
+    assert(
+      finalZoomMarker.pixels > transientZoomMarker.pixels,
+      "server raster zooms by the same sign",
+    );
+  if (evidence)
+    await page.screenshot({ path: evidence + "/wheel-zoom-in.png" });
+  const zoomOutPrior = await surface.getAttribute("data-frame");
+  const zoomedSpan = frames.at(-1).spanMm;
+  await page.mouse.wheel(0, 120);
+  await transition.waitFor();
+  await ready(zoomOutPrior);
+  assert(Math.abs(frames.at(-1).spanMm - zoomedSpan * 1.13) < 1e-6);
+  if (native)
+    assert(
+      (await marker(composite, "red")).pixels < finalZoomMarker.pixels,
+      "wheel zoom out shrinks server pixels",
+    );
+  if (evidence)
+    await page.screenshot({ path: evidence + "/wheel-zoom-out.png" });
+  console.log("PASS wheel zoom in / pending zoom / zoom out");
+  await front();
   await drag("model-pan-right", "right", 62, 12, (_a, b) =>
     assert(b.centerMm[0] < 0),
   );
@@ -446,6 +522,41 @@ try {
     );
     assert.deepEqual(a.scene.instances[1], b.scene.instances[1]);
   });
+  await drag(
+    "assembly-shift-move-left",
+    "left",
+    -30,
+    0,
+    (a, b) => {
+      assert(
+        b.scene.instances[0].positionMm[0] < a.scene.instances[0].positionMm[0],
+      );
+      assert.deepEqual(a.scene.instances[1], b.scene.instances[1]);
+    },
+    "red",
+    true,
+  );
+  await page.locator(".stage-editor-toolbar button").nth(1).click();
+  await drag("assembly-toolbar-move-right", "left", 28, 0, (a, b) => {
+    assert(
+      b.scene.instances[0].positionMm[0] > a.scene.instances[0].positionMm[0],
+    );
+    assert.deepEqual(
+      a.scene.instances[0].rotationDeg,
+      b.scene.instances[0].rotationDeg,
+    );
+  });
+  await page.locator(".stage-editor-toolbar button").nth(2).click();
+  await drag("assembly-toolbar-rotate-left", "left", -28, 0, (a, b) => {
+    assert(
+      b.scene.instances[0].rotationDeg[1] < a.scene.instances[0].rotationDeg[1],
+    );
+    assert.deepEqual(
+      a.scene.instances[0].positionMm,
+      b.scene.instances[0].positionMm,
+    );
+  });
+  await page.locator(".stage-editor-toolbar button").nth(0).click();
   // Cancel an in-progress drag: no pose mutation, request or raster leak.
   const cancelPrior = await surface.getAttribute("data-frame");
   const cancelCount = frames.length;

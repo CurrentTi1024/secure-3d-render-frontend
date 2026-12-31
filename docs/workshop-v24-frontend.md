@@ -238,3 +238,9 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 ### 影片定位與 PTS 競態（2026-12-31）
 - 瀏覽器 compositor 的實際呈現幀與 HTMLMediaElement 的播放位置可能不同，尤其在 VFR 和倒退 seek。Chrome 159 CI 發現晚到的 seeking 事件清除已確認的 rVFC PTS，seeked 後不再有新 frame callback，造成暫停標記永遠等待。保留每次 seek 的實際 compositor 觀測、核對播放位置／呈現時間／seek 時序；同一已呈現樣本不要求第二次 callback，拒絕舊的無關 callback。以 provider 微秒時間解析 rounding，不用 requested currentTime 冒充顯示的幀。
 - 測試保留 .25 秒倒退邊界：獨立觀察 rVFC 實際 sample 並比較 UI 和出站 frameIndex；對明確 .21/.71 秒仍要求精確 2/6、4/6。另覆蓋早回 rVFC、晚 seeking/seeked、同一幀與 stale callback。官方 Chrome Headless Shell 159.0.8154.112 五輪完整 contract-hardening browser suite 都通過，Chromium 158 一輪通過，10 項相關 unit、TypeScript 通過。相同版系的 CI Chrome 159.0.8154.58 尚須遠端真實 CI 通過；本機無法啟動該完整 Chrome 的 process-singleton socket，不將下載成功當作執行驗證。Provider API 無更改。
+
+### 2026-12-31 Gesture regression fix
+
+- Default left drag maps to orbit (single/no selection) or object rotation (selected assembly); right/Shift drag maps to camera pan/object translation; Move toolbar overrides left drag. Transient turn visibly foreshortens and shears the raster about a pivot with a shallow signed depth cue. It is not a translation nor actual reconstructed geometry. Pointer release still sends unchanged camera or instance pose fields according to the operation.
+- Wheel up/down immediately scales the composite Canvas2D around the actual orthographic camera center; the ratio is old rendered span / newly requested span, and the same requested span goes to Render. Wheel events still work during a pending zoom and converge through the latest frame queue; unrelated changes/resize invalidate the anchor. No new user restrictions, no image/model transport change.
+- Browser gesture regression includes in/out and a second wheel event while the prior response is held, checks the transient Canvas2D operation and exact span ratios, and with the native bridge checks actual rendered marker pixel areas.

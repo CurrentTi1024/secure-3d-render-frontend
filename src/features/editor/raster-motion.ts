@@ -8,7 +8,9 @@ import {
 
 export type RasterMotion = {
   target: "camera" | "object";
-  operation: "move" | "rotate";
+  operation: "move" | "rotate" | "zoom";
+  /** Old authoritative vertical camera span / newly requested span. */
+  scale?: number;
   offset: [number, number];
   cssHeight: number;
 };
@@ -69,6 +71,17 @@ export function rasterMotionTransform(
       dx * rasterPerCssPixel,
       dy * rasterPerCssPixel,
     ] as const;
+  if (motion.operation === "zoom") {
+    const scale = motion.scale ?? 1;
+    return [
+      scale,
+      0,
+      0,
+      scale,
+      (width * (1 - scale)) / 2,
+      (height * (1 - scale)) / 2,
+    ] as const;
+  }
   const gain =
     ((motion.target === "camera"
       ? ORBIT_DRAG_DEGREES_PER_PIXEL
@@ -77,13 +90,14 @@ export function rasterMotionTransform(
     180;
   const yaw = dx * gain,
     pitch = dy * gain;
-  const sx = 0.75 + 0.25 * Math.cos(yaw),
-    sy = 0.75 + 0.25 * Math.cos(pitch),
-    shearY = -0.25 * Math.sin(pitch) * Math.sin(yaw);
+  const sx = 0.65 + 0.35 * Math.abs(Math.cos(yaw)),
+    sy = 0.65 + 0.35 * Math.abs(Math.cos(pitch)),
+    shearY = -0.22 * Math.sin(yaw),
+    shearX = 0.22 * Math.sin(pitch);
   // The front of an observed object follows the pointer. Use the image's
   // apparent size as a shallow depth hint, not stored mesh geometry.
   const depth =
-    Math.min(bounds.right - bounds.left, bounds.bottom - bounds.top) / 4;
+    Math.min(bounds.right - bounds.left, bounds.bottom - bounds.top) / 6;
   const x =
     motion.target === "camera" ? width / 2 : (bounds.left + bounds.right) / 2;
   const y =
@@ -93,9 +107,9 @@ export function rasterMotionTransform(
   return [
     sx,
     shearY,
-    0,
+    shearX,
     sy,
-    x + moveX - sx * x,
+    x + moveX - sx * x - shearX * y,
     y + moveY - shearY * x - sy * y,
   ] as const;
 }

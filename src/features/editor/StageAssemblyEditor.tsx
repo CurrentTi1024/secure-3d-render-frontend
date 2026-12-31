@@ -996,20 +996,22 @@ export function StageAssemblyEditor({
       frameQueue.current.clearPending();
     };
   }, [intent, saving]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const surface = canvas.current;
     const receipt = current?.camera;
-    if (
-      !surface ||
-      !receipt ||
-      measure ||
-      saving ||
-      waiting ||
-      current?.baseIntent !== baseIntent
-    )
-      return;
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    let steps = 0;
+    if (!surface || !receipt || !current || measure || saving) return;
+    const continuing =
+      visualMove?.motion.operation === "zoom" &&
+      visualMove.frameSeq === current.frameSeq &&
+      visualMove.expected?.camera === camera &&
+      visualMove.expected?.view === view &&
+      visualMove.expected?.rows === JSON.stringify(rows) &&
+      selected === visualMove.target &&
+      current.viewport === viewport;
+    // Repeated wheel events may update the newest zoom intent while a render
+    // is pending; do not allow unrelated stale frames to become zoom anchors.
+    if (!continuing && (waiting || current.baseIntent !== baseIntent)) return;
+    let activeCamera = continuing && camera ? camera : receipt;
     function zoom(event: WheelEvent) {
       if (
         drag.current ||
@@ -1017,32 +1019,52 @@ export function StageAssemblyEditor({
         event.metaKey ||
         event.shiftKey ||
         !Number.isFinite(event.deltaY) ||
-        event.deltaY === 0 ||
-        !receipt
+        event.deltaY === 0
       )
         return;
       if (event.cancelable) event.preventDefault();
-      steps = Math.min(12, Math.max(-12, steps + Math.sign(event.deltaY)));
-      clearTimeout(timeout);
-      timeout = setTimeout(() => {
-        if (!steps) return;
-        const span = Math.max(
-          0.01,
-          Math.min(10_000_000, receipt.span * 1.13 ** steps),
-        );
-        if (span !== receipt.span) {
-          pickRequest.current?.abort();
-          setCamera({ ...receipt, span });
-        }
-        steps = 0;
-      }, 150);
+      const span = Math.max(
+        0.01,
+        Math.min(
+          10_000_000,
+          activeCamera.span * 1.13 ** Math.sign(event.deltaY),
+        ),
+      );
+      if (span === activeCamera.span) return;
+      const nextCamera = { ...activeCamera, span };
+      activeCamera = nextCamera;
+      if (!current || !receipt) return;
+      cancelVisualRaf();
+      setVisualMove({
+        frameSeq: current.frameSeq,
+        target: selected,
+        motion: {
+          target: "camera",
+          operation: "zoom",
+          offset: [0, 0],
+          cssHeight: 1,
+          scale: receipt.span / span,
+        },
+        expected: { rows: JSON.stringify(rows), camera: nextCamera, view },
+      });
+      setCamera(nextCamera);
+      interact();
     }
     surface.addEventListener("wheel", zoom, { passive: false });
-    return () => {
-      surface.removeEventListener("wheel", zoom);
-      clearTimeout(timeout);
-    };
-  }, [current, measure, saving, waiting, baseIntent]);
+    return () => surface.removeEventListener("wheel", zoom);
+  }, [
+    current,
+    measure,
+    saving,
+    waiting,
+    baseIntent,
+    visualMove,
+    camera,
+    rows,
+    selected,
+    view,
+    viewport,
+  ]);
   function interact(resetExact = true) {
     if (pickRequest.current) {
       pickRequest.current.abort();

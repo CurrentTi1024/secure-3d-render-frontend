@@ -70,3 +70,39 @@ test("alpha bounds only use visible pixels, with empty transparent fallback", ()
     bottom: 6,
   });
 });
+
+test("turn has signed shear and foreshortening rather than a translated rectangle", () => {
+  const yaw = (dx) =>
+    rasterMotionTransform(
+      {
+        target: "camera",
+        operation: "rotate",
+        offset: [dx, 0],
+        cssHeight: 100,
+      },
+      bounds,
+      100,
+      100,
+    );
+  assert(yaw(55)[0] < 1);
+  assert(yaw(55)[1] < 0);
+  assert(yaw(-55)[1] > 0);
+});
+test("wheel raster scales around the same orthographic camera center", () => {
+  for (const scale of [1.13, 1 / 1.13]) {
+    const m = rasterMotionTransform(
+      {
+        target: "camera",
+        operation: "zoom",
+        offset: [0, 0],
+        cssHeight: 1,
+        scale,
+      },
+      bounds,
+      100,
+      80,
+    );
+    assert.deepEqual(project(m, [50, 40]), [50, 40]);
+    assert(Math.abs(project(m, [70, 40])[0] - 50 - 20 * scale) < 1e-9);
+  }
+});
