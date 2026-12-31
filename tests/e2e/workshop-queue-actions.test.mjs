@@ -219,6 +219,9 @@ try {
   await modal.locator("[data-severity=warning]").waitFor();
   assert(await modal.isVisible());
   assert.equal(calls.length, 1);
+  assert(await confirm.isDisabled(), "conflict requires fresh confirmation");
+  await modal.locator("[data-modal-cancel]").click();
+  await danger("Failed").click();
   await confirm.click();
   await modal.waitFor({ state: "detached" });
   await row("Failed").waitFor({ state: "detached" });
