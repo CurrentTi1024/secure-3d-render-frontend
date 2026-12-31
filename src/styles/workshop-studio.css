@@ -1072,6 +1072,20 @@
 .studio-frame-visual[data-frame-layer="staged"] {
   visibility: hidden;
 }
+/* The local canvas uses the same exact contained rectangle as its PNG.
+   Selection is a soft alpha-only overlay, never a filtered source image. */
+.studio-frame-visual .studio-outline-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+  object-fit: fill;
+}
+.studio-frame-visual .studio-outline-canvas[hidden] {
+  display: none;
+}
 .studio .surface[data-measuring] {
   cursor: crosshair;
 }

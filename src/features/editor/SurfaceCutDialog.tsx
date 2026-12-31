@@ -743,13 +743,6 @@ export function SurfaceCutDialog({
                     {t("裁切後")}
                   </GuidedButton>
                 </div>
-                <div className="surface-cut-stats">
-                  {t("模型面數")}
-                  <b dir="ltr">
-                    {displayed.sourceFaces.toLocaleString()} →{" "}
-                    {displayed.resultFaces.toLocaleString()}
-                  </b>
-                </div>
                 {expired && (
                   <p role="status">{t("預覽已過期，請重新預覽。")}</p>
                 )}

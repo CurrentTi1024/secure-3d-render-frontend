@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  localRasterSize,
+  MAX_LOCAL_RASTER_EDGE,
+  MAX_LOCAL_RASTER_PIXELS,
   rasterAlphaBounds,
   rasterMotionTransform,
 } from "../../src/features/editor/raster-motion.ts";
@@ -105,4 +108,22 @@ test("wheel raster scales around the same orthographic camera center", () => {
     assert.deepEqual(project(m, [50, 40]), [50, 40]);
     assert(Math.abs(project(m, [70, 40])[0] - 50 - 20 * scale) < 1e-9);
   }
+});
+
+test("DPR adapts only the local raster within the pixel and edge budget", () => {
+  assert.deepEqual(localRasterSize(640, 480, 1), [640, 480]);
+  assert.deepEqual(localRasterSize(640, 480, 2), [1280, 960]);
+  assert.deepEqual(localRasterSize(640, 480, 4), [1280, 960]);
+  assert.deepEqual(localRasterSize(640, 480, NaN), [640, 480]);
+  for (const [w, h] of [
+    [1440, 900],
+    [300, 1400],
+    [4000, 2160],
+  ]) {
+    const [rw, rh] = localRasterSize(w, h, 2);
+    assert(rw * rh <= MAX_LOCAL_RASTER_PIXELS);
+    assert(Math.max(rw, rh) <= MAX_LOCAL_RASTER_EDGE);
+    assert(Math.abs(rw / rh - w / h) < 0.01);
+  }
+  assert.equal(localRasterSize(0, 100, 2), undefined);
 });

@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { FileBox } from "lucide-react";
 import { locale, t } from "../../i18n/locale";
+import { libraryPurpose } from "../../i18n/library-purpose";
 import { libraryMaintenanceMessages } from "../../i18n/library-maintenance";
 import { ModelNameField } from "../../shared/ModelNameField";
 import { displayNameProblem } from "../../shared/model-names";
@@ -147,7 +148,12 @@ export function LibraryMetadataDialog({
         <div className="library-metadata-file">
           <FileBox size={20} aria-hidden="true" />
           <div>
-            <strong>{model.format.toUpperCase()}</strong>
+            <strong>
+              {model.format.toUpperCase()} ·{" "}
+              {libraryPurpose(
+                model.assetType === "fab_static" ? "fab" : "robot",
+              )}
+            </strong>
             <small>{copy[1]}</small>
           </div>
         </div>

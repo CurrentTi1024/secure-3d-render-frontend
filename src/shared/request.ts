@@ -4,7 +4,10 @@ export { WorkshopApiError } from "./stage-http";
 import type { Asset, Draft, Page, RequestFn } from "./types";
 import type { PreviewView } from "./preview-views";
 import { postWorkshop } from "./stage-http";
+export type LibraryAssetType = "robot" | "fab_static";
 export type AssetSummary = {
+  assetType?: LibraryAssetType;
+  instanceResizeAllowed?: boolean;
   id: string;
   kind: "single" | "assembly";
   source: "ai" | "upload" | "assembly" | "library";

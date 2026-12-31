@@ -4,6 +4,8 @@ import { randomRequestId } from "../../shared/browser-crypto";
 import { ArrowLeft, FileBox, Upload } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { t } from "../../i18n/locale";
+import { libraryPurpose } from "../../i18n/library-purpose";
+import type { LibraryAssetType } from "../../shared/request";
 import {
   WorkshopApiError,
   isTerminalUploadFailure,
@@ -60,6 +62,7 @@ export function LibraryAdminUpload({
   const [manufacturer, setManufacturer] = useState<TaxonomyOption>();
   const [category, setCategory] = useState<TaxonomyOption>();
   const [file, setFile] = useState<File>();
+  const [assetType, setAssetType] = useState<LibraryAssetType>("robot");
   const fileField = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
@@ -140,7 +143,9 @@ export function LibraryAdminUpload({
     const issue =
       files.length > 1
         ? "每次只匯入一個檔案。URDF 的相依檔案請打包成一個 ZIP 或 7z。"
-        : modelFileIssue(next);
+        : assetType === "fab_static" && !/\.glb$/i.test(next.name)
+          ? libraryPurpose("glbOnly")
+          : modelFileIssue(next);
     setFile(issue ? undefined : next);
     if (!issue) {
       const candidate = modelDisplayName(next.name).normalize("NFKC").trim();
@@ -149,7 +154,9 @@ export function LibraryAdminUpload({
         automaticName.current = candidate;
       }
     }
-    setError(issue ? t(issue) : "");
+    setError(
+      issue ? (issue === libraryPurpose("glbOnly") ? issue : t(issue)) : "",
+    );
     if (fileField.current) fileField.current.value = "";
   }
 
@@ -211,6 +218,7 @@ export function LibraryAdminUpload({
             manufacturer.id,
             categoryId,
             referenceUrl,
+            assetType,
           ]);
           if (
             attempt.current?.file !== file ||
@@ -227,6 +235,7 @@ export function LibraryAdminUpload({
                 vendorId: manufacturer.id,
                 category: categoryId,
                 file,
+                ...(assetType === "fab_static" ? { assetType } : {}),
                 requestId: attempt.current.id,
                 ...(referenceUrl ? { referenceUrl } : {}),
               },
@@ -317,6 +326,35 @@ export function LibraryAdminUpload({
               }
               disabled={busy}
             />
+            {adapter.assetPurposeSupported && (
+              <label className="library-purpose-field">
+                <span>{libraryPurpose("purpose")}</span>
+                <select
+                  data-testid="library-asset-purpose"
+                  aria-label={libraryPurpose("purpose")}
+                  value={assetType}
+                  disabled={busy}
+                  onChange={(event) => {
+                    const next = event.currentTarget.value as LibraryAssetType;
+                    setAssetType(next);
+                    if (
+                      next === "fab_static" &&
+                      file &&
+                      !/\.glb$/i.test(file.name)
+                    ) {
+                      setFile(undefined);
+                      setError(libraryPurpose("glbOnly"));
+                    } else setError("");
+                  }}
+                >
+                  <option value="robot">{libraryPurpose("robot")}</option>
+                  <option value="fab_static">{libraryPurpose("fab")}</option>
+                </select>
+                {assetType === "fab_static" && (
+                  <small>{libraryPurpose("resizeHelp")}</small>
+                )}
+              </label>
+            )}
             <label>
               <span>
                 {referenceLabels.label}{" "}
@@ -384,7 +422,11 @@ export function LibraryAdminUpload({
                 <strong dir="auto" title={file?.name}>
                   {file?.name ?? t("拖入一個模型檔案")}
                 </strong>
-                <small id={formatHint}>{t(MODEL_FILE_FORMATS)}</small>
+                <small id={formatHint}>
+                  {assetType === "fab_static"
+                    ? "GLB · 32 MiB"
+                    : t(MODEL_FILE_FORMATS)}
+                </small>
               </span>
               <span className="library-file-pick">
                 {file ? t("更換檔案") : t("選擇檔案")}
@@ -394,7 +436,7 @@ export function LibraryAdminUpload({
               ref={fileField}
               hidden
               type="file"
-              accept={MODEL_FILE_ACCEPT}
+              accept={assetType === "fab_static" ? ".glb" : MODEL_FILE_ACCEPT}
               disabled={busy}
               aria-label={t("模型檔案")}
               onChange={(event) => choose(event.currentTarget.files)}

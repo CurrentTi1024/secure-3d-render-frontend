@@ -30,7 +30,12 @@ import {
   AlertCircle,
   Minimize2,
 } from "lucide-react";
-import { newSceneHistory, sceneHistoryReducer } from "./scene-history";
+import {
+  newSceneHistory,
+  sceneHistoryReducer,
+  type SceneHistory,
+} from "./scene-history";
+import { libraryPurpose } from "../../i18n/library-purpose";
 import { LatestFrameQueue } from "./latest-frame-queue";
 import {
   containedRasterRect,
@@ -63,6 +68,7 @@ import type {
   AssetSummary,
   AssetList,
   AccessContext,
+  LibraryAssetType,
 } from "../../shared/request";
 import { WorkspaceScopeControl } from "../../shared/WorkspaceScopeControl";
 import { nameSuffix } from "../generation/media";
@@ -102,8 +108,11 @@ type Source = {
   source: "workspace" | "library";
   revision: number;
   vendor?: string;
+  vendorId?: string;
   category?: string;
+  categoryId?: string;
   availableViews?: PreviewView[];
+  assetType?: LibraryAssetType;
 };
 type Instance = Pick<Source, "assetId" | "source"> & {
   id: string;
@@ -125,6 +134,7 @@ type Profile = {
   revision: number;
   locked: boolean;
   editable: boolean;
+  instanceResizeAllowed: boolean;
   kind: AssetSummary["kind"];
   format: string;
   links: string[];
@@ -300,6 +310,9 @@ export function StageAssemblyEditor({
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
   const [sourceSearch, setSourceSearch] = useState("");
+  const [libraryQuery, setLibraryQuery] = useState("");
+  const [libraryLoading, setLibraryLoading] = useState(true);
+  const libraryQueryGeneration = useRef(0);
   const [fullscreen, setFullscreen] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -320,15 +333,55 @@ export function StageAssemblyEditor({
     single: 1,
     assembly: 1,
     library: 1,
+    fab: 1,
   });
   const [sourceMore, setSourceMore] = useState({
     single: true,
     assembly: true,
     library: true,
+    fab: false,
   });
   const moreRequest = useRef<AbortController>();
   const [loadingMore, setLoadingMore] = useState(false);
-  async function loadMore(scope: "single" | "assembly" | "library") {
+  type Scope = "single" | "assembly" | "library" | "fab";
+  function libraryScope(scope: Scope) {
+    return scope === "library" || scope === "fab";
+  }
+  function sourceFilter(scope: Scope, page: number, keyword = libraryQuery) {
+    return {
+      scope: scope === "fab" ? "library" : scope,
+      page,
+      pageSize: 9,
+      ...(scope === "fab" ? { assetType: "fab_static" } : {}),
+      ...(libraryScope(scope) && keyword ? { keyword } : {}),
+    };
+  }
+  function sourceRows(data: AssetList, scope: Scope): Source[] {
+    return data.items
+      .filter(
+        (item) =>
+          !item.isDeleted &&
+          (!libraryScope(scope) ||
+            (item.assetType ?? "robot") ===
+              (scope === "fab" ? "fab_static" : "robot")),
+      )
+      .map((item) => ({
+        assetId: item.id,
+        name: item.name,
+        revision: item.revision,
+        availableViews: item.availableViews,
+        vendor: data.vendors?.find((v) => v.id === item.vendorId)?.displayName,
+        vendorId: item.vendorId,
+        category: data.categories?.find((v) => v.id === item.categoryId)
+          ?.displayName,
+        categoryId: item.categoryId,
+        assetType: libraryScope(scope)
+          ? (item.assetType ?? "robot")
+          : undefined,
+        source: libraryScope(scope) ? "library" : "workspace",
+      }));
+  }
+  async function loadMore(scope: Scope) {
     if (moreRequest.current) return;
     const c = new AbortController();
     moreRequest.current = c;
@@ -337,7 +390,7 @@ export function StageAssemblyEditor({
       const next = sourcePages[scope] + 1;
       const data = await postWorkshop<AssetList>(
         "asset/list",
-        { scope, page: next, pageSize: 9 },
+        sourceFilter(scope, next),
         { teamId, expectedTeamId, signal: c.signal },
       );
       if (c.signal.aborted) return;
@@ -346,25 +399,10 @@ export function StageAssemblyEditor({
       setSources((prev) =>
         Array.from(
           new Map(
-            [
-              ...prev,
-              ...data.items
-                .filter((item) => !item.isDeleted)
-                .map((item) => ({
-                  assetId: item.id,
-                  name: item.name,
-                  revision: item.revision,
-                  availableViews: item.availableViews,
-                  vendor: data.vendors?.find((v) => v.id === item.vendorId)
-                    ?.displayName,
-                  category: data.categories?.find(
-                    (v) => v.id === item.categoryId,
-                  )?.displayName,
-                  source: (scope === "library"
-                    ? "library"
-                    : "workspace") as Source["source"],
-                })),
-            ].map((item) => [item.source + item.assetId, item]),
+            [...prev, ...sourceRows(data, scope)].map((item) => [
+              item.source + item.assetId,
+              item,
+            ]),
           ).values(),
         ),
       );
@@ -386,12 +424,19 @@ export function StageAssemblyEditor({
     newSceneHistory<Instance>(),
   );
   const rows = history.present;
+  const pendingAddition = useRef<{
+    history: SceneHistory<Instance>;
+    selected: string;
+    mount: string;
+  }>();
+  const [additionIssue, setAdditionIssue] = useState(false);
   const fieldGesture = useRef<string>();
   function setRows(
     update: (current: Instance[]) => Instance[],
     group?: string,
   ) {
-    dispatchHistory({ type: "edit", update, group });
+    if (!pendingAddition.current && !adding)
+      dispatchHistory({ type: "edit", update, group });
   }
   const [selected, select] = useState("");
   const [view, setView] = useState<"iso" | OrthoView>("iso");
@@ -590,6 +635,11 @@ export function StageAssemblyEditor({
     revision: data.revision,
     locked: data.locked,
     editable: data.editable,
+    instanceResizeAllowed:
+      source === "library" &&
+      data.assetType === "fab_static" &&
+      data.format === "glb" &&
+      data.instanceResizeAllowed === true,
     kind: data.kind,
     format: data.format,
     links: data.links ?? [],
@@ -674,55 +724,100 @@ export function StageAssemblyEditor({
     };
   }
   useEffect(() => {
+    const generation = ++libraryQueryGeneration.current;
+    const controller = new AbortController();
+    const keyword = sourceSearch.trim();
+    const signal = controller.signal;
+    // A stale library page cannot merge into another search.
+    moreRequest.current?.abort();
+    moreRequest.current = undefined;
+    setLoadingMore(false);
+    setLibraryLoading(true);
+    setSources((old) => old.filter((item) => item.source !== "library"));
+    setSourcePages((old) => ({ ...old, library: 1, fab: 1 }));
+    setSourceMore((old) => ({ ...old, library: false, fab: false }));
+    const timer = setTimeout(
+      () => {
+        const load = async (scope: "library" | "fab") => {
+          const data = await postWorkshop<AssetList>(
+            "asset/list",
+            sourceFilter(scope, 1, keyword),
+            { teamId, expectedTeamId, signal },
+          );
+          return {
+            scope,
+            items: sourceRows(data, scope),
+            more: data.total > 9,
+          };
+        };
+        void Promise.allSettled([load("library"), load("fab")]).then(
+          (results) => {
+            if (signal.aborted || libraryQueryGeneration.current !== generation)
+              return;
+            const good = results.flatMap((result) =>
+              result.status === "fulfilled" ? [result.value] : [],
+            );
+            setSources((old) => [
+              ...old.filter((item) => item.source !== "library"),
+              ...good.flatMap((result) => result.items),
+            ]);
+            setSourceMore((old) => ({
+              ...old,
+              ...Object.fromEntries(
+                good.map((result) => [result.scope, result.more]),
+              ),
+            }));
+            setLibraryQuery(keyword);
+            setLibraryLoading(false);
+            const failure = results.find(
+              (result) => result.status === "rejected",
+            );
+            if (failure?.status === "rejected")
+              setSourceIssue(issueFor(failure.reason));
+          },
+        );
+      },
+      keyword ? 250 : 0,
+    );
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [teamId, expectedTeamId, sourceSearch]);
+  useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
-    const load = async (scope: "single" | "assembly" | "library") => {
+    const load = async (scope: "single" | "assembly") => {
       const page = 1;
       const data = await postWorkshop<AssetList>(
         "asset/list",
-        { scope, page, pageSize: 9 },
+        sourceFilter(scope, page),
         { teamId, expectedTeamId, signal },
       );
       if (!signal.aborted)
         setSourceMore((prev) => ({ ...prev, [scope]: data.total > 9 }));
-      return data.items
-        .filter((item) => !item.isDeleted)
-        .map((item) => ({
-          assetId: item.id,
-          name: item.name,
-          revision: item.revision,
-          availableViews: item.availableViews,
-          vendor: data.vendors?.find((v) => v.id === item.vendorId)
-            ?.displayName,
-          category: data.categories?.find((v) => v.id === item.categoryId)
-            ?.displayName,
-          source: (scope === "library"
-            ? "library"
-            : "workspace") as Source["source"],
-        }));
+      return sourceRows(data, scope);
     };
-    void Promise.allSettled([
-      load("single"),
-      load("assembly"),
-      load("library"),
-    ]).then((results) => {
-      if (signal.aborted) return;
-      setSources((previous) =>
-        Array.from(
-          new Map(
-            [
-              ...previous,
-              ...results.flatMap((r) =>
-                r.status === "fulfilled" ? r.value : [],
-              ),
-            ].map((item) => [item.source + item.assetId, item]),
-          ).values(),
-        ),
-      );
-      const failure = results.find((r) => r.status === "rejected");
-      if (failure?.status === "rejected")
-        setSourceIssue(issueFor(failure.reason));
-    });
+    void Promise.allSettled([load("single"), load("assembly")]).then(
+      (results) => {
+        if (signal.aborted) return;
+        setSources((previous) =>
+          Array.from(
+            new Map(
+              [
+                ...previous,
+                ...results.flatMap((r) =>
+                  r.status === "fulfilled" ? r.value : [],
+                ),
+              ].map((item) => [item.source + item.assetId, item]),
+            ).values(),
+          ),
+        );
+        const failure = results.find((r) => r.status === "rejected");
+        if (failure?.status === "rejected")
+          setSourceIssue(issueFor(failure.reason));
+      },
+    );
     if (assetId) {
       void postWorkshop<{
         asset: AssetSummary;
@@ -788,7 +883,7 @@ export function StageAssemblyEditor({
       cutOpen ||
         ((rows.length > 0 || Boolean(initialSignature)) &&
           (JSON.stringify(rows) !== initialSignature || name !== initialName)),
-      saving || opening || cutBusy,
+      saving || opening || cutBusy || adding,
     );
     return () => onGuard?.(false, false);
   }, [
@@ -798,6 +893,7 @@ export function StageAssemblyEditor({
     initialName,
     saving,
     opening,
+    adding,
     cutOpen,
     cutBusy,
     onGuard,
@@ -897,12 +993,9 @@ export function StageAssemblyEditor({
             !Number.isSafeInteger(data.renderedTriangles) ||
             data.renderedTriangles! <= 0 ||
             data.originalTriangles! < data.renderedTriangles! ||
-            data.originalTriangles! > 3_000_000 ||
             data.approximate !==
               data.renderedTriangles! < data.originalTriangles! ||
-            (exact &&
-              (data.approximate || data.originalTriangles! > 1_500_000)) ||
-            (!exact && data.renderedTriangles! > 1_000_000)
+            (exact && data.approximate)
           )
             throw new QueueRequestError("Invalid preview response.", "error");
           const frame: DisplayFrame = {
@@ -973,12 +1066,24 @@ export function StageAssemblyEditor({
           setStaged(undefined);
           setVisualMove(undefined);
           setIssue(undefined);
+          if (pendingAddition.current) {
+            pendingAddition.current = undefined;
+            setAdding(false);
+          }
           if (exact) setPrecisionNotice(true);
         } catch (error) {
           if (live()) {
             setStaged(undefined);
             setVisualMove(undefined);
-            setIssue(issueFor(error));
+            const pending = pendingAddition.current;
+            if (pending) {
+              pendingAddition.current = undefined;
+              dispatchHistory({ type: "restore", snapshot: pending.history });
+              select(pending.selected);
+              setMount(pending.mount);
+              setAdding(false);
+              setAdditionIssue(true);
+            } else setIssue(issueFor(error));
             // Exact capacity failure deliberately leaves the approximate raster available.
             // A list selection or scene edit creates a fresh ordinary display intent.
           }
@@ -1088,6 +1193,7 @@ export function StageAssemblyEditor({
       measure ||
       waiting ||
       saving ||
+      adding ||
       drag.current ||
       !current?.camera ||
       current.manifest !== manifest ||
@@ -1174,6 +1280,7 @@ export function StageAssemblyEditor({
       measure ||
       waiting ||
       saving ||
+      adding ||
       !current?.camera ||
       current.frameSeq !== start.frameSeq ||
       current.baseIntent !== baseIntent ||
@@ -1302,6 +1409,7 @@ export function StageAssemblyEditor({
     if (
       waiting ||
       saving ||
+      adding ||
       !current?.camera ||
       current.baseIntent !== baseIntent
     )
@@ -1410,14 +1518,23 @@ export function StageAssemblyEditor({
     });
   }
   async function add(source: Source) {
-    if (mode === "model" || rows.length >= 24 || addRequest.current) return;
+    if (mode === "model" || rows.length >= 24 || adding || addRequest.current)
+      return;
+    setAdditionIssue(false);
+    const stageAddition = (items: Instance[]) => {
+      pendingAddition.current = { history, selected, mount };
+      dispatchHistory({ type: "edit", update: (old) => [...old, ...items] });
+    };
     const id = randomRequestId().replaceAll("-", "");
     const ctrl = new AbortController();
     addRequest.current = ctrl;
     setAdding(true);
     setIssue(undefined);
     try {
-      if (source.name.startsWith("ASSEMBLY-")) {
+      if (
+        source.source === "workspace" &&
+        source.name.startsWith("ASSEMBLY-")
+      ) {
         const opened = await postWorkshop<{
           asset: AssetSummary;
           scene: Manifest;
@@ -1428,11 +1545,20 @@ export function StageAssemblyEditor({
           { teamId, expectedTeamId, signal: ctrl.signal },
         );
         if (ctrl.signal.aborted) return;
-        if (
-          opened.asset.revision !== source.revision ||
-          rows.length + opened.scene.instances.length > 24
-        )
+        if (opened.asset.revision !== source.revision)
           throw new QueueRequestError("Request failed.", "error");
+        if (rows.length + opened.scene.instances.length > 24) {
+          setIssue(
+            new QueueRequestError(
+              guidance("capacity"),
+              "warning",
+              409,
+              "business",
+            ),
+          );
+          setAdditionIssue(true);
+          return;
+        }
         const idMap = new Map(
           opened.scene.instances.map((row) => [
             row.id,
@@ -1478,7 +1604,7 @@ export function StageAssemblyEditor({
             ]),
           ),
         }));
-        setRows((prev) => [...prev, ...added.map((x) => x.instance)]);
+        stageAddition(added.map((x) => x.instance));
         select(added[0].instance.id);
         setSourcePreview(undefined);
         setMount("");
@@ -1495,14 +1621,16 @@ export function StageAssemblyEditor({
       if (
         data.assetId !== source.assetId ||
         data.revision !== source.revision ||
+        (source.source === "library" &&
+          (detail.source !== "library" ||
+            (detail.assetType ?? "robot") !== (source.assetType ?? "robot"))) ||
         data.source !== source.source ||
         !Array.isArray(data.controls) ||
         !Array.isArray(data.links)
       )
         throw new QueueRequestError("Invalid source metadata.", "error");
       setProfiles((previous) => ({ ...previous, [id]: data }));
-      setRows((current) => [
-        ...current,
+      stageAddition([
         {
           assetId: source.assetId,
           source: source.source,
@@ -1526,7 +1654,7 @@ export function StageAssemblyEditor({
     } finally {
       if (!ctrl.signal.aborted) {
         addRequest.current = undefined;
-        setAdding(false);
+        if (!pendingAddition.current) setAdding(false);
       }
     }
   }
@@ -1605,7 +1733,7 @@ export function StageAssemblyEditor({
     interact();
   }
   function updatePose(update: (row: Instance) => Instance) {
-    if (action.current) return;
+    if (action.current || pendingAddition.current || adding) return;
     setRows((current) =>
       current.map((row) => (row.id === selected ? update(row) : row)),
     );
@@ -1617,7 +1745,7 @@ export function StageAssemblyEditor({
     value: number,
     group?: string,
   ) {
-    if (!Number.isFinite(value)) return;
+    if (!Number.isFinite(value) || pendingAddition.current || adding) return;
     setRows(
       (current) =>
         current.map((row) => {
@@ -1876,6 +2004,12 @@ export function StageAssemblyEditor({
   }, [history, historyBlocked, canUndo, canRedo, selected]);
   const active = rows.find((row) => row.id === selected);
   const profile = active ? profiles[active.id] : undefined;
+  const canResizeInstance =
+    !!active &&
+    !!profile &&
+    (active.source === "library"
+      ? mode !== "model" && profile.instanceResizeAllowed
+      : !profile.locked);
   // The standalone, persisted asset is the only safe mutation target; never
   // replace an assembly instance, pinned revision, protected library model, or dirty draft.
   const cutCandidate =
@@ -2023,10 +2157,12 @@ export function StageAssemblyEditor({
     return (
       <ul className="stage-source-list">
         {items
-          .filter((source) =>
-            source.name
-              .toLocaleLowerCase()
-              .includes(sourceSearch.trim().toLocaleLowerCase()),
+          .filter(
+            (source) =>
+              source.source === "library" ||
+              source.name
+                .toLocaleLowerCase()
+                .includes(sourceSearch.trim().toLocaleLowerCase()),
           )
           .map((source) => (
             <li key={source.source + source.assetId}>
@@ -2169,6 +2305,11 @@ export function StageAssemblyEditor({
         </p>
       )}
       <QueueIssue issue={issue} />
+      {additionIssue && (
+        <p className="stage-editor-guidance" role="alert">
+          {libraryPurpose("addFailed")}
+        </p>
+      )}
       {(latestAudit || opened)?.updatedBy && (
         <p
           className="stage-editor-audit"
@@ -2206,6 +2347,11 @@ export function StageAssemblyEditor({
             </h3>
             <span>{rows.length}</span>
           </div>
+          {rows.length >= 24 && (
+            <p className="stage-editor-guidance" role="status">
+              {guidance("capacity")}
+            </p>
+          )}
           {!rows.length && (
             <p className="stage-drawer-empty">{t("場景為空")}</p>
           )}
@@ -2215,7 +2361,7 @@ export function StageAssemblyEditor({
                 <GuidedButton
                   type="button"
                   aria-pressed={selected === row.id}
-                  disabled={saving}
+                  disabled={saving || adding}
                   reason={waitReason}
                   onClick={() => {
                     select(row.id);
@@ -2299,13 +2445,18 @@ export function StageAssemblyEditor({
             </label>
           </div>
           <div className="generation-controls">
-            {(["single", "assembly", "library"] as const)
+            {(["single", "assembly", "library", "fab"] as const)
               .filter((scope) => sourceMore[scope])
               .map((scope) => (
                 <GuidedButton
                   key={scope}
                   type="button"
-                  disabled={loadingMore || opening || saving}
+                  disabled={
+                    loadingMore ||
+                    opening ||
+                    saving ||
+                    (libraryScope(scope) && libraryLoading)
+                  }
                   reason={
                     loadingMore
                       ? t("載入更多") + " · " + t("載入中…")
@@ -2316,7 +2467,9 @@ export function StageAssemblyEditor({
                   {t("載入更多")}{" "}
                   {scope === "library"
                     ? "Robot Library"
-                    : t(scope === "single" ? "單體模型" : "組裝模型")}
+                    : scope === "fab"
+                      ? libraryPurpose("fab")
+                      : t(scope === "single" ? "單體模型" : "組裝模型")}
                 </GuidedButton>
               ))}
           </div>
@@ -2342,39 +2495,74 @@ export function StageAssemblyEditor({
               ),
             )}
           </details>
-          <details open>
-            <summary>Robot Library</summary>
-            {Array.from(
-              new Set(
-                sources
-                  .filter((source) => source.source === "library")
-                  .map((source) => source.category ?? t("未分類")),
-              ),
-            ).map((category) => {
-              const group = sources.filter(
-                (source) =>
-                  source.source === "library" &&
-                  (source.category ?? t("未分類")) === category,
-              );
-              return (
-                <details open key={category} className="stage-source-category">
-                  <summary>{category}</summary>
-                  {Array.from(
-                    new Set(group.map((source) => source.vendor ?? t("未知"))),
-                  ).map((vendor) => (
-                    <details open key={vendor} className="stage-source-vendor">
-                      <summary>{vendor}</summary>
-                      {sourceList(
-                        group.filter(
-                          (source) => (source.vendor ?? t("未知")) === vendor,
+          {(["robot", "fab_static"] as const).map((purpose) => {
+            const items = sources.filter(
+              (source) =>
+                source.source === "library" &&
+                (source.assetType ?? "robot") === purpose,
+            );
+            return (
+              <details open key={purpose} data-testid={"catalog-" + purpose}>
+                <summary>
+                  {purpose === "robot"
+                    ? "Robot Library"
+                    : libraryPurpose("fab")}
+                </summary>
+                {libraryLoading ? (
+                  <small role="status">{t("載入中…")}</small>
+                ) : !items.length ? (
+                  <small>{t("沒有匹配的模型")}</small>
+                ) : null}
+                {Array.from(
+                  new Set(
+                    items.map(
+                      (source) => source.categoryId ?? source.category ?? "",
+                    ),
+                  ),
+                ).map((categoryKey) => {
+                  const group = items.filter(
+                    (source) =>
+                      (source.categoryId ?? source.category ?? "") ===
+                      categoryKey,
+                  );
+                  return (
+                    <details
+                      open
+                      key={categoryKey}
+                      className="stage-source-category"
+                    >
+                      <summary>{group[0].category ?? t("未分類")}</summary>
+                      {Array.from(
+                        new Set(
+                          group.map(
+                            (source) => source.vendorId ?? source.vendor ?? "",
+                          ),
                         ),
-                      )}
+                      ).map((vendorKey) => {
+                        const sameVendor = group.filter(
+                          (source) =>
+                            (source.vendorId ?? source.vendor ?? "") ===
+                            vendorKey,
+                        );
+                        return (
+                          <details
+                            open
+                            key={vendorKey}
+                            className="stage-source-vendor"
+                          >
+                            <summary>
+                              {sameVendor[0].vendor ?? t("未知")}
+                            </summary>
+                            {sourceList(sameVendor)}
+                          </details>
+                        );
+                      })}
                     </details>
-                  ))}
-                </details>
-              );
-            })}
-          </details>
+                  );
+                })}
+              </details>
+            );
+          })}
         </aside>
         <div className="stage-view-column">
           {sourcePreview && !leftCollapsed && (
@@ -2880,7 +3068,7 @@ export function StageAssemblyEditor({
               <fieldset
                 className="stage-axis-fieldset"
                 key={key}
-                disabled={saving}
+                disabled={saving || adding}
               >
                 <legend>
                   {key === "positionMm" ? t("位置 · mm") : t("旋轉")}
@@ -2918,10 +3106,10 @@ export function StageAssemblyEditor({
                   {waitReason}
                 </p>
               )}
-              {!profile.locked && profile.dimensions_mm.length === 3 && (
+              {canResizeInstance && profile.dimensions_mm.length === 3 && (
                 <div className="stage-dimension-panel">
                   <AxisInputs
-                    disabled={saving}
+                    disabled={saving || adding}
                     title={t("尺寸")}
                     control={
                       <LengthUnitSelect
@@ -2968,7 +3156,7 @@ export function StageAssemblyEditor({
                     <input
                       type="checkbox"
                       checked={uniform || profile.format !== "glb"}
-                      disabled={profile.format !== "glb" || saving}
+                      disabled={profile.format !== "glb" || saving || adding}
                       onChange={(e) => setUniform(e.target.checked)}
                     />
                     {t(
@@ -3056,7 +3244,7 @@ export function StageAssemblyEditor({
                 </div>
               )}
               {profile.controls.length > 0 && (
-                <fieldset disabled={saving}>
+                <fieldset disabled={saving || adding}>
                   <legend>{t("關節控制")}</legend>
                   {profile.controls.map((control) => (
                     <JointControl
@@ -3079,7 +3267,7 @@ export function StageAssemblyEditor({
                 </fieldset>
               )}
               {parents.length > 0 && (
-                <fieldset disabled={saving}>
+                <fieldset disabled={saving || adding}>
                   <label>
                     {t("選擇模型")}{" "}
                     <select

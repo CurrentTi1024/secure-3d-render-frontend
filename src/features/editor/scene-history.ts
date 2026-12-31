@@ -8,6 +8,7 @@ export type SceneHistory<T> = {
 };
 export type SceneHistoryAction<T> =
   | { type: "reset"; rows: Rows<T> }
+  | { type: "restore"; snapshot: SceneHistory<T> }
   | { type: "edit"; update: (rows: Rows<T>) => Rows<T>; group?: string }
   | { type: "undo" | "redo" };
 
@@ -27,6 +28,8 @@ export function sceneHistoryReducer<T>(
   switch (action.type) {
     case "reset":
       return newSceneHistory(action.rows);
+    case "restore":
+      return action.snapshot;
     case "edit": {
       const next = action.update(state.present);
       if (sameScene(next, state.present)) return state;

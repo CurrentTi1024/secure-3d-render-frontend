@@ -1,6 +1,8 @@
 import { availablePreviewViews } from "../../shared/preview-views";
 import { schemaCopy } from "../../i18n/workbench-schema";
 import { RobotLoading } from "../../shared/RobotRunner";
+import { SegmentedControl } from "../../shared/SegmentedControl";
+import { libraryPurpose } from "../../i18n/library-purpose";
 import { randomRequestId } from "../../shared/browser-crypto";
 import {
   Upload,
@@ -46,7 +48,11 @@ import type { LibraryAdminAdapter } from "./library-admin-contract";
 import "./library-category-filter.css";
 
 const fetchPreview = binaryStagePreview("robot-library");
-import type { AssetSummary, AssetList } from "../../shared/request";
+import type {
+  AssetSummary,
+  AssetList,
+  LibraryAssetType,
+} from "../../shared/request";
 import type { PageSize } from "../../shared/types";
 import { sha256 } from "../generation/media";
 const catalog = stageHttp("robot-library");
@@ -182,6 +188,7 @@ export function StageRobotLibrary({
   const privateList = adminAllowed && (includeUnlisted || includeDeleted);
   const showDeleted = adminAllowed && includeDeleted;
   const copy = libraryVisibilityMessages[locale];
+  const [assetType, setAssetType] = useState<LibraryAssetType>("robot");
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [category, selectCategory] = useState<string>();
@@ -396,6 +403,7 @@ export function StageRobotLibrary({
     else setDeleting(model);
   }
   const readKey = JSON.stringify([
+    assetType,
     privateList,
     showDeleted,
     includeUnlisted,
@@ -417,6 +425,7 @@ export function StageRobotLibrary({
         "list",
         {
           scope: "library",
+          ...(assetType === "fab_static" ? { assetType } : {}),
           ...(privateList && includeUnlisted ? { includeUnlisted: true } : {}),
           ...(showDeleted ? { includeDeleted: true } : {}),
           keyword: search || undefined,
@@ -437,6 +446,15 @@ export function StageRobotLibrary({
                   ? !knownVisibility(row)
                   : row.visible === false || row.status === "unlisted"),
             )
+          )
+            throw new QueueRequestError(
+              "Invalid library list response.",
+              "error",
+            );
+          // Old responses have no purpose and are standard robot assets.
+          // A mixed/mismatched response must not leak into the other purpose.
+          if (
+            data.items.some((item) => (item.assetType ?? "robot") !== assetType)
           )
             throw new QueueRequestError(
               "Invalid library list response.",
@@ -495,6 +513,20 @@ export function StageRobotLibrary({
           </button>
         )}
       </div>
+      <SegmentedControl<LibraryAssetType>
+        className="library-purpose-control"
+        label={libraryPurpose("purpose")}
+        options={[
+          { value: "robot", label: libraryPurpose("robot") },
+          { value: "fab_static", label: libraryPurpose("fab") },
+        ]}
+        value={assetType}
+        onChange={(next) => {
+          clearCatalogScope();
+          setAssetType(next);
+          bump((n) => n + 1);
+        }}
+      />
       <LibraryBrowseFilters
         query={query}
         search={search}
@@ -573,9 +605,11 @@ export function StageRobotLibrary({
           </>
         }
       />
-      <ManufacturerLineups
-        links={data?.resourceLinks ?? facets?.resourceLinks}
-      />
+      {assetType === "robot" && (
+        <ManufacturerLineups
+          links={data?.resourceLinks ?? facets?.resourceLinks}
+        />
+      )}
       <QueueIssue issue={issue} />
       {!data && !issue && <RobotLoading label={t("載入中…")} />}
       {data?.items.length === 0 && (
@@ -985,6 +1019,7 @@ function StageRobotAdmin({
   const adapter = useMemo<LibraryAdminAdapter>(
     () => ({
       opaqueCategoryIds: true,
+      assetPurposeSupported: true,
       checkAccess: verifyAccess,
       searchTaxonomy: searchLibraryTaxonomy,
       createTaxonomy: (kind, name, signal) =>
@@ -994,6 +1029,7 @@ function StageRobotAdmin({
         file.set("requestId", input.requestId);
         file.set("vendorId", input.vendorId);
         file.set("categoryId", input.category);
+        if (input.assetType) file.set("assetType", input.assetType);
         file.set("name", input.name);
         if (input.referenceUrl) file.set("referenceUrl", input.referenceUrl);
         file.set("mediaSha256", await sha256(input.file));

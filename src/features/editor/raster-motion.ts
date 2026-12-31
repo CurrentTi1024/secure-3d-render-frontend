@@ -21,6 +21,37 @@ export type RasterBounds = {
   bottom: number;
 };
 
+// This is strictly the browser's temporary presentation buffer, not a new
+// server framebuffer request. Bound the additional pixel cost independently.
+export const MAX_LOCAL_RASTER_PIXELS = 1_400_000;
+export const MAX_LOCAL_RASTER_EDGE = 2400;
+export function localRasterSize(
+  cssWidth: number,
+  cssHeight: number,
+  devicePixelRatio: number,
+): [number, number] | undefined {
+  if (
+    !Number.isFinite(cssWidth) ||
+    !Number.isFinite(cssHeight) ||
+    cssWidth <= 0 ||
+    cssHeight <= 0
+  )
+    return;
+  const dpr = Number.isFinite(devicePixelRatio)
+    ? Math.max(1, Math.min(2, devicePixelRatio))
+    : 1;
+  const scale = Math.min(
+    dpr,
+    MAX_LOCAL_RASTER_EDGE / cssWidth,
+    MAX_LOCAL_RASTER_EDGE / cssHeight,
+    Math.sqrt(MAX_LOCAL_RASTER_PIXELS / (cssWidth * cssHeight)),
+  );
+  return [
+    Math.max(1, Math.floor(cssWidth * scale)),
+    Math.max(1, Math.floor(cssHeight * scale)),
+  ];
+}
+
 /** One bounded scan of the already decoded RGBA raster; no geometry leaves
  * Render. A full empty layer falls back to the viewport center.
  */

@@ -12,6 +12,7 @@ import { createServer } from "vite";
 import { framePngFor } from "./fixtures/render-frame.mjs";
 
 const native = process.env.WORKSHOP_MOTION_RENDER_FIXTURE;
+const dpr = Number(process.env.WORKSHOP_MOTION_DPR || 1);
 const evidence = process.env.WORKSHOP_MOTION_EVIDENCE;
 const detailEvidence = evidence && process.env.WORKSHOP_MOTION_DETAIL === "1";
 if (evidence) mkdirSync(evidence, { recursive: true });
@@ -71,7 +72,9 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: dpr,
   });
+  assert.equal(await page.evaluate(() => window.devicePixelRatio), dpr);
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("response", (response) => {
     if (response.url().includes("/api/"))
@@ -247,15 +250,78 @@ try {
         }
       }
       if (!n) return null;
+      // Motion backing stores may use bounded DPR; compare in canonical
+      // coordinates and pixel area instead of confusing local samples for pose.
+      const canonical = node
+        .closest(".studio-frame-visual")
+        ?.querySelector('[data-frame-bitmap="composite"]');
+      const width = canonical?.naturalWidth || c.width;
+      const height = canonical?.naturalHeight || c.height;
+      const sx = width / c.width,
+        sy = height / c.height;
       return {
-        x: x / n,
-        y: y / n,
-        pixels: n,
-        width: c.width,
-        height: c.height,
+        x: (x / n + 0.5) * sx - 0.5,
+        y: (y / n + 0.5) * sy - 0.5,
+        pixels: n * sx * sy,
+        width,
+        height,
       };
     }, color);
 
+  const localRaster = async (locator) =>
+    locator.evaluate((canvas) => {
+      const source = canvas
+        .closest(".studio-frame-visual")
+        .querySelector('[data-frame-bitmap="composite"]');
+      const box = source.getBoundingClientRect(),
+        out = canvas.getBoundingClientRect();
+      const ratio = Math.min(
+        box.width / source.naturalWidth,
+        box.height / source.naturalHeight,
+      );
+      const width = source.naturalWidth * ratio,
+        height = source.naturalHeight * ratio;
+      const expectedX = box.x + (box.width - width) / 2,
+        expectedY = box.y + (box.height - height) / 2;
+      const ctx = canvas.getContext("2d");
+      const scale = Math.min(
+        Math.max(1, Math.min(2, window.devicePixelRatio)),
+        2400 / width,
+        2400 / height,
+        Math.sqrt(1400000 / (width * height)),
+      );
+      return {
+        pixels: canvas.width * canvas.height,
+        width: canvas.width,
+        height: canvas.height,
+        expectedWidth: Math.floor(width * scale),
+        expectedHeight: Math.floor(height * scale),
+        cssDelta: Math.max(
+          Math.abs(out.x - expectedX),
+          Math.abs(out.y - expectedY),
+          Math.abs(out.width - width),
+          Math.abs(out.height - height),
+        ),
+        smoothing: ctx.imageSmoothingEnabled,
+        quality: ctx.imageSmoothingQuality,
+      };
+    });
+  const assertRaster = async (locator) => {
+    const b = await localRaster(locator);
+    assert(
+      b.pixels > 0 &&
+        b.pixels <= 1400000 &&
+        Math.max(b.width, b.height) <= 2400,
+      JSON.stringify(b),
+    );
+    assert(
+      Math.abs(b.width - b.expectedWidth) <= 1 &&
+        Math.abs(b.height - b.expectedHeight) <= 1,
+      JSON.stringify(b),
+    );
+    assert(b.cssDelta < 0.6, JSON.stringify(b));
+    return b;
+  };
   async function drag(
     label,
     button,
@@ -289,6 +355,8 @@ try {
     for (const part of [1 / 3, 2 / 3, 1]) {
       await page.mouse.move(x + dx * part, y + dy * part);
       await transition.waitFor();
+      const buffer = await assertRaster(transition);
+      assert(buffer.smoothing && buffer.quality === "high");
       assert.equal(
         await page
           .locator('[data-frame-layer="current"]')
@@ -506,6 +574,80 @@ try {
   );
   await go("editor/assemblies/" + assembly.id);
   await front();
+  if (native) {
+    const outline = surface.locator(
+      '[data-frame-layer="current"] canvas[data-frame-bitmap="outline"]',
+    );
+    await outline.waitFor();
+    const b = await assertRaster(outline);
+    const edge = await outline.evaluate((canvas) => {
+      const source = canvas
+        .closest(".studio-frame-visual")
+        .querySelector('[data-frame-bitmap="object"]');
+      const reference = document.createElement("canvas");
+      reference.width = canvas.width;
+      reference.height = canvas.height;
+      const ctx = reference.getContext("2d");
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(source, 0, 0, reference.width, reference.height);
+      const original = ctx.getImageData(
+        0,
+        0,
+        reference.width,
+        reference.height,
+      ).data;
+      const actual = canvas
+        .getContext("2d")
+        .getImageData(0, 0, canvas.width, canvas.height).data;
+      let partial = 0,
+        visible = 0,
+        interior = 0,
+        originalOpaque = 0;
+      for (let i = 0; i < actual.length; i += 4) {
+        if (original[i + 3] === 255) originalOpaque++;
+        if (actual[i + 3] > 0) {
+          visible++;
+          if (actual[i + 3] < 255) partial++;
+          if (original[i + 3] === 255) interior++;
+        }
+      }
+      return { partial, visible, interior, originalOpaque };
+    });
+    assert(
+      edge.visible > 0 &&
+        edge.partial > edge.visible * 0.5 &&
+        edge.originalOpaque > 0 &&
+        edge.interior === 0,
+      JSON.stringify(edge),
+    );
+    console.log(
+      "PASS alpha-only soft outline + bounded DPR",
+      JSON.stringify({ dpr, b, edge, serverViewport: frames.at(-1).viewport }),
+    );
+    if (evidence) {
+      await surface.screenshot({
+        path: evidence + "/selected-soft-outline.png",
+      });
+      await composite.evaluate((image) => {
+        window.__canonicalSource = image.src;
+      });
+      await outline.evaluate((canvas) => {
+        canvas.style.visibility = "hidden";
+      });
+      await surface.screenshot({
+        path: evidence + "/canonical-without-outline.png",
+      });
+      await outline.evaluate((canvas) => {
+        canvas.style.visibility = "";
+      });
+      assert(
+        await composite.evaluate(
+          (image) => window.__canonicalSource === image.src,
+        ),
+      );
+    }
+  }
   await drag("assembly-rotate-selected-right", "left", 55, 0, (a, b) => {
     assert(b.scene.instances[0].rotationDeg[1] > 0);
     assert.deepEqual(a.scene.instances[1], b.scene.instances[1]);
