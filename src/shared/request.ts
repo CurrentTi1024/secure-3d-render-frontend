@@ -86,7 +86,7 @@ export type AccessContext = {
     videoMaxSeconds: number;
     imageFileTypes: readonly MediaFileType[];
     videoFileTypes: readonly MediaFileType[];
-    interactiveRetryBaseSeconds?: number;
+    interactiveRetryBaseSeconds?: number | null;
   };
   features?: {
     surfaceCut?: boolean;

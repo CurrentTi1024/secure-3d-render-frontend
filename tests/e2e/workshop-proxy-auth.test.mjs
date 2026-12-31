@@ -1,4 +1,4 @@
-import { fixtureRuntimeLimits } from "./fixtures/media-policy.mjs";
+import { fixtureRuntimeLimits, fixtureMediaTypes } from "./fixtures/media-policy.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
@@ -56,6 +56,7 @@ try {
         message: "Success",
         data: {
           runtimeLimits: fixtureRuntimeLimits,
+          mediaLimits: { ...fixtureMediaTypes, imageMaxBytes: 10000000, videoMaxBytes: 200000000, videoMaxSeconds: 180, interactiveRetryBaseSeconds: 10 },
           actorNt: "NT001",
           isAdmin: false,
           workspaces: [],
@@ -81,6 +82,7 @@ try {
   assert.equal(await page.evaluate(() => window.workshopIdentity), undefined);
   await page.evaluate(async () => {
     const { postWorkshop } = await import("/src/shared/stage-http.ts");
+    await postWorkshop("access/context", {});
     await postWorkshop("asset/list", {}, { teamId: "team-1" });
     await postWorkshop("asset/list", {}, { expectedTeamId: "team-2" });
     await postWorkshop("image/segment", {});
