@@ -49,15 +49,22 @@ export async function inspectImage(
   assert(geometry.fits && Math.abs(geometry.aspect - geometry.native) < 0.01);
   assert(geometry.rendered > 0);
   if (mask) {
-    const overlay = picture.locator(".media-inspection-mask");
-    assert(await overlay.isVisible());
-    assert.match(
-      await overlay.evaluate((el) => getComputedStyle(el).maskImage),
-      /^url\("data:image\/png;base64,/,
-    );
-    assert.equal(
-      await overlay.evaluate((el) => getComputedStyle(el).maskMode),
-      "luminance",
+    const overlay = picture.locator("canvas.media-inspection-overlay");
+    await overlay.waitFor();
+    await page.waitForFunction(() => {
+      const el = document.querySelector("canvas.media-inspection-overlay");
+      return el?.width > 0 && el?.height > 0;
+    });
+    assert(
+      await overlay.evaluate((el) => {
+        const bytes = el
+          .getContext("2d")
+          .getImageData(0, 0, el.width, el.height).data;
+        let selected = false;
+        for (let i = 3; i < bytes.length; i += 4) selected ||= bytes[i] === 128;
+        return selected;
+      }),
+      "binary foreground remains visible at full resolution",
     );
   }
   if (markers !== undefined)

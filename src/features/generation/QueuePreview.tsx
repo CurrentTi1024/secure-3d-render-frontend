@@ -314,7 +314,13 @@ export function QueuePreview({
     return () => onBusyChange?.(false);
   }, [actionBusy, onBusyChange]);
   async function confirmAction() {
-    if (!actionTarget || !canWrite || actionActive.current) return;
+    if (
+      !actionTarget ||
+      !canWrite ||
+      actionActive.current ||
+      actionIssue?.code === 409
+    )
+      return;
     const controller = new AbortController();
     actionActive.current = controller;
     setActionBusy(true);
@@ -612,7 +618,7 @@ export function QueuePreview({
                 type="button"
                 className="queue-discard-confirm"
                 data-testid="queue-task-action-confirm"
-                disabled={actionBusy}
+                disabled={actionBusy || actionIssue?.code === 409}
                 onClick={() => void confirmAction()}
               >
                 {actionTarget.action === "cancel"

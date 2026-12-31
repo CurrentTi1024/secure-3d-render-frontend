@@ -144,19 +144,13 @@ dialog.media-inspection-dialog::backdrop {
   visibility: hidden;
 }
 .media-inspection-image img,
-.media-inspection-mask {
+.media-inspection-image canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
   pointer-events: none;
-}
-.media-inspection-mask {
-  background: rgb(24 205 145 / 50%);
-  mask-mode: luminance;
-  mask-size: 100% 100%;
-  mask-repeat: no-repeat;
 }
 .media-inspection-image i {
   position: absolute;

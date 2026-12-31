@@ -280,6 +280,7 @@ try {
   await confirm.click();
   await modal.locator("[data-severity=warning]").waitFor();
   assert.equal(calls.at(-1).body.expectedPhase, "pending_review");
+  assert(await confirm.isDisabled(), "stale confirmation must be reopened");
   await modal.locator("[data-modal-cancel]").click();
   await danger("Pending").click();
   await modal

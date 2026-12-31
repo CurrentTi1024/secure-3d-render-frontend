@@ -103,7 +103,7 @@ export function multiImageLimits(
 ): MultiImageLimits | undefined {
   if (
     !policy ||
-    features?.multiImageGeneration !== true ||
+    !features ||
     !positiveInteger(features.multiImageMaxImages) ||
     features.multiImageMaxImages < 2 ||
     !positiveInteger(features.multiImageMaxBytes)

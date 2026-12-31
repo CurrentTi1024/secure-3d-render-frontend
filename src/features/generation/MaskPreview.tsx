@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/locale";
 import { MediaEnlarge } from "../../shared/MediaEnlarge";
+import { binaryMaskOverlay } from "../../shared/mask-overlay";
 import { RobotLoading } from "../../shared/RobotRunner";
 import type { ImageSelection } from "./media";
 
@@ -16,32 +17,6 @@ function image(src: string) {
   const img = new Image();
   img.src = src;
   return img.decode().then(() => img);
-}
-function raster(width: number, height: number) {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) throw new Error("Canvas unavailable");
-  return { canvas, ctx };
-}
-async function overlay(mask: string, width: number, height: number) {
-  const img = await image("data:image/png;base64," + mask);
-  const { canvas, ctx } = raster(width, height);
-  ctx.drawImage(img, 0, 0, width, height);
-  const pixels = ctx.getImageData(0, 0, width, height);
-  let visible = false;
-  for (let i = 0; i < pixels.data.length; i += 4) {
-    const alpha = Math.round(pixels.data[i] * 0.5);
-    visible ||= alpha > 0;
-    pixels.data[i] = 24;
-    pixels.data[i + 1] = 205;
-    pixels.data[i + 2] = 145;
-    pixels.data[i + 3] = alpha;
-  }
-  if (!visible) throw Error("Empty preview mask");
-  ctx.putImageData(pixels, 0, 0);
-  return canvas;
 }
 export function MaskPreview({
   frame,
@@ -61,9 +36,15 @@ export function MaskPreview({
     setReady(false);
     setFailed(false);
     onReady(false);
-    void Promise.all([image(frame), overlay(mask.maskBase64, width, height)])
+    void Promise.all([
+      image(frame),
+      binaryMaskOverlay(mask.maskBase64, width, height),
+    ])
       .then(([base, color]) => {
-        if (disposed) return;
+        if (disposed) {
+          color.width = color.height = 0;
+          return;
+        }
         if (
           base.naturalWidth !== mask.width ||
           base.naturalHeight !== mask.height
@@ -74,6 +55,7 @@ export function MaskPreview({
         ctx.clearRect(0, 0, width, height);
         ctx.drawImage(base, 0, 0, width, height);
         ctx.drawImage(color, 0, 0);
+        color.width = color.height = 0;
         setReady(true);
         onReady(true);
       })

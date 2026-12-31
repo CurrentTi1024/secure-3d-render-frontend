@@ -2,6 +2,7 @@ import { Maximize2, Minimize2, Minus, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n/locale";
+import { binaryMaskOverlay } from "./mask-overlay";
 import "./media-enlarge.css";
 
 type Marker = { x: number; y: number; positive: boolean };
@@ -97,6 +98,47 @@ export function MediaEnlarge(props: Props) {
           document.body,
         )}
     </>
+  );
+}
+
+function BinaryInspectionMask({
+  mask,
+  onError,
+}: {
+  mask: string;
+  onError: (failed: boolean) => void;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let disposed = false;
+    void binaryMaskOverlay(mask)
+      .then((image) => {
+        const target = ref.current;
+        if (!disposed && target) {
+          target.width = image.width;
+          target.height = image.height;
+          const ctx = target.getContext("2d");
+          if (ctx) ctx.drawImage(image, 0, 0);
+          else onError(true);
+        }
+        image.width = image.height = 0;
+      })
+      .catch(() => {
+        if (!disposed) onError(true);
+      });
+    return () => {
+      disposed = true;
+      if (ref.current) ref.current.width = ref.current.height = 0;
+    };
+  }, [mask, onError]);
+  return (
+    <canvas
+      ref={ref}
+      width={0}
+      height={0}
+      aria-hidden="true"
+      className="media-inspection-overlay"
+    />
   );
 }
 
@@ -222,13 +264,7 @@ function MediaInspection({
                 }}
                 onError={() => setFailed(true)}
               />
-              {mask && (
-                <div
-                  aria-hidden="true"
-                  className="media-inspection-mask"
-                  style={{ maskImage: `url("data:image/png;base64,${mask}")` }}
-                />
-              )}
+              {mask && <BinaryInspectionMask mask={mask} onError={setFailed} />}
               {overlay && (
                 <img
                   className="media-inspection-overlay"

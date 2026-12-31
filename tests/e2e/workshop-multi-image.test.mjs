@@ -119,7 +119,9 @@ const aspectFixtures = [
   mask: png(
     (x, y) =>
       x < width * 0.1 || x > width * 0.9 || y < height * 0.1 || y > height * 0.9
-        ? 255
+        ? i === 0
+          ? 1
+          : 255
         : 0,
     width,
     height,

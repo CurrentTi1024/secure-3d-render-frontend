@@ -30,10 +30,13 @@ test("Browser trusts effective backend values without recalculating a capped agg
     maxImageBytes: 10_000_000,
     imageFileTypes: fixtureMediaTypes.imageFileTypes,
   });
+  assert.deepEqual(
+    multiImageLimits({ ...enabled, multiImageGeneration: false }, policy),
+    multiImageLimits(enabled, policy),
+  );
   for (const input of [
     undefined,
     {},
-    { ...enabled, multiImageGeneration: false },
     { ...enabled, multiImageMaxImages: 1 },
     { ...enabled, multiImageMaxBytes: 0 },
     { ...enabled, multiImageMaxImages: "8" },
