@@ -23,7 +23,12 @@ export function governedTransportTimeout(
       ? "promptCheckTimeoutMs"
       : ["editor/frame", "editor/open"].includes(route)
         ? "editorFrameTimeoutMs"
-        : ["editor/save", "asset/import", "library/upload"].includes(route)
+        : [
+              "editor/save",
+              "asset/import",
+              "library/upload",
+              "library/display-prepare",
+            ].includes(route)
           ? "editorSaveTimeoutMs"
           : undefined;
   if (!key) return undefined;

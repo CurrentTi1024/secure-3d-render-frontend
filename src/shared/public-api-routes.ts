@@ -43,6 +43,7 @@ export const platformRoutes = [
   "library/reference",
   "library/update",
   "library/delete",
+  "library/display-prepare",
   "config/query",
   "config/upsert",
   "config/delete",

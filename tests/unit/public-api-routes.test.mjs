@@ -12,7 +12,8 @@ test("public local fixture allowlist rejects private and retired prefixes", () =
   const image = new RegExp(publicRoutePattern(imageBase, imageRoutes));
   const app = new RegExp(publicRoutePattern(platformBase, platformRoutes));
   assert.equal(imageRoutes.length, 5);
-  assert.equal(platformRoutes.length, 39);
+  assert.equal(platformRoutes.length, 40);
+  assert(app.test(platformBase + "library/display-prepare"));
   for (const name of imageRoutes) {
     assert(image.test(imageBase + name));
     assert(!app.test(imageBase + name));

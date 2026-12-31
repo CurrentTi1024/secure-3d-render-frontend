@@ -13,7 +13,9 @@ import {
   Trash2,
   Factory,
   Shapes,
+  Gauge,
 } from "lucide-react";
+import { displayPreparationCopy } from "../../i18n/library-display-prepare";
 import "./stage-catalog.css";
 import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
 import { Modal, Pager } from "../../shared/components";
@@ -173,6 +175,12 @@ export function StageRobotLibrary({
   const [editing, setEditing] = useState<Model>();
   const [deleting, setDeleting] = useState<Model>();
   const [metadataBusy, setMetadataBusy] = useState(false);
+  const [preparing, setPreparing] = useState<string>();
+  const [prepareNotice, setPrepareNotice] = useState<{
+    id: string;
+    status: "ready" | "not_needed" | "unavailable";
+  }>();
+  const prepareAttempt = useRef<{ signature: string; id: string }>();
   const [metadataIssue, setMetadataIssue] = useState<QueueRequestError>();
   const metadataRequest = useRef<AbortController>();
   const metadataAttempt = useRef<{ signature: string; id: string }>();
@@ -214,6 +222,9 @@ export function StageRobotLibrary({
     setCategoryChoices([]);
   }
   function loseAdmin() {
+    setPreparing(undefined);
+    setPrepareNotice(undefined);
+    prepareAttempt.current = undefined;
     setDeniedAuthority(authorityRef.current);
     metadataRequest.current?.abort();
     setEditing(undefined);
@@ -239,6 +250,8 @@ export function StageRobotLibrary({
       visibilityRequest.current?.abort();
       setVisibilityBusy(false);
       metadataRequest.current?.abort();
+      setPreparing(undefined);
+      setPrepareNotice(undefined);
       setEditing(undefined);
       setDeleting(undefined);
       setMetadataBusy(false);
@@ -263,7 +276,8 @@ export function StageRobotLibrary({
       !model ||
       model.isDeleted ||
       !knownVisibility(model) ||
-      visibilityRequest.current
+      visibilityRequest.current ||
+      metadataRequest.current
     )
       return;
     const ctrl = new AbortController();
@@ -307,6 +321,74 @@ export function StageRobotLibrary({
       if (visibilityRequest.current === ctrl) {
         visibilityRequest.current = undefined;
         setVisibilityBusy(false);
+      }
+    }
+  }
+  async function prepareDisplay(model: Model) {
+    if (
+      !adminAllowed ||
+      metadataRequest.current ||
+      visibilityRequest.current ||
+      model.isDeleted ||
+      model.format.toLowerCase() !== "glb" ||
+      model.displayPreparationAvailable !== true ||
+      !validRevision(model.revision)
+    )
+      return;
+    const ctrl = new AbortController();
+    metadataRequest.current = ctrl;
+    setMetadataBusy(true);
+    setPreparing(model.id);
+    setPrepareNotice(undefined);
+    const signature = JSON.stringify([model.id, model.revision]);
+    if (prepareAttempt.current?.signature !== signature)
+      prepareAttempt.current = { signature, id: randomRequestId() };
+    try {
+      if (!(await verifyScopedAdmin(ctrl.signal))) {
+        if (!ctrl.signal.aborted) loseAdmin();
+        return;
+      }
+      if (ctrl.signal.aborted) return;
+      const data = await postWorkshop<{
+        assetId: string;
+        status: "ready" | "not_needed" | "unavailable";
+      }>(
+        "library/display-prepare",
+        {
+          assetId: model.id,
+          expectedRevision: model.revision,
+          requestId: prepareAttempt.current.id,
+        },
+        { teamId, signal: ctrl.signal, inlineIssue: true },
+      );
+      if (ctrl.signal.aborted) return;
+      if (
+        data?.assetId !== model.id ||
+        !["ready", "not_needed", "unavailable"].includes(data?.status)
+      )
+        throw new QueueRequestError("Invalid preparation receipt.", "error");
+      // A definite server result releases the request ID; a lost network
+      // response keeps it for a safe manual retry of this revision.
+      prepareAttempt.current = undefined;
+      setPrepareNotice({ id: model.id, status: data.status });
+      bump((n) => n + 1);
+    } catch (error) {
+      if (!ctrl.signal.aborted) {
+        const issue = toIssue(error);
+        if ([401, 403].includes(issue.code)) loseAdmin();
+        else {
+          setPrepareNotice({ id: model.id, status: "unavailable" });
+          if ([404, 409].includes(issue.code)) {
+            prepareAttempt.current = undefined;
+            bump((n) => n + 1);
+          }
+        }
+      }
+    } finally {
+      if (metadataRequest.current === ctrl) {
+        metadataRequest.current = undefined;
+        setPreparing(undefined);
+        setMetadataBusy(false);
       }
     }
   }
@@ -725,6 +807,7 @@ export function StageRobotLibrary({
               <button
                 className="stage-library-visibility-action"
                 type="button"
+                disabled={metadataBusy || visibilityBusy}
                 onClick={() => setConfirmVisibility(model)}
               >
                 {model.visible ? (
@@ -734,6 +817,44 @@ export function StageRobotLibrary({
                 )}
                 {model.visible ? copy[2] : robotLibraryStageMessages[locale][1]}
               </button>
+            )}
+            {adminAllowed &&
+              !model.isDeleted &&
+              model.format.toLowerCase() === "glb" &&
+              model.displayPreparationAvailable === true && (
+                <button
+                  type="button"
+                  className="stage-library-display-prepare"
+                  data-testid="library-display-prepare"
+                  disabled={metadataBusy || visibilityBusy}
+                  aria-label={
+                    displayPreparationCopy("prepare") + " " + model.name
+                  }
+                  onClick={() => void prepareDisplay(model)}
+                >
+                  {preparing === model.id ? (
+                    <RobotLoading
+                      compact
+                      label={displayPreparationCopy("preparing")}
+                    />
+                  ) : (
+                    <>
+                      <Gauge size={16} aria-hidden="true" />
+                      {displayPreparationCopy("prepare")}
+                    </>
+                  )}
+                </button>
+              )}
+            {adminAllowed && prepareNotice?.id === model.id && (
+              <p
+                data-testid="library-display-notice"
+                className="stage-library-display-notice"
+                role={
+                  prepareNotice.status === "unavailable" ? "alert" : "status"
+                }
+              >
+                {displayPreparationCopy(prepareNotice.status)}
+              </p>
             )}
             {adminAllowed && !model.isDeleted && (
               <div

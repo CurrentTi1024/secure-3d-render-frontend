@@ -891,3 +891,44 @@
   background: #edf4fc;
   border-color: #92b8ec;
 }
+
+.workshop .stage-catalog .stage-library-display-prepare {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  width: 100%;
+  margin-top: 10px;
+  border-radius: 8px;
+  color: #1656ac;
+  background: #edf4fe;
+  border: 1px solid #cbdcf1;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.workshop .stage-catalog .stage-library-display-prepare:hover:not(:disabled) {
+  color: #fff;
+  background: #1757aa;
+}
+.stage-library-display-notice {
+  font-size: 12px;
+  margin: 8px 0 0;
+  color: #35536f;
+  overflow-wrap: anywhere;
+}
+
+/* Keep edit/delete footers on the same baseline even if only some cards
+   expose the optional preparation action or its result. */
+.workshop
+  .library-result-list:has(
+    .stage-library-display-prepare,
+    .stage-library-display-notice
+  )
+  .stage-library-maintenance {
+  margin-top: auto;
+}
+.workshop .stage-library-display-prepare,
+.workshop .stage-library-display-notice {
+  margin-bottom: 10px;
+}

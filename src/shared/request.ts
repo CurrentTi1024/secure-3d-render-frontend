@@ -8,6 +8,7 @@ export type LibraryAssetType = "robot" | "fab_static";
 export type AssetSummary = {
   assetType?: LibraryAssetType;
   instanceResizeAllowed?: boolean;
+  displayPreparationAvailable?: boolean;
   id: string;
   kind: "single" | "assembly";
   source: "ai" | "upload" | "assembly" | "library";

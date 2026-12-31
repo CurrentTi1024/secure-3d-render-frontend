@@ -5,7 +5,7 @@
 ## 路由與通訊
 
 - React 18 + TypeScript + Vite，React Router 維護可深連結的正式路由（見 README）。切換頁面或隊伍時取消舊查詢，未儲存／處理中的編輯和生成有離開保護。舊網址導向對應現行路由，已停用的 legacy 路徑回 404。
-- `src/shared/stage-http.ts` 是單一 Axios instance 與精確路由白名單。業務 API 使用同源 `POST /api/workbench/v1/…`（39 C）或 `/api/image2cad/v1/…`（6 A），依白名單切換 Axios baseURL，保留相對 suffix 與 access/context 身分核對；HTTP 非 200 顯示 error，HTTP 200 但 code 非 0 顯示後端英文 message 的 warning；缺欄位／多欄位、錯誤二進位回應不得視為成功。原始 PNG 必須符合 MIME、大小、簽名與解碼檢查；關閉、切換作用域時釋放短期 object URL。
+- `src/shared/stage-http.ts` 是單一 Axios instance 與精確路由白名單。業務 API 使用同源 `POST /api/workbench/v1/…`（40 C）或 `/api/image2cad/v1/…`（6 A），依白名單切換 Axios baseURL，保留相對 suffix 與 access/context 身分核對；HTTP 非 200 顯示 error，HTTP 200 但 code 非 0 顯示後端英文 message 的 warning；缺欄位／多欄位、錯誤二進位回應不得視為成功。原始 PNG 必須符合 MIME、大小、簽名與解碼檢查；關閉、切換作用域時釋放短期 object URL。
 - OAuth2 Proxy is the only authentication flow. The browser sends same-origin session cookies; the proxy injects the verified official bearer into protected API requests. No browser token input, token callback, or token persistence. Backend enforces roster and explicit workspace scope. The live demo authorizes roster access before mounting its isolated fixture; the frozen prototype is only a historical visual test artifact. Default workspace is chosen deterministically by the API; accounts without active teams cannot access any Workshop tool. All media credentials remain route-specific.
 - 團隊隔離使用服務端已驗證的 `access/context`（官網原始文字 team_id；activeTeamId 與 workspaces[].teamId），明確切隊時 URL teamId／`X-Team-Id` 是範圍選擇，不是身分聲明；使用隱含隊伍時以 `X-Expected-Team-Id` 防止作用域漂移。角色、寫入能力及全域 Library Admin 由伺服器驗證。Admin 可明確選擇其他有效隊伍，仍用自己 bearer 與 NT、不可代報；本人為該隊有效成員才依普通成員申請報名。切換隊伍重置任務、模型選擇與草稿。裁切、管理功能同時需正式服務能力與授權，不從網址或本機角色推斷。
 
@@ -124,7 +124,7 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 
 ## 2026-12-27 AP 命名與部署（歷史，最新 DTO 見下節）
 
-正式 Web 僅 SPA 靜態資源與 runtime-config，所有 /api/ 路徑均 404；公司既有 OAuth2 Proxy 直接分流公開 39 C 與 5 A API，精確 POST allowlist，拒絕 internal callback、system readiness、Text2CAD、Render 及 Image2CAD reconstruction。隔離 local Compose synthetic fixture 才可開啟 Web proxy（development、固定 api:8000 / image-fixture:8080、test-browser）。新 role 三支 API 由後端 local role0 驗權；左下頭像管理選單只顯示實際授權。
+正式 Web 僅 SPA 靜態資源與 runtime-config，所有 /api/ 路徑均 404；公司既有 OAuth2 Proxy 直接分流公開 40 C 與 5 A API，精確 POST allowlist，拒絕 internal callback、system readiness、Text2CAD、Render 及 Image2CAD reconstruction。隔離 local Compose synthetic fixture 才可開啟 Web proxy（development、固定 api:8000 / image-fixture:8080、test-browser）。新 role 三支 API 由後端 local role0 驗權；左下頭像管理選單只顯示實際授權。
 
 管理頁：`/manage/administrators` 僅 role=admin、priority=0（清單、新增普通管理員、帶 raw expectedCreatedAt 移除 priority=1；priority=0 無刪除）；`/manage/teams` role=admin、priority=0/1（服務端分頁搜尋、成員 NT 檢視、唯讀開關；不提供隊伍新增／名單編輯／刪除）。全域管理不帶 workspace scope；寫入確認後重新查詢 access/context；唯讀 CAS 參數為 id、expectedRevision、expectedReadOnly、readOnly，保留官網 roster_revision。衝突重新查詢，無自動寫入重試。
 
@@ -255,3 +255,6 @@ See the current [README deployment entry](../README.md#docker-compose--lan-deplo
 - Robot Library still manages the same published/unlisted assets, dynamic vendor/category UUIDs, previews and metadata. The purpose selector filters the library by server-provided `assetType`; standard robot is the default for old responses. Admin uploads send optional `assetType: fab_static` only for static GLB. The library original remains immutable.
 - Assembly catalog uses the existing list API for both purposes with remote keyword paging. A Fab instance exposes XYZ only when server metadata explicitly grants `instanceResizeAllowed` for that static GLB; older metadata is locked. Save and reopen reuse existing `dimensionsMm` and pinned source contracts.
 - Scene addition is tentative until the authoritative frame is decoded. A rejected addition restores the prior scene history and selection. Existing scene capacity remains 24 instances until measured performance review; ordinary UI shows the object count, clear guidance on failure, and hides geometry counts. Render/frame response still validates type and relationships, without duplicating server face budgets.
+
+
+Administrators may prepare interactive display for legacy library GLB assets when the backend explicitly returns `displayPreparationAvailable=true`. The new canonical `library/display-prepare` POST carries asset ID, expected revision and one request UUID (reused only for an uncertain network retry). Successful, unnecessary and temporarily unavailable preparation states are shown on the same card, with a fresh authoritative list. The original is never changed, and this action is absent from member/read-only pages.
