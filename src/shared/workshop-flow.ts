@@ -1,7 +1,7 @@
 import { randomRequestId } from "./browser-crypto.ts";
 import type { Asset, Draft, Part, RequestFn } from "./types";
 
-export const ASSEMBLY_INSTANCE_LIMIT = 24;
+import { canAddSceneInstances } from "./scene-capacity.ts";
 export const orthographicViews = [
   ["front", "正面"],
   ["back", "背面"],
@@ -62,9 +62,17 @@ export function mergeSources(current: Asset[], added: Asset[]) {
 export async function draftFromModels(
   request: RequestFn,
   models: Pick<Asset, "id">[],
+  maxSceneInstances?: number,
 ): Promise<Draft> {
-  if (models.length > ASSEMBLY_INSTANCE_LIMIT)
-    throw new Error("最多 24 個物件。");
+  if (
+    models.length &&
+    !canAddSceneInstances(0, models.length, maxSceneInstances)
+  )
+    throw new Error(
+      maxSceneInstances === undefined
+        ? "目前無法確認場景容量。"
+        : "場景物件數已達上限。",
+    );
   if (models.length === 0) {
     const catalog = await request<{ revision: number }>("catalog?scope=all");
     return {
@@ -94,10 +102,13 @@ export async function draftFromModels(
     if (!draft.scene.instances.length)
       throw new Error("所選模型沒有可用物件。");
     if (
-      instances.length + draft.scene.instances.length >
-      ASSEMBLY_INSTANCE_LIMIT
+      !canAddSceneInstances(
+        instances.length,
+        draft.scene.instances.length,
+        maxSceneInstances,
+      )
     ) {
-      throw new Error("展開組裝後超過 24 個物件，請移除部分模型。");
+      throw new Error("展開組裝後超過場景物件上限，請移除部分模型。");
     }
     instances.push(...copyInstances(draft.scene.instances, instances));
     sources = mergeSources(sources, draft.sources);

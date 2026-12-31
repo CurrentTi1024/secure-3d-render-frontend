@@ -17,7 +17,7 @@ import { extendedWest } from "../../src/i18n/extended-west.ts";
 import { editorToolMessages } from "../../src/i18n/editor-tools.ts";
 import { MODEL_FILE_FORMATS } from "../../src/shared/model-names.ts";
 
-test("all 16 regional supplemental packs localize 291 exact messages and preserve placeholders", () => {
+test("all 16 regional supplemental packs localize 290 exact messages and preserve placeholders", () => {
   const packs = {
     ...fullWestA,
     ...fullLatin,
@@ -28,7 +28,7 @@ test("all 16 regional supplemental packs localize 291 exact messages and preserv
   };
   assert.equal(Object.keys(packs).length, 16);
   const keys = Object.keys(packs["de-DE"]).sort();
-  assert.equal(keys.length, 291);
+  assert.equal(keys.length, 290);
   const slots = (s) => [...s.matchAll(/\{(\d+)\}/gu)].map((x) => x[1]).sort();
   for (const [locale, pack] of Object.entries(packs)) {
     assert.deepEqual(Object.keys(pack).sort(), keys, locale);

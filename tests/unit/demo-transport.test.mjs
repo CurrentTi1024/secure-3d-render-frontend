@@ -1,6 +1,7 @@
 import {
   fixtureMediaTypes,
   fixtureRuntimeLimits,
+  fixtureEditorLimits,
 } from "../e2e/fixtures/media-policy.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -16,6 +17,7 @@ const permissions = {
 };
 const access = {
   runtimeLimits: fixtureRuntimeLimits,
+  editorLimits: fixtureEditorLimits,
   actorNt: "REAL_PRIVATE_NT",
   isAdmin: true,
   libraryAdmin: true,
@@ -45,6 +47,7 @@ test("current competition demo writes only isolated fixture state; no actual ide
   assert.equal(ctx.activeTeamId, "competition-demo");
   assert.equal(ctx.isAdmin, false);
   assert.equal(ctx.libraryAdmin, false);
+  assert.deepEqual(ctx.editorLimits, fixtureEditorLimits);
   assert.equal(ctx.features.multiImageMaxImages, 16);
   assert(!JSON.stringify(ctx).includes("REAL_PRIVATE_NT"));
   demo.restore(1);

@@ -5,6 +5,7 @@ import { createServer } from "vite";
 import {
   fixtureMediaTypes,
   fixtureRuntimeLimits,
+  fixtureEditorLimits,
 } from "./fixtures/media-policy.mjs";
 import { framePngFor } from "./fixtures/render-frame.mjs";
 const server = await createServer({
@@ -97,6 +98,7 @@ try {
     if (path.endsWith("access/context"))
       return ok({
         runtimeLimits: fixtureRuntimeLimits,
+        editorLimits: fixtureEditorLimits,
         actorNt: "NT001",
         actorName: "Test",
         activeTeamId: "team-1",

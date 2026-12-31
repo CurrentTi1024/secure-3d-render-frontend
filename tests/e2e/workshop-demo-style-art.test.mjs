@@ -1,4 +1,7 @@
-import { fixtureRuntimeLimits } from "./fixtures/media-policy.mjs";
+import {
+  fixtureRuntimeLimits,
+  fixtureEditorLimits,
+} from "./fixtures/media-policy.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 
@@ -19,6 +22,7 @@ try {
     try {
       const context = {
         runtimeLimits: fixtureRuntimeLimits,
+        editorLimits: fixtureEditorLimits,
         actorNt: "fixture",
         isAdmin: false,
         workspaces: [

@@ -1,6 +1,7 @@
 import {
   fixtureMediaTypes,
   fixtureRuntimeLimits,
+  fixtureEditorLimits,
 } from "./fixtures/media-policy.mjs";
 import { framePngFor } from "./fixtures/render-frame.mjs";
 import assert from "node:assert/strict";
@@ -68,6 +69,7 @@ try {
     if (path.endsWith("access/context"))
       return ok({
         runtimeLimits: fixtureRuntimeLimits,
+        editorLimits: fixtureEditorLimits,
         actorNt: "NT001",
         mediaLimits: {
           ...fixtureMediaTypes,

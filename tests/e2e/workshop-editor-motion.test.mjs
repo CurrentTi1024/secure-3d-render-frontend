@@ -1,6 +1,7 @@
 import {
   fixtureMediaTypes,
   fixtureRuntimeLimits,
+  fixtureEditorLimits,
 } from "./fixtures/media-policy.mjs";
 /** Real Chromium pointer testing; optional loopback native Render fixture
  * proves signed pixels with actual asymmetric GLB/URDF, not a screenshot mock.
@@ -92,6 +93,7 @@ try {
     if (path.endsWith("access/context"))
       return ok({
         runtimeLimits: fixtureRuntimeLimits,
+        editorLimits: fixtureEditorLimits,
         actorNt: "NT001",
         actorName: "Motion Test",
         isAdmin: false,

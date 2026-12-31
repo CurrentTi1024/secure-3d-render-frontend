@@ -211,7 +211,7 @@ export const fullWestA: Record<string, Record<string, string>> = {
     "這個組裝或版本不可用，請重新挑選。":
       "Cet assemblage ou cette version est indisponible. Choisissez-en un autre.",
     "連續旋轉 · 單圈": "Articulation continue · un tour",
-    "最多 24 個物件": "Jusqu’à 24 objets",
+
     最近儲存的組裝: "Dernier assemblage enregistré",
     場景為空: "La scène est vide",
     場景與模型庫: "Scène et bibliothèque de modèles",
@@ -555,7 +555,7 @@ export const fullWestA: Record<string, Record<string, string>> = {
     "這個組裝或版本不可用，請重新挑選。":
       "Diese Baugruppe oder Version ist nicht verfügbar. Wählen Sie eine andere.",
     "連續旋轉 · 單圈": "Endlos-Drehgelenk · eine Umdrehung",
-    "最多 24 個物件": "Bis zu 24 Objekte",
+
     最近儲存的組裝: "Zuletzt gespeicherte Baugruppe",
     場景為空: "Die Szene ist leer",
     場景與模型庫: "Szene und Modellbibliothek",
@@ -901,7 +901,7 @@ export const fullWestA: Record<string, Record<string, string>> = {
     "這個組裝或版本不可用，請重新挑選。":
       "Эта сборка или версия недоступна. Выберите другую.",
     "連續旋轉 · 單圈": "Непрерывное вращение · один оборот",
-    "最多 24 個物件": "До 24 объектов",
+
     最近儲存的組裝: "Последняя сохранённая сборка",
     場景為空: "Сцена пуста",
     場景與模型庫: "Сцена и библиотека моделей",

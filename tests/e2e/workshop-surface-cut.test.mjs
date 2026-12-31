@@ -1,4 +1,7 @@
-import { fixtureRuntimeLimits } from "./fixtures/media-policy.mjs";
+import {
+  fixtureRuntimeLimits,
+  fixtureEditorLimits,
+} from "./fixtures/media-policy.mjs";
 import { inspectImage } from "./fixtures/media-enlarge.mjs";
 import { framePngFor } from "./fixtures/render-frame.mjs";
 import assert from "node:assert/strict";
@@ -118,6 +121,7 @@ try {
     if (path.endsWith("access/context"))
       return ok({
         runtimeLimits: fixtureRuntimeLimits,
+        editorLimits: fixtureEditorLimits,
         actorNt: admin ? "ADMIN-FIXTURE" : "fixture",
         isAdmin: admin,
         workspaces: [

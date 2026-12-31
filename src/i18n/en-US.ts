@@ -146,7 +146,7 @@ export const english: Record<string, string> = {
   右視: "Right",
   俯視: "Top",
   仰視: "Bottom",
-  "最多 24 個物件": "Up to 24 instances",
+
   安裝關係不能形成循環: "Attachments can't form a loop",
   "專案版本已變化，請重新開啟":
     "This project has changed. Reopen it and try again.",
@@ -448,12 +448,11 @@ export const english: Record<string, string> = {
   底部: "Bottom",
   "组装来源包含失效的安装关系。":
     "The source assembly contains an invalid attachment.",
-  "最多 24 个实例。": "The limit is 24 instances.",
+
   "读取模型时项目已更新，请重试。":
     "The project changed while loading the model. Try again.",
   "所选模型没有可用实例。": "The selected model has no usable instances.",
-  "展开组装後超过 24 个实例，请移除部分模型。":
-    "Expanding the assembly would exceed 24 instances. Remove some models first.",
+
   规格: "specifications",
   檢視規格: "View specifications",
   左側: "Left",

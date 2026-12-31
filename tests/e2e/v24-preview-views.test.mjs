@@ -1,4 +1,7 @@
-import { fixtureRuntimeLimits } from "./fixtures/media-policy.mjs";
+import {
+  fixtureRuntimeLimits,
+  fixtureEditorLimits,
+} from "./fixtures/media-policy.mjs";
 import { inspectImage } from "./fixtures/media-enlarge.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
@@ -39,6 +42,7 @@ try {
     if (path.endsWith("access/context"))
       return ok({
         runtimeLimits: fixtureRuntimeLimits,
+        editorLimits: fixtureEditorLimits,
         actorNt: "NT001",
         isAdmin: false,
         workspaces: [

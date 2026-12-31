@@ -1,4 +1,5 @@
 import type { RuntimeTransportLimits } from "./runtime-transport";
+import type { EditorLimits } from "./scene-capacity";
 import type { MediaFileType } from "../features/generation/multi-image";
 export { WorkshopApiError } from "./stage-http";
 import type { Asset, Draft, Page, RequestFn } from "./types";
@@ -84,6 +85,7 @@ export type AccessContext = {
   permissions: WorkspacePermissions;
   libraryAdmin: boolean;
   runtimeLimits?: RuntimeTransportLimits;
+  editorLimits?: EditorLimits;
   mediaLimits?: {
     imageMaxBytes: number;
     videoMaxBytes: number;

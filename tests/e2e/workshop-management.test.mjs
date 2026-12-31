@@ -1,4 +1,7 @@
-import { fixtureRuntimeLimits } from "./fixtures/media-policy.mjs";
+import {
+  fixtureRuntimeLimits,
+  fixtureEditorLimits,
+} from "./fixtures/media-policy.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
@@ -110,6 +113,7 @@ async function fixture(role, { noTeam = false } = {}) {
     if (suffix === "access/context")
       return ok({
         runtimeLimits: fixtureRuntimeLimits,
+        editorLimits: fixtureEditorLimits,
         actorNt: actor,
         actorName:
           role === 0 ? "系統管理員" : role === 1 ? "工作臺管理員" : "參賽者",

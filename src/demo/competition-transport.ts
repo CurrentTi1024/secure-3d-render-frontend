@@ -341,6 +341,7 @@ export function createCompetitionTransport(actual: AccessContext) {
     workspaces: [
       { teamId: "competition-demo", teamName: "示範隊伍", role: permissions },
     ],
+    editorLimits: actual.editorLimits,
     runtimeLimits: actual.runtimeLimits ?? {
       promptCheckTimeoutMs: 390000,
       editorFrameTimeoutMs: 75000,

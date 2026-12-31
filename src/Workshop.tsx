@@ -90,6 +90,7 @@ import {
   type GenerateArtwork,
 } from "./features/generation/GeneratePage";
 import { Studio } from "./features/editor/Studio";
+import { sceneInstanceLimit, type EditorLimits } from "./shared/scene-capacity";
 import { GenerateWorkshop } from "./features/generation/GenerateWorkshop";
 import { sha256, nameSuffix } from "./features/generation/media";
 import { isTerminalUploadFailure, postWorkshop } from "./shared/stage-http";
@@ -176,6 +177,10 @@ export function Workshop({
   const retainedEditor = useRef("");
   const [routeFailure, setRouteFailure] = useState("");
   const [legacyRole, setRole] = useState("");
+  const [legacyEditorLimits, setLegacyEditorLimits] = useState<EditorLimits>();
+  const maxSceneInstances = sceneInstanceLimit(
+    workspaceAccess ? workspaceAccess.editorLimits : legacyEditorLimits,
+  );
   const role = workspaceAccess
     ? workspaceAccess.permissions?.canEdit
       ? workspaceAccess.isAdmin
@@ -358,9 +363,12 @@ export function Workshop({
   useEffect(() => {
     if (workspaceAccess) return;
     let active = true;
-    request<{ role: string }>("access")
+    request<{ role: string; editorLimits?: EditorLimits }>("access")
       .then((data) => {
-        if (active) setRole(data.role);
+        if (active) {
+          setRole(data.role);
+          setLegacyEditorLimits(data.editorLimits);
+        }
       })
       .catch((e) => {
         if (active) fail(e.message);
@@ -418,7 +426,7 @@ export function Workshop({
     void run(async () => {
       const data = asset
         ? await request<Draft>("drafts/" + assetPath(asset.id))
-        : await draftFromModels(request, []);
+        : await draftFromModels(request, [], maxSceneInstances);
       edit(data);
     });
   }
@@ -428,7 +436,7 @@ export function Workshop({
       return;
     }
     void run(async () => {
-      const data = await draftFromModels(request, [asset]);
+      const data = await draftFromModels(request, [asset], maxSceneInstances);
       show(undefined);
       edit(data);
     }, showCatalogError);
@@ -585,7 +593,11 @@ export function Workshop({
       show(undefined);
       const nextDraft =
         route.mode === "new"
-          ? draftFromModels(scoped, route.id ? [{ id: route.id }] : [])
+          ? draftFromModels(
+              scoped,
+              route.id ? [{ id: route.id }] : [],
+              maxSceneInstances,
+            )
           : scoped<Draft>("drafts/" + assetPath(route.id!));
       void nextDraft
         .then((data) => {
@@ -693,6 +705,7 @@ export function Workshop({
       <Studio
         request={request}
         draft={draft}
+        maxSceneInstances={maxSceneInstances}
         routeGuard={routing?.editorGuard}
         onSavedAssembly={
           routing

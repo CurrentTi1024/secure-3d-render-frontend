@@ -1,4 +1,7 @@
-import { fixtureRuntimeLimits } from "./fixtures/media-policy.mjs";
+import {
+  fixtureRuntimeLimits,
+  fixtureEditorLimits,
+} from "./fixtures/media-policy.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
@@ -47,6 +50,7 @@ try {
     if (route.endsWith("access/context")) {
       data = {
         runtimeLimits: fixtureRuntimeLimits,
+        editorLimits: fixtureEditorLimits,
         actorNt: nt,
         actorName: "Verified name",
         isAdmin: false,

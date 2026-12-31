@@ -1,6 +1,7 @@
 import {
   fixtureMediaTypes,
   fixtureRuntimeLimits,
+  fixtureEditorLimits,
 } from "./fixtures/media-policy.mjs";
 import { inspectImage } from "./fixtures/media-enlarge.mjs";
 import assert from "node:assert/strict";
@@ -185,6 +186,7 @@ try {
     if (path.endsWith("access/context"))
       return ok(route, {
         runtimeLimits: fixtureRuntimeLimits,
+        editorLimits: fixtureEditorLimits,
         actorNt: "fixture",
         ...(policyAvailable
           ? {

@@ -202,7 +202,7 @@ export const fullMena: Record<string, Record<string, string>> = {
     "這個組裝或版本不可用，請重新挑選。":
       "هذه التجميعة أو النسخة غير متاحة. اختر غيرها.",
     "連續旋轉 · 單圈": "مفصل مستمر · دورة كاملة",
-    "最多 24 個物件": "حتى 24 عنصرًا",
+
     最近儲存的組裝: "آخر تجميعة محفوظة",
     場景為空: "المشهد فارغ",
     場景與模型庫: "المشهد ومكتبة النماذج",
@@ -541,7 +541,7 @@ export const fullMena: Record<string, Record<string, string>> = {
     "這個組裝或版本不可用，請重新挑選。":
       "Bu montaj veya sürüm kullanılamıyor. Başka bir tane seçin.",
     "連續旋轉 · 單圈": "Sürekli eklem · bir tam tur",
-    "最多 24 個物件": "En fazla 24 örnek",
+
     最近儲存的組裝: "Son kaydedilen montaj",
     場景為空: "Sahne boş",
     場景與模型庫: "Sahne ve model kitaplığı",

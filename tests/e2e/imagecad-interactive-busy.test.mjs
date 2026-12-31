@@ -1,6 +1,7 @@
 import {
   fixtureMediaTypes,
   fixtureRuntimeLimits,
+  fixtureEditorLimits,
 } from "./fixtures/media-policy.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
@@ -72,6 +73,7 @@ try {
           message: "Success",
           data: {
             runtimeLimits: fixtureRuntimeLimits,
+            editorLimits: fixtureEditorLimits,
             actorNt: "member",
             mediaLimits: {
               ...fixtureMediaTypes,

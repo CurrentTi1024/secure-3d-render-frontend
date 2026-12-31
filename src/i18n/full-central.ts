@@ -209,7 +209,7 @@ export const fullCentral: Record<string, Record<string, string>> = {
     "這個組裝或版本不可用，請重新挑選。":
       "Deze samenstelling of versie is niet beschikbaar. Kies een andere.",
     "連續旋轉 · 單圈": "Doorlopende rotatie · één omwenteling",
-    "最多 24 個物件": "Maximaal 24 exemplaren",
+
     最近儲存的組裝: "Laatst opgeslagen samenstelling",
     場景為空: "De scène is leeg",
     場景與模型庫: "Scène en modelbibliotheek",
@@ -557,7 +557,7 @@ export const fullCentral: Record<string, Record<string, string>> = {
     "這個組裝或版本不可用，請重新挑選。":
       "To złożenie lub jego wersja są niedostępne. Wybierz inne.",
     "連續旋轉 · 單圈": "Obrót ciągły · jeden pełny obrót",
-    "最多 24 個物件": "Maksymalnie 24 obiekty",
+
     最近儲存的組裝: "Ostatnio zapisane złożenie",
     場景為空: "Scena jest pusta",
     場景與模型庫: "Scena i biblioteka modeli",

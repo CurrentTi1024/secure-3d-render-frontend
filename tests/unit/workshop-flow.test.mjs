@@ -58,6 +58,7 @@ test("duplicate prepared source uses one request and many instances", async () =
       return asDraft(4, [node("r", "Robot")], [{ id: "same id", version: 1 }]);
     },
     [{ id: "same id" }, { id: "same id" }],
+    48,
   );
   assert.deepEqual(calls, ["drafts/same%20id"]);
   assert.deepEqual(
@@ -76,6 +77,7 @@ test("revision mismatch and expanded capacity do not produce a partial draft", a
     draftFromModels(
       async (url) => asDraft(url.endsWith("a") ? 1 : 2, [node("r", "Robot")]),
       [{ id: "a" }, { id: "b" }],
+      48,
     ),
     /專案已更新/,
   );
@@ -83,7 +85,11 @@ test("revision mismatch and expanded capacity do not produce a partial draft", a
     node("i" + index, "Robot " + index),
   );
   await assert.rejects(
-    draftFromModels(async () => asDraft(2, batch), [{ id: "a" }, { id: "a" }]),
-    /超過 24/,
+    draftFromModels(
+      async () => asDraft(2, batch),
+      [{ id: "a" }, { id: "a" }],
+      24,
+    ),
+    /超過場景物件上限/,
   );
 });

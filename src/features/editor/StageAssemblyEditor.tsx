@@ -36,6 +36,11 @@ import {
   type SceneHistory,
 } from "./scene-history";
 import { libraryPurpose } from "../../i18n/library-purpose";
+import {
+  sceneInstanceLimit,
+  canAddSceneInstances,
+} from "../../shared/scene-capacity";
+import { sceneCapacityCopy } from "../../i18n/scene-capacity";
 import { LatestFrameQueue } from "./latest-frame-queue";
 import {
   containedRasterRect,
@@ -424,6 +429,13 @@ export function StageAssemblyEditor({
     newSceneHistory<Instance>(),
   );
   const rows = history.present;
+  const maxSceneInstances = sceneInstanceLimit(workspaceContext?.editorLimits);
+  const currentSceneLimit = useRef(maxSceneInstances);
+  useLayoutEffect(() => {
+    currentSceneLimit.current = maxSceneInstances;
+  }, [maxSceneInstances]);
+  const capacityUnavailable = maxSceneInstances === undefined;
+  const hasRoom = canAddSceneInstances(rows.length, 1, maxSceneInstances);
   const pendingAddition = useRef<{
     history: SceneHistory<Instance>;
     selected: string;
@@ -439,6 +451,17 @@ export function StageAssemblyEditor({
       dispatchHistory({ type: "edit", update, group });
   }
   const [selected, select] = useState("");
+  const sceneList = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    const list = sceneList.current,
+      selection = list?.querySelector('[aria-pressed="true"]');
+    if (!list || !selection) return;
+    const viewport = list.getBoundingClientRect(),
+      target = selection.getBoundingClientRect();
+    if (target.top < viewport.top) list.scrollTop += target.top - viewport.top;
+    else if (target.bottom > viewport.bottom)
+      list.scrollTop += target.bottom - viewport.bottom;
+  }, [selected, rows]);
   const [view, setView] = useState<"iso" | OrthoView>("iso");
   const [viewPickerOpen, setViewPickerOpen] = useState(false);
   const [camera, setCamera] = useState<Camera>();
@@ -857,6 +880,21 @@ export function StageAssemblyEditor({
               sourceProfile(data.sources[index], row.source),
             ]),
           );
+          if (
+            mode === "new" &&
+            loaded.length &&
+            !canAddSceneInstances(0, loaded.length, currentSceneLimit.current)
+          ) {
+            setIssue(
+              new QueueRequestError(
+                sceneCapacityCopy(maxSceneInstances),
+                "warning",
+                409,
+                "business",
+              ),
+            );
+            return;
+          }
           setProfiles(profiles);
           dispatchHistory({ type: "reset", rows: loaded });
           setOpened(data.asset);
@@ -1518,10 +1556,22 @@ export function StageAssemblyEditor({
     });
   }
   async function add(source: Source) {
-    if (mode === "model" || rows.length >= 24 || adding || addRequest.current)
-      return;
+    if (mode === "model" || !hasRoom || adding || addRequest.current) return;
     setAdditionIssue(false);
     const stageAddition = (items: Instance[]) => {
+      if (
+        !canAddSceneInstances(
+          rows.length,
+          items.length,
+          currentSceneLimit.current,
+        )
+      )
+        throw new QueueRequestError(
+          sceneCapacityCopy(currentSceneLimit.current),
+          "warning",
+          409,
+          "business",
+        );
       pendingAddition.current = { history, selected, mount };
       dispatchHistory({ type: "edit", update: (old) => [...old, ...items] });
     };
@@ -1547,10 +1597,16 @@ export function StageAssemblyEditor({
         if (ctrl.signal.aborted) return;
         if (opened.asset.revision !== source.revision)
           throw new QueueRequestError("Request failed.", "error");
-        if (rows.length + opened.scene.instances.length > 24) {
+        if (
+          !canAddSceneInstances(
+            rows.length,
+            opened.scene.instances.length,
+            maxSceneInstances,
+          )
+        ) {
           setIssue(
             new QueueRequestError(
-              guidance("capacity"),
+              sceneCapacityCopy(maxSceneInstances),
               "warning",
               409,
               "business",
@@ -1595,6 +1651,7 @@ export function StageAssemblyEditor({
         });
         if (!added.length)
           throw new QueueRequestError("Invalid source metadata.", "error");
+        stageAddition(added.map((x) => x.instance));
         setProfiles((prev) => ({
           ...prev,
           ...Object.fromEntries(
@@ -1604,7 +1661,6 @@ export function StageAssemblyEditor({
             ]),
           ),
         }));
-        stageAddition(added.map((x) => x.instance));
         select(added[0].instance.id);
         setSourcePreview(undefined);
         setMount("");
@@ -1629,7 +1685,6 @@ export function StageAssemblyEditor({
         !Array.isArray(data.links)
       )
         throw new QueueRequestError("Invalid source metadata.", "error");
-      setProfiles((previous) => ({ ...previous, [id]: data }));
       stageAddition([
         {
           assetId: source.assetId,
@@ -1645,6 +1700,7 @@ export function StageAssemblyEditor({
           joints: { ...data.jointPreset },
         },
       ]);
+      setProfiles((previous) => ({ ...previous, [id]: data }));
       select(id);
       setSourcePreview(undefined);
       setMount("");
@@ -1663,7 +1719,7 @@ export function StageAssemblyEditor({
     displayName: string,
     kind: ImportKind,
   ) {
-    if (mode === "model" || rows.length >= 24 || importRequest.current)
+    if (mode === "model" || !hasRoom || importRequest.current)
       throw Error(t("操作失敗，請重試。"));
     const suffix = nameSuffix(workspaceNameFromDisplay(displayName));
     const signature = JSON.stringify([kind, suffix]);
@@ -2108,8 +2164,8 @@ export function StageAssemblyEditor({
   const addReason =
     mode === "model"
       ? guidance("singleMode")
-      : rows.length >= 24
-        ? guidance("capacity")
+      : !hasRoom
+        ? sceneCapacityCopy(maxSceneInstances)
         : saving || adding
           ? waitReason
           : undefined;
@@ -2347,15 +2403,15 @@ export function StageAssemblyEditor({
             </h3>
             <span>{rows.length}</span>
           </div>
-          {rows.length >= 24 && (
+          {mode !== "model" && !hasRoom && (
             <p className="stage-editor-guidance" role="status">
-              {guidance("capacity")}
+              {sceneCapacityCopy(maxSceneInstances)}
             </p>
           )}
           {!rows.length && (
             <p className="stage-drawer-empty">{t("場景為空")}</p>
           )}
-          <ul>
+          <ul className="stage-scene-list" ref={sceneList}>
             {rows.map((row, i) => (
               <li className="stage-scene-instance" key={row.id}>
                 <GuidedButton
@@ -2403,7 +2459,7 @@ export function StageAssemblyEditor({
             {mode !== "model" && (
               <GuidedButton
                 type="button"
-                disabled={saving || adding || rows.length >= 24}
+                disabled={saving || adding || !hasRoom}
                 reason={addReason}
                 onClick={() => setImportOpen(true)}
               >
@@ -2419,8 +2475,13 @@ export function StageAssemblyEditor({
                 <GuidedButton
                   type="button"
                   className="primary"
-                  disabled={!!waitReason}
-                  reason={waitReason}
+                  disabled={!!waitReason || capacityUnavailable}
+                  reason={
+                    waitReason ||
+                    (capacityUnavailable
+                      ? sceneCapacityCopy(maxSceneInstances)
+                      : undefined)
+                  }
                   onClick={() => onStartAssembly(opened.id)}
                 >
                   <Plus size={15} /> {t("加入組裝")}

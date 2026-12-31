@@ -1,6 +1,7 @@
 import {
   fixtureMediaTypes,
   fixtureRuntimeLimits,
+  fixtureEditorLimits,
 } from "./fixtures/media-policy.mjs";
 import { inspectImage, inspectVideo } from "./fixtures/media-enlarge.mjs";
 import assert from "node:assert/strict";
@@ -183,6 +184,7 @@ try {
       assert.equal(headers["x-expected-team-id"], undefined);
       return ok(r, {
         runtimeLimits: fixtureRuntimeLimits,
+        editorLimits: fixtureEditorLimits,
         actorNt: "member",
         mediaLimits: {
           ...fixtureMediaTypes,

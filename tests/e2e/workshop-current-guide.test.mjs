@@ -1,6 +1,7 @@
 import {
   fixtureMediaTypes,
   fixtureRuntimeLimits,
+  fixtureEditorLimits,
 } from "./fixtures/media-policy.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -23,6 +24,7 @@ const permissions = {
 };
 const base = {
   runtimeLimits: fixtureRuntimeLimits,
+  editorLimits: fixtureEditorLimits,
   actorNt: "member",
   isAdmin: false,
   workspaces: [{ teamId: "team", teamName: "Team", role: permissions }],

@@ -11,6 +11,8 @@ import {
 import { AxisInputs } from "./AxisInputs";
 import { JointControl } from "./JointControl";
 import { StudioFrameVisual, type TranslationMode } from "./StudioFrameVisual";
+import { canAddSceneInstances } from "../../shared/scene-capacity";
+import { sceneCapacityCopy } from "../../i18n/scene-capacity";
 import { sceneCatalogScopes, useModelCatalog } from "./useModelCatalog";
 import { vendorLabels } from "../catalog/vendor-labels";
 import { libraryCategoryLabel } from "../catalog/library-category-labels";
@@ -134,12 +136,14 @@ export function Studio({
   navigate,
   routeGuard,
   onSavedAssembly,
+  maxSceneInstances,
 }: {
   draft: Draft;
   request: RequestFn;
   close: (saved?: boolean, internalSave?: boolean) => void;
   routeGuard?: (dirty: boolean, busy: boolean) => void;
   onSavedAssembly?: (id: string) => void;
+  maxSceneInstances?: number;
   navigate: (destination: StudioDestination) => void;
 }) {
   const media = useWorkshopMedia();
@@ -164,6 +168,7 @@ export function Studio({
     [id, identify] = useState(draft.asset?.id || "");
   const [sources, register] = useState(draft.sources),
     [nodes, set] = useState(draft.scene.instances);
+  const hasRoom = canAddSceneInstances(nodes.length, 1, maxSceneInstances);
   const [past, undo] = useState<Part[][]>([]),
     [future, redo] = useState<Part[][]>([]);
   const [selected, select] = useState(single ? (nodes[0]?.id ?? "") : ""),
@@ -532,8 +537,15 @@ export function Studio({
     draw();
   }, [camera, nodes, selected, revision]);
   function change(next: Part[]) {
-    if (next.length > 24) {
-      fail(t("最多 24 個物件"));
+    if (
+      next.length > nodes.length &&
+      !canAddSceneInstances(
+        nodes.length,
+        next.length - nodes.length,
+        maxSceneInstances,
+      )
+    ) {
+      fail(sceneCapacityCopy(maxSceneInstances));
       return;
     }
     for (const n of next) {
@@ -585,7 +597,8 @@ export function Studio({
       if (other.revision !== revision)
         throw Error(t("專案版本已變化，請重新開啟"));
       const batch = copyInstances(other.scene.instances, nodes);
-      if (nodes.length + batch.length > 24) throw Error(t("最多 24 個物件"));
+      if (!canAddSceneInstances(nodes.length, batch.length, maxSceneInstances))
+        throw Error(sceneCapacityCopy(maxSceneInstances));
       register(mergeSources(sources, other.sources));
       change([...nodes, ...batch]);
       select(batch[0].id);
@@ -823,7 +836,7 @@ export function Studio({
     modelName: string,
     kind: ImportKind,
   ) {
-    if (nodes.length >= 24) throw new Error(t("最多 24 個物件"));
+    if (!hasRoom) throw new Error(sceneCapacityCopy(maxSceneInstances));
     const payload = new FormData();
     payload.set("file", file);
     payload.set("name", modelName);
@@ -838,7 +851,10 @@ export function Studio({
     try {
       const imported = await request<Draft>("drafts/" + assetPath(receipt.id));
       const batch = copyInstances(imported.scene.instances, nodes);
-      if (!batch.length || nodes.length + batch.length > 24)
+      if (
+        !batch.length ||
+        !canAddSceneInstances(nodes.length, batch.length, maxSceneInstances)
+      )
         throw new Error(t("所選模型無法加入當前場景。"));
       rev(imported.revision);
       register(mergeSources(sources, imported.sources));
@@ -1557,7 +1573,7 @@ export function Studio({
             state={detail}
             anchor={previewButton.current}
             close={() => closeModelPreview(true)}
-            disabled={busy || nodes.length >= 24}
+            disabled={busy || !hasRoom}
             retry={() => inspectModel(detail)}
             add={add}
           />
@@ -1747,7 +1763,7 @@ export function Studio({
                     {t("重命名")}
                   </button>
                   <button
-                    disabled={nodes.length >= 24}
+                    disabled={!hasRoom}
                     onClick={() => {
                       const cloned = {
                         ...selectedNode,

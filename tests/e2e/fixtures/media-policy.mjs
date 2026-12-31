@@ -13,3 +13,5 @@ export const fixtureRuntimeLimits = {
   editorFrameTimeoutMs: 75000,
   editorSaveTimeoutMs: 240000,
 };
+
+export const fixtureEditorLimits = { maxSceneInstances: 48 };

@@ -1,6 +1,7 @@
 import {
   fixtureMediaTypes,
   fixtureRuntimeLimits,
+  fixtureEditorLimits,
 } from "./fixtures/media-policy.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -39,6 +40,7 @@ try {
         message: "OK",
         data: {
           runtimeLimits: fixtureRuntimeLimits,
+          editorLimits: fixtureEditorLimits,
           actorNt: "MEMBER",
           isAdmin: false,
           workspaces: [

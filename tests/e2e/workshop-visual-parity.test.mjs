@@ -1,6 +1,7 @@
 import {
   fixtureMediaTypes,
   fixtureRuntimeLimits,
+  fixtureEditorLimits,
 } from "./fixtures/media-policy.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -203,6 +204,7 @@ async function actualPage(seed = true, locale = "zh-TW", width = 1440) {
     if (r.endsWith("access/context"))
       return ok({
         runtimeLimits: fixtureRuntimeLimits,
+        editorLimits: fixtureEditorLimits,
         actorNt: "T01",
         actorName: "測試使用者",
         mediaLimits: {

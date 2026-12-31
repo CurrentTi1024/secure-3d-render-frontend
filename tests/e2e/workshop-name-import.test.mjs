@@ -1,6 +1,7 @@
 import {
   fixtureMediaTypes,
   fixtureRuntimeLimits,
+  fixtureEditorLimits,
 } from "./fixtures/media-policy.mjs";
 /** Browser contract regression: actual Workbench homepage import route must
  * carry the entire valid canonical display suffix, and not silently truncate. */
@@ -73,6 +74,7 @@ try {
     if (path.endsWith("access/context"))
       return ok({
         runtimeLimits: fixtureRuntimeLimits,
+        editorLimits: fixtureEditorLimits,
         actorNt: "NT001",
         actorName: "Test User",
         isAdmin: false,

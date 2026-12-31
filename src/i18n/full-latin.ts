@@ -211,7 +211,7 @@ export const fullLatin: Record<string, Record<string, string>> = {
     "這個組裝或版本不可用，請重新挑選。":
       "Este ensamblaje o esta versión no están disponibles. Elige otra opción.",
     "連續旋轉 · 單圈": "Articulación continua · una vuelta",
-    "最多 24 個物件": "Hasta 24 objetos",
+
     最近儲存的組裝: "Último ensamblaje guardado",
     場景為空: "La escena está vacía",
     場景與模型庫: "Escena y biblioteca de modelos",
@@ -557,7 +557,7 @@ export const fullLatin: Record<string, Record<string, string>> = {
     "這個組裝或版本不可用，請重新挑選。":
       "Esta montagem ou versão não está disponível. Escolha outra opção.",
     "連續旋轉 · 單圈": "Junta contínua · uma volta",
-    "最多 24 個物件": "Até 24 objetos",
+
     最近儲存的組裝: "Última montagem salva",
     場景為空: "A cena está vazia",
     場景與模型庫: "Cena e biblioteca de modelos",
@@ -905,7 +905,7 @@ export const fullLatin: Record<string, Record<string, string>> = {
     "這個組裝或版本不可用，請重新挑選。":
       "Questo assieme o questa versione non è disponibile. Scegli un’altra opzione.",
     "連續旋轉 · 單圈": "Giunto continuo · un giro",
-    "最多 24 個物件": "Fino a 24 oggetti",
+
     最近儲存的組裝: "Ultimo assieme salvato",
     場景為空: "La scena è vuota",
     場景與模型庫: "Scena e libreria dei modelli",

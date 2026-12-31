@@ -3,7 +3,10 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 import { framePng } from "./fixtures/render-frame.mjs";
-import { fixtureRuntimeLimits } from "./fixtures/media-policy.mjs";
+import {
+  fixtureRuntimeLimits,
+  fixtureEditorLimits,
+} from "./fixtures/media-policy.mjs";
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
 const browser = await chromium.launch(
@@ -66,6 +69,7 @@ try {
         libraryAdmin: admin,
         activeTeamId: "team",
         runtimeLimits: fixtureRuntimeLimits,
+        editorLimits: fixtureEditorLimits,
         workspaces: [
           {
             teamId: "team",

@@ -203,7 +203,7 @@ export const fullSouth: Record<string, Record<string, string>> = {
     "這個組裝或版本不可用，請重新挑選。":
       "ชุดประกอบหรือเวอร์ชันนี้ใช้ไม่ได้ โปรดเลือกใหม่",
     "連續旋轉 · 單圈": "ข้อต่อหมุนต่อเนื่อง · หนึ่งรอบ",
-    "最多 24 個物件": "วัตถุได้สูงสุด 24 ชิ้น",
+
     最近儲存的組裝: "ชุดประกอบที่บันทึกล่าสุด",
     場景為空: "ฉากยังว่าง",
     場景與模型庫: "ฉากและคลังโมเดล",
@@ -543,7 +543,7 @@ export const fullSouth: Record<string, Record<string, string>> = {
     "這個組裝或版本不可用，請重新挑選。":
       "Rakitan atau versi ini tidak tersedia. Pilih yang lain.",
     "連續旋轉 · 單圈": "Sendi putar kontinu · satu putaran",
-    "最多 24 個物件": "Maksimal 24 objek",
+
     最近儲存的組裝: "Rakitan terakhir yang disimpan",
     場景為空: "Adegan masih kosong",
     場景與模型庫: "Adegan dan pustaka model",
@@ -885,7 +885,7 @@ export const fullSouth: Record<string, Record<string, string>> = {
     "這個組裝或版本不可用，請重新挑選。":
       "यह असेंबली या संस्करण उपलब्ध नहीं है। कोई दूसरा चुनें।",
     "連續旋轉 · 單圈": "लगातार घूमने वाला जोड़ · एक चक्कर",
-    "最多 24 個物件": "अधिकतम 24 ऑब्जेक्ट",
+
     最近儲存的組裝: "पिछली बार सेव की गई असेंबली",
     場景為空: "दृश्य खाली है",
     場景與模型庫: "दृश्य और मॉडल लाइब्रेरी",

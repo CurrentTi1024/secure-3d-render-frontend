@@ -205,7 +205,7 @@ export const fullEast: Record<string, Record<string, string>> = {
     "這個組裝或版本不可用，請重新挑選。":
       "この組立モデルまたはバージョンは利用できません。別のものを選んでください。",
     "連續旋轉 · 單圈": "連続回転関節 · 1回転",
-    "最多 24 個物件": "最大24個のオブジェクト",
+
     最近儲存的組裝: "最後に保存した組立モデル",
     場景為空: "シーンにオブジェクトがありません",
     場景與模型庫: "シーンとモデルライブラリ",
@@ -546,7 +546,7 @@ export const fullEast: Record<string, Record<string, string>> = {
     "這個組裝或版本不可用，請重新挑選。":
       "이 조립 모델 또는 버전을 사용할 수 없습니다. 다른 항목을 선택하세요.",
     "連續旋轉 · 單圈": "연속 회전 관절 · 1회전",
-    "最多 24 個物件": "객체 최대 24개",
+
     最近儲存的組裝: "마지막으로 저장한 조립 모델",
     場景為空: "장면에 객체가 없습니다",
     場景與模型庫: "장면 및 모델 라이브러리",
@@ -885,7 +885,7 @@ export const fullEast: Record<string, Record<string, string>> = {
     "這個組裝或版本不可用，請重新挑選。":
       "Cụm lắp ráp hoặc phiên bản này không dùng được. Hãy chọn mục khác.",
     "連續旋轉 · 單圈": "Khớp quay liên tục · một vòng",
-    "最多 24 個物件": "Tối đa 24 đối tượng",
+
     最近儲存的組裝: "Cụm lắp ráp lưu gần nhất",
     場景為空: "Cảnh chưa có đối tượng",
     場景與模型庫: "Cảnh và thư viện mô hình",

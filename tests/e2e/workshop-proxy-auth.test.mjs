@@ -1,5 +1,6 @@
 import {
   fixtureRuntimeLimits,
+  fixtureEditorLimits,
   fixtureMediaTypes,
 } from "./fixtures/media-policy.mjs";
 import assert from "node:assert/strict";
@@ -59,6 +60,7 @@ try {
         message: "Success",
         data: {
           runtimeLimits: fixtureRuntimeLimits,
+          editorLimits: fixtureEditorLimits,
           mediaLimits: {
             ...fixtureMediaTypes,
             imageMaxBytes: 10000000,

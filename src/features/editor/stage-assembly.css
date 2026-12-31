@@ -1617,3 +1617,14 @@
 .stage-assembly-canvas .studio-motion-canvas[hidden] {
   display: none;
 }
+
+/* The scene can now contain many objects; keep the list independently
+   scrollable so object count, capacity guidance and the source catalog remain
+   accessible rather than hiding behind 48 rows of names. */
+.workshop-editor .stage-left > .stage-scene-list {
+  max-block-size: min(36dvh, 300px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
