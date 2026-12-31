@@ -1,3 +1,4 @@
+import { availablePreviewViews } from "../../shared/preview-views";
 import { searchHint } from "../../i18n/search-hints";
 import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
@@ -8,6 +9,7 @@ import {
   Upload,
   Plus,
   Eye,
+  Maximize2,
   Pencil,
   Type,
   Boxes,
@@ -445,6 +447,14 @@ export function StageAssetList({
                     availableViews={asset.availableViews}
                     includeDeleted={showDeleted && asset.isDeleted === true}
                   />
+                  {availablePreviewViews(asset.availableViews).length > 0 && (
+                    <span
+                      className="catalog-enlarge-indicator"
+                      aria-hidden="true"
+                    >
+                      <Maximize2 />
+                    </span>
+                  )}
                 </button>
                 <div className="stage-card-heading">
                   <strong>{asset.name}</strong>

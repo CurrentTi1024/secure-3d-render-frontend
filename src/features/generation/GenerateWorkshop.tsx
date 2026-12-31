@@ -38,6 +38,7 @@ import {
   type PropagationResult,
   type VideoPrompt,
 } from "./media";
+import { MediaEnlarge } from "../../shared/MediaEnlarge";
 import { MaskPreview } from "./MaskPreview";
 import { VideoDraftExpiry } from "./VideoDraftExpiry";
 import {
@@ -210,6 +211,7 @@ function MediaWorkshop({
   const uploadActive = useRef<AbortController>();
   const input = useRef<HTMLInputElement>(null);
   const player = useRef<HTMLVideoElement>(null);
+  const maskedPlayer = useRef<HTMLVideoElement>(null);
   const alive = useRef(true);
   const firstPTS = useRef<number>();
   const lastPTS = useRef<number>();
@@ -1238,6 +1240,24 @@ function MediaWorkshop({
             ) : (
               <RobotLoading label={t("正在讀取素材…")} />
             )}
+            {!video && frame && (
+              <MediaEnlarge
+                src={frame}
+                label={t("待建模的取景畫面")}
+                points={points}
+              />
+            )}
+            {video &&
+              source &&
+              duration !== undefined &&
+              Number.isFinite(duration) &&
+              duration > 0 && (
+                <MediaEnlarge
+                  src={source}
+                  label={t("現場照片或影片")}
+                  video={player}
+                />
+              )}
           </div>
           {video && (
             <>
@@ -1482,28 +1502,38 @@ function MediaWorkshop({
               {propagation && (
                 <div className="masked-video-review">
                   {previewEntry && previewEntry.blob === previewBlob ? (
-                    <video
-                      draggable={false}
-                      key={previewEntry.url}
-                      src={previewEntry.url}
-                      data-testid="masked-propagation-video"
-                      aria-label={t("核對遮罩追蹤效果")}
-                      playsInline
-                      muted
-                      controls
-                      preload="auto"
-                      onLoadedData={(event) => {
-                        if (
-                          event.currentTarget.videoWidth > 0 &&
-                          event.currentTarget.videoHeight > 0
-                        )
-                          setPreviewLoaded(previewEntry.blob);
-                      }}
-                      onError={() => {
-                        setPreviewLoaded(undefined);
-                        setPreviewIssue(t("影片無法讀取。"));
-                      }}
-                    />
+                    <div className="media-inspectable">
+                      <video
+                        ref={maskedPlayer}
+                        draggable={false}
+                        key={previewEntry.url}
+                        src={previewEntry.url}
+                        data-testid="masked-propagation-video"
+                        aria-label={t("核對遮罩追蹤效果")}
+                        playsInline
+                        muted
+                        controls
+                        preload="auto"
+                        onLoadedData={(event) => {
+                          if (
+                            event.currentTarget.videoWidth > 0 &&
+                            event.currentTarget.videoHeight > 0
+                          )
+                            setPreviewLoaded(previewEntry.blob);
+                        }}
+                        onError={() => {
+                          setPreviewLoaded(undefined);
+                          setPreviewIssue(t("影片無法讀取。"));
+                        }}
+                      />
+                      {readyVideoPreview && (
+                        <MediaEnlarge
+                          src={previewEntry.url}
+                          label={t("核對遮罩追蹤效果")}
+                          video={maskedPlayer}
+                        />
+                      )}
+                    </div>
                   ) : (
                     busy && <RobotLoading compact label={t("載入中…")} />
                   )}

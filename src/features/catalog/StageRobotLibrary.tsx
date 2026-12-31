@@ -1,9 +1,11 @@
+import { availablePreviewViews } from "../../shared/preview-views";
 import { schemaCopy } from "../../i18n/workbench-schema";
 import { RobotLoading } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import {
   Upload,
   Eye,
+  Maximize2,
   EyeOff,
   Pencil,
   Trash2,
@@ -597,6 +599,11 @@ export function StageRobotLibrary({
                 includeUnlisted={privateList}
                 includeDeleted={showDeleted && model.isDeleted === true}
               />
+              {availablePreviewViews(model.availableViews).length > 0 && (
+                <span className="catalog-enlarge-indicator" aria-hidden="true">
+                  <Maximize2 />
+                </span>
+              )}
             </button>
             <div className="stage-library-card-title">
               <div className="stage-library-card-name">

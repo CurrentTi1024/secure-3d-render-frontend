@@ -1,3 +1,4 @@
+import { inspectImage } from "./fixtures/media-enlarge.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { deflateSync } from "node:zlib";
@@ -645,6 +646,15 @@ try {
     if (reviewStep === 0) {
       await buttonContrast(segment);
       await shot("03-photo-marking");
+      await inspectImage(
+        page,
+        page.locator(".photo-stage .media-enlarge-trigger"),
+        {
+          markers: await annotate.locator("i").count(),
+          shot: () => shot("03-enlarged-photo"),
+        },
+      );
+      assert.equal(await annotate.locator("i").count(), 1);
     }
     await segment.click();
     if (reviewStep === 0) {
@@ -653,7 +663,14 @@ try {
       await shot("04-segmentation-loading");
     }
     await panel.locator(".generation-mask canvas:not([hidden])").waitFor();
-    if (reviewStep === 0) await shot("05-mask-confirmation");
+    if (reviewStep === 0) {
+      await shot("05-mask-confirmation");
+      await inspectImage(
+        page,
+        page.locator(".mask-stage .media-enlarge-trigger"),
+        { mask: true, shot: () => shot("05-enlarged-mask") },
+      );
+    }
     assert.equal(await submit.isEnabled(), false);
     await confirm.click();
     if (reviewStep === 0) {
@@ -1063,6 +1080,24 @@ try {
     for (const width of [1440, 390]) {
       await comparison(width, fixture.width, fixture.height);
       await shot("11-single-comparison-" + i + "-" + width);
+      if (i === 0 || width === 390) {
+        await inspectImage(
+          page,
+          page.locator(".photo-stage .media-enlarge-trigger"),
+          {
+            markers: 1,
+            shot: () => shot("11-single-enlarged-" + i + "-" + width),
+          },
+        );
+        await inspectImage(
+          page,
+          page.locator(".mask-stage .media-enlarge-trigger"),
+          {
+            mask: true,
+            shot: () => shot("11-mask-enlarged-" + i + "-" + width),
+          },
+        );
+      }
     }
   }
   await page.setViewportSize({ width: 1440, height: 900 });

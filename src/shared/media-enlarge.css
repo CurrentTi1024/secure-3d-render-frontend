@@ -1,0 +1,225 @@
+/* The trigger sits beside (never inside) an annotation or selection button. */
+.media-inspectable {
+  position: relative;
+}
+button.media-enlarge-trigger,
+:is(.workshop, .studio, .workshop-editor, .registration-preview)
+  :is(.media-inspectable, .generation-stage, .generation-mask)
+  > button.media-enlarge-trigger {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-end: 8px;
+  z-index: 2;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid #dce5ef;
+  border-radius: 10px;
+  color: #294565;
+  background: #fff;
+  box-shadow: 0 2px 9px #243a551a;
+}
+button.media-enlarge-trigger:hover,
+:is(.workshop, .studio, .workshop-editor, .registration-preview)
+  :is(.media-inspectable, .generation-stage, .generation-mask)
+  > button.media-enlarge-trigger:hover:not(:disabled),
+.media-inspection-tools button:not(:disabled):hover {
+  color: #174e9e;
+  background: #edf4fc;
+  border-color: #92b8ec;
+}
+button.media-enlarge-trigger:focus-visible,
+:is(.workshop, .studio, .workshop-editor, .registration-preview)
+  :is(.media-inspectable, .generation-stage, .generation-mask)
+  > button.media-enlarge-trigger:focus-visible,
+.media-inspection-tools button:focus-visible {
+  outline: 3px solid #5892e7;
+  outline-offset: 2px;
+}
+.media-enlarge-trigger svg,
+.media-inspection-tools svg {
+  width: 18px;
+  height: 18px;
+}
+dialog.media-inspection-dialog {
+  position: fixed;
+  inset: 0;
+  width: 96vw;
+  height: 94dvh;
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid #dce5ef;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #fff;
+  color: #263952;
+  box-sizing: border-box;
+}
+dialog.media-inspection-dialog::backdrop {
+  background: #101c2de6;
+}
+.media-inspection-content {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+.media-inspection-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  gap: 10px;
+}
+.media-inspection-heading strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.media-inspection-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.media-inspection-tools button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  color: #294565;
+  background: #fff;
+  border: 1px solid #dce5ef;
+  border-radius: 10px;
+}
+.media-inspection-tools button:disabled {
+  color: #5d6a7a;
+  background: #eef1f5;
+  cursor: not-allowed;
+}
+.media-inspection-tools span {
+  min-width: 2.5ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.media-inspection-viewport {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  container-type: size;
+  background: #f3f6fa;
+}
+.media-inspection-viewport video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #172331;
+}
+.media-inspection-viewport p {
+  margin: auto;
+}
+.media-inspection-image {
+  flex: none;
+  position: relative;
+  margin: auto;
+  width: calc(
+    min(100cqw, 100cqh * var(--inspection-aspect)) * var(--inspection-zoom)
+  );
+  aspect-ratio: var(--inspection-aspect);
+  user-select: none;
+}
+.media-inspection-image[data-ready="false"] {
+  visibility: hidden;
+}
+.media-inspection-image img,
+.media-inspection-mask {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.media-inspection-mask {
+  background: rgb(24 205 145 / 50%);
+  mask-mode: luminance;
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+}
+.media-inspection-image i {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border: 2px solid white;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 1px #1c334e59;
+}
+.media-inspection-image i.keep {
+  background: #15b47c;
+}
+.media-inspection-image i.exclude {
+  background: #d92f45;
+}
+@media (max-width: 690px) {
+  dialog.media-inspection-dialog {
+    width: 98vw;
+    height: 96dvh;
+    border-radius: 12px;
+  }
+  .media-inspection-heading {
+    padding: 8px 10px;
+  }
+}
+button.media-enlarge-thumbnail,
+.workshop button.media-enlarge-thumbnail {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: #294565;
+}
+.media-enlarge-thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.media-enlarge-thumbnail svg {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
+  padding: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1px solid #dce5ef;
+  color: #294565;
+  background: #fff;
+}
+.media-enlarge-thumbnail:hover svg,
+.media-enlarge-thumbnail:focus-visible svg {
+  color: #174e9e;
+  background: #edf4fc;
+  border-color: #92b8ec;
+}
+.media-enlarge-thumbnail:focus-visible {
+  outline: 3px solid #5892e7;
+  outline-offset: -3px;
+}

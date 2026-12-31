@@ -1,3 +1,4 @@
+import { MediaEnlarge } from "../../shared/MediaEnlarge";
 import { isWorkspaceNameConflict } from "../../shared/stage-http";
 import { searchHint } from "../../i18n/search-hints";
 import { RobotLoading } from "../../shared/RobotRunner";
@@ -159,14 +160,9 @@ function QueueTaskThumb({
   ]);
   const phase = statusStyle(job.phase);
   return (
-    <span
-      ref={host}
-      className="task-center-thumb"
-      data-status={phase}
-      aria-hidden="true"
-    >
+    <span ref={host} className="task-center-thumb" data-status={phase}>
       {previewView && entry?.key === previewKey ? (
-        <img draggable={false} src={entry.url} alt="" decoding="async" />
+        <MediaEnlarge src={entry.url} label={job.name} thumbnail />
       ) : phase === "queued" || phase === "running" ? (
         <TaskRobot running compact />
       ) : phase === "saved" ? (

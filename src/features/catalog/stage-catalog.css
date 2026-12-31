@@ -861,3 +861,33 @@
   color: #174575;
   border-color: #8db7ea;
 }
+
+/* One action: the media button opens its existing multi-view gallery. */
+.workshop .stage-catalog .stage-card-media {
+  position: relative;
+}
+.catalog-enlarge-indicator {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-end: 8px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: #294565;
+  background: #fff;
+  border: 1px solid #dce5ef;
+  border-radius: 10px;
+  box-shadow: 0 2px 9px #243a551a;
+  pointer-events: none;
+}
+.catalog-enlarge-indicator svg {
+  width: 18px;
+  height: 18px;
+}
+.stage-card-media:hover .catalog-enlarge-indicator,
+.stage-card-media:focus-visible .catalog-enlarge-indicator {
+  color: #174e9e;
+  background: #edf4fc;
+  border-color: #92b8ec;
+}

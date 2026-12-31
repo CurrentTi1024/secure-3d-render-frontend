@@ -1,3 +1,4 @@
+import { MediaEnlarge } from "../../shared/MediaEnlarge";
 import { RobotLoading } from "../../shared/RobotRunner";
 import { useWorkshopMedia } from "../../shared/workshop-media";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -126,7 +127,7 @@ export function StudioCatalogPreview({
             {asset.dimensions.map((d) => +d.toFixed(2)).join(" × ")} mm
             {asset.locked && " " + t("· 尺寸鎖定")}
           </p>
-          <div className="studio-catalog-preview-image">
+          <div className="studio-catalog-preview-image media-inspectable">
             {failed ? (
               <button
                 type="button"
@@ -138,13 +139,21 @@ export function StudioCatalogPreview({
                 {t("此視角暫不可用 · 重試")}
               </button>
             ) : (
-              <img
-                key={src}
-                src={src}
-                draggable={false}
-                alt={state.name + " · " + t(label)}
-                onError={() => fail(true)}
-              />
+              <>
+                <img
+                  key={src}
+                  src={src}
+                  draggable={false}
+                  alt={state.name + " · " + t(label)}
+                  onError={() => fail(true)}
+                />
+                {src && (
+                  <MediaEnlarge
+                    src={src}
+                    label={state.name + " · " + t(label)}
+                  />
+                )}
+              </>
             )}
           </div>
           <div

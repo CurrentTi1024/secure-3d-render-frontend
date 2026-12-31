@@ -1,3 +1,4 @@
+import { MediaEnlarge } from "../../shared/MediaEnlarge";
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, MessageCircle, Send } from "lucide-react";
 import { locale, localeChangeEvent, t } from "../../i18n/locale";
@@ -62,6 +63,10 @@ function PromptReference({ intent }: { intent?: Props["intent"] }) {
           draggable={false}
           src={workshopPath("/demo/text-" + (intent ?? "generic") + ".png")}
           alt={t("設計示意")}
+        />
+        <MediaEnlarge
+          src={workshopPath("/demo/text-" + (intent ?? "generic") + ".png")}
+          label={t("設計示意")}
         />
       </div>
       <p>

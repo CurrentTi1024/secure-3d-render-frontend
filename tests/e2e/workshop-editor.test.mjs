@@ -1,3 +1,4 @@
+import { inspectImage } from "./fixtures/media-enlarge.mjs";
 import { framePngFor } from "./fixtures/render-frame.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -229,6 +230,10 @@ try {
     .filter({ hasText: "SINGLE-NativeRig" });
   await source.click();
   await page.locator(".stage-source-preview img").waitFor();
+  await inspectImage(
+    page,
+    page.locator(".stage-source-preview-art .media-enlarge-trigger"),
+  );
   await shot("02-source-preview");
   const popup = page.locator(".stage-source-preview"),
     popupBounds = await popup.boundingBox();

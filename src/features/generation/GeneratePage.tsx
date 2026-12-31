@@ -1,3 +1,4 @@
+import { MediaEnlarge } from "../../shared/MediaEnlarge";
 import { RobotLoading } from "../../shared/RobotRunner";
 import { workshopPath } from "../../shared/workshop-path";
 import { locale, t } from "../../i18n/locale";
@@ -445,6 +446,20 @@ export function GeneratePage({
                 ) : (
                   <RobotLoading label={t("正在讀取素材…")} />
                 )}
+                {frame && (
+                  <MediaEnlarge
+                    src={frame}
+                    label={t("待建模的取景畫面")}
+                    points={points}
+                  />
+                )}
+                {!frame && source?.video && duration > 0 && (
+                  <MediaEnlarge
+                    src={source.url}
+                    label={t("現場照片或影片")}
+                    video={player}
+                  />
+                )}
               </div>
               {source?.video && (
                 <div className="generation-controls generation-video-controls">
@@ -552,6 +567,13 @@ export function GeneratePage({
                       : t("至少加入一個保留點")}
                   </small>
                 )}
+                {mask && frame && (
+                  <MediaEnlarge
+                    src={frame}
+                    overlay={"data:image/png;base64," + mask.preview}
+                    label={t("服務端產生的分割預覽")}
+                  />
+                )}
               </div>
               {fixture && (
                 <p
@@ -647,6 +669,14 @@ export function GeneratePage({
                       : asset(`text-${intent ?? "generic"}.png`)
                   }
                   alt={example[0] + t("設計示意")}
+                />
+                <MediaEnlarge
+                  src={
+                    intent === "tool" && artwork
+                      ? artwork.textTool
+                      : asset(`text-${intent ?? "generic"}.png`)
+                  }
+                  label={example[0] + t("設計示意")}
                 />
               </div>
               <h3>{example[0]}</h3>

@@ -1,3 +1,4 @@
+import { MediaEnlarge } from "./MediaEnlarge";
 import { useEffect, useRef, useState } from "react";
 import { postWorkshop } from "./stage-http";
 import { availablePreviewViews, type PreviewView } from "./preview-views";
@@ -12,6 +13,7 @@ export function ProtectedThumbnail({
   availableViews,
   includeUnlisted = false,
   includeDeleted = false,
+  enlarge = false,
 }: {
   assetId: string;
   revision: number;
@@ -22,6 +24,7 @@ export function ProtectedThumbnail({
   availableViews?: readonly PreviewView[];
   includeUnlisted?: boolean;
   includeDeleted?: boolean;
+  enlarge?: boolean;
 }) {
   const host = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
@@ -36,6 +39,7 @@ export function ProtectedThumbnail({
     previewView,
     includeUnlisted,
     includeDeleted,
+    enlarge,
   ]);
   useEffect(() => {
     const target = host.current;
@@ -67,7 +71,7 @@ export function ProtectedThumbnail({
         expectedRevision: revision,
         source,
         view: previewView,
-        thumbnail: true,
+        thumbnail: !enlarge,
         ...(includeDeleted ? { includeDeleted: true } : {}),
         ...(source === "library" && includeUnlisted
           ? { includeUnlisted: true }
@@ -97,11 +101,16 @@ export function ProtectedThumbnail({
     previewView,
     includeUnlisted,
     includeDeleted,
+    enlarge,
   ]);
   return (
     <span ref={host} className="protected-thumbnail">
       {entry?.key === key ? (
-        <img draggable={false} src={entry.url} alt={name} decoding="async" />
+        enlarge ? (
+          <MediaEnlarge src={entry.url} label={name} thumbnail />
+        ) : (
+          <img draggable={false} src={entry.url} alt={name} decoding="async" />
+        )
       ) : (
         <small>—</small>
       )}

@@ -1,3 +1,4 @@
+import { inspectImage, inspectVideo } from "./fixtures/media-enlarge.mjs";
 import assert from "node:assert/strict";
 import { deflateSync } from "node:zlib";
 import { createHash } from "node:crypto";
@@ -639,6 +640,25 @@ try {
     };
   });
   assert(videoComparison.matches && videoComparison.visibleMask);
+  const inspectShot = async (name) => {
+    if (process.env.WORKSHOP_VIDEO_CAPTURE_DIR)
+      await page.screenshot({
+        path: process.env.WORKSHOP_VIDEO_CAPTURE_DIR + "/" + name + ".png",
+        animations: "disabled",
+      });
+  };
+  await inspectVideo(
+    page,
+    page.locator(".photo-stage .media-enlarge-trigger"),
+    page.getByTestId("source-video"),
+    () => inspectShot("source-video-enlarged"),
+  );
+  assert.equal(await markerStage.locator("i").count(), 1);
+  await inspectImage(page, page.locator(".mask-stage .media-enlarge-trigger"), {
+    mask: true,
+    shot: () => inspectShot("video-mask-enlarged"),
+  });
+
   await assertNoNativeDrag(
     page,
     page.locator(".generation-mask canvas:not([hidden])"),
@@ -734,6 +754,13 @@ try {
         4.5,
       "Annotated count contrast",
     );
+    await inspectVideo(
+      page,
+      page.locator(".masked-video-review .media-enlarge-trigger"),
+      maskedVideo,
+      () => inspectShot("mask-propagation-enlarged-" + width),
+    );
+    assert.equal(await confirm.isEnabled(), true);
     const reviewLayout = await maskedVideo.evaluate((el) => {
       const video = el.getBoundingClientRect();
       const parent = el.closest(".masked-video-review");

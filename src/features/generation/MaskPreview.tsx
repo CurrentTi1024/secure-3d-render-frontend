@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/locale";
+import { MediaEnlarge } from "../../shared/MediaEnlarge";
 import { RobotLoading } from "../../shared/RobotRunner";
 import type { ImageSelection } from "./media";
 
@@ -104,6 +105,13 @@ export function MaskPreview({
         role="img"
         aria-label={t("服務端產生的分割預覽")}
       />
+      {ready && (
+        <MediaEnlarge
+          src={frame}
+          mask={mask.maskBase64}
+          label={t("服務端產生的分割預覽")}
+        />
+      )}
       {failed ? (
         <small role="alert">{t("無法產生預覽")}</small>
       ) : (

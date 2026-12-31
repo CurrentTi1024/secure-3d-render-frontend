@@ -1,3 +1,4 @@
+import { inspectImage } from "./fixtures/media-enlarge.mjs";
 import { framePngFor } from "./fixtures/render-frame.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -646,6 +647,22 @@ try {
   assert(await apply.isDisabled());
   assert.equal(await dialog.getByRole("img", { name: "裁切結果" }).count(), 0);
   await runPreview();
+  const numBeforeInspect = count("surface-cut-preview");
+  await inspectImage(
+    p,
+    dialog.locator(".surface-cut-pick-canvas .media-enlarge-trigger"),
+    { shot: () => p.screenshot({ path: ".local/cut-source-enlarged.png" }) },
+  );
+  await inspectImage(
+    p,
+    dialog.locator(".surface-cut-raster .media-enlarge-trigger"),
+    { shot: () => p.screenshot({ path: ".local/cut-result-enlarged.png" }) },
+  );
+  assert.equal(count("surface-cut-preview"), numBeforeInspect);
+  assert(
+    await dialog.isVisible(),
+    "Escape closes only the enlargement, not the cut dialog",
+  );
   assert.equal(latest().view, "back");
   assert.equal(latest().selection.shape, "polygon");
   await dialog.getByTestId("cut-clear").click();

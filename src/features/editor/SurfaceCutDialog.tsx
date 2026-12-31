@@ -1,3 +1,4 @@
+import { MediaEnlarge } from "../../shared/MediaEnlarge";
 import { RobotRunner } from "../../shared/RobotRunner";
 import { randomRequestId } from "../../shared/browser-crypto";
 import { useEffect, useRef, useState } from "react";
@@ -642,18 +643,33 @@ export function SurfaceCutDialog({
           <div className="surface-cut-raster">
             {receipt ? (
               <>
-                <img
-                  src={
-                    "data:image/png;base64," +
-                    (showBefore ? receipt.sourcePreviewPng : receipt.previewPng)
-                  }
-                  alt={showBefore ? t("裁切前") : t("裁切結果")}
-                  draggable={false}
-                  onError={() => {
-                    setImageReady(false);
-                    setIssue(localIssue());
-                  }}
-                />
+                <div className="media-inspectable">
+                  <img
+                    src={
+                      "data:image/png;base64," +
+                      (showBefore
+                        ? receipt.sourcePreviewPng
+                        : receipt.previewPng)
+                    }
+                    alt={showBefore ? t("裁切前") : t("裁切結果")}
+                    draggable={false}
+                    onError={() => {
+                      setImageReady(false);
+                      setIssue(localIssue());
+                    }}
+                  />
+                  {imageReady && (
+                    <MediaEnlarge
+                      src={
+                        "data:image/png;base64," +
+                        (showBefore
+                          ? receipt.sourcePreviewPng
+                          : receipt.previewPng)
+                      }
+                      label={showBefore ? t("裁切前") : t("裁切結果")}
+                    />
+                  )}
+                </div>
                 <div
                   className="surface-cut-compare"
                   role="group"

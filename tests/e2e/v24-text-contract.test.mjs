@@ -1,3 +1,4 @@
+import { inspectImage } from "./fixtures/media-enlarge.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
@@ -406,6 +407,15 @@ try {
       .count(),
     0,
   );
+  await inspectImage(
+    page,
+    page.getByTestId("prompt-reference").locator(".media-enlarge-trigger"),
+    {
+      shot: () =>
+        page.screenshot({ path: ".local/text-reference-enlarged.png" }),
+    },
+  );
+  assert.equal(await page.locator(".prompt-option.single").count(), 3);
   await page.locator(".prompt-option.single").first().click();
   await page.locator(".prompt-option.single").nth(1).click();
   assert.equal(

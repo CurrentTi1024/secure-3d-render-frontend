@@ -1,3 +1,4 @@
+import { MediaEnlarge } from "../../shared/MediaEnlarge";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { X, Plus } from "lucide-react";
 import { t } from "../../i18n/locale";
@@ -141,7 +142,7 @@ export function StageCatalogPreview({
           {[source.category, source.vendor].filter(Boolean).join(" · ")}
         </small>
       )}
-      <div className="stage-source-preview-art">
+      <div className="stage-source-preview-art media-inspectable">
         {!view ? (
           <small>{t("\u66ab\u7121\u9810\u89bd")}</small>
         ) : failed ? (
@@ -149,7 +150,10 @@ export function StageCatalogPreview({
             {t("\u91cd\u8a66")}
           </button>
         ) : entry?.view === view ? (
-          <img alt={source.name} src={entry.url} draggable={false} />
+          <>
+            <img alt={source.name} src={entry.url} draggable={false} />
+            <MediaEnlarge src={entry.url} label={source.name} />
+          </>
         ) : (
           <small role="status">{t("\u8f09\u5165\u4e2d\u2026")}</small>
         )}

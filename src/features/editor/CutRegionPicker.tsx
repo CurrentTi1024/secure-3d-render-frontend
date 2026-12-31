@@ -1,3 +1,4 @@
+import { MediaEnlarge } from "../../shared/MediaEnlarge";
 import { useEffect, useRef, useState } from "react";
 import { Circle, Pentagon, Scan, SquareDashed, Undo2 } from "lucide-react";
 import { t } from "../../i18n/locale";
@@ -440,7 +441,7 @@ export function CutRegionPicker({
           );
         })}
       </div>
-      <div className="surface-cut-pick-canvas">
+      <div className="surface-cut-pick-canvas media-inspectable">
         <svg
           ref={svg}
           data-testid="surface-cut-region"
@@ -605,6 +606,10 @@ export function CutRegionPicker({
               );
             })()}
         </svg>
+        <MediaEnlarge
+          src={"data:image/png;base64," + source.imagePng}
+          label={t("模型正視影像")}
+        />
         <small className="surface-cut-gesture-hint">
           {t(
             tool === "polygon"

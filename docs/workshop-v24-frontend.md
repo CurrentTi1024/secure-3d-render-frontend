@@ -19,6 +19,12 @@
 - 初始描述去除首尾空白一次，不作 Unicode normalization；多輪歷史最多 129 筆、合計 32,000 Unicode code points（非 UTF-16 長度），超限提示返回精簡描述。保留 Tab、CR、LF，拒絕不支援控制字元與孤立 surrogate。名稱使用固定 SINGLE- 前綴和使用者輸入後綴；同一 payload 的重送沿用 requestId，驗證 receipt，確定 queued/running/pending_review 等合法狀態後才導入任務頁。
 - 任務 8 階段：uploading / upload_failed / queued / running / pending_review / failed / saved / discarded。任務中心支持搜尋、來源與狀態篩選、9/18/36 分頁；工作臺讀取未篩選待檢視總數。可見時每 60 秒依活動狀態更新、返回前景重新更新、背景暫停；不由瀏覽器觸發 Worker。失敗重試保留同一任務並檢查 attempt；接受結果需在 pending_review 且預覽全部解碼後，選「儲存並校正尺寸」或「廢棄結果」。成功儲存才進正式模型編輯，不新增無依據的任務或資產。
 
+## 媒體放大檢視
+
+- 單圖、多圖當前照片、原影片、分割 Mask、傳播帶 Mask 影片使用同一右上角放大按鈕。大視窗以內容比例完整顯示，照片可由適合視窗繼續 2×／4× 放大並捲動檢視；無原圖降採樣副本，遮罩以經驗證的原始灰階 PNG 疊色。原始編輯點、選取和已確認 Mask 不變。影片獨立播放、暫停、拖曳進度，從目前畫面開始；關閉回原時間點，原本播放中則恢復，不以檢視器的時間寫入標註或 API。
+- 模型來源檢視、裁切原圖及前後預覽、任務有結果的縮圖、參賽確認縮圖、文字描述範例提供相同入口；模型與 Robot Library 卡片直接沿用既有七視角檢視而非雙重按鈕。標註、視角、裁切或結果決策不被放大動作觸發。無私有模型或新增 API 協議；大圖使用已授權光柵或本機媒體。
+- 原生 modal top layer 支援 Escape／關閉／點擊背景和焦點回復，無瀏覽器 fullscreen 權限依賴；桌面及手機等比適配，放大圖可滾動。不為此新增業務限制。
+
 ## 受保護多視角共用元件
 
 - 新生成結果、受支援的新匯入和新組裝：front, back, left, right, top, bottom, iso（+X,+Y,+Z）七向 PNG。舊已存資產若缺 metadata，保留六向相容；明確空陣列意為無圖。忽略未知或重複值，不用其他圖片偽造 iso。讀取 job/list、job/detail、asset/list 與庫內資產的 availableViews；縮圖只取第一個有效視角。沒有視角就不發請求。

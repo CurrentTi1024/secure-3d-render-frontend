@@ -1,3 +1,4 @@
+import { MediaEnlarge } from "../../shared/MediaEnlarge";
 import { RobotLoading } from "../../shared/RobotRunner";
 import { ProtectedThumbnail } from "../../shared/ProtectedThumbnail";
 import { useWorkshopMedia } from "../../shared/workshop-media";
@@ -69,18 +70,21 @@ export function RegistrationPreview({
                   expectedTeamId={expectedTeamId}
                   name={asset.name}
                   availableViews={asset.availableViews}
+                  enlarge
                 />
               ) : (
-                <img
-                  draggable={false}
-                  src={media(
-                    "/api/preview/" +
-                      assetPath(asset.id) +
-                      "/iso?v=" +
-                      asset.version,
-                  )}
-                  alt=""
-                />
+                <span className="protected-thumbnail">
+                  <MediaEnlarge
+                    src={media(
+                      "/api/preview/" +
+                        assetPath(asset.id) +
+                        "/iso?v=" +
+                        asset.version,
+                    )}
+                    label={asset.name}
+                    thumbnail
+                  />
+                </span>
               )}
               <div>
                 <small>

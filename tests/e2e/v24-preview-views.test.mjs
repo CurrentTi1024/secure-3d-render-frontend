@@ -1,3 +1,4 @@
+import { inspectImage } from "./fixtures/media-enlarge.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
@@ -290,6 +291,13 @@ try {
   release();
   held = false;
   assert.equal(await page.locator("dialog.asset-six-modal").count(), 0);
+  await page.locator(".task-center-thumb .media-enlarge-thumbnail").waitFor();
+  const taskReadCount = requestViews.length;
+  await inspectImage(
+    page,
+    page.locator(".task-center-thumb .media-enlarge-thumbnail"),
+  );
+  assert.equal(requestViews.length, taskReadCount);
   for (const [route, backendSource] of [
     ["models", "workspace"],
     ["models/assemblies", "workspace"],
@@ -299,7 +307,9 @@ try {
       availableViews = expected;
       assetViews.length = 0;
       await page.goto(origin + route + "?teamId=team-1");
-      await page.locator(".stage-card-media").first().click();
+      const card = page.locator(".stage-card-media").first();
+      await card.locator(".catalog-enlarge-indicator").waitFor();
+      await card.click();
       await view.last().waitFor();
       assert.equal(await view.count(), expected.length, route);
       assert.deepEqual(

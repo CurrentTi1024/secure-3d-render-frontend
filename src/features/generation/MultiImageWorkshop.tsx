@@ -33,6 +33,7 @@ import {
 } from "./multi-image";
 import { MediaModeChooser, type MediaMode } from "./MediaModeChooser";
 import { mediaModeCopy as modeCopy } from "../../i18n/media-modes";
+import { MediaEnlarge } from "../../shared/MediaEnlarge";
 import { MaskPreview } from "./MaskPreview";
 import { annotationCopy } from "../../i18n/annotation";
 import { normalizeSupportedMedia } from "./media-file";
@@ -856,6 +857,13 @@ export function MultiImageWorkshop({
                   ])}
                 </p>
               </div>
+            )}
+            {active?.dimensions && (
+              <MediaEnlarge
+                src={active.url}
+                label={active.file.name}
+                points={active.points}
+              />
             )}
           </div>
           <p>{annotationCopy(7)}</p>
