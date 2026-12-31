@@ -1,3 +1,4 @@
+import { fixtureRuntimeLimits } from "./fixtures/media-policy.mjs";
 import { framePngFor } from "./fixtures/render-frame.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
@@ -65,6 +66,7 @@ try {
       route.fulfill({ json: { code: 0, message: "OK", data } });
     if (path.endsWith("access/context"))
       return ok({
+        runtimeLimits: fixtureRuntimeLimits,
         actorNt: "fixture",
         workspaces: [
           {

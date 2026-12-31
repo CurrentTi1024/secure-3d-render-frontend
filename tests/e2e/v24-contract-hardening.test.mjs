@@ -1,3 +1,7 @@
+import {
+  fixtureMediaTypes,
+  fixtureRuntimeLimits,
+} from "./fixtures/media-policy.mjs";
 import { inspectImage, inspectVideo } from "./fixtures/media-enlarge.mjs";
 import assert from "node:assert/strict";
 import { deflateSync } from "node:zlib";
@@ -30,6 +34,7 @@ const frameCount = 18;
 const times = Array.from({ length: frameCount }, (_, i) => i * 100000);
 let defaultWorkspace = A;
 let videoMaxSeconds = 180;
+let permittedVideoTypes = fixtureMediaTypes.videoFileTypes;
 let accessCalls = 0;
 let textCalls = [];
 let videos = [];
@@ -177,8 +182,12 @@ try {
       accessCalls++;
       assert.equal(headers["x-expected-team-id"], undefined);
       return ok(r, {
+        runtimeLimits: fixtureRuntimeLimits,
         actorNt: "member",
         mediaLimits: {
+          ...fixtureMediaTypes,
+          videoFileTypes: permittedVideoTypes,
+          interactiveRetryBaseSeconds: 10,
           imageMaxBytes: 10000000,
           videoMaxBytes: 200000000,
           videoMaxSeconds,
@@ -494,6 +503,33 @@ try {
   await page.goto(origin + "generate/image");
   const encoded = maskedMp4; // Valid local finite-duration test MP4.
   await page.getByTestId("media-mode-video").click();
+  permittedVideoTypes = [fixtureMediaTypes.videoFileTypes[1]];
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector(".generation-page input[type=file]")
+        ?.getAttribute("accept") === "video/webm,.webm",
+  );
+  await page.locator(".generation-page input[type=file]").setInputFiles({
+    name: "not-allowed.mp4",
+    mimeType: "video/mp4",
+    buffer: maskedMp4,
+  });
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "目前支援的檔案格式" })
+    .waitFor();
+  assert.equal(await page.getByTestId("source-video").count(), 0);
+  permittedVideoTypes = fixtureMediaTypes.videoFileTypes;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.waitForFunction(() =>
+    document
+      .querySelector(".generation-page input[type=file]")
+      ?.getAttribute("accept")
+      ?.includes("video/mp4"),
+  );
+
   await page.locator(".generation-page input[type=file]").setInputFiles({
     name: "synthetic.mp4",
     mimeType: "video/mp4",

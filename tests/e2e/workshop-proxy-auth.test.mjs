@@ -1,3 +1,4 @@
+import { fixtureRuntimeLimits } from "./fixtures/media-policy.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
@@ -54,6 +55,7 @@ try {
         code: 0,
         message: "Success",
         data: {
+          runtimeLimits: fixtureRuntimeLimits,
           actorNt: "NT001",
           isAdmin: false,
           workspaces: [],

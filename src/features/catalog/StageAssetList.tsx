@@ -188,7 +188,6 @@ export function StageAssetList({
         teamId,
         expectedTeamId,
         signal: c.signal,
-        timeout: 240000,
       });
       if (!c.signal.aborted) {
         importAttempt.current = undefined;

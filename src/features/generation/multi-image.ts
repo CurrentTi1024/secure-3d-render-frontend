@@ -1,37 +1,70 @@
-export const MAX_IMAGE_BYTES = 20_000_000;
-export const MAX_VIDEO_BYTES = 200_000_000;
-export const MAX_MULTI_IMAGE_COUNT = 16;
-export const MAX_MULTI_IMAGE_BYTES = 100 * 1024 * 1024;
-export const MAX_MULTI_IMAGE_PIXELS = 64 * 1024 * 1024;
-
+// Policy values are effective backend values; the browser never recalculates
+// an independent business maximum or assumes a fixed allowed format list.
+export type MediaFileType = { mimeType: string; extensions: readonly string[] };
 export type MediaLimits = {
   imageMaxBytes: number;
   videoMaxBytes: number;
   videoMaxSeconds: number;
+  imageFileTypes: readonly MediaFileType[];
+  videoFileTypes: readonly MediaFileType[];
 };
+export const MAX_MULTI_IMAGE_PIXELS = 64 * 1024 * 1024;
+const positiveInteger = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+
+function validTypes(value: unknown, prefix: string): value is MediaFileType[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(
+      (item) =>
+        item &&
+        typeof item.mimeType === "string" &&
+        item.mimeType.startsWith(prefix + "/") &&
+        /^[a-z0-9]+\/[a-z0-9.+-]+$/.test(item.mimeType) &&
+        Array.isArray(item.extensions) &&
+        item.extensions.length > 0 &&
+        item.extensions.every(
+          (ext: unknown) =>
+            typeof ext === "string" && /^\.[a-z0-9]+$/.test(ext),
+        ),
+    ) &&
+    new Set(value.map((item) => item.mimeType)).size === value.length
+  );
+}
 export function mediaLimits(
   value?: Partial<MediaLimits>,
 ): MediaLimits | undefined {
   if (
     !value ||
-    !Number.isSafeInteger(value.videoMaxSeconds) ||
-    value.videoMaxSeconds! < 1 ||
-    value.videoMaxSeconds! > 180 ||
-    !Number.isSafeInteger(value.imageMaxBytes) ||
-    !Number.isSafeInteger(value.videoMaxBytes) ||
-    value.imageMaxBytes! < 1_000_000 ||
-    value.imageMaxBytes! > MAX_IMAGE_BYTES ||
-    value.imageMaxBytes! % 1_000_000 !== 0 ||
-    value.videoMaxBytes! < 1_000_000 ||
-    value.videoMaxBytes! > MAX_VIDEO_BYTES ||
-    value.videoMaxBytes! % 1_000_000 !== 0
+    !positiveInteger(value.imageMaxBytes) ||
+    !positiveInteger(value.videoMaxBytes) ||
+    !positiveInteger(value.videoMaxSeconds) ||
+    !validTypes(value.imageFileTypes, "image") ||
+    !validTypes(value.videoFileTypes, "video")
   )
     return;
   return {
-    imageMaxBytes: value.imageMaxBytes!,
-    videoMaxBytes: value.videoMaxBytes!,
-    videoMaxSeconds: value.videoMaxSeconds!,
+    imageMaxBytes: value.imageMaxBytes,
+    videoMaxBytes: value.videoMaxBytes,
+    videoMaxSeconds: value.videoMaxSeconds,
+    imageFileTypes: value.imageFileTypes,
+    videoFileTypes: value.videoFileTypes,
   };
+}
+export function acceptMediaTypes(types: readonly MediaFileType[] = []) {
+  return [...new Set(types.flatMap((t) => [t.mimeType, ...t.extensions]))].join(
+    ",",
+  );
+}
+export function mediaTypesLabel(types: readonly MediaFileType[] = []) {
+  return [...new Set(types.flatMap((t) => t.extensions))].join(" / ");
+}
+export function mediaTypeAllowed(
+  type: string,
+  types: readonly MediaFileType[],
+) {
+  return types.some((t) => t.mimeType === type);
 }
 export function mediaSizeValid(
   size: number,
@@ -57,6 +90,7 @@ export type MultiImageLimits = {
   maxImages: number;
   maxBytes: number;
   maxImageBytes: number;
+  imageFileTypes: readonly MediaFileType[];
 };
 
 export function multiImageLimits(
@@ -70,22 +104,16 @@ export function multiImageLimits(
   if (
     !policy ||
     features?.multiImageGeneration !== true ||
-    !Number.isSafeInteger(features.multiImageMaxImages) ||
-    features.multiImageMaxImages! < 2 ||
-    features.multiImageMaxImages! > MAX_MULTI_IMAGE_COUNT ||
-    !Number.isSafeInteger(features.multiImageMaxBytes) ||
-    features.multiImageMaxBytes! <= 0 ||
-    features.multiImageMaxBytes! !==
-      Math.min(
-        MAX_MULTI_IMAGE_BYTES,
-        policy.imageMaxBytes * features.multiImageMaxImages!,
-      )
+    !positiveInteger(features.multiImageMaxImages) ||
+    features.multiImageMaxImages < 2 ||
+    !positiveInteger(features.multiImageMaxBytes)
   )
     return;
   return {
     maxImages: features.multiImageMaxImages!,
     maxBytes: features.multiImageMaxBytes!,
     maxImageBytes: policy.imageMaxBytes,
+    imageFileTypes: policy.imageFileTypes,
   };
 }
 export function multiImageBoundsIssue(
@@ -113,11 +141,7 @@ export function multiImageIssue(
   const bounds = multiImageBoundsIssue(photos, limits, allowIncomplete);
   if (bounds) return bounds;
   if (
-    photos.some(
-      (file) =>
-        !/\.(png|jpe?g)$/i.test(file.name) &&
-        !["image/png", "image/jpeg"].includes(file.type),
-    )
+    photos.some((file) => !mediaTypeAllowed(file.type, limits.imageFileTypes))
   )
     return "type";
 }

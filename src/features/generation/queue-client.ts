@@ -1,5 +1,4 @@
 import { postWorkshop, QueueRequestError } from "../../shared/stage-http";
-import { promptCheckTimeoutMs } from "../../shared/prompt-check-config";
 import type { PreviewView } from "../../shared/SixViewGallery";
 import type { PageSize } from "../../shared/types";
 import type { Locale } from "../../i18n/locale";
@@ -178,7 +177,7 @@ export function queueClient(teamId?: string, expectedTeamId?: string) {
         await postWorkshop<unknown>(
           "job/text-create",
           { conversationId, requestId, name, messages, locale },
-          { teamId, expectedTeamId, signal, timeout: promptCheckTimeoutMs() },
+          { teamId, expectedTeamId, signal },
         ),
       ),
     submitText: async (

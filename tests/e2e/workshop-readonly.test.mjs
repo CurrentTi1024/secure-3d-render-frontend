@@ -1,3 +1,4 @@
+import { fixtureRuntimeLimits } from "./fixtures/media-policy.mjs";
 import { framePngFor } from "./fixtures/render-frame.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
@@ -139,6 +140,7 @@ try {
           json: { code: 403, message: "Forbidden.", data: null },
         });
       return ok({
+        runtimeLimits: fixtureRuntimeLimits,
         actorNt:
           actor === "admin"
             ? "ADMIN001"

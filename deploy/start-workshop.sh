@@ -22,14 +22,11 @@ validate_seconds() {
     case "$1" in ''|0*|*[!0-9]*) fail "Invalid $2" ;; esac
     test "${#1}" -le 4 && test "$1" -ge 1 && test "$1" -le "$3" || fail "Invalid $2"
 }
-WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS="${WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS:-300}"
-validate_seconds "$WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS" WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS 900
-WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS="${WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS:-$((WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS + 60))}"
+# Static production Web has no business timeout configuration. The local
+# fixture gateway's transport ceiling covers all supported DB PromptCheck values.
+WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS="${WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS:-960}"
 validate_seconds "$WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS" WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS 1200
-WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS="${WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS:-$((WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS + 30))}"
-validate_seconds "$WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS" WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS 1500
-test "$WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS" -ge "$((WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS + 30))" || fail "Prompt Check Gateway timeout needs at least 30 seconds of API headroom"
-test "$WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS" -ge "$((WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS + 15))" || fail "Prompt Check frontend timeout needs at least 15 seconds of Gateway headroom"
+test "$WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS" -ge 930 || fail "Prompt Check Gateway timeout must cover the supported DB processing budget"
 export WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS
 # Image2CAD interactive processing budget: provider 120s, browser +45s.
 # The local fixture gateway also serves upload/preview; preserve their 180s.
@@ -37,8 +34,6 @@ IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS="${IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS:-120}"
 IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS="${IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS:-120}"
 validate_seconds "$IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS" IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS 900
 validate_seconds "$IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS" IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS 900
-IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS="${IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS:-10}"
-validate_seconds "$IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS" IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS 30
 WORKSHOP_IMAGE_GATEWAY_TIMEOUT_SECONDS=180
 for seconds in "$IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS" "$IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS"; do
     candidate=$((seconds + 35))
@@ -100,7 +95,7 @@ for header in "$WORKSHOP_USER_NT_HEADER" "$WORKSHOP_USER_NAME_HEADER" "$WORKSHOP
     if printf '%s' "$header" | grep -Eqi 'authorization|token|secret|password|cookie|api-key'; then fail "Sensitive Workshop user header mapping prohibited"; fi
 done
 # The browser media key is intentionally public, never a private key or user bearer.
-printf 'window.workshopDeployment = Object.freeze({ fixtureMode: %s, promptCheckTimeoutSeconds: %s, imageCadSegmentProcessingSeconds: %s, imageCadPropagateProcessingSeconds: %s, imageCadInteractiveRetryBaseSeconds: %s, imageCadBrowserApiKey: "%s", development: %s, identityHeaders: { nt: "%s", name: "%s", id: "%s", department: "%s" } });\n' "$fixture" "$WORKSHOP_PROMPT_CHECK_FRONTEND_TIMEOUT_SECONDS" "$IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS" "$IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS" "$IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS" "$browser_key" "$([ "$WORKSHOP_ENV" = development ] && printf true || printf false)" "$WORKSHOP_USER_NT_HEADER" "$WORKSHOP_USER_NAME_HEADER" "$WORKSHOP_USER_ID_HEADER" "$WORKSHOP_USER_DEPARTMENT_HEADER" > /tmp/workshop-runtime.js
+printf 'window.workshopDeployment = Object.freeze({ fixtureMode: %s, imageCadSegmentProcessingSeconds: %s, imageCadPropagateProcessingSeconds: %s, imageCadBrowserApiKey: "%s", development: %s, identityHeaders: { nt: "%s", name: "%s", id: "%s", department: "%s" } });\n' "$fixture" "$IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS" "$IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS" "$browser_key" "$([ "$WORKSHOP_ENV" = development ] && printf true || printf false)" "$WORKSHOP_USER_NT_HEADER" "$WORKSHOP_USER_NAME_HEADER" "$WORKSHOP_USER_ID_HEADER" "$WORKSHOP_USER_DEPARTMENT_HEADER" > /tmp/workshop-runtime.js
 unset browser_key
 envsubst '${WORKSHOP_API_ORIGIN} ${WORKSHOP_IMAGE_ORIGIN} ${WORKSHOP_PUBLIC_ORIGIN} ${WORKSHOP_IMAGE_CA_FILE} ${WORKSHOP_BASE_PATH} ${WORKSHOP_OUTSIDE_LOCATION} ${WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS} ${WORKSHOP_IMAGE_GATEWAY_TIMEOUT_SECONDS}' < "$template" > /tmp/workshop.conf
 nginx -t

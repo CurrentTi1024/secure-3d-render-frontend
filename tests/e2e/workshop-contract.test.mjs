@@ -1,3 +1,7 @@
+import {
+  fixtureMediaTypes,
+  fixtureRuntimeLimits,
+} from "./fixtures/media-policy.mjs";
 import { framePngFor } from "./fixtures/render-frame.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -63,8 +67,11 @@ try {
     const body = () => request.postDataJSON();
     if (path.endsWith("access/context"))
       return ok({
+        runtimeLimits: fixtureRuntimeLimits,
         actorNt: "NT001",
         mediaLimits: {
+          ...fixtureMediaTypes,
+          interactiveRetryBaseSeconds: 10,
           imageMaxBytes: 10000000,
           videoMaxBytes: 200000000,
           videoMaxSeconds: 180,

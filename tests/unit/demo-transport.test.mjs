@@ -1,3 +1,7 @@
+import {
+  fixtureMediaTypes,
+  fixtureRuntimeLimits,
+} from "../e2e/fixtures/media-policy.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -11,6 +15,7 @@ const permissions = {
   canSubmitRegistration: true,
 };
 const access = {
+  runtimeLimits: fixtureRuntimeLimits,
   actorNt: "REAL_PRIVATE_NT",
   isAdmin: true,
   libraryAdmin: true,
@@ -24,6 +29,7 @@ const access = {
     surfaceCut: true,
   },
   mediaLimits: {
+    ...fixtureMediaTypes,
     imageMaxBytes: 10000000,
     videoMaxBytes: 200000000,
     videoMaxSeconds: 180,

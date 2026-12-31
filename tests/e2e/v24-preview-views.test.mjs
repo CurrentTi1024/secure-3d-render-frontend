@@ -1,3 +1,4 @@
+import { fixtureRuntimeLimits } from "./fixtures/media-policy.mjs";
 import { inspectImage } from "./fixtures/media-enlarge.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
@@ -37,6 +38,7 @@ try {
     assert.equal(request.method(), "POST");
     if (path.endsWith("access/context"))
       return ok({
+        runtimeLimits: fixtureRuntimeLimits,
         actorNt: "NT001",
         isAdmin: false,
         workspaces: [

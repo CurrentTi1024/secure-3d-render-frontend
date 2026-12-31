@@ -1,3 +1,7 @@
+import {
+  fixtureMediaTypes,
+  fixtureRuntimeLimits,
+} from "./fixtures/media-policy.mjs";
 import { inspectImage } from "./fixtures/media-enlarge.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -8,7 +12,7 @@ import { createServer } from "vite";
 import { assertNoNativeDrag } from "./fixtures/no-native-drag.mjs";
 
 // Accelerated browser fixture; production default is independently asserted in unit tests.
-process.env.VITE_IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS = "1";
+
 const server = await createServer({
   server: { host: "127.0.0.1", port: 0, hmr: false },
 });
@@ -161,6 +165,7 @@ let capability = false,
   forcedBusy = false,
   holdSegment = false;
 let releaseSegment;
+let permittedImageTypes = fixtureMediaTypes.imageFileTypes;
 const segmentCalls = [],
   jobCalls = [],
   errors = [];
@@ -177,10 +182,14 @@ try {
     assert.equal(req.method(), "POST");
     if (path.endsWith("access/context"))
       return ok(route, {
+        runtimeLimits: fixtureRuntimeLimits,
         actorNt: "fixture",
         ...(policyAvailable
           ? {
               mediaLimits: {
+                ...fixtureMediaTypes,
+                imageFileTypes: permittedImageTypes,
+                interactiveRetryBaseSeconds: 1,
                 imageMaxBytes: policyImageBytes,
                 videoMaxBytes: 200000000,
                 videoMaxSeconds: 180,
@@ -319,6 +328,28 @@ try {
   const videoMode = page.getByTestId("media-mode-video");
   assert.equal(await initialInput.getAttribute("multiple"), null);
   assert(await multiMode.isDisabled());
+  // Config update from the API controls picker hint and actual decoded file type,
+  // even if the user's filename is changed to a permitted extension.
+  permittedImageTypes = [fixtureMediaTypes.imageFileTypes[0]];
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector(".generation-page input[type=file]")
+        ?.getAttribute("accept") === "image/jpeg,.jpg,.jpeg",
+  );
+  await initialInput.setInputFiles({
+    name: "wrong.jpg",
+    mimeType: "image/jpeg",
+    buffer: photos[0],
+  });
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "目前支援的檔案格式" })
+    .waitFor();
+  assert.equal(await page.locator(".generation-photo").count(), 0);
+  assert.equal(segmentCalls.length, 0);
+  permittedImageTypes = fixtureMediaTypes.imageFileTypes;
   capability = true;
   await page.reload();
   await initialInput.waitFor({ state: "attached" });
@@ -483,7 +514,7 @@ try {
   ]);
   await page
     .getByRole("alert")
-    .filter({ hasText: "僅接受 JPG 或 PNG 照片。" })
+    .filter({ hasText: "目前支援的檔案格式" })
     .waitFor();
   assert.equal(await page.getByTestId("multi-photo-select").count(), 0);
   await multiInput.setInputFiles({

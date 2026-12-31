@@ -1,3 +1,7 @@
+import {
+  fixtureMediaTypes,
+  fixtureRuntimeLimits,
+} from "./fixtures/media-policy.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
@@ -17,8 +21,11 @@ try {
     const path = new URL(route.request().url()).pathname;
     const data = path.endsWith("access/context")
       ? {
+          runtimeLimits: fixtureRuntimeLimits,
           actorNt: "test",
           mediaLimits: {
+            ...fixtureMediaTypes,
+            interactiveRetryBaseSeconds: 10,
             imageMaxBytes: 10000000,
             videoMaxBytes: 200000000,
             videoMaxSeconds: 180,

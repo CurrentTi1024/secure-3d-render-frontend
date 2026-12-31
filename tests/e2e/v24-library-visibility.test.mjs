@@ -1,3 +1,4 @@
+import { fixtureRuntimeLimits } from "./fixtures/media-policy.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
@@ -62,6 +63,7 @@ try {
       route.fulfill({ json: { code, message, data: null } });
     if (path.endsWith("access/context"))
       return ok({
+        runtimeLimits: fixtureRuntimeLimits,
         actorNt: "fixture",
         isAdmin: admin,
         libraryAdmin: admin,

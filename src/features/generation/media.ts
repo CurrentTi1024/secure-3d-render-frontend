@@ -15,6 +15,7 @@ import {
 } from "./provider-response";
 import {
   mediaSizeValid,
+  mediaTypeAllowed,
   type MediaLimits,
   multiImageIssue,
   multiPixelLimit,
@@ -93,9 +94,14 @@ export function mediaIssue(
   video: boolean,
   policy?: MediaLimits,
 ) {
-  return mediaSizeValid(file.size, video, policy)
-    ? ""
-    : "Media size exceeds the configured limit.";
+  return !policy || !mediaSizeValid(file.size, video, policy)
+    ? "Media size exceeds the configured limit."
+    : mediaTypeAllowed(
+          file.type,
+          video ? policy.videoFileTypes : policy.imageFileTypes,
+        )
+      ? ""
+      : "Media file type is not enabled by the current upload policy.";
 }
 export const sha256 = sha256Blob;
 export function nameSuffix(value: string) {
@@ -392,6 +398,7 @@ export async function imageSegment(
 export async function videoUpload(
   file: File,
   requestId: string,
+  policy: MediaLimits,
   signal?: AbortSignal,
 ): Promise<VideoSession> {
   const form = new FormData();
@@ -432,7 +439,7 @@ export async function videoUpload(
     result.frameCount > 18000 ||
     !Number.isSafeInteger(result.durationUs) ||
     result.durationUs <= 0 ||
-    result.durationUs > 180_000_000 ||
+    result.durationUs > policy.videoMaxSeconds * 1_000_000 ||
     result.width * result.height * result.frameCount > 12_000_000_000 ||
     !Array.isArray(result.framePtsUs) ||
     result.framePtsUs.length !== result.frameCount ||

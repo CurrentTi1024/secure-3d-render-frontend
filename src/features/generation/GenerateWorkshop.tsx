@@ -8,6 +8,10 @@ import { multiPhotoCopy } from "../../i18n/multi-image";
 import type { AccessContext } from "../../shared/request";
 import {
   videoDurationValid,
+  mediaSizeValid,
+  mediaTypeAllowed,
+  acceptMediaTypes,
+  mediaTypesLabel,
   mediaLimits,
   multiImageLimits,
   multiImageIssue,
@@ -46,6 +50,7 @@ import {
   MAX_VIDEO_POINTS,
   replaceFramePrompt,
 } from "./video-prompts";
+import { mediaFormatIssue } from "../../i18n/media-formats";
 import { annotationCopy } from "../../i18n/annotation";
 import {
   samePlaybackTime,
@@ -77,8 +82,7 @@ const isDuplicateName = (error: unknown) =>
   error instanceof QueueRequestError &&
   error.code === 409 &&
   error.message === "This model name is already in use in the workspace.";
-const imageAccept = "image/png,image/jpeg,.png,.jpg,.jpeg";
-const videoAccept = "video/mp4,video/webm,.mp4,.webm";
+
 type GenerateWorkshopProps = {
   mode: "image" | "text";
   teamId?: string;
@@ -107,6 +111,11 @@ function MediaWorkshop({
   const [mediaMode, setMediaMode] = useState<MediaMode>("single");
   const [name, setName] = useState("");
   const policy = mediaLimits(mediaPolicy);
+  const imageAccept = acceptMediaTypes(policy?.imageFileTypes);
+  const videoAccept = acceptMediaTypes(policy?.videoFileTypes);
+  const allowedTypes =
+    mediaMode === "video" ? policy?.videoFileTypes : policy?.imageFileTypes;
+  const typeIssue = mediaFormatIssue(mediaTypesLabel(allowedTypes));
   const multiLimits = multiImageLimits(features, policy);
   const [multi, setMulti] = useState<{
     files: File[];
@@ -366,7 +375,7 @@ function MediaWorkshop({
     uploadActive.current = controller;
     setVideoUploadState("loading");
     setUploadIssue("");
-    void videoUpload(file, uploadKey(key), controller.signal)
+    void videoUpload(file, uploadKey(key), policy!, controller.signal)
       .then((value) => {
         if (
           controller.signal.aborted ||
@@ -499,7 +508,7 @@ function MediaWorkshop({
     const epoch = ++pickerEpoch.current;
     if (append && file && !video) files = [file, ...files];
     if (files.length === 1 && !append && mediaMode !== "multi") {
-      if (mediaIssue(files[0], mediaMode === "video", policy)) {
+      if (!mediaSizeValid(files[0].size, mediaMode === "video", policy)) {
         setIssue(
           t("請選擇大於 0 且不超過 {0} 的檔案。", [
             (mediaMode === "video"
@@ -516,12 +525,13 @@ function MediaWorkshop({
         mediaMode === "video",
       ).catch(() => undefined);
       if (!alive.current || pickerEpoch.current !== epoch) return;
-      if (!next) setIssue(t("請選擇有效的 PNG、JPEG、MP4 或 WebM 檔案。"));
+      if (!next || !mediaTypeAllowed(next.type, allowedTypes ?? []))
+        setIssue(typeIssue);
       else choose(next);
       return;
     }
     if (mediaMode === "video") {
-      setIssue(t("請選擇有效的 PNG、JPEG、MP4 或 WebM 檔案。"));
+      setIssue(typeIssue);
       return;
     }
     if (!multiLimits) {
@@ -539,13 +549,17 @@ function MediaWorkshop({
     );
     if (!alive.current || pickerEpoch.current !== epoch) return;
     if (!canonical.every((file): file is File => !!file)) {
-      setIssue(multiPhotoCopy("type"));
+      setIssue(mediaFormatIssue(mediaTypesLabel(policy.imageFileTypes)));
       return;
     }
     files = canonical;
     const problem = multiImageIssue(files, multiLimits, true);
     if (problem) {
-      setIssue(multiPhotoCopy(problem === "type" ? "type" : "limit"));
+      setIssue(
+        problem === "type"
+          ? mediaFormatIssue(mediaTypesLabel(policy.imageFileTypes))
+          : multiPhotoCopy("limit"),
+      );
       return;
     }
     active.current?.abort();
@@ -571,9 +585,15 @@ function MediaWorkshop({
     resetPoints([]);
   }
   function choose(next: File) {
-    const isVideo = next.type === "video/mp4" || next.type === "video/webm";
-    if (!isVideo && next.type !== "image/png" && next.type !== "image/jpeg") {
-      setIssue(t("請選擇有效的 PNG、JPEG、MP4 或 WebM 檔案。"));
+    const isVideo = next.type.startsWith("video/");
+    if (
+      !policy ||
+      !mediaTypeAllowed(
+        next.type,
+        isVideo ? policy.videoFileTypes : policy.imageFileTypes,
+      )
+    ) {
+      setIssue(typeIssue);
       return;
     }
     const error = mediaIssue(next, isVideo, policy);
@@ -949,10 +969,20 @@ function MediaWorkshop({
       {!policy && <p role="alert">{t("操作失敗，請重試。")}</p>}
       {policy && file && mediaIssue(file, video, policy) && (
         <p role="alert">
-          {t("請選擇大於 0 且不超過 {0} 的檔案。", [
-            (video ? policy.videoMaxBytes : policy.imageMaxBytes) / 1_000_000 +
-              " MB",
-          ])}
+          {!mediaTypeAllowed(
+            file.type,
+            video ? policy.videoFileTypes : policy.imageFileTypes,
+          )
+            ? mediaFormatIssue(
+                mediaTypesLabel(
+                  video ? policy.videoFileTypes : policy.imageFileTypes,
+                ),
+              )
+            : t("請選擇大於 0 且不超過 {0} 的檔案。", [
+                (video ? policy.videoMaxBytes : policy.imageMaxBytes) /
+                  1_000_000 +
+                  " MB",
+              ])}
         </p>
       )}
       <fieldset
@@ -1040,10 +1070,7 @@ function MediaWorkshop({
                 </button>
                 <strong>{modeCopy("dropOne")}</strong>
                 <p>
-                  {mediaMode === "video"
-                    ? ".mp4 / .webm"
-                    : ".jpg / .jpeg / .png"}{" "}
-                  ·{" "}
+                  {mediaTypesLabel(allowedTypes)} ·{" "}
                   {policy
                     ? (mediaMode === "video"
                         ? policy.videoMaxBytes
@@ -1055,30 +1082,33 @@ function MediaWorkshop({
                     policy &&
                     " · " + modeCopy("durationLimit", [policy.videoMaxSeconds])}
                 </p>
-                {mediaMode !== "video" && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void run(async (signal) => {
-                        const response = await fetch(
-                          workshopPath("/demo/cleanroom-sample.png"),
-                          { signal },
-                        );
-                        if (!response.ok)
-                          throw new Error(t("操作失敗，請重試。"));
-                        const blob = await response.blob();
-                        if (!signal.aborted)
-                          choose(
-                            new File([blob], "cleanroom-sample.png", {
-                              type: "image/png",
-                            }),
+                {mediaMode !== "video" &&
+                  policy?.imageFileTypes.some(
+                    (type) => type.mimeType === "image/png",
+                  ) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void run(async (signal) => {
+                          const response = await fetch(
+                            workshopPath("/demo/cleanroom-sample.png"),
+                            { signal },
                           );
-                      })
-                    }
-                  >
-                    {t("使用範例照片")}
-                  </button>
-                )}
+                          if (!response.ok)
+                            throw new Error(t("操作失敗，請重試。"));
+                          const blob = await response.blob();
+                          if (!signal.aborted)
+                            choose(
+                              new File([blob], "cleanroom-sample.png", {
+                                type: "image/png",
+                              }),
+                            );
+                        })
+                      }
+                    >
+                      {t("使用範例照片")}
+                    </button>
+                  )}
               </div>
             ) : !video && frame ? (
               <div

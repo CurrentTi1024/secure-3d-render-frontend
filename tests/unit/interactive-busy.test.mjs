@@ -175,7 +175,8 @@ test("interactive base is configurable and invalid values fail closed", async ()
   assert.equal(resolveInteractiveRetryBaseSeconds(undefined), 10);
   assert.equal(resolveInteractiveRetryBaseSeconds("15"), 15);
   assert.equal(resolveInteractiveRetryBaseSeconds(30), 30);
-  for (const invalid of [0, 31, "00", "1.5", true, NaN])
+  assert.equal(resolveInteractiveRetryBaseSeconds(31), 31);
+  for (const invalid of [0, "00", "1.5", true, NaN])
     assert.throws(() => resolveInteractiveRetryBaseSeconds(invalid));
   const waits = [];
   await assert.rejects(

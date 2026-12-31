@@ -1006,7 +1006,6 @@ function StageRobotAdmin({
             ready: boolean;
           }>("upload", file, {
             signal,
-            timeout: 240000,
           });
           if (
             data.ready !== true ||

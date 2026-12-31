@@ -1,3 +1,7 @@
+import {
+  fixtureMediaTypes,
+  fixtureRuntimeLimits,
+} from "./fixtures/media-policy.mjs";
 /** Real Chromium pointer testing; optional loopback native Render fixture
  * proves signed pixels with actual asymmetric GLB/URDF, not a screenshot mock.
  */
@@ -84,6 +88,7 @@ try {
       route.fulfill({ json: { code: 0, message: "Success", data } });
     if (path.endsWith("access/context"))
       return ok({
+        runtimeLimits: fixtureRuntimeLimits,
         actorNt: "NT001",
         actorName: "Motion Test",
         isAdmin: false,
@@ -103,6 +108,8 @@ try {
         libraryAdmin: false,
         features: {},
         mediaLimits: {
+          ...fixtureMediaTypes,
+          interactiveRetryBaseSeconds: 10,
           imageMaxBytes: 10000000,
           videoMaxBytes: 200000000,
           videoMaxSeconds: 180,

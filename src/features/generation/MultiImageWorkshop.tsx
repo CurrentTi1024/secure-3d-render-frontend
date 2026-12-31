@@ -28,12 +28,15 @@ import {
 import {
   multiImageIssue,
   multiImageBoundsIssue,
+  acceptMediaTypes,
+  mediaTypesLabel,
   multiPixelLimit,
   type MultiImageLimits,
 } from "./multi-image";
 import { MediaModeChooser, type MediaMode } from "./MediaModeChooser";
 import { mediaModeCopy as modeCopy } from "../../i18n/media-modes";
 import { MediaEnlarge } from "../../shared/MediaEnlarge";
+import { mediaFormatIssue } from "../../i18n/media-formats";
 import { MaskPreview } from "./MaskPreview";
 import { annotationCopy } from "../../i18n/annotation";
 import { normalizeSupportedMedia } from "./media-file";
@@ -101,8 +104,13 @@ function messageFor(error: unknown) {
       ? error.message
       : t("操作失敗，請重試。");
 }
-function invalidMessage(result: ReturnType<typeof multiImageIssue>) {
-  return result === "type" ? copy("type") : copy("limit");
+function invalidMessage(
+  result: ReturnType<typeof multiImageIssue>,
+  limits: MultiImageLimits,
+) {
+  return result === "type"
+    ? mediaFormatIssue(mediaTypesLabel(limits.imageFileTypes))
+    : copy("limit");
 }
 
 export function MultiImageWorkshop({
@@ -273,7 +281,9 @@ export function MultiImageWorkshop({
       );
       if (!live.current || currentRequest.current) return;
       if (!canonical.every((file): file is File => !!file)) {
-        setIssue(copy("type"));
+        setIssue(
+          mediaFormatIssue(mediaTypesLabel(limitsRef.current.imageFileTypes)),
+        );
         return;
       }
       const error = multiImageIssue(
@@ -282,7 +292,7 @@ export function MultiImageWorkshop({
         true,
       );
       if (error) {
-        setIssue(invalidMessage(error));
+        setIssue(invalidMessage(error, limitsRef.current));
         return;
       }
       const additions = canonical.map(register);
@@ -517,6 +527,7 @@ export function MultiImageWorkshop({
             {copy("count", [complete, photos.length])}
           </strong>
           <span>
+            {mediaTypesLabel(limits.imageFileTypes)} ·{" "}
             {copy("bounds", [
               Math.floor(limits.maxBytes / 100_000) / 10,
               limits.maxImages,
@@ -539,7 +550,7 @@ export function MultiImageWorkshop({
         hidden
         type="file"
         multiple
-        accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+        accept={acceptMediaTypes(limits.imageFileTypes)}
         ref={upload}
         data-testid="multi-photo-add"
         aria-label={copy("add")}
@@ -849,7 +860,7 @@ export function MultiImageWorkshop({
                 </button>
                 <strong>{modeCopy("dropPhotos")}</strong>
                 <p>
-                  .jpg / .jpeg / .png ·{" "}
+                  {mediaTypesLabel(limits.imageFileTypes)} ·{" "}
                   {copy("bounds", [
                     Math.floor(limits.maxBytes / 100_000) / 10,
                     limits.maxImages,
@@ -939,7 +950,7 @@ export function MultiImageWorkshop({
           {photos.length < 2 ? (
             <p role="status">{copy("needTwo")}</p>
           ) : mediaProblem ? (
-            <p role="alert">{invalidMessage(mediaProblem)}</p>
+            <p role="alert">{invalidMessage(mediaProblem, limits)}</p>
           ) : photos.every((photo) => !!photo.dimensions) && !boundsOk ? (
             <p role="alert">{copy("pixels")}</p>
           ) : null}

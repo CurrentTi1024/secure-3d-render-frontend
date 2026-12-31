@@ -1,3 +1,5 @@
+import type { RuntimeTransportLimits } from "./runtime-transport";
+import type { MediaFileType } from "../features/generation/multi-image";
 export { WorkshopApiError } from "./stage-http";
 import type { Asset, Draft, Page, RequestFn } from "./types";
 import type { PreviewView } from "./preview-views";
@@ -77,10 +79,13 @@ export type AccessContext = {
   activeTeamId?: string | null;
   permissions: WorkspacePermissions;
   libraryAdmin: boolean;
+  runtimeLimits?: RuntimeTransportLimits;
   mediaLimits?: {
     imageMaxBytes: number;
     videoMaxBytes: number;
     videoMaxSeconds: number;
+    imageFileTypes: readonly MediaFileType[];
+    videoFileTypes: readonly MediaFileType[];
     interactiveRetryBaseSeconds?: number;
   };
   features?: {

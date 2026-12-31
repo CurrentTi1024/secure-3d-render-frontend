@@ -93,7 +93,14 @@ export function WorkshopRouter() {
   );
   const identityEpoch = identity.epoch;
   const priorIdentityEpoch = useRef(identityEpoch);
+  // Every arrival at the media page obtains fresh policy before rendering
+  // the choose/drop controls, reusing the existing access/context interface.
+  const mediaEntry =
+    current.kind === "page" && current.tab === "image"
+      ? location.key
+      : undefined;
   const [access, setAccess] = useState<{
+    mediaEntry?: string;
     teamId?: string;
     epoch: number;
     value?: AccessContext;
@@ -115,13 +122,14 @@ export function WorkshopRouter() {
       )
         .then((value) => {
           if (!request.signal.aborted)
-            setAccess({ teamId, epoch: identityEpoch, value });
+            setAccess({ teamId, epoch: identityEpoch, mediaEntry, value });
         })
         .catch((error) => {
           if (!request.signal.aborted)
             setAccess({
               teamId,
               epoch: identityEpoch,
+              mediaEntry,
               error:
                 error instanceof QueueRequestError
                   ? issueCopy(error)
@@ -142,6 +150,14 @@ export function WorkshopRouter() {
       if (
         issue &&
         ([401, 403].includes(issue.code) ||
+          [
+            "Image file type is not enabled by the current upload policy.",
+            "Media exceeds the current upload limit.",
+            "Multi-image count exceeds the current limit or is disabled.",
+            "Multi-image media exceeds the current upload limit.",
+            "Video frame timestamps exceed the current duration limit.",
+            "Runtime timing policy is unavailable or invalid.",
+          ].includes(issue.message) ||
           (issue.code === 409 &&
             issue.message ===
               "Workspace selection has changed. Refresh the workspace."))
@@ -160,11 +176,12 @@ export function WorkshopRouter() {
       window.removeEventListener("workshop-api-issue", onIssue);
       window.removeEventListener("workshop-access-refresh", refresh);
     };
-  }, [teamId, identityEpoch]);
+  }, [teamId, identityEpoch, mediaEntry]);
   const context =
     access &&
     access.teamId === teamId &&
     access.epoch === identityEpoch &&
+    (mediaEntry === undefined || access.mediaEntry === mediaEntry) &&
     access.value
       ? displayIdentity(access.value, identity)
       : undefined;

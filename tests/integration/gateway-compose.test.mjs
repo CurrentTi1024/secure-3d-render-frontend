@@ -147,10 +147,10 @@ try {
   assert(
     config.includes("fixtureMode: false") &&
       config.includes(publicKey) &&
-      config.includes("promptCheckTimeoutSeconds: 390") &&
+      !config.includes("promptCheckTimeoutSeconds:") &&
       config.includes("imageCadSegmentProcessingSeconds: 120") &&
       config.includes("imageCadPropagateProcessingSeconds: 120") &&
-      config.includes("imageCadInteractiveRetryBaseSeconds: 10"),
+      !config.includes("imageCadInteractiveRetryBaseSeconds:"),
   );
   assert(
     (await request(base + "editor/new", 200, {}, "GET")).headers
@@ -205,10 +205,8 @@ try {
     WORKSHOP_API_ORIGIN: "http://api:8000",
     WORKSHOP_IMAGE_ORIGIN: "http://image-fixture:8080",
     WORKSHOP_PUBLIC_ORIGIN: origin,
-    WORKSHOP_PROMPT_CHECK_TIMEOUT_SECONDS: "420",
     IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS: "180",
     IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS: "240",
-    IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS: "15",
   });
   for (const suffix of imageRoutes) {
     const r = await (
@@ -261,17 +259,17 @@ try {
   });
   assert.match(
     docker(["exec", web, "cat", "/tmp/workshop.conf"]).stdout,
-    /location = \/api\/workbench\/v1\/job\/text-create \{[\s\S]*?proxy_read_timeout 480s;/u,
+    /location = \/api\/workbench\/v1\/job\/text-create \{[\s\S]*?proxy_read_timeout 960s;/u,
   );
   const fixture = await (
     await request(base + "runtime-config.js", 200, {}, "GET")
   ).text();
   assert(
     fixture.includes("fixtureMode: true") &&
-      fixture.includes("promptCheckTimeoutSeconds: 510") &&
+      !fixture.includes("promptCheckTimeoutSeconds:") &&
       fixture.includes("imageCadSegmentProcessingSeconds: 180") &&
       fixture.includes("imageCadPropagateProcessingSeconds: 240") &&
-      fixture.includes("imageCadInteractiveRetryBaseSeconds: 15"),
+      !fixture.includes("imageCadInteractiveRetryBaseSeconds:"),
   );
   assert.match(
     docker(["exec", web, "cat", "/tmp/workshop.conf"]).stdout,
@@ -291,7 +289,6 @@ try {
     { WORKSHOP_PROMPT_CHECK_GATEWAY_TIMEOUT_SECONDS: "100" },
     { IMAGE_CAD_SEGMENT_TIMEOUT_SECONDS: "0" },
     { IMAGE_CAD_PROPAGATE_TIMEOUT_SECONDS: "901" },
-    { IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS: "31" },
   ]) {
     assert.notEqual(
       docker(

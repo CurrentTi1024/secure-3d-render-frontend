@@ -1,3 +1,7 @@
+import {
+  fixtureMediaTypes,
+  fixtureRuntimeLimits,
+} from "./fixtures/media-policy.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { readFileSync } from "node:fs";
@@ -9,7 +13,7 @@ import { createServer } from "vite";
 // Real Chromium + mounted Workbench. Provider responses are synthetic and do
 // not establish an actual distributed Image2CAD deployment or GPU capacity.
 // Accelerated browser fixture; production default is independently asserted in unit tests.
-process.env.VITE_IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS = "1";
+
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
 const browser = await chromium.launch(
@@ -67,8 +71,11 @@ try {
           code: 0,
           message: "Success",
           data: {
+            runtimeLimits: fixtureRuntimeLimits,
             actorNt: "member",
             mediaLimits: {
+              ...fixtureMediaTypes,
+              interactiveRetryBaseSeconds: 1,
               imageMaxBytes: 10000000,
               videoMaxBytes: 200000000,
               videoMaxSeconds: 180,

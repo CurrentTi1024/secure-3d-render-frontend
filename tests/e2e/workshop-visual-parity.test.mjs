@@ -1,3 +1,7 @@
+import {
+  fixtureMediaTypes,
+  fixtureRuntimeLimits,
+} from "./fixtures/media-policy.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -198,9 +202,12 @@ async function actualPage(seed = true, locale = "zh-TW", width = 1440) {
     const body = () => req.postDataJSON();
     if (r.endsWith("access/context"))
       return ok({
+        runtimeLimits: fixtureRuntimeLimits,
         actorNt: "T01",
         actorName: "測試使用者",
         mediaLimits: {
+          ...fixtureMediaTypes,
+          interactiveRetryBaseSeconds: 10,
           imageMaxBytes: 10000000,
           videoMaxBytes: 200000000,
           videoMaxSeconds: 180,

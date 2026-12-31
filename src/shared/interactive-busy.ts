@@ -68,36 +68,29 @@ export function resolveInteractiveRetryBaseSeconds(value: unknown): number {
   if (value === undefined || value === null || value === "") return 10;
   if (
     typeof value !== "number" &&
-    (typeof value !== "string" || !/^[1-9][0-9]?$/u.test(value))
+    (typeof value !== "string" || !/^[1-9][0-9]*$/u.test(value))
   )
     throw new Error("Invalid Image2CAD interactive retry base");
   const seconds = Number(value);
-  if (!Number.isInteger(seconds) || seconds < 1 || seconds > 30)
+  if (!Number.isSafeInteger(seconds) || seconds < 1)
     throw new Error("Invalid Image2CAD interactive retry base");
   return seconds;
 }
 
 let liveRetryBase: number | undefined;
 
-/** Authoritative access/context policy; absent field supports an older API. */
+/** Authoritative access/context policy; missing browser policy prevents retries. */
 export function setInteractiveRetryBaseSeconds(value: unknown) {
   liveRetryBase =
-    typeof value === "number" &&
-    Number.isInteger(value) &&
-    value >= 1 &&
-    value <= 30
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 1
       ? value
       : undefined;
 }
 
 export function interactiveRetryBaseSeconds(): number {
-  return resolveInteractiveRetryBaseSeconds(
-    liveRetryBase ??
-      (typeof window === "undefined"
-        ? undefined
-        : window.workshopDeployment?.imageCadInteractiveRetryBaseSeconds) ??
-      import.meta.env?.VITE_IMAGE_CAD_INTERACTIVE_RETRY_BASE_SECONDS,
-  );
+  if (liveRetryBase === undefined && typeof window !== "undefined")
+    throw new Error("Image2CAD interactive retry policy is unavailable.");
+  return resolveInteractiveRetryBaseSeconds(liveRetryBase);
 }
 
 export async function retryInteractiveBusy<T>(

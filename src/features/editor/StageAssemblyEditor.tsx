@@ -661,7 +661,7 @@ export function StageAssemblyEditor({
         spanMm: cam?.span,
         centerMm: cam?.center,
       },
-      { teamId, expectedTeamId, signal, timeout: 45000 },
+      { teamId, expectedTeamId, signal },
     );
     return {
       ...data,
@@ -1539,7 +1539,6 @@ export function StageAssemblyEditor({
         teamId,
         expectedTeamId,
         signal: controller.signal,
-        timeout: 240000,
       });
       if (controller.signal.aborted) return;
       if (!result.id) throw Error(t("上傳響應缺少模型編號。"));
@@ -1713,7 +1712,6 @@ export function StageAssemblyEditor({
             teamId,
             expectedTeamId,
             signal: ctrl.signal,
-            timeout: 240000,
             inlineIssue: true,
           },
         );

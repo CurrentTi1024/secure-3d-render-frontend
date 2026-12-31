@@ -1,3 +1,7 @@
+import {
+  fixtureMediaTypes,
+  fixtureRuntimeLimits,
+} from "./fixtures/media-policy.mjs";
 /** Browser contract regression: actual Workbench homepage import route must
  * carry the entire valid canonical display suffix, and not silently truncate. */
 import assert from "node:assert/strict";
@@ -68,6 +72,7 @@ try {
       route.fulfill({ json: { code: 0, message: "Success", data } });
     if (path.endsWith("access/context"))
       return ok({
+        runtimeLimits: fixtureRuntimeLimits,
         actorNt: "NT001",
         actorName: "Test User",
         isAdmin: false,
@@ -87,6 +92,8 @@ try {
         libraryAdmin: false,
         features: {},
         mediaLimits: {
+          ...fixtureMediaTypes,
+          interactiveRetryBaseSeconds: 10,
           imageMaxBytes: 10000000,
           videoMaxBytes: 200000000,
           videoMaxSeconds: 180,

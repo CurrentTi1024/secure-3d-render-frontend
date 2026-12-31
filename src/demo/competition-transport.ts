@@ -341,7 +341,21 @@ export function createCompetitionTransport(actual: AccessContext) {
     workspaces: [
       { teamId: "competition-demo", teamName: "示範隊伍", role: permissions },
     ],
+    runtimeLimits: actual.runtimeLimits ?? {
+      promptCheckTimeoutMs: 390000,
+      editorFrameTimeoutMs: 75000,
+      editorSaveTimeoutMs: 240000,
+    },
     mediaLimits: {
+      imageFileTypes: [
+        { mimeType: "image/jpeg", extensions: [".jpg", ".jpeg"] },
+        { mimeType: "image/png", extensions: [".png"] },
+      ],
+      videoFileTypes: [
+        { mimeType: "video/mp4", extensions: [".mp4"] },
+        { mimeType: "video/webm", extensions: [".webm"] },
+      ],
+      interactiveRetryBaseSeconds: 10,
       imageMaxBytes,
       videoMaxBytes: actual.mediaLimits?.videoMaxBytes ?? 200_000_000,
       videoMaxSeconds: actual.mediaLimits?.videoMaxSeconds ?? 180,

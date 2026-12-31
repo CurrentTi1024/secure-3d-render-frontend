@@ -1,137 +1,134 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fixtureMediaTypes } from "../e2e/fixtures/media-policy.mjs";
 import {
   multiImageLimits,
   multiImageIssue,
   multiPixelLimit,
-  MAX_IMAGE_BYTES,
-  MAX_VIDEO_BYTES,
   mediaLimits,
   mediaSizeValid,
   videoDurationValid,
-  MAX_MULTI_IMAGE_BYTES,
+  mediaTypeAllowed,
+  acceptMediaTypes,
+  mediaTypesLabel,
 } from "../../src/features/generation/multi-image.ts";
 const policy = mediaLimits({
+  ...fixtureMediaTypes,
   imageMaxBytes: 10_000_000,
   videoMaxBytes: 200_000_000,
   videoMaxSeconds: 180,
 });
 const enabled = {
   multiImageGeneration: true,
-  multiImageMaxImages: 8,
-  multiImageMaxBytes: 80_000_000,
+  multiImageMaxImages: 16,
+  multiImageMaxBytes: 104857600,
 };
-test("Multi-image capability fails closed without exact backend grant and valid negotiated bounds", () => {
+test("Browser trusts effective backend values without recalculating a capped aggregate or range", () => {
   assert.deepEqual(multiImageLimits(enabled, policy), {
-    maxImages: 8,
-    maxBytes: 80_000_000,
+    maxImages: 16,
+    maxBytes: 104857600,
     maxImageBytes: 10_000_000,
+    imageFileTypes: fixtureMediaTypes.imageFileTypes,
   });
   for (const input of [
     undefined,
     {},
-    { multiImageGeneration: true },
     { ...enabled, multiImageGeneration: false },
-    { ...enabled, multiImageMaxImages: 17 },
     { ...enabled, multiImageMaxImages: 1 },
-    { ...enabled, multiImageMaxBytes: MAX_MULTI_IMAGE_BYTES + 1 },
     { ...enabled, multiImageMaxBytes: 0 },
     { ...enabled, multiImageMaxImages: "8" },
   ])
     assert.equal(multiImageLimits(input, policy), undefined);
+  const intentionallyChanged = mediaLimits({
+    ...policy,
+    imageMaxBytes: 31_000_001,
+    videoMaxBytes: 300_000_000,
+    videoMaxSeconds: 240,
+  });
+  assert.equal(intentionallyChanged.videoMaxSeconds, 240);
+  assert.deepEqual(
+    multiImageLimits(
+      { ...enabled, multiImageMaxImages: 22, multiImageMaxBytes: 123_456_789 },
+      intentionallyChanged,
+    ),
+    {
+      maxImages: 22,
+      maxBytes: 123_456_789,
+      maxImageBytes: 31_000_001,
+      imageFileTypes: fixtureMediaTypes.imageFileTypes,
+    },
+  );
+  assert.equal(
+    multiImageLimits({ ...enabled, multiImageMaxBytes: 12_345 }, policy)
+      .maxBytes,
+    12_345,
+  );
 });
-test("Media limits enforce negotiated JPG/PNG, per-image 10 MB and negotiated aggregate bytes", () => {
-  const limits = multiImageLimits(enabled, policy),
-    file = { name: "p.JPG", type: "image/jpeg", size: policy.imageMaxBytes };
+test("Actual negotiated count, per-file and aggregate limits are enforced exactly", () => {
+  const limits = multiImageLimits(enabled, policy);
+  const file = { name: "untrusted.dat", type: "image/jpeg", size: 1_000_000 };
   assert.equal(multiImageIssue([file], limits), "count");
   assert.equal(multiImageIssue([file], limits, true), undefined);
+  assert.equal(multiImageIssue(Array(16).fill(file), limits), undefined);
+  assert.equal(multiImageIssue(Array(17).fill(file), limits), "count");
   assert.equal(
-    multiImageIssue(
-      Array.from({ length: 8 }, () => file),
-      limits,
-    ),
+    multiImageIssue(Array(16).fill({ ...file, size: 10_000_000 }), limits),
+    "size",
+  );
+  assert.equal(
+    multiImageIssue([{ ...file, size: 10_000_001 }, file], limits),
+    "size",
+  );
+  assert.equal(multiImageIssue([{ ...file, size: 0 }, file], limits), "size");
+  assert.equal(
+    multiImageIssue([{ ...file, type: "image/png" }, file], limits),
     undefined,
   );
   assert.equal(
-    multiImageIssue(
-      Array.from({ length: 9 }, () => file),
-      limits,
-    ),
-    "count",
+    multiImageIssue([{ ...file, type: "application/zip" }, file], limits),
+    "type",
   );
+});
+test("DB policy type metadata drives picker and actual canonical file validation", () => {
+  const jpegOnly = mediaLimits({
+    ...policy,
+    imageFileTypes: [fixtureMediaTypes.imageFileTypes[0]],
+    videoFileTypes: [fixtureMediaTypes.videoFileTypes[1]],
+  });
+  assert.equal(
+    acceptMediaTypes(jpegOnly.imageFileTypes),
+    "image/jpeg,.jpg,.jpeg",
+  );
+  assert.equal(mediaTypesLabel(jpegOnly.videoFileTypes), ".webm");
+  assert(mediaTypeAllowed("image/jpeg", jpegOnly.imageFileTypes));
+  assert(!mediaTypeAllowed("image/png", jpegOnly.imageFileTypes));
+  const limits = multiImageLimits(enabled, jpegOnly);
+  const valid = { name: "anything.png", type: "image/jpeg", size: 1 };
+  assert.equal(multiImageIssue([valid, valid], limits), undefined);
   assert.equal(
     multiImageIssue(
-      [{ ...file, type: "application/octet-stream" }, file],
-      limits,
-    ),
-    undefined,
-  );
-  assert.equal(
-    multiImageIssue([{ ...file, name: "renamed-image.dat" }, file], limits),
-    undefined,
-  );
-  assert.equal(
-    multiImageIssue(
-      [{ ...file, name: "bad.zip", type: "application/zip" }, file],
+      [{ name: "misleading.jpg", type: "image/png", size: 1 }, valid],
       limits,
     ),
     "type",
   );
-  assert.equal(multiImageIssue([{ ...file, size: 0 }, file], limits), "size");
-  assert.equal(
-    multiImageIssue(
-      [{ ...file, size: policy.imageMaxBytes + 1 }, file],
-      limits,
-    ),
-    "size",
-  );
-  assert.equal(
-    multiImageIssue([file, file], {
-      maxImages: 2,
-      maxBytes: policy.imageMaxBytes,
-      maxImageBytes: policy.imageMaxBytes,
-    }),
-    "size",
-  );
-  assert.equal(
-    multiImageIssue([file, file, file], {
-      maxImages: 2,
-      maxBytes: MAX_MULTI_IMAGE_BYTES,
-      maxImageBytes: policy.imageMaxBytes,
-    }),
-    "count",
-  );
-});
-test("Pixel limits use actual image bounds and aggregate 64 Mi pixels", () => {
-  const maximum = { width: 4096, height: 4096 };
-  assert(multiPixelLimit(Array.from({ length: 4 }, () => maximum)));
-  assert(!multiPixelLimit(Array.from({ length: 5 }, () => maximum)));
-  assert(!multiPixelLimit([{ width: 8193, height: 1 }]));
-  assert(!multiPixelLimit([{ width: 0, height: 1 }]));
-  assert(!multiPixelLimit([{ width: 8192, height: 8192 }]));
-});
-
-test("DB-configured decimal MB policy fails closed and independently governs photos/videos", () => {
-  assert.equal(mediaLimits(undefined), undefined);
-  for (const p of [
-    { imageMaxBytes: 0, videoMaxBytes: MAX_VIDEO_BYTES, videoMaxSeconds: 180 },
-    {
-      imageMaxBytes: MAX_IMAGE_BYTES + 1,
-      videoMaxBytes: MAX_VIDEO_BYTES,
-      videoMaxSeconds: 180,
-    },
-    {
-      imageMaxBytes: 10_000_001,
-      videoMaxBytes: MAX_VIDEO_BYTES,
-      videoMaxSeconds: 180,
-    },
-    {
-      imageMaxBytes: 10_000_000,
-      videoMaxBytes: MAX_VIDEO_BYTES,
-      videoMaxSeconds: 180 + 1,
-    },
+  for (const bad of [
+    undefined,
+    [],
+    [{ mimeType: "video/mp4", extensions: [".mp4"] }],
+    [{ mimeType: "image/png", extensions: ["png"] }],
   ])
-    assert.equal(mediaLimits(p), undefined);
+    assert.equal(mediaLimits({ ...policy, imageFileTypes: bad }), undefined);
+});
+test("Byte and duration checks use the supplied policy; missing/malformed policy fails closed", () => {
+  assert.equal(mediaLimits(undefined), undefined);
+  for (const data of [
+    { imageMaxBytes: 0 },
+    { videoMaxBytes: -1 },
+    { videoMaxSeconds: NaN },
+    { videoMaxSeconds: 1.5 },
+  ])
+    assert.equal(mediaLimits({ ...policy, ...data }), undefined);
   assert(mediaSizeValid(10_000_000, false, policy));
   assert(!mediaSizeValid(10_000_001, false, policy));
   assert(mediaSizeValid(200_000_000, true, policy));
@@ -141,73 +138,14 @@ test("DB-configured decimal MB policy fails closed and independently governs pho
   assert(!videoDurationValid(Infinity, policy));
   assert(!videoDurationValid(0, policy));
   assert(!mediaSizeValid(1, false, undefined));
-  const smaller = mediaLimits({
-    imageMaxBytes: 3_000_000,
-    videoMaxBytes: 55_000_000,
-    videoMaxSeconds: 60,
-  });
-  assert(!mediaSizeValid(10_000_000, false, smaller));
-  assert.deepEqual(
-    multiImageLimits(
-      { ...enabled, multiImageMaxImages: 3, multiImageMaxBytes: 9_000_000 },
-      smaller,
-    ),
-    { maxImages: 3, maxBytes: 9_000_000, maxImageBytes: 3_000_000 },
-  );
-  assert.equal(multiImageLimits(enabled, smaller), undefined);
 });
-
-test("Sixteen-view policy accepts the count boundary, rejects 17, and preserves aggregate and pixel safety", () => {
-  const limits = multiImageLimits(
-    {
-      multiImageGeneration: true,
-      multiImageMaxImages: 16,
-      multiImageMaxBytes: MAX_MULTI_IMAGE_BYTES,
-    },
-    policy,
-  );
-  assert.deepEqual(limits, {
-    maxImages: 16,
-    maxBytes: MAX_MULTI_IMAGE_BYTES,
-    maxImageBytes: 10_000_000,
-  });
-  const file = { name: "angle.png", type: "image/png", size: 1_000_000 };
-  assert.equal(
-    multiImageIssue(
-      Array.from({ length: 16 }, () => file),
-      limits,
-    ),
-    undefined,
-  );
-  assert.equal(
-    multiImageIssue(
-      Array.from({ length: 17 }, () => file),
-      limits,
-    ),
-    "count",
-  );
-  assert.equal(
-    multiImageIssue(
-      Array.from({ length: 16 }, () => ({ ...file, size: 10_000_000 })),
-      limits,
-    ),
-    "size",
-  );
-  assert.equal(
-    multiImageLimits(
-      { ...enabled, multiImageMaxImages: 16, multiImageMaxBytes: 160_000_000 },
-      policy,
-    ),
-    undefined,
-  );
-  assert(
-    multiPixelLimit(
-      Array.from({ length: 16 }, () => ({ width: 2048, height: 2048 })),
-    ),
-  );
-  assert(
-    !multiPixelLimit(
-      Array.from({ length: 16 }, () => ({ width: 2049, height: 2049 })),
-    ),
-  );
+test("Independent actual image decode resource boundaries remain", () => {
+  const maximum = { width: 4096, height: 4096 };
+  assert(multiPixelLimit(Array(4).fill(maximum)));
+  assert(!multiPixelLimit(Array(5).fill(maximum)));
+  assert(!multiPixelLimit([{ width: 8193, height: 1 }]));
+  assert(!multiPixelLimit([{ width: 0, height: 1 }]));
+  assert(!multiPixelLimit([{ width: 8192, height: 8192 }]));
+  assert(multiPixelLimit(Array(16).fill({ width: 2048, height: 2048 })));
+  assert(!multiPixelLimit(Array(16).fill({ width: 2049, height: 2049 })));
 });

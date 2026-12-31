@@ -1,3 +1,7 @@
+import {
+  fixtureMediaTypes,
+  fixtureRuntimeLimits,
+} from "./fixtures/media-policy.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
@@ -34,6 +38,7 @@ try {
         code: 0,
         message: "OK",
         data: {
+          runtimeLimits: fixtureRuntimeLimits,
           actorNt: "MEMBER",
           isAdmin: false,
           workspaces: [
@@ -61,6 +66,8 @@ try {
             surfaceCut: true,
           },
           mediaLimits: {
+            ...fixtureMediaTypes,
+            interactiveRetryBaseSeconds: 10,
             imageMaxBytes: 10000000,
             videoMaxBytes: 200000000,
             videoMaxSeconds: 180,

@@ -1,4 +1,9 @@
 import {
+  governedTransportTimeout,
+  setRuntimeTransportLimits,
+  type RuntimeTransportLimits,
+} from "./runtime-transport.ts";
+import {
   imageBase,
   imageRouteSet,
   platformBase,
@@ -68,10 +73,8 @@ declare global {
   interface Window {
     workshopDeployment?: Readonly<{
       fixtureMode: boolean;
-      promptCheckTimeoutSeconds?: number;
       imageCadSegmentProcessingSeconds?: number;
       imageCadPropagateProcessingSeconds?: number;
-      imageCadInteractiveRetryBaseSeconds?: number;
       imageCadBrowserApiKey?: string;
       development?: boolean;
       identityHeaders?: IdentityHeaderMap;
@@ -356,6 +359,9 @@ client.interceptors.response.use(
       );
     if (response.config.url === "access/context") {
       responseIdentity(response);
+      setRuntimeTransportLimits(
+        (data as { runtimeLimits?: RuntimeTransportLimits })?.runtimeLimits,
+      );
       setInteractiveRetryBaseSeconds(
         (data as { mediaLimits?: { interactiveRetryBaseSeconds?: unknown } })
           ?.mediaLimits?.interactiveRetryBaseSeconds,
@@ -436,11 +442,20 @@ export async function postWorkshop<T>(
     if (demoTransport) return (await demoTransport(route, data, options)) as T;
     if (route !== "access/context") throw Error("Demo transport unavailable.");
   }
+  const transportTimeout = governedTransportTimeout(route, data);
+  if (transportTimeout === null)
+    throw notify(
+      new QueueRequestError(
+        "Runtime timing policy is unavailable or invalid.",
+        "warning",
+        503,
+      ),
+    );
   const config: InlineConfig = {
     workshopInlineIssue: options.inlineIssue,
     baseURL: isImage ? imageBase : platformBase,
     signal: options.signal,
-    timeout: options.timeout,
+    timeout: transportTimeout ?? options.timeout,
     responseType: route === "video/propagate" ? "blob" : options.responseType,
     headers: {
       Authorization: undefined,
