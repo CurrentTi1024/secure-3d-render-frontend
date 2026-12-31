@@ -31,6 +31,7 @@ const arm = {
   name: "SINGLE-NativeArm",
   format: "urdf",
   links: ["base", "flange"],
+  mountPoints: [{ linkId: "flange", kind: "flange" }],
   controls: [
     { name: "hinge", type: "revolute", lower: -1.57, upper: 1.57, default: 0 },
   ],
@@ -355,23 +356,43 @@ try {
     () => redo.click(),
     (rows) => rows.find((x) => x.id === toolId).rotationDeg[2] === 45,
   );
-  const mount = p.getByRole("combobox", { name: "選擇模型", exact: true });
-  await mount.selectOption(armId);
-  await frameAfter(
-    () =>
-      p
-        .getByRole("combobox", { name: "選擇連桿", exact: true })
-        .selectOption("flange"),
-    (rows) => rows.find((x) => x.id === toolId).parentId === armId,
+  const mounted = (rows) => {
+    const row = rows.find((x) => x.id === toolId);
+    return (
+      row.parentId === armId &&
+      row.linkId === "flange" &&
+      row.positionMm.every((v) => v === 0) &&
+      row.rotationDeg.every((v) => v === 0)
+    );
+  };
+  const beforeMount = structuredClone(latest.find((x) => x.id === toolId));
+  const startMount = p.getByTestId("mount-start");
+  const confirmMount = p.getByTestId("mount-confirm");
+  await frameAfter(() => startMount.click(), mounted);
+  assert.equal(await p.getByTestId("mount-target").innerText(), arm.name);
+  assert.equal(await p.getByTestId("mount-point").innerText(), "末端法蘭");
+  assert.equal(await p.getByTestId("mount-status").innerText(), "安裝預覽");
+  assert(
+    await undo.isDisabled(),
+    "preview must not allow committed history changes",
   );
+  await frameAfter(
+    () => p.getByTestId("mount-cancel").click(),
+    (rows) =>
+      JSON.stringify(rows.find((x) => x.id === toolId)) ===
+      JSON.stringify(beforeMount),
+  );
+  assert.equal(await p.getByTestId("mount-status").innerText(), "未安裝");
+  await frameAfter(() => startMount.click(), mounted);
+  await frameAfter(() => confirmMount.click(), mounted);
+  assert.equal(await p.getByTestId("mount-status").innerText(), "已安裝");
   await frameAfter(
     () => undo.click(),
-    (rows) => !rows.find((x) => x.id === toolId).parentId,
+    (rows) =>
+      JSON.stringify(rows.find((x) => x.id === toolId)) ===
+      JSON.stringify(beforeMount),
   );
-  await frameAfter(
-    () => redo.click(),
-    (rows) => rows.find((x) => x.id === toolId).parentId === armId,
-  );
+  await frameAfter(() => redo.click(), mounted);
   // Remove a leaf, restore its original profile and attachment via history.
   await frameAfter(
     () => p.getByRole("button", { name: "從場景移除", exact: true }).click(),

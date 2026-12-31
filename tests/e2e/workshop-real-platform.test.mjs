@@ -614,23 +614,29 @@ try {
         );
       }
     }
-    const parent = page.getByRole("combobox", {
-      name: "選擇模型",
-      exact: true,
-    });
-    await parent.selectOption({ label: "2. Browser Arm" });
-    const link = page.getByRole("combobox", { name: "選擇連桿", exact: true });
-    await link.waitFor();
-    const options = await link.locator("option").all();
-    const linkValue =
-      (await options.at(-1).getAttribute("value")) ??
-      (await options.at(-1).innerText());
-    await actionFrame(
-      () => link.selectOption(linkValue),
-      (p) =>
-        !!p.scene.instances.at(-1).parentId &&
-        !!p.scene.instances.at(-1).linkId,
+    // The native fixture links are base/arm/grip without an authored flange.
+    // Explicitly select its terminal grip link rather than inventing a flange.
+    await page.getByTestId("mount-start").click();
+    const target = page.getByTestId("mount-target");
+    await target.waitFor();
+    assert.match(await target.innerText(), /Browser Arm/u);
+    assert.equal(
+      await page.getByTestId("mount-point").innerText(),
+      "請選擇安裝位置",
     );
+    const confirm = page.getByTestId("mount-confirm");
+    assert(await confirm.isDisabled(), "unknown mount requires manual choice");
+    const link = page.getByTestId("mount-custom-point");
+    const mounting = (p) =>
+      !!p.scene.instances.at(-1).parentId &&
+      p.scene.instances.at(-1).linkId === "grip";
+    await actionFrame(() => link.selectOption("grip"), mounting);
+    assert.equal(
+      await page.getByTestId("mount-status").innerText(),
+      "安裝預覽",
+    );
+    await actionFrame(() => confirm.click(), mounting);
+    assert.equal(await page.getByTestId("mount-status").innerText(), "已安裝");
     report(
       "Native category/vendor nesting, two more models, library joint and end-effector mounting",
     );
